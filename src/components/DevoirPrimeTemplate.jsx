@@ -16,6 +16,9 @@ import {
   buildQuestionQrPayload,
   parseNumericPoints,
   ensureMathDelimiters,
+  isArabicPrimeDoc,
+  isArabicPrimeText,
+  formatDisplayPoints,
 } from '../utils/devoirPrimeHelpers';
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -28,6 +31,8 @@ import {
   hasFigureToken,
   getImageItemUrl,
 } from '../utils/figureShortcodes';
+
+const UKIJ_MERDANE_FONT = "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif";
 
 const renderPrimeMath = (txt) => renderWithMath(ensureMathDelimiters(txt || ''));
 
@@ -235,6 +240,8 @@ export default function DevoirPrimeTemplate({
     return Number(sum.toFixed(2));
   }, [exercises]);
 
+  const isArabicDoc = useMemo(() => isArabicPrimeDoc(meta, exercises), [meta, exercises]);
+
   const updateMetaField = (field, value) => {
     hasEditedRef.current = true;
     setMeta(prev => {
@@ -365,8 +372,10 @@ export default function DevoirPrimeTemplate({
     setSolvingQKey(key);
     setErrorMsg('');
     try {
+      const qIsAr = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''} ${q.text || ''}`));
       const results = await solveDevoirPrimeWithAI(ex, {
         level: meta.level || lesson?.level || '2bac_pc_svt',
+        language: qIsAr ? 'ar' : 'fr',
         docTitle: meta.title,
         targetQuestionId: q.id,
       });
@@ -405,9 +414,11 @@ export default function DevoirPrimeTemplate({
       const updated = [...exercises];
       for (let eIdx = 0; eIdx < updated.length; eIdx++) {
         const ex = updated[eIdx];
+        const exIsAr = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''} ${(ex.questions || []).map(x => x.text || '').join(' ')}`));
         setSolvingStatus(`Résolution de ${ex.title || `Exercice ${eIdx + 1}`} (${eIdx + 1}/${updated.length}) en style rédigé détaillé...`);
         const results = await solveDevoirPrimeWithAI(ex, {
           level: meta.level || lesson?.level || '2bac_pc_svt',
+          language: exIsAr ? 'ar' : 'fr',
           docTitle: meta.title,
         });
         if (Array.isArray(results) && results.length > 0) {
@@ -771,6 +782,18 @@ export default function DevoirPrimeTemplate({
                 <option value="handwritten">Style manuscrit italique</option>
               </select>
             </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              <span>Langue / Direction &amp; Police</span>
+              <select
+                value={meta.docLang || 'auto'}
+                onChange={e => updateMetaField('docLang', e.target.value)}
+                style={{ color: '#0f172a', background: '#fff', padding: '0.4rem 0.6rem', borderRadius: '6px' }}
+              >
+                <option value="auto">Détection auto (FR / AR - UKIJ Merdane)</option>
+                <option value="ar">Arabe RTL (خط UKIJ Merdane)</option>
+                <option value="fr">Français LTR</option>
+              </select>
+            </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', gridColumn: '1 / -1', paddingTop: '0.25rem' }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                 <input type="checkbox" checked={meta.showQR} onChange={e => updateMetaField('showQR', e.target.checked)} />
@@ -787,6 +810,7 @@ export default function DevoirPrimeTemplate({
 
       {/* ── FAITHFUL A4 DOCUMENT SHEET PREVIEW ── */}
       <div
+        className={isArabicDoc ? 'dp-rtl-sheet' : 'dp-ltr-sheet'}
         style={{
           width: '100%',
           maxWidth: '860px',
@@ -797,9 +821,18 @@ export default function DevoirPrimeTemplate({
           borderRadius: '10px',
           boxShadow: '0 8px 30px rgba(15, 23, 42, 0.14)',
           border: '1px solid #cbd5e1',
-          fontFamily: "'STIX Two Text', 'Times New Roman', 'Tajawal', serif",
+          fontFamily: isArabicDoc ? UKIJ_MERDANE_FONT : "'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', serif",
         }}
       >
+        <style>{`
+          .dp-rtl-zone .katex, .dp-rtl-sheet [dir="rtl"] .katex {
+            direction: ltr;
+            unicode-bidi: isolate;
+          }
+          .dp-rtl-zone .katex-display {
+            margin: 0.3em 0 !important;
+          }
+        `}</style>
         {/* ── 1. PAGE 1 OFFICIAL COVER HEADER ── */}
         <div style={{ marginBottom: '12px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -807,7 +840,7 @@ export default function DevoirPrimeTemplate({
               <tr>
                 {/* Left: Page Diagonal Box */}
                 <td style={{ width: '96px', border: '1.5px solid #000', padding: 0, verticalAlign: 'top', textAlign: 'center' }}>
-                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', padding: '5px 4px', borderBottom: '1.4px solid #000', background: '#fafafa' }}>
+                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', padding: '5px 4px', borderBottom: '1.4px solid #000', background: '#fafafa' }}>
                     الصفحة
                   </div>
                   <div style={{ position: 'relative', height: '82px', width: '100%' }}>
@@ -821,15 +854,15 @@ export default function DevoirPrimeTemplate({
 
                 {/* Center: Title + Semester + Teacher */}
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '8px 10px', verticalAlign: 'middle' }}>
-                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '21px', fontWeight: 900, lineHeight: 1.2, marginBottom: '3px' }}>
+                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '21px', fontWeight: 900, lineHeight: 1.25, marginBottom: '3px' }}>
                     {meta.title}
                   </div>
                   {meta.isNational && (
-                    <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
+                    <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
                       الامتحان الوطني الموحد لنيل شهادة البكالوريا
                     </div>
                   )}
-                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
+                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
                     – {meta.semester} {meta.academicYear} –
                   </div>
                   {meta.teacher && !meta.teacher.includes('Professeur') ? (
@@ -857,7 +890,7 @@ export default function DevoirPrimeTemplate({
                           />
                         ) : MOROCCO_EMBLEM}
                       </div>
-                      <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '9.5px', lineHeight: 1.25 }}>
+                      <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '9.5px', lineHeight: 1.25 }}>
                         <div style={{ fontWeight: 800, fontSize: '10.5px' }}>{meta.ministryLine1}</div>
                         <div>{meta.ministryLine2}</div>
                         <div style={{ fontWeight: 700, fontSize: '9px', marginTop: '2px' }}>{meta.ministryLine3}</div>
@@ -876,7 +909,7 @@ export default function DevoirPrimeTemplate({
                 <td colSpan={2} style={{ width: '188px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 700, fontSize: '13px' }}>
                   {meta.handle}
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 900, fontSize: '14px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 900, fontSize: '14px' }}>
                   الموضوع
                 </td>
                 <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 800, fontSize: '14px', letterSpacing: '0.5px' }}>
@@ -884,47 +917,53 @@ export default function DevoirPrimeTemplate({
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
+                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 700, fontSize: '13px' }}>
                   {meta.duration}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   مدة الإنجاز
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontSize: '13px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontSize: '13px' }}>
                   {meta.subject}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المادة
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
+                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 700, fontSize: '13px' }}>
                   {meta.coefficient}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المعامل
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 600, fontSize: '12.5px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 600, fontSize: '12.5px' }}>
                   {meta.branch}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   الشعبة والمسلك
                 </td>
               </tr>
             </tbody>
           </table>
 
-          {/* Student Strip (Page 1 only) */}
+          {/* Student Strip (Page 1 only — supports Arabic RTL & French LTR) */}
           {meta.showStudentStrip && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '8px' }}>
+            <table dir={isArabicDoc ? 'rtl' : 'ltr'} style={{ width: '100%', borderCollapse: 'collapse', marginTop: '8px', fontFamily: isArabicDoc ? UKIJ_MERDANE_FONT : 'inherit' }}>
               <tbody>
                 <tr>
-                  <td style={{ width: '120px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 6px', fontSize: '12.5px' }}>Nom et prénom</td>
-                  <td style={{ border: '1.4px solid #000', padding: '4px 8px', color: '#475569', letterSpacing: '1px' }}>....................................................</td>
-                  <td style={{ width: '62px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 6px', fontSize: '12.5px' }}>Classe</td>
-                  <td style={{ width: '125px', border: '1.4px solid #000', padding: '4px 6px', color: '#475569' }}>.......................</td>
-                  <td style={{ width: '36px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 4px', fontSize: '12.5px' }}>N°</td>
-                  <td style={{ width: '54px', border: '1.4px solid #000', padding: '4px 6px', color: '#475569' }}>.......</td>
+                  <td style={{ width: '120px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 6px', fontSize: '12.5px' }}>
+                    {isArabicDoc ? 'الاسم الكامل' : 'Nom et prénom'}
+                  </td>
+                  <td style={{ border: '1.4px solid #000', padding: '4px 8px', color: '#475569', letterSpacing: '1px', textAlign: 'center' }}>....................................................</td>
+                  <td style={{ width: '62px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 6px', fontSize: '12.5px' }}>
+                    {isArabicDoc ? 'القسم' : 'Classe'}
+                  </td>
+                  <td style={{ width: '125px', border: '1.4px solid #000', padding: '4px 6px', color: '#475569', textAlign: 'center' }}>.......................</td>
+                  <td style={{ width: '44px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 4px', fontSize: '12.5px' }}>
+                    {isArabicDoc ? 'الرقم' : 'N°'}
+                  </td>
+                  <td style={{ width: '54px', border: '1.4px solid #000', padding: '4px 6px', color: '#475569', textAlign: 'center' }}>.......</td>
                 </tr>
               </tbody>
             </table>
@@ -943,12 +982,12 @@ export default function DevoirPrimeTemplate({
             Aperçu de l’en-tête répété automatiquement à partir de la page 2 lors de l’impression :
           </div>
           <div style={{ display: 'flex', alignItems: 'stretch', gap: '6px', height: '50px' }}>
-            <div style={{ width: '92px', border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: 'Tajawal, sans-serif' }}>
+            <div style={{ width: '92px', border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: UKIJ_MERDANE_FONT }}>
               <div style={{ fontSize: '11.5px', fontWeight: 800 }}>الصفحة</div>
               <div style={{ width: '65%', height: '1px', background: '#000', margin: '2px 0' }} />
               <div style={{ fontSize: '12px', fontWeight: 800, direction: 'ltr' }}>2 / {estimatedPages}</div>
             </div>
-            <div style={{ flex: 1, border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: 'Tajawal, sans-serif', padding: '2px 8px' }}>
+            <div style={{ flex: 1, border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: UKIJ_MERDANE_FONT, padding: '2px 8px' }}>
               <div style={{ fontSize: '12.5px', fontWeight: 900 }}>
                 {meta.isNational
                   ? `موضوع الامتحان الوطني الموحد للبكالوريا - ${meta.semester} -`
@@ -976,13 +1015,14 @@ export default function DevoirPrimeTemplate({
             const figMap = buildFigureMapFromList([...(ex.figures || []), ...secFigs]);
             const renderedExUrls = new Set();
             const extraPreambleImgs = getUnrenderedImages(ex.preambleImages, ex.preambleImage, renderedExUrls);
+            const isArabicEx = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''}`));
 
             return (
-              <div key={ex.id || eIdx} style={{ marginBottom: '20px' }}>
+              <div key={ex.id || eIdx} className={isArabicEx ? 'dp-rtl-zone' : ''} style={{ marginBottom: '20px', fontFamily: isArabicEx ? UKIJ_MERDANE_FONT : 'inherit' }}>
                 {/* Exercise Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <div style={{ fontSize: '15.5px', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '3px', color: '#000' }}>
-                    {ex.title}{ex.points ? ` (${ex.points} points)` : ''} :
+                <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <div style={{ fontSize: '16px', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px', color: '#000', textAlign: isArabicEx ? 'right' : 'left' }}>
+                    {ex.title}{ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : ''} :
                   </div>
                   {editable && (
                     <button
@@ -1003,13 +1043,13 @@ export default function DevoirPrimeTemplate({
                         gap: '4px',
                       }}
                     >
-                      <Plus size={12} /> Ajouter une question
+                      <Plus size={12} /> {isArabicEx ? 'إضافة سؤال' : 'Ajouter une question'}
                     </button>
                   )}
                 </div>
 
                 {(ex.preamble || extraPreambleImgs.length > 0) && (
-                  <div style={{ fontSize: '13.5px', marginBottom: '8px', lineHeight: 1.5 }}>
+                  <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ fontSize: isArabicEx ? '14.5px' : '13.5px', marginBottom: '8px', lineHeight: 1.6, textAlign: isArabicEx ? 'right' : 'left' }}>
                     {ex.preamble && renderPrimeRichWithFigures(ex.preamble, figMap, renderedExUrls)}
                     {getUnrenderedImages(ex.preambleImages, ex.preambleImage, renderedExUrls).map((img, iIdx) =>
                       renderPrimeFigureNode(img, `pre-img-${eIdx}-${iIdx}`)
@@ -1028,21 +1068,23 @@ export default function DevoirPrimeTemplate({
                   const graphSvg = q.graph ? buildMathGraphSvg(q.graph, { maxWidth: 500, maxHeight: 300 }) : '';
                   const hasSolution = (q.steps && q.steps.length > 0) || Boolean(q.finalBox) || Boolean(graphSvg) || (q.layout === 'two_columns' && ((q.leftSteps && q.leftSteps.length > 0) || (q.rightSteps && q.rightSteps.length > 0)));
                   const renderedQUrls = new Set();
+                  const isArabicQ = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicEx || isArabicPrimeText(`${q.text || ''} ${(q.steps || []).join(' ')}`));
 
                   // Parent Stem Banner (e.g. "2. Calculer les limites suivantes :" before a), b), c) — NO points, NO QR, NO dotted box!)
                   if (q.isStem) {
                     return (
-                      <div key={q.id || key} style={{
+                      <div key={q.id || key} dir={isArabicQ ? 'rtl' : 'ltr'} style={{
                         margin: '10px 0 6px 0',
                         padding: '6px 10px',
-                        borderLeft: '3px solid #1e3a8a',
+                        borderInlineStart: '3px solid #1e3a8a',
                         background: '#f8fafc',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '6px',
+                        fontFamily: isArabicQ ? UKIJ_MERDANE_FONT : 'inherit',
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
-                          <div style={{ fontSize: '14px', fontWeight: 700, color: '#000', lineHeight: 1.45, flex: 1 }}>
+                          <div style={{ fontSize: isArabicQ ? '15px' : '14px', fontWeight: 700, color: '#000', lineHeight: 1.55, flex: 1, textAlign: isArabicQ ? 'right' : 'left' }}>
                             {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${String(q.text || '').replace(/^\s+/, '')}`, figMap, renderedQUrls)}
                             {getUnrenderedImages(q.images, q.image, renderedQUrls).map((img, iIdx) =>
                               renderPrimeFigureNode(img, `stem-img-${eIdx}-${qIdx}-${iIdx}`)
@@ -1104,15 +1146,15 @@ export default function DevoirPrimeTemplate({
                   }
 
                   return (
-                    <div key={q.id || key} style={{ border: '1.4px solid #000', marginBottom: '12px', background: '#fff' }}>
-                      {/* Top Row: Points | Question Statement | QR Code */}
-                      <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1.4px solid #000', minHeight: '54px' }}>
-                        {/* Left Barème Cell */}
+                    <div key={q.id || key} className={isArabicQ ? 'dp-rtl-zone' : ''} style={{ border: '1.4px solid #000', marginBottom: '12px', background: '#fff', fontFamily: isArabicQ ? UKIJ_MERDANE_FONT : 'inherit' }}>
+                      {/* Top Row: Points | Question Statement | QR Code (auto-mirrors cleanly when dir="rtl") */}
+                      <div dir={isArabicQ ? 'rtl' : 'ltr'} style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1.4px solid #000', minHeight: '54px' }}>
+                        {/* Barème Cell */}
                         <div style={{
                           width: '70px',
                           flexShrink: 0,
                           background: '#f1f3f5',
-                          borderRight: '1.3px solid #000',
+                          borderInlineEnd: '1.3px solid #000',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1137,12 +1179,12 @@ export default function DevoirPrimeTemplate({
                                 color: '#000',
                               }}
                             />
-                          ) : (q.points || '1 pt')}
+                          ) : formatDisplayPoints(q.points || '1 pt', isArabicQ)}
                         </div>
 
                         {/* Center Question Statement */}
-                        <div style={{ flex: 1, padding: '8px 12px', display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: '13.5px' }}>
-                          <div style={{ lineHeight: 1.5 }}>
+                        <div style={{ flex: 1, padding: '8px 12px', display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: isArabicQ ? '14.5px' : '13.5px', textAlign: isArabicQ ? 'right' : 'left' }}>
+                          <div style={{ lineHeight: isArabicQ ? 1.7 : 1.5 }}>
                             {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${String(q.text || '').replace(/^\s+/, '')}`, figMap, renderedQUrls)}
                           </div>
                           {getUnrenderedImages(q.images, q.image, renderedQUrls).map((img, iIdx) =>
@@ -1150,14 +1192,14 @@ export default function DevoirPrimeTemplate({
                           )}
                         </div>
 
-                        {/* Right QR Cell */}
+                        {/* QR Cell */}
                         {meta.showQR && (
                           <div
                             style={{
                               width: '70px',
                               flexShrink: 0,
                               background: '#f1f3f5',
-                              borderLeft: '1.3px solid #000',
+                              borderInlineStart: '1.3px solid #000',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -1191,20 +1233,23 @@ export default function DevoirPrimeTemplate({
                           ))}
                         </div>
 
-                        {/* Concise Solution Overlay (ONLY visible when showSolutions === true) */}
+                        {/* Detailed Solution Overlay (ONLY visible when showSolutions === true) */}
                         {showSolutions && hasSolution && (
-                          <div style={{
+                          <div dir={isArabicQ ? 'rtl' : 'ltr'} style={{
                             position: 'relative',
                             zIndex: 2,
                             color: '#1e3a8a',
-                            fontFamily: meta.solutionStyle === 'handwritten' ? "'Kalam', 'Tajawal', cursive" : "'STIX Two Text', 'Times New Roman', 'Tajawal', serif",
-                            fontSize: '13.5px',
+                            fontFamily: meta.solutionStyle === 'handwritten'
+                              ? (isArabicQ ? UKIJ_MERDANE_FONT : "'Kalam', 'UKIJ Merdane', cursive")
+                              : (isArabicQ ? UKIJ_MERDANE_FONT : "'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', serif"),
+                            fontSize: isArabicQ ? '14.5px' : '13.5px',
                             lineHeight: '29px',
                             padding: '2px 4px',
+                            textAlign: isArabicQ ? 'right' : 'left',
                           }}>
                             {q.layout === 'two_columns' ? (
                               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', marginBottom: '6px' }}>
-                                <div style={{ padding: '2px 8px', borderRight: '1.4px solid #0f172a' }}>
+                                <div style={{ padding: '2px 8px', borderInlineEnd: '1.4px solid #0f172a' }}>
                                   {q.leftTitle && <div style={{ fontWeight: 700, textDecoration: 'underline' }}>{renderPrimeRichWithFigures(q.leftTitle, figMap)}</div>}
                                   {(q.leftSteps || []).map((st, sIdx) => (
                                     <div key={sIdx}>{renderPrimeRichWithFigures(st, figMap)}</div>

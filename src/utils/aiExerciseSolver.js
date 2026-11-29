@@ -734,7 +734,7 @@ function parsePrimeJsonArray(rawText) {
 export async function solveDevoirPrimeWithAI(exercise, metadata = {}) {
   const {
     level = '2bac_pc_svt',
-    language = 'fr',
+    language = 'auto',
     targetQuestionId = null,
     docTitle = 'Devoir Surveillé',
   } = metadata;
@@ -749,7 +749,7 @@ export async function solveDevoirPrimeWithAI(exercise, metadata = {}) {
       currentStemText = `${q.number ? `${q.number} ` : ''}${q.text || ''}`.trim();
       return { ...q, _parentStem: '' };
     }
-    const isSubLetter = /^[a-z]\s*[.)]$/i.test(String(q.number || '').trim());
+    const isSubLetter = /^[a-zأبجدهـوزحط]\s*[.)]$/i.test(String(q.number || '').trim());
     if (!isSubLetter) currentStemText = '';
     return { ...q, _parentStem: isSubLetter ? currentStemText : '' };
   });
@@ -770,8 +770,11 @@ export async function solveDevoirPrimeWithAI(exercise, metadata = {}) {
     : [];
 
   const isAr = language === 'ar' || (
-    /[\u0600-\u06FF]/.test(questionsToSolve.map(q => q.text).join(' ')) &&
-    !/montrer|calculer|d[ée]terminer|r[ée]soudre|[ée]tudier|soit/i.test(questionsToSolve.map(q => q.text).join(' '))
+    language !== 'fr' && (
+      normLevel.includes('arts') ||
+      (/[\u0600-\u06FF]/.test(`${exercise?.title || ''} ${exercise?.preamble || ''} ${questionsToSolve.map(q => q.text).join(' ')}`) &&
+      !/montrer|calculer|d[ée]terminer|r[ée]soudre|[ée]tudier|soit/i.test(questionsToSolve.map(q => q.text).join(' ')))
+    )
   );
 
   const combinedText = `${exercise?.title || ''} ${exercise?.preamble || ''} ${enrichedQuestions.map(q => `${q._parentStem} ${q.text}`).join(' ')}`;

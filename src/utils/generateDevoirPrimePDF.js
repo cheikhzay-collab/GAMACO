@@ -13,6 +13,9 @@ import {
   normalizeToDevoirPrimeExercises,
   buildQuestionQrPayload,
   ensureMathDelimiters,
+  isArabicPrimeDoc,
+  isArabicPrimeText,
+  formatDisplayPoints,
 } from './devoirPrimeHelpers.js';
 import {
   buildFigureMapFromList,
@@ -124,7 +127,7 @@ const MOROCCO_EMBLEM_SVG = `
 /**
  * Generates the Page 1 Official Cover Header HTML.
  */
-function buildPage1CoverHeaderHtml(meta) {
+function buildPage1CoverHeaderHtml(meta, isArabicDoc = false) {
   return `
   <div class="dp-cover-header">
     <table class="dp-cover-table">
@@ -180,14 +183,14 @@ function buildPage1CoverHeaderHtml(meta) {
     </table>
 
     ${meta.showStudentStrip ? `
-    <table class="dp-student-strip">
+    <table class="dp-student-strip ${isArabicDoc ? 'dp-rtl' : ''}" dir="${isArabicDoc ? 'rtl' : 'ltr'}">
       <tbody>
         <tr>
-          <td class="dp-st-lbl" style="width: 118px;">Nom et prénom</td>
+          <td class="dp-st-lbl" style="width: 118px;">${isArabicDoc ? 'الاسم الكامل' : 'Nom et prénom'}</td>
           <td class="dp-st-dots">................................................................</td>
-          <td class="dp-st-lbl" style="width: 62px;">Classe</td>
+          <td class="dp-st-lbl" style="width: 62px;">${isArabicDoc ? 'القسم' : 'Classe'}</td>
           <td class="dp-st-dots" style="width: 130px;">.........................</td>
-          <td class="dp-st-lbl" style="width: 36px;">N°</td>
+          <td class="dp-st-lbl" style="width: 44px;">${isArabicDoc ? 'الرقم' : 'N°'}</td>
           <td class="dp-st-dots" style="width: 55px;">........</td>
         </tr>
       </tbody>
@@ -234,7 +237,7 @@ function buildDottedLinesHtml(linesCount) {
 /**
  * Renders the concise solution overlay inside a question's answer zone.
  */
-function buildSolutionOverlayHtml(q, solutionStyle, figMap = null) {
+function buildSolutionOverlayHtml(q, solutionStyle, figMap = null, isArabicQ = false) {
   const hasSingle = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox);
   const hasTwoCols = q.layout === 'two_columns' && (
     (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) ||
@@ -248,14 +251,15 @@ function buildSolutionOverlayHtml(q, solutionStyle, figMap = null) {
     ? `<div class="dp-sol-graph" style="display:flex;justify-content:center;margin:6px 0;">${graphSvgHtml}</div>`
     : '';
 
-  const styleCls = solutionStyle === 'handwritten' ? 'dp-sol-handwritten' : 'dp-sol-clean';
+  const styleCls = `${solutionStyle === 'handwritten' ? 'dp-sol-handwritten' : 'dp-sol-clean'}${isArabicQ ? ' dp-rtl' : ''}`;
+  const dirAttr = isArabicQ ? 'dir="rtl"' : 'dir="ltr"';
 
   if (hasTwoCols) {
     const leftLines = (q.leftSteps || []).map(st => `<div class="dp-sol-line">${formatRichHtmlWithFigures(st, figMap)}</div>`).join('');
     const rightLines = (q.rightSteps || []).map(st => `<div class="dp-sol-line">${formatRichHtmlWithFigures(st, figMap)}</div>`).join('');
 
     return `
-    <div class="dp-solution-overlay ${styleCls}">
+    <div class="dp-solution-overlay ${styleCls}" ${dirAttr}>
       <div class="dp-sol-two-cols">
         <div class="dp-sol-col dp-sol-col-left">
           ${q.leftTitle ? `<div class="dp-sol-col-title">${formatRichHtmlWithFigures(q.leftTitle, figMap)}</div>` : ''}
@@ -275,7 +279,7 @@ function buildSolutionOverlayHtml(q, solutionStyle, figMap = null) {
 
   const linesHtml = (q.steps || []).map(st => `<div class="dp-sol-line">${formatRichHtmlWithFigures(st, figMap)}</div>`).join('');
   return `
-  <div class="dp-solution-overlay ${styleCls}">
+  <div class="dp-solution-overlay ${styleCls}" ${dirAttr}>
     ${linesHtml}
     ${graphBlockHtml}
     ${q.finalBox ? `<div class="dp-final-box-row"><span class="dp-final-box">${formatRichHtmlWithFigures(q.finalBox, figMap)}</span></div>` : ''}
@@ -292,6 +296,8 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
   };
   const exercises = options.exercisesOverride || normalizeToDevoirPrimeExercises(lesson);
   const initialShowSolutions = options.showSolutions !== undefined ? Boolean(options.showSolutions) : true;
+  const isArabicDoc = isArabicPrimeDoc(meta, exercises);
+  const fontOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
 
   // Generate real QR codes for every question if enabled
   const qrMap = {};
@@ -323,9 +329,10 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
     const preambleHtml = ex.preamble ? formatRichHtmlWithFigures(ex.preamble, figMap, exRenderedUrls, 'dp-ex-img') : '';
     const extraPreambleImgHtml = renderExtraPdfImagesHtml(ex.preambleImages, ex.preambleImage, exRenderedUrls, 'dp-ex-img');
 
-    const ptsLabel = ex.points ? ` (${ex.points} points)` : '';
+    const isArabicEx = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''}`));
+    const ptsLabel = ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : '';
     flowBlocksHtml.push(`
-      <div class="dp-flow-item dp-ex-heading-block" data-keep-with-next="true">
+      <div class="dp-flow-item dp-ex-heading-block ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}" data-keep-with-next="true">
         <div class="dp-ex-title">${escapeHtml(ex.title)}${escapeHtml(ptsLabel)} :</div>
         ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
         ${extraPreambleImgHtml}
@@ -334,11 +341,12 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
 
     (ex.questions || []).forEach((q, qIdx) => {
       const qRenderedUrls = new Set();
+      const isArabicQ = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicEx || isArabicPrimeText(`${q.text || ''} ${(q.steps || []).join(' ')}`));
       if (q.isStem) {
         const stemTextHtml = formatRichHtmlWithFigures((q.text || '').replace(/^\s+/, ''), figMap, qRenderedUrls, 'dp-q-img');
         const extraStemImgHtml = renderExtraPdfImagesHtml(q.images, q.image, qRenderedUrls, 'dp-q-img');
         flowBlocksHtml.push(`
-          <div class="dp-flow-item dp-stem-block" data-keep-with-next="true">
+          <div class="dp-flow-item dp-stem-block ${isArabicQ ? 'dp-rtl' : ''}" dir="${isArabicQ ? 'rtl' : 'ltr'}" data-keep-with-next="true">
             <div><span class="dp-q-num">${escapeHtml(q.number || '')}</span> <span class="dp-q-text">${stemTextHtml}</span></div>
             ${extraStemImgHtml}
           </div>
@@ -347,7 +355,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       }
 
       const qrDataUrl = qrMap[`${eIdx}_${qIdx}`] || '';
-      const solHtml = buildSolutionOverlayHtml(q, meta.solutionStyle, figMap);
+      const solHtml = buildSolutionOverlayHtml(q, meta.solutionStyle, figMap, isArabicQ);
       const initialLines = Math.max(1, Math.min(24, Number(q.linesCount) || 5));
       const dottedHtml = buildDottedLinesHtml(initialLines);
       const minHeightPx = initialLines * 29 + 14;
@@ -355,9 +363,9 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       const extraQImgHtml = renderExtraPdfImagesHtml(q.images, q.image, qRenderedUrls, 'dp-q-img');
 
       flowBlocksHtml.push(`
-        <div class="dp-flow-item dp-q-card">
-          <div class="dp-q-header">
-            <div class="dp-q-pts">${escapeHtml(q.points || '1 pt')}</div>
+        <div class="dp-flow-item dp-q-card ${isArabicQ ? 'dp-rtl' : ''}">
+          <div class="dp-q-header" dir="${isArabicQ ? 'rtl' : 'ltr'}">
+            <div class="dp-q-pts">${escapeHtml(formatDisplayPoints(q.points || '1 pt', isArabicQ))}</div>
             <div class="dp-q-statement">
               <div class="dp-q-statement-body"><span class="dp-q-num">${escapeHtml(q.number || `${qIdx + 1}.`)}</span> <span class="dp-q-text">${qTextHtml}</span></div>
               ${extraQImgHtml}
@@ -381,11 +389,11 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
     });
   });
 
-  const coverHeaderHtml = buildPage1CoverHeaderHtml(meta);
+  const coverHeaderHtml = buildPage1CoverHeaderHtml(meta, isArabicDoc);
   const runningHeaderHtml = buildRunningHeaderTemplateHtml(meta);
 
   return `<!DOCTYPE html>
-<html lang="fr" dir="ltr">
+<html lang="${isArabicDoc ? 'ar' : 'fr'}" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <title>DEVOIR PRIME — ${escapeHtml(meta.title)}</title>
@@ -396,6 +404,20 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <style>
+    @font-face {
+      font-family: 'UKIJ Merdane';
+      src: local('UKIJ Merdane'), local('UKIJMerdane'), url('${fontOrigin}/fonts/UKIJMerdaneRegular.ttf') format('truetype');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'UKIJMerdaneRegular';
+      src: local('UKIJ Merdane'), local('UKIJMerdane'), url('${fontOrigin}/fonts/UKIJMerdaneRegular.ttf') format('truetype');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
     @page {
       size: A4 portrait;
       margin: 0;
@@ -411,10 +433,23 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       margin: 0;
       padding: 0;
       background: #e2e8f0;
-      font-family: 'STIX Two Text', 'Times New Roman', 'Tajawal', serif;
+      font-family: ${isArabicDoc ? "'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', 'STIX Two Text', serif" : "'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', 'Tajawal', serif"};
       color: #000;
       font-size: 13.5px;
       line-height: 1.45;
+    }
+
+    .dp-rtl, .dp-rtl * {
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', 'STIX Two Text', serif;
+    }
+    .dp-rtl .katex, .dp-rtl .katex * {
+      font-family: KaTeX_Main, KaTeX_Math, 'STIX Two Text', serif !important;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    .dp-rtl {
+      direction: rtl;
+      text-align: right;
     }
 
     /* Floating Print Toolbar (Screen only) */
@@ -534,7 +569,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       vertical-align: top !important;
     }
     .dp-page-diag-top {
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       font-weight: 800;
       font-size: 13px;
       padding: 5px 4px;
@@ -571,15 +606,15 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       padding: 8px 10px;
     }
     .dp-cover-title {
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       font-size: 22px;
       font-weight: 900;
       color: #000;
-      line-height: 1.2;
+      line-height: 1.25;
       margin-bottom: 4px;
     }
     .dp-cover-session {
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       font-size: 15px;
       font-weight: 800;
       color: #000;
@@ -602,7 +637,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       margin-bottom: 2px;
     }
     .dp-ministry-text {
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       font-size: 9.5px;
       line-height: 1.25;
       color: #000;
@@ -618,7 +653,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       border: 1.5px solid #000;
       text-align: center;
       padding: 4px 8px;
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       font-size: 13px;
       vertical-align: middle;
     }
@@ -681,7 +716,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       padding: 2px 4px;
     }
     .dp-rh-page-lbl { font-size: 12px; font-weight: 800; line-height: 1.1; }
@@ -697,7 +732,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       align-items: center;
       justify-content: center;
       text-align: center;
-      font-family: 'Tajawal', sans-serif;
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
       padding: 3px 10px;
     }
     .dp-rh-line1 { font-size: 13px; font-weight: 900; color: #000; line-height: 1.25; }
@@ -761,7 +796,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       width: 68px;
       flex-shrink: 0;
       background: #f1f3f5;
-      border-right: 1.3px solid #000;
+      border-inline-end: 1.3px solid #000;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -781,13 +816,13 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
     }
     .dp-q-num {
       font-weight: 700;
-      margin-right: 4px;
+      margin-inline-end: 4px;
     }
     .dp-q-qr {
       width: 68px;
       flex-shrink: 0;
       background: #f1f3f5;
-      border-left: 1.3px solid #000;
+      border-inline-start: 1.3px solid #000;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -812,7 +847,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       font-size: 14px;
       font-weight: 700;
       color: #000;
-      border-left: 3px solid #1e3a8a;
+      border-inline-start: 3px solid #1e3a8a;
       background: #f8fafc;
     }
 
@@ -853,16 +888,24 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       padding: 2px 4px;
     }
     .dp-sol-clean {
-      font-family: 'STIX Two Text', 'Times New Roman', 'Tajawal', serif;
+      font-family: 'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', 'Tajawal', serif;
       font-size: 13.5px;
       line-height: 29px;
       font-weight: 500;
     }
+    .dp-sol-clean.dp-rtl {
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', 'STIX Two Text', serif;
+      font-size: 14.5px;
+    }
     .dp-sol-handwritten {
-      font-family: 'Kalam', 'Tajawal', cursive;
+      font-family: 'Kalam', 'UKIJ Merdane', 'Tajawal', cursive;
       font-size: 14px;
       line-height: 29px;
       font-weight: 400;
+    }
+    .dp-sol-handwritten.dp-rtl {
+      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', serif;
+      font-size: 14.5px;
     }
     .dp-sol-line {
       margin: 0;
@@ -884,7 +927,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       padding: 2px 8px;
     }
     .dp-sol-col-left {
-      border-right: 1.4px solid #0f172a;
+      border-inline-end: 1.4px solid #0f172a;
     }
     .dp-sol-col-title {
       font-weight: 700;

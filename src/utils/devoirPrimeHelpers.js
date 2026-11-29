@@ -267,9 +267,92 @@ export function getDefaultDevoirPrimeMeta(lesson = {}, settings = {}) {
     showQR: savedMeta.showQR !== undefined ? Boolean(savedMeta.showQR) : true,
     showStudentStrip: savedMeta.showStudentStrip !== undefined ? Boolean(savedMeta.showStudentStrip) : true,
     solutionStyle: savedMeta.solutionStyle || 'clean_math', // 'clean_math' | 'handwritten'
+    docLang: savedMeta.docLang || 'auto', // 'auto' | 'ar' | 'fr'
     isNational,
     level,
   };
+}
+
+/**
+ * Checks whether a text string or exercise is predominantly Arabic (RTL).
+ */
+export function isArabicPrimeText(str = '') {
+  if (!str || typeof str !== 'string') return false;
+  const hasArabic = /[\u0600-\u06FF]/.test(str);
+  if (!hasArabic) return false;
+  // Ignore pure French BIOF texts that happen to not contain Arabic prose sentences
+  const arCount = (str.match(/[\u0600-\u06FF]/g) || []).length;
+  const frMathVerbs = /\b(?:montrer|calculer|d[ée]terminer|r[ée]soudre|[ée]tudier|v[ée]rifier|d[ée]duire|construire|tracer|on\s+consid[èe]re|soit\s+la\s+fonction)\b/i.test(str);
+  if (frMathVerbs && arCount < 12) return false;
+  return arCount >= 2;
+}
+
+/**
+ * Determines if the overall DEVOIR PRIME document is in Arabic.
+ */
+export function isArabicPrimeDoc(meta = {}, exercises = []) {
+  if (meta?.docLang === 'ar') return true;
+  if (meta?.docLang === 'fr') return false;
+  const level = String(meta?.level || '').toLowerCase();
+  if (level.includes('arts')) return true;
+  const sampleText = (exercises || [])
+    .slice(0, 3)
+    .map(ex => `${ex.title || ''} ${ex.preamble || ''} ${(ex.questions || []).slice(0, 4).map(q => q.text || '').join(' ')}`)
+    .join(' ');
+  if (sampleText.trim()) {
+    return isArabicPrimeText(sampleText);
+  }
+  return isArabicPrimeText(`${meta?.title || ''} ${meta?.branch || ''}`);
+}
+
+/**
+ * Formats question points badge for display according to language (Arabic "ن" vs French "pt").
+ */
+export function formatDisplayPoints(ptsStr = '1 pt', isAr = false) {
+  const raw = String(ptsStr || (isAr ? '1 ن' : '1 pt')).trim();
+  if (!isAr) return raw;
+  return raw.replace(/\bpts?\b/gi, 'ن').replace(/\bpoints?\b/gi, 'نقط');
+}
+
+/**
+ * Repairs common JSON/control-character corruptions inside LaTeX strings
+ * (e.g. `\n` splitting `\not\subset` into `\n` + `ot\subset`, or `otin` instead of `\notin`),
+ * and converts short inline `$$...$$` inside mixed prose lines into single `$...$`.
+ */
+export function repairCorruptedLatex(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let s = raw
+    .replace(/\r\n/g, '\n')
+    // Repair literal newline or escaped \n that ate the `\n` of `\not` or `\notin`
+    .replace(/(\$\$|\$[^$]*?)(?:\n|\\n)\s*otin\b/g, '$1\\notin')
+    .replace(/(\$\$|\$[^$]*?)(?:\n|\\n)\s*ot(?=\s*(?:\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)|[=<>]))/g, '$1\\not')
+    .replace(/(?:\n|\\n)\s*ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, ' \\not')
+    // Repair bare `ot\subset` or `otin` where backslash+n got stripped before save
+    .replace(/(?<![a-zA-Z\\])ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, '\\not')
+    .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
+    // Repair literal tab/CR/formfeed/backspace that ate \t, \r, \f, \b in \times, \text, \rightarrow, \frac, \begin, \boxed
+    .replace(/\t(?=(?:imes|ext|an|heta|au|o|frac)\b)/g, '\\t')
+    .replace(/\r(?=(?:ight|ho|angle|ceil|floor))/g, '\\r')
+    .replace(/\f(?=(?:rac|orall)\b)/g, '\\f')
+    .replace(/\x08(?=(?:egin|ar|ig|oxed|eta)\b)/g, '\\b');
+
+  // If a single line contains prose AND short inline `$$expr$$` (not array/cases/aligned), downgrade `$$` -> `$` so it doesn't break onto a centered block line!
+  s = s
+    .split('\n')
+    .map((line) => {
+      if (!line.includes('$$')) return line;
+      const stripped = line.replace(/\$\$[\s\S]*?\$\$/g, '').trim();
+      if (!stripped) return line; // standalone display equation line
+      return line.replace(/\$\$([^$\n]+?)\$\$/g, (full, inner) => {
+        if (/\\begin\{(?:array|cases|aligned|matrix|pmatrix|vmatrix|gather|split)\}/.test(inner)) {
+          return full;
+        }
+        return `$${inner.trim()}$`;
+      });
+    })
+    .join('\n');
+
+  return s;
 }
 
 /**
@@ -277,13 +360,15 @@ export function getDefaultDevoirPrimeMeta(lesson = {}, settings = {}) {
  */
 export function cleanPrimeText(str) {
   if (!str || typeof str !== 'string') return '';
-  const parts = str.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
+  const repaired = repairCorruptedLatex(str);
+  const parts = repaired.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
   return parts
     .map((part, idx) => {
       if (idx % 2 === 1) {
         return part
           .replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n')
-          .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ');
+          .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
+          .replace(/(?<![a-zA-Z\\])ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, '\\not');
       }
       return part
         .replace(/\\n/g, '\n')
@@ -356,7 +441,7 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
 
   const pointsRegex = /\(\s*(\d+(?:[.,]\d+)?)\s*(?:pts?|points?|ن|نقطة|نقط)\s*\)/i;
   const leadingPtsRegex = /^[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:pts?|points?|ن)?\s*[\)\]]\s*/i;
-  const qStartRegex = /^(\d+\s*[.)]\s*[a-z]\s*[.)]|\d+\s*[.)]|[a-z]\s*[.)]|I+\s*[.)])\s*/i;
+  const qStartRegex = /^(\d+\s*[.)]\s*[a-zأبجدهـوزحط]\s*[.)]|\d+\s*[.)]|[a-zأبجدهـوزحط]\s*[.)]|I+\s*[.)])\s*/i;
 
   let preambleLines = [];
   let questions = [];
@@ -499,8 +584,8 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
   const isSubQuestionAfterParent = (parentNum = '', nextNum = '') => {
     const pDigit = String(parentNum).replace(/[^\d]/g, '');
     const nTrim = String(nextNum).trim();
-    if (/^[a-z]\s*[.)]$/i.test(nTrim)) return true;
-    if (pDigit && new RegExp(`^${pDigit}\\s*[.)]\\s*[a-z]\\s*[.)]?$`, 'i').test(nTrim)) return true;
+    if (/^[a-zأبجدهـوزحط]\s*[.)]$/i.test(nTrim)) return true;
+    if (pDigit && new RegExp(`^${pDigit}\\s*[.)]\\s*[a-zأبجدهـوزحط]\\s*[.)]?$`, 'i').test(nTrim)) return true;
     return false;
   };
   const looksLikeStemIntro = (txt = '') => {
@@ -605,19 +690,19 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
             return {
               id: q.id || `dp-ex${eIdx + 1}-q${qIdx + 1}`,
               number: q.number || `${qIdx + 1}.`,
-              text: q.text || '',
+              text: repairCorruptedLatex(q.text || ''),
               isStem: Boolean(q.isStem),
               points: q.isStem ? '' : (q.points || '1 pt'),
               linesCount: q.isStem ? 0 : (Number(q.linesCount) || estimateDottedLines(q.points, q.text)),
               layout: q.layout === 'two_columns' ? 'two_columns' : 'single',
-              steps: Array.isArray(q.steps) ? q.steps : (q.solution ? String(q.solution).split('\n').filter(Boolean) : []),
-              finalBox: q.finalBox || '',
-              leftTitle: q.leftTitle || '',
-              leftSteps: Array.isArray(q.leftSteps) ? q.leftSteps : [],
-              leftConclusion: q.leftConclusion || '',
-              rightTitle: q.rightTitle || '',
-              rightSteps: Array.isArray(q.rightSteps) ? q.rightSteps : [],
-              rightConclusion: q.rightConclusion || '',
+              steps: Array.isArray(q.steps) ? q.steps.map(s => repairCorruptedLatex(String(s || ''))) : (q.solution ? repairCorruptedLatex(String(q.solution)).split('\n').filter(Boolean) : []),
+              finalBox: repairCorruptedLatex(q.finalBox || ''),
+              leftTitle: repairCorruptedLatex(q.leftTitle || ''),
+              leftSteps: Array.isArray(q.leftSteps) ? q.leftSteps.map(s => repairCorruptedLatex(String(s || ''))) : [],
+              leftConclusion: repairCorruptedLatex(q.leftConclusion || ''),
+              rightTitle: repairCorruptedLatex(q.rightTitle || ''),
+              rightSteps: Array.isArray(q.rightSteps) ? q.rightSteps.map(s => repairCorruptedLatex(String(s || ''))) : [],
+              rightConclusion: repairCorruptedLatex(q.rightConclusion || ''),
               graph: normalizeGraphSpec(q.graph),
               qrUrl: q.qrUrl || '',
               image: qImgs[0]?.url || q.image || null,
@@ -632,7 +717,7 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
         id: ex.id || `dp-ex-${eIdx + 1}`,
         title: ex.title || `Exercice ${eIdx + 1}`,
         points: ex.points !== undefined && ex.points !== null ? String(ex.points) : '',
-        preamble: ex.preamble || '',
+        preamble: repairCorruptedLatex(ex.preamble || ''),
         preambleImage: distributed.preambleImages[0]?.url || ex.preambleImage || null,
         preambleImages: distributed.preambleImages,
         figures: mergedFigures,
@@ -849,7 +934,7 @@ function wrapBareLatexInTextSegment(segment) {
  */
 export function ensureMathDelimiters(raw) {
   if (!raw || typeof raw !== 'string') return '';
-  let s = raw
+  let s = repairCorruptedLatex(raw)
     // Fix over-escaped backslashes like \\dfrac, \\overrightarrow, \\parallel
     .replace(/\\\\([a-zA-Z{}])/g, '\\$1')
     // Normalize \( ... \) and \[ ... \] to $ ... $ and $$ ... $$
