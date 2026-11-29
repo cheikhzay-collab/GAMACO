@@ -519,13 +519,14 @@ export const autoRepairMathText = (text) => {
 
   // 4. Repair common corrupted LaTeX commands
   res = res
-    .replace(/(?<![a-zA-Z\\])ight\b/g, '\\right')
-    .replace(/(?<!\\)right\b/g, '\\right')
-    .replace(/(?<!\\)left\b/g, '\\left')
+    .replace(/(?<![a-zA-Z\\])ight(?=[(\[{\\|.])/g, '\\right')
+    .replace(/(?<!\\)right(?=\s*[(\[{\\|.])/g, '\\right')
+    .replace(/(?<!\\)left(?=\s*[(\[{\\|.])/g, '\\left')
     .replace(/(?<![a-zA-Z\\])frac\{/g, '\\frac{')
     .replace(/(?<![a-zA-Z\\])dfrac\{/g, '\\dfrac{')
     .replace(/(?<![a-zA-Z\\])rac\{/g, '\\frac{')
     .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
+    .replace(/(?<![a-zA-Z\\])ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, '\\not')
     .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${l}`)
     .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${l}`)
     .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${l}`)

@@ -10,7 +10,7 @@ import {
   Image as ImageIcon, Crop, Upload, Sigma, AlertTriangle,
   AlignLeft, AlignCenter, AlignRight, Heading
 } from 'lucide-react';
-import { renderWithMath, autoRepairMathText } from '../../utils/mathRenderer';
+import { renderWithMath, autoRepairMathText, repairMathExpression, wrapStandaloneLatexCommands } from '../../utils/mathRenderer';
 import { ensureMathDelimiters } from '../../utils/devoirPrimeHelpers';
 import { validateExercisePoints } from '../../utils/scoreBalancingValidator';
 import {
@@ -177,6 +177,7 @@ export default function LessonSectionSplitEditor({
   );
   const [uploadingImg, setUploadingImg] = useState(false);
   const [copiedToken, setCopiedToken] = useState('');
+  const [repairFeedback, setRepairFeedback] = useState(null); // null | 'fixed' | 'clean'
 
   const menuRef = useRef(null);
   const contentRef = useRef(null);
@@ -278,12 +279,83 @@ export default function LessonSectionSplitEditor({
 
   const pointsCheck = section.type === 'exercise' ? validateExercisePoints(section) : null;
 
+  const runFullLatexRepair = (inputText) => {
+    if (!inputText || typeof inputText !== 'string') return '';
+    let s = inputText
+      // Rejoin markdown italic annotations split across lines like `$ *\n(Indication : ...)*`
+      .replace(/\*\s*\r?\n\s*(\([^*\n]+\)\*)/g, '*$1')
+      // Normalize \[...\] and \(...\) delimiters
+      .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
+      .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$');
+
+    s = autoRepairMathText(s);
+    s = ensureMathDelimiters(s);
+    s = wrapStandaloneLatexCommands(s);
+
+    // Inside existing $...$ blocks, repair missing backslashes & plain expressions (sqrt(...), ^(2), etc.)
+    const parts = s.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
+    s = parts
+      .map((part, idx) => {
+        if (idx % 2 !== 1) return part;
+        const isBlock = part.startsWith('$$') && part.endsWith('$$') && part.length >= 4;
+        const inner = isBlock ? part.slice(2, -2) : part.slice(1, -1);
+        // Skip prose-like math or environments with \begin{array}/\text if complex
+        if (/\\begin\{/.test(inner)) return part;
+        const repairedInner = repairMathExpression(inner);
+        return isBlock ? `$$${repairedInner}$$` : `$${repairedInner}$`;
+      })
+      .join('');
+
+    // Wrap French mathematical intervals left outside $...$ (e.g. ]0, +\infty[ or [a, b])
+    s = s
+      .split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g)
+      .map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        return part.replace(/(?<![$\w\\])([\]\[][^$\n,;]{1,28}[,;]\s*[^$\n,;]{1,28}[\]\[])(?![$\w\\])/g, (m, interval) => {
+          if (/[a-zA-ZÀ-ÿ]{4,}/.test(interval.replace(/infty/g, ''))) return m;
+          return `$${interval.trim()}$`;
+        });
+      })
+      .join('');
+
+    return s;
+  };
+
   const handleRepairLatex = () => {
-    const fixedContent = ensureMathDelimiters(autoRepairMathText(section.content || ''));
-    onUpdateSection(secIdx, 'content', fixedContent);
-    if (section.solution) {
-      const fixedSol = ensureMathDelimiters(autoRepairMathText(section.solution));
-      onUpdateSection(secIdx, 'solution', fixedSol);
+    try {
+      const origContent = section.content || '';
+      const fixedContent = runFullLatexRepair(origContent);
+      let changed = fixedContent !== origContent;
+      if (fixedContent !== origContent) {
+        onUpdateSection(secIdx, 'content', fixedContent);
+      }
+
+      if (section.solution) {
+        const fixedSol = runFullLatexRepair(section.solution);
+        if (fixedSol !== section.solution) {
+          onUpdateSection(secIdx, 'solution', fixedSol);
+          changed = true;
+        }
+      }
+
+      if (Array.isArray(section.items) && section.items.length > 0 && onUpdateItem) {
+        section.items.forEach((it, itemIdx) => {
+          if (typeof it === 'object' && it && it.type !== 'image' && it.type !== 'table' && typeof it.text === 'string') {
+            const fixedItem = runFullLatexRepair(it.text);
+            if (fixedItem !== it.text) {
+              onUpdateItem(secIdx, itemIdx, 'text', fixedItem);
+              changed = true;
+            }
+          }
+        });
+      }
+
+      setRepairFeedback(changed ? 'fixed' : 'clean');
+      setTimeout(() => setRepairFeedback(prev => (prev ? null : prev)), 2500);
+    } catch (err) {
+      console.error('[Corriger LaTeX] Error:', err);
+      setRepairFeedback('clean');
+      setTimeout(() => setRepairFeedback(null), 2500);
     }
   };
 
@@ -754,24 +826,43 @@ export default function LessonSectionSplitEditor({
 
               <button
                 type="button"
+                onMouseDown={e => e.preventDefault()}
                 onClick={handleRepairLatex}
                 style={{
                   marginLeft: 'auto',
                   padding: '0.18rem 0.5rem',
                   borderRadius: '6px',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  color: '#059669',
+                  border: repairFeedback === 'fixed'
+                    ? '1px solid #059669'
+                    : repairFeedback === 'clean'
+                      ? '1px solid #0284c7'
+                      : '1px solid rgba(16, 185, 129, 0.35)',
+                  background: repairFeedback === 'fixed'
+                    ? '#10b981'
+                    : repairFeedback === 'clean'
+                      ? '#e0f2fe'
+                      : 'rgba(16, 185, 129, 0.1)',
+                  color: repairFeedback === 'fixed'
+                    ? '#ffffff'
+                    : repairFeedback === 'clean'
+                      ? '#0369a1'
+                      : '#059669',
                   fontSize: '0.72rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '3px',
+                  transition: 'all 0.15s ease',
                 }}
                 title="Réparation automatique des formules LaTeX, fractions et racines"
               >
-                <Wand2 size={11} /> Corriger LaTeX
+                <Wand2 size={11} />
+                {repairFeedback === 'fixed'
+                  ? 'Corrigé ✓'
+                  : repairFeedback === 'clean'
+                    ? 'LaTeX conforme ✓'
+                    : 'Corriger LaTeX'}
               </button>
             </div>
 
