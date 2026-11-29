@@ -186,3 +186,57 @@ export const mapLegacySchoolToLevel = (sch) => {
   }
   return normalizeLevel(sch);
 };
+
+const LEVEL_CODE_RE = /^(?:common_core(?:_sci|_arts)?|1bac(?:_sci|_sm|_arts)?|2bac(?:_sm|_pc_svt|_pc|_svt|_arts)?|tc(?:_?sci|_?arts|s|a)?|tronc_commun(?:_sci|_arts)?)$/i;
+
+/**
+ * Sanitizes a single filename/document-title segment for safe OS saving.
+ */
+export const sanitizeFilenamePart = (value) => {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/\$+/g, '')
+    .replace(/[\/\\]+/g, '-')
+    .replace(/[:*?"<>|]/g, '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+/**
+ * Resolves a class/level key or readable label cleanly for PDF titles/filenames.
+ */
+export const formatFilenameLevel = (rawLevel, isArabic = false) => {
+  const cleaned = sanitizeFilenamePart(rawLevel);
+  if (!cleaned) return '';
+  const asKey = cleaned.toLowerCase().replace(/[\s-]+/g, '_');
+  if (LEVEL_CODE_RE.test(asKey)) {
+    return sanitizeFilenamePart(getLevelDisplayName(normalizeLevel(asKey), isArabic));
+  }
+  return cleaned;
+};
+
+/**
+ * Builds a standardized document/PDF title: "[Class/Level] - [File Type] - [Title]".
+ * Browsers use HTML <title> as the default Save-as-PDF filename.
+ */
+export const buildPdfDocumentTitle = ({
+  level = '',
+  docType = '',
+  title = '',
+  isArabic = false,
+  fallbackLevel = '',
+  fallbackDocType = '',
+  fallbackTitle = 'Document',
+} = {}) => {
+  const levelPart = formatFilenameLevel(level, isArabic) || formatFilenameLevel(fallbackLevel, isArabic);
+  const typePart = sanitizeFilenamePart(docType) || sanitizeFilenamePart(fallbackDocType);
+  const titlePart = sanitizeFilenamePart(title) || sanitizeFilenamePart(fallbackTitle);
+
+  const parts = [];
+  if (levelPart) parts.push(levelPart);
+  if (typePart) parts.push(typePart);
+  if (titlePart) parts.push(titlePart);
+
+  return parts.join(' - ') || sanitizeFilenamePart(fallbackTitle) || 'Document';
+};

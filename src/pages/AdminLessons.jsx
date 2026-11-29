@@ -17,7 +17,7 @@ import {
 import TranslateModal from '../components/TranslateModal';
 import LessonBulkEditModal from '../components/LessonBulkEditModal';
 import { renderWithMath } from '../utils/mathRenderer';
-import { normalizeLevel } from '../utils/levelHelpers';
+import { normalizeLevel, buildPdfDocumentTitle } from '../utils/levelHelpers';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -664,7 +664,12 @@ ${sectionsContentText}
     a.href = url;
     const dateStr = new Date().toISOString().slice(0, 10);
     const fileName = items.length === 1
-      ? `fiche_${(items[0].title || 'cours').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_')}_${dateStr}.json`
+      ? `${buildPdfDocumentTitle({
+          level: items[0].level,
+          docType: items[0].docType || items[0].type || 'cours',
+          title: items[0].title,
+          fallbackTitle: 'cours',
+        })}_${dateStr}.json`
       : `fiches_lconq_${items.length}_elements_${dateStr}.json`;
     a.download = fileName;
     document.body.appendChild(a);

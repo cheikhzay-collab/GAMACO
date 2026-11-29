@@ -12,6 +12,7 @@
 import QRCode from 'qrcode';
 import { detectExerciseDomain, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
+import { buildPdfDocumentTitle } from './levelHelpers.js';
 
 // Helper to escape HTML safely
 const esc = (str) => String(str || '')
@@ -94,11 +95,23 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     });
   });
 
+  const bookIsArabic = /[\u0600-\u06FF]/.test(`${title} ${branch}`);
+  const bookDocType = bookIsArabic
+    ? (showSolutions ? 'كتاب الامتحانات الوطنية (مع التصحيح)' : 'كتاب الامتحانات الوطنية')
+    : (showSolutions ? 'Recueil Examens Nationaux (Corrigé)' : 'Recueil Examens Nationaux');
+  const bookDocTitle = buildPdfDocumentTitle({
+    level: branch,
+    docType: bookDocType,
+    title: `${title} (${yearsRangeStr})`,
+    isArabic: bookIsArabic,
+    fallbackTitle: `${title} (${yearsRangeStr})`,
+  });
+
   return `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <title>${esc(title)} (${yearsRangeStr})</title>
+  <title>${esc(bookDocTitle)}</title>
   
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">

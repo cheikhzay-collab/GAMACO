@@ -1,5 +1,6 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
+import { buildPdfDocumentTitle } from './levelHelpers.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
 import {
@@ -1352,10 +1353,23 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         ? (isArabic ? 'مباراة' : 'Concours')
         : (isArabic ? 'درس' : 'Cours');
 
-  const langFilename = isArabic ? 'AR' : 'FR';
-  const cleanLevelKey = levelKey || 'Niveau';
-  const cleanTitle = (title || 'Fiche').replace(/[\\\/:\*\?"<>\|]/g, '');
-  const pdfDocumentTitle = `${cleanLevelKey} - ${docTypeFilename} - ${langFilename} - ${cleanTitle}`;
+  const pdfDocumentTitleSubject = buildPdfDocumentTitle({
+    level: levelKey,
+    docType: isHomework || isConcours ? `${docTypeFilename} (${isArabic ? 'الموضوع' : 'Sujet'})` : docTypeFilename,
+    title,
+    isArabic,
+    fallbackLevel: isArabic ? 'مستوى' : 'Niveau',
+    fallbackTitle: 'Fiche',
+  });
+  const pdfDocumentTitleCorrige = buildPdfDocumentTitle({
+    level: levelKey,
+    docType: isHomework || isConcours ? `${docTypeFilename} (${isArabic ? 'التصحيح' : 'Corrigé'})` : `${docTypeFilename} (${isArabic ? 'مع الحلول' : 'Corrigé'})`,
+    title,
+    isArabic,
+    fallbackLevel: isArabic ? 'مستوى' : 'Niveau',
+    fallbackTitle: 'Fiche',
+  });
+  const pdfDocumentTitle = showSolutions ? pdfDocumentTitleCorrige : pdfDocumentTitleSubject;
   const dir = isArabic ? 'rtl' : 'ltr';
   const arabicFontFamily = "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'Noto Naskh Arabic', Arial, sans-serif";
   const bodyFont = isArabic ? arabicFontFamily : "'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', serif";
@@ -3984,12 +3998,15 @@ function setSeriesColumns(cols) {
 }
 
 // ── Solutions ─────────────────────────────────────────────────────────────────
+var _pdfTitleSubject = ${JSON.stringify(pdfDocumentTitleSubject).replace(/<\/script>/gi, '<\\/script>')};
+var _pdfTitleCorrige = ${JSON.stringify(pdfDocumentTitleCorrige).replace(/<\/script>/gi, '<\\/script>')};
 function setSeriesSolutions(val) {
   try {
     localStorage.setItem('pdf_series_solutions', val);
     _currentShowSolutions = val;
     if (val) document.body.classList.remove('hide-solutions');
     else document.body.classList.add('hide-solutions');
+    document.title = val ? _pdfTitleCorrige : _pdfTitleSubject;
     _setActiveBtn(val ? 'btnSolAvec' : 'btnSolSans', ['btnSolAvec','btnSolSans']);
     _applyPrintStyles();
   } catch (err) { console.error(err); }

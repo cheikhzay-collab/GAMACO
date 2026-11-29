@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { parseNationalExamExercise, extractNationalExamMeta } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
+import { buildPdfDocumentTitle } from './levelHelpers.js';
 import {
   buildFigureMapFromList,
   splitTextByFigureTokens,
@@ -143,11 +144,22 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
     `;
   };
 
+  const neIsArabic = /[\u0600-\u06FF]/.test(`${branch} ${session} ${examData?.title || ''}`);
+  const neRawTitle = examData?.title || examData?.header?.fiche_title || session;
+  const neDocTitle = buildPdfDocumentTitle({
+    level: branch,
+    docType: neIsArabic ? 'امتحان وطني' : 'Examen National',
+    title: `${neRawTitle}${code && !String(neRawTitle).includes(code) ? ` (${code})` : ''}`,
+    isArabic: neIsArabic,
+    fallbackLevel: neIsArabic ? 'الثانية باكالوريا' : '2ème Bac',
+    fallbackTitle: code || 'Examen National',
+  });
+
   return `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <title>Examen National du Baccalauréat — ${escapeHtml(code)}</title>
+  <title>${escapeHtml(neDocTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">

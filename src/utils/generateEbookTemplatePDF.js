@@ -4,7 +4,7 @@
 
 import katex from 'katex';
 import QRCode from 'qrcode';
-import { getLevelDisplayName, normalizeLevel } from './levelHelpers.js';
+import { getLevelDisplayName, normalizeLevel, buildPdfDocumentTitle } from './levelHelpers.js';
 
 const formatEbookLevelParts = (rawLevel, isArabic = false) => {
   if (!rawLevel) {
@@ -614,11 +614,22 @@ export const generateEbookTemplateHTML = (data, qrDataUrl = '', options = {}) =>
     `;
   };
 
+  const ebDocType = isArabic
+    ? (showSolutions ? 'كتاب إلكتروني (مع التصحيح)' : 'كتاب إلكتروني')
+    : (showSolutions ? 'E-Book (Corrigé)' : 'E-Book');
+  const pdfDocumentTitle = buildPdfDocumentTitle({
+    level: rawLevel,
+    docType: ebDocType,
+    title: rawTitle || summaryTitle,
+    isArabic,
+    fallbackTitle: 'E-Book',
+  });
+
   return `<!DOCTYPE html>
 <html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml(rawTitle)} - E-Book</title>
+  <title>${escapeHtml(pdfDocumentTitle)}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.46/dist/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

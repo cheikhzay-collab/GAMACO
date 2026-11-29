@@ -15,6 +15,7 @@ import {
   buildCourseOutline,
 } from './courseHelpers';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
+import { buildPdfDocumentTitle } from './levelHelpers';
 
 function esc(str) {
   return String(str ?? '')
@@ -282,7 +283,22 @@ export function generateCoursePDFHtml(lesson, options = {}) {
   if (meta.academicYear) metaItems.push(`<span><strong>${isArabic ? 'السنة الدراسية:' : 'Année scolaire :'}</strong> ${esc(meta.academicYear)}</span>`);
   if (meta.importance) metaItems.push(`<span class="imp-pill">${isArabic ? 'نسبة الأهمية:' : 'Importance :'} ${esc(meta.importance)}</span>`);
 
-  const docTitleSafe = `${meta.levelLabel ? meta.levelLabel + ' - ' : ''}${meta.title}`;
+  const courseLevelArg = meta.levelLabel || lesson?.level || lesson?.content?.level || lesson?.header?.level || '';
+  const docTitleFull = buildPdfDocumentTitle({
+    level: courseLevelArg,
+    docType: isArabic ? 'درس' : 'Cours',
+    title: meta.title,
+    isArabic,
+    fallbackTitle: isArabic ? 'درس' : 'Cours',
+  });
+  const docTitleRev = buildPdfDocumentTitle({
+    level: courseLevelArg,
+    docType: isArabic ? 'ملخص الدرس' : 'Essentiel du cours',
+    title: meta.title,
+    isArabic,
+    fallbackTitle: isArabic ? 'ملخص' : 'Essentiel',
+  });
+  const docTitleSafe = docTitleFull;
   const runningFooterLeft = meta.teacher
     ? `${isArabic ? 'ذ. ' : 'Pr. '}${meta.teacher}${meta.school ? ' • ' + meta.school : ''}`
     : (meta.school || meta.brandName);
@@ -719,8 +735,11 @@ function setSolutions(on) {
   document.getElementById('btnSolOn').classList.toggle('active', on);
   document.getElementById('btnSolOff').classList.toggle('active', !on);
 }
+var _docTitleFull = ${JSON.stringify(docTitleFull).replace(/<\/script>/gi, '<\\/script>')};
+var _docTitleRev = ${JSON.stringify(docTitleRev).replace(/<\/script>/gi, '<\\/script>')};
 function setRevisionMode(rev) {
   document.body.classList.toggle('revision-only', rev);
+  document.title = rev ? _docTitleRev : _docTitleFull;
   document.getElementById('btnModeFull').classList.toggle('active', !rev);
   document.getElementById('btnModeRev').classList.toggle('active', rev);
 }

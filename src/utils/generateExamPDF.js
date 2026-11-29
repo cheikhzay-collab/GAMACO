@@ -1,6 +1,6 @@
 import katex from 'katex';
 import QRCode from 'qrcode';
-import { getLevelDisplayName } from './levelHelpers';
+import { getLevelDisplayName, buildPdfDocumentTitle } from './levelHelpers';
 import { decodeHtmlEntities } from './security';
 
 export { decodeHtmlEntities };
@@ -1384,8 +1384,16 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     </div>`;
   }).join('');
 
+  const pdfSubjectTitle = buildPdfDocumentTitle({
+    level: formattedSchool,
+    docType: `${docInfo.typeLabel} (Sujet)`,
+    title: cleanTitle || examTitle,
+    isArabic,
+    fallbackTitle: examTitle,
+  });
+
   return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
-<title>${examTitle} — Sujet</title>
+<title>${pdfSubjectTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>
@@ -2588,8 +2596,16 @@ printWhenReady();
     </div>`;
   }).join('');
 
+  const pdfCorrTitle = buildPdfDocumentTitle({
+    level: formattedSchool,
+    docType: `${docInfo.typeLabel} (Correction)`,
+    title: cleanTitle || examTitle,
+    isArabic,
+    fallbackTitle: examTitle,
+  });
+
   return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
-<title>${examTitle} — Correction</title>
+<title>${pdfCorrTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3379,10 +3395,19 @@ printWhenReady();
     </div>`;
   }).join('');
 
+  const ebookSchools = Array.from(new Set((questionsWithSource || []).map(q => q?.school).filter(Boolean)));
+  const ebookLevel = settings.level || settings.school || (ebookSchools.length === 1 ? formatLevelOrSchool(ebookSchools[0]) : '');
+  const pdfEbookTitle = buildPdfDocumentTitle({
+    level: ebookLevel,
+    docType: 'E-Book',
+    title: topic,
+    fallbackTitle: 'E-Book',
+  });
+
   return `<!DOCTYPE html><html lang="fr"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>E-Book — ${topic}</title>
+<title>${pdfEbookTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>
@@ -4013,11 +4038,18 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
       </div>
     `;
 
+  const pdfReportTitle = buildPdfDocumentTitle({
+    level: exam?.school || exam?.level || settings?.level || settings?.school || '',
+    docType: 'Rapport OMR',
+    title: exam?.name,
+    fallbackTitle: 'Rapport OMR',
+  });
+
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>Rapport de Performance OMR - ${exam.name}</title>
+<title>${pdfReportTitle}</title>
 ${getFontImportLinks()}
 <style>
 html { font-size: 9.5pt; }
@@ -4726,10 +4758,18 @@ export const generateCompilationEbookHTML = (config, examsData, settings = {}) =
     });
   });
 
+  const compSchools = (schoolOrder.length ? schoolOrder : selectedSchools).slice(0, 3).map(formatLevelOrSchool).filter(Boolean).join(' & ');
+  const pdfCompilationTitle = buildPdfDocumentTitle({
+    level: compSchools,
+    docType: 'E-Book Compilation',
+    title,
+    fallbackTitle: 'E-Book Compilation',
+  });
+
   return `<!DOCTYPE html><html lang="fr"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title>
+<title>${pdfCompilationTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>

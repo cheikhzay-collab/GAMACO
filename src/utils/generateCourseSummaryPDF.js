@@ -3,6 +3,7 @@
 
 import katex from 'katex';
 import QRCode from 'qrcode';
+import { buildPdfDocumentTitle } from './levelHelpers.js';
 
 /**
  * Splits Moroccan level into two elegant lines (e.g., Tronc Commun / Scientifique or الجذع المشترك / العلمي)
@@ -662,11 +663,19 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
     `;
   };
 
+  const pdfDocumentTitle = buildPdfDocumentTitle({
+    level: rawLevel,
+    docType: badgeText,
+    title: rawTitle || summaryTitle,
+    isArabic,
+    fallbackTitle: isArabic ? 'ملخص الدرس' : 'Résumé de cours',
+  });
+
   return `<!DOCTYPE html>
 <html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}">
 <head>
   <meta charset="UTF-8">
-  <title>${escapeHtml(summaryTitle)} - Fiche</title>
+  <title>${escapeHtml(pdfDocumentTitle)}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.46/dist/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

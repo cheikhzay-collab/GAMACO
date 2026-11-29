@@ -8,6 +8,7 @@
 //   * showSolutions = true  -> Concise Moroccan teacher-style clean math solution in blue ink + yellow highlighted final result boxes
 
 import QRCode from 'qrcode';
+import { buildPdfDocumentTitle } from './levelHelpers.js';
 import {
   getDefaultDevoirPrimeMeta,
   normalizeToDevoirPrimeExercises,
@@ -391,12 +392,31 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
 
   const coverHeaderHtml = buildPage1CoverHeaderHtml(meta, isArabicDoc);
   const runningHeaderHtml = buildRunningHeaderTemplateHtml(meta);
+  const dpBaseType = meta.isNational
+    ? (isArabicDoc ? 'امتحان وطني' : 'Examen National')
+    : (isArabicDoc ? 'فرض محروس' : 'Devoir Surveillé');
+  const dpLevelArg = meta.level || meta.branch || '';
+  const dpTitleStudent = buildPdfDocumentTitle({
+    level: dpLevelArg,
+    docType: `${dpBaseType} (${isArabicDoc ? 'الموضوع' : 'Sujet'})`,
+    title: meta.title,
+    isArabic: isArabicDoc,
+    fallbackTitle: dpBaseType,
+  });
+  const dpTitleCorrige = buildPdfDocumentTitle({
+    level: dpLevelArg,
+    docType: `${dpBaseType} (${isArabicDoc ? 'التصحيح' : 'Corrigé'})`,
+    title: meta.title,
+    isArabic: isArabicDoc,
+    fallbackTitle: dpBaseType,
+  });
+  const initialDocTitle = initialShowSolutions ? dpTitleCorrige : dpTitleStudent;
 
   return `<!DOCTYPE html>
 <html lang="${isArabicDoc ? 'ar' : 'fr'}" dir="ltr">
 <head>
   <meta charset="UTF-8" />
-  <title>DEVOIR PRIME — ${escapeHtml(meta.title)}</title>
+  <title>${escapeHtml(initialDocTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
@@ -1269,12 +1289,15 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       window.scrollTo(0, prevScrollY);
     }
 
+    var _dpTitleStudent = ${JSON.stringify(dpTitleStudent).replace(/<\/script>/gi, '<\\/script>')};
+    var _dpTitleCorrige = ${JSON.stringify(dpTitleCorrige).replace(/<\/script>/gi, '<\\/script>')};
     function setSolutionsMode(show) {
       if (show) {
         document.body.classList.remove('hide-solutions');
       } else {
         document.body.classList.add('hide-solutions');
       }
+      document.title = show ? _dpTitleCorrige : _dpTitleStudent;
       var btnS = document.getElementById('btn-mode-student');
       var btnC = document.getElementById('btn-mode-corrige');
       if (btnS) btnS.classList.toggle('dp-btn-active', !show);
