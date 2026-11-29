@@ -19,6 +19,7 @@ import React from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import SmartTableRenderer, { parseMarkdownTable } from '../components/SmartTableRenderer';
+import { normalizeMathEnvironments } from './mathEnvHelper';
 
 export { SmartTableRenderer, parseMarkdownTable };
 
@@ -504,18 +505,8 @@ export const autoRepairMathText = (text) => {
   // 2. Convert any unsupported KaTeX \cline commands to \hline
   res = res.replace(/\\cline\s*(?:\{[0-9\- ]+\}|[0-9\- ]+)/g, '\\hline');
 
-  // 3. Normalize and cleanly wrap ALL math environments
-  // Catches bare environments, half-delimited environments (e.g. f(x) = \begin{cases}...\end{cases}$$),
-  // and forces the entire formula (including LHS prefix) into well-formed display blocks ($$ ... $$)
-  const envPattern = /(?:(?:\$\$|\$)\s*)?((?:(?:[a-zA-Z0-9_'\(\)\s\^\{\}\[\]+\\-]+|\\left\.?|\\left\\\{)\s*[:=]\s*)?\\begin\{(cases|aligned|matrix|pmatrix|vmatrix|array|gather|split|bmatrix|Bmatrix)\}[\s\S]*?\\end\{\2\}(?:\s*\\right\.)?)(?:\s*(?:\$\$|\$))?/g;
-
-  res = res.replace(envPattern, (match, body) => {
-    let cleanBody = body.replace(/\\cline\s*(?:\{[0-9\- ]+\}|[0-9\- ]+)/g, '\\hline').trim();
-    cleanBody = cleanBody.replace(/^\${1,2}/, '').replace(/\${1,2}$/, '').trim();
-    return `\n\n$$${cleanBody}$$\n\n`;
-  });
-  // Collapse excessive consecutive blank lines
-  res = res.replace(/\n{3,}/g, '\n\n');
+  // 3. Normalize and cleanly wrap ALL math environments while preserving trailing conditions & balanced $
+  res = normalizeMathEnvironments(res, { cleanCline: true });
 
   // 4. Repair common corrupted LaTeX commands
   res = res

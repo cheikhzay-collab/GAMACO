@@ -13,6 +13,7 @@ import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService'
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
+import { resolveSectionContentVsItems } from '../utils/mathEnvHelper';
 import SmartTableRenderer from '../components/SmartTableRenderer';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import NationalExamTemplate from '../components/NationalExamTemplate';
@@ -4287,6 +4288,9 @@ export default function LessonViewerPage() {
                           );
                         }
                         // text / bullet
+                        if (!isDirectEdit && !resolveSectionContentVsItems(sec).showItems) {
+                          return null;
+                        }
                         return (
                           <div
                             key={itemIdx}
@@ -4336,8 +4340,8 @@ export default function LessonViewerPage() {
                         );
                       })}
 
-                      {/* Render text if stored in sec.content */}
-                      {sec.content && (
+                      {/* Render text if stored in sec.content (skip if covered by structured sec.items outside Direct Edit) */}
+                      {sec.content && (isDirectEdit || resolveSectionContentVsItems(sec).showContent) && (
                         <div style={{ marginTop: '0.65rem', marginBottom: '0.65rem', width: '100%', direction: lessonDir, fontFamily: isArabic ? arabicFont : 'inherit' }}>
                           {isDirectEdit ? (
                             <textarea
@@ -4737,27 +4741,30 @@ export default function LessonViewerPage() {
                                       outline: 'none'
                                     }}
                                   />
-                                ) : (
-                                  <>
-                                    {sec.content ? renderMathWithSectionFigures(sec.content, sec) : null}
-                                    {(!sec.content || (Array.isArray(sec.items) && sec.items.some(it => it && it.type !== 'image' && it.type !== 'table'))) && (
-                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: sec.content ? '0.75rem' : '0' }}>
-                                        {(sec.items || [])
-                                          .filter(it => it && it.type !== 'image' && it.type !== 'table')
-                                          .map((it, itIdx) => {
-                                            const itText = it?.text || (typeof it === 'string' ? it : '');
-                                            if (!itText) return null;
-                                            return (
-                                              <div key={itIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem' }}>
-                                                {it.type === 'bullet' && <span style={{ color: 'var(--violet)', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1.5 }}>•</span>}
-                                                <span style={{ flex: 1 }}>{renderMathWithSectionFigures(itText, sec)}</span>
-                                              </div>
-                                            );
-                                          })}
-                                      </div>
-                                    )}
-                                  </>
-                                )}
+                                ) : (() => {
+                                  const { showContent, showItems } = resolveSectionContentVsItems(sec);
+                                  return (
+                                    <>
+                                      {showContent ? renderMathWithSectionFigures(sec.content, sec) : null}
+                                      {showItems && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: showContent ? '0.75rem' : '0' }}>
+                                          {(sec.items || [])
+                                            .filter(it => it && it.type !== 'image' && it.type !== 'table')
+                                            .map((it, itIdx) => {
+                                              const itText = it?.text || (typeof it === 'string' ? it : '');
+                                              if (!itText) return null;
+                                              return (
+                                                <div key={itIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem' }}>
+                                                  {it.type === 'bullet' && <span style={{ color: 'var(--violet)', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1.5 }}>•</span>}
+                                                  <span style={{ flex: 1 }}>{renderMathWithSectionFigures(itText, sec)}</span>
+                                                </div>
+                                              );
+                                            })}
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
 
                             {/* Attached images and tables inside exercise (default / after, skip images placed via [[FIG:N]]) */}
                             {(() => {

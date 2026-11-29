@@ -4,6 +4,7 @@
 import katex from 'katex';
 import QRCode from 'qrcode';
 import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 
 /**
  * Splits Moroccan level into two elegant lines (e.g., Tronc Commun / Scientifique or الجذع المشترك / العلمي)
@@ -147,16 +148,8 @@ const renderLatexToHtml = (text) => {
     .replace(/(?<=[x-z0-9\s])\beq\s*([0-9a-zA-Z])/g, '\\neq $1')
     .replace(/(?<![a-zA-Z\\])neq\b/g, '\\neq');
 
-  // 2. Robust math environment wrapper
-  // Matches optional equation LHS prefix (e.g. f(x) = or (S) : or u_n =) followed by \begin{env}...\end{env}
-  // and guarantees the whole equation is enclosed in display math ($$ ... $$)
-  const envPattern = /(?:(?:\$\$|\$)\s*)?((?:(?:[a-zA-Z0-9_'\(\)\s\^\{\}\[\]+\\-]+|\\left\.?|\\left\\\{)\s*[:=]\s*)?\\begin\{(cases|aligned|matrix|pmatrix|vmatrix|array|gather|split|bmatrix|Bmatrix)\}[\s\S]*?\\end\{\2\}(?:\s*\\right\.)?)(?:\s*(?:\$\$|\$))?/g;
-
-  s = s.replace(envPattern, (match, body) => {
-    let cleanBody = body.trim();
-    cleanBody = cleanBody.replace(/^\${1,2}/, '').replace(/\${1,2}$/, '').trim();
-    return `\n\n$$${cleanBody}$$\n\n`;
-  });
+  // 2. Robust math environment wrapper preserving trailing conditions & balanced $
+  s = normalizeMathEnvironments(s, { cleanCline: false });
 
   // Split by existing math blocks: ONLY modify text OUTSIDE math blocks!
   const parts = s.split(/(\$\$[\s\S]*?\$\$|\$[^\$\n]+?\$)/g);
@@ -578,7 +571,8 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
 
     // If section has raw content that is not represented in items, render it as well
     const rawContent = (sec.content || sec.description || '').trim();
-    if (rawContent && (items.length === 0 || (rawContent.length > 30 && !itemsTextAccumulator.includes(rawContent.slice(0, 30))))) {
+    const { showContent: shouldRenderRawContent } = resolveSectionContentVsItems({ ...sec, content: rawContent });
+    if (rawContent && (items.length === 0 || (shouldRenderRawContent && rawContent.length > 30 && !itemsTextAccumulator.includes(rawContent.slice(0, 30))))) {
       const lines = rawContent.split('\n');
       let tableLines = [];
       let highlightLines = [];

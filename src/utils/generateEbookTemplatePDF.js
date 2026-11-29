@@ -5,6 +5,7 @@
 import katex from 'katex';
 import QRCode from 'qrcode';
 import { getLevelDisplayName, normalizeLevel, buildPdfDocumentTitle } from './levelHelpers.js';
+import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 
 const formatEbookLevelParts = (rawLevel, isArabic = false) => {
   if (!rawLevel) {
@@ -149,12 +150,7 @@ const renderLatexToHtml = (text) => {
     .replace(/(?<=[x-z0-9\s])\beq\s*([0-9a-zA-Z])/g, '\\neq $1')
     .replace(/(?<![a-zA-Z\\])neq\b/g, '\\neq');
 
-  const envPattern = /(?:(?:\$\$|\$)\s*)?((?:(?:[a-zA-Z0-9_'\(\)\s\^\{\}\[\]+\\-]+|\\left\.?|\\left\\\{)\s*[:=]\s*)?\\begin\{(cases|aligned|matrix|pmatrix|vmatrix|array|gather|split|bmatrix|Bmatrix)\}[\s\S]*?\\end\{\2\}(?:\s*\\right\.)?)(?:\s*(?:\$\$|\$))?/g;
-  s = s.replace(envPattern, (match, body) => {
-    let cleanBody = body.trim();
-    cleanBody = cleanBody.replace(/^\${1,2}/, '').replace(/\${1,2}$/, '').trim();
-    return `\n\n$$${cleanBody}$$\n\n`;
-  });
+  s = normalizeMathEnvironments(s, { cleanCline: false });
 
   const parts = s.split(/(\$\$[\s\S]*?\$\$|\$[^\$\n]+?\$)/g);
   let processed = parts.map((part, idx) => {
@@ -524,7 +520,8 @@ export const generateEbookTemplateHTML = (data, qrDataUrl = '', options = {}) =>
     }
 
     const rawContent = (sec.content || sec.description || '').trim();
-    if (rawContent && (items.length === 0 || (rawContent.length > 30 && !itemsTextAccumulator.includes(rawContent.slice(0, 30))))) {
+    const { showContent: shouldRenderRawContent } = resolveSectionContentVsItems({ ...sec, content: rawContent });
+    if (rawContent && (items.length === 0 || (shouldRenderRawContent && rawContent.length > 30 && !itemsTextAccumulator.includes(rawContent.slice(0, 30))))) {
       const lines = rawContent.split('\n');
       let tableLines = [];
       let highlightLines = [];
