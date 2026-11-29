@@ -366,12 +366,12 @@ export function cleanPrimeText(str) {
     .map((part, idx) => {
       if (idx % 2 === 1) {
         return part
-          .replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n')
+          .replace(/\\(?!n(?:eq|e|otin|abla|subseteq|supseteq|exists|parallel|atural|earrow|warrow|i|ot|eg|u)\b)n/gi, '\n')
           .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
           .replace(/(?<![a-zA-Z\\])ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, '\\not');
       }
       return part
-        .replace(/\\n/g, '\n')
+        .replace(/\\(?!n(?:eq|e|otin|abla|subseteq|supseteq|exists|parallel|atural|earrow|warrow|i|ot|eg|u)\b)n/gi, '\n')
         .replace(/\*\*/g, '');
     })
     .join('')
