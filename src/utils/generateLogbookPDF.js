@@ -156,17 +156,14 @@ const renderBlockKatex = (latex) => {
 const renderLineContent = (text, isArabic) => {
   const toParse = autoWrapLatex(text);
   const tokens = tokenizeMath(toParse);
-  const html = tokens.map((tok) => {
+  return tokens.map((tok) => {
     if (tok.type === 'block') return renderBlockKatex(tok.content);
     if (tok.type === 'inline') return renderInlineKatex(tok.content);
-    return esc(tok.content);
+    return esc(tok.content)
+      .replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([\s\S]+?)\*/g, '<em>$1</em>')
+      .replace(/\*\*/g, '');
   }).join('');
-  let processed = html
-    .replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([\s\S]+?)\*/g, '<em>$1</em>');
-  // Strip any remaining unclosed orphan ** (safety guard)
-  processed = processed.replace(/\*\*/g, '');
-  return processed;
 };
 
 const startsWithArabic = (str) => {

@@ -1,6 +1,7 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
 import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
 import {
@@ -340,17 +341,8 @@ const repairCorruptedLatex = (text) => {
   // 2c. Wrap standalone bare \boxed{...} with $ if not already in math
   s = s.replace(/(?<![$a-zA-Z0-9_\\])(\\boxed\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})+)\})(?![$a-zA-Z0-9_\\])/g, '$$$1$$');
 
-  // 3. Robust math environment wrapper
-  // Matches optional equation LHS prefix (e.g. f(x) = or (S) : or u_n =) followed by \begin{env}...\end{env}
-  // and guarantees the whole equation is enclosed in display math ($$ ... $$)
-  const envPattern = /(?:(?:\$\$|\$)\s*)?((?:(?:[a-zA-Z0-9_'\(\)\s\^\{\}\[\]+\\-]+|\\left\.?|\\left\\\{)\s*[:=]\s*)?\\begin\{(cases|aligned|matrix|pmatrix|vmatrix|array|gather|split|bmatrix|Bmatrix)\}[\s\S]*?\\end\{\2\}(?:\s*\\right\.)?)(?:\s*(?:\$\$|\$))?/g;
-
-  s = s.replace(envPattern, (match, body) => {
-    let cleanBody = body.trim();
-    cleanBody = cleanBody.replace(/^\${1,2}/, '').replace(/\${1,2}$/, '').trim();
-    return `\n\n$$${cleanBody}$$\n\n`;
-  });
-  s = s.replace(/\n{3,}/g, '\n\n');
+  // 3. Robust math environment wrapper preserving trailing conditions & balanced $
+  s = normalizeMathEnvironments(s, { cleanCline: false });
 
   // 4. Repair intervals that were split across math tags or newlines (e.g. ]-\infty;$\n\n$$1[$$ -> ]-\infty; 1[$)
   s = s.replace(/([\]\[\(][^$\n]*[;,])\s*\${1,2}\s*\n+\s*\${1,2}\s*([^$\n]*?[\]\[\)])\${1,2}/g, '$1 $2$');
@@ -384,12 +376,11 @@ const renderLineContent = (text) => {
       }
       html += rendered;
     } else {
-      html += esc(tok.content);
+      // Apply markdown bold/italic ONLY on plain text segments, never on KaTeX HTML (<annotation>...*)
+      html += renderTextWithBold(tok.content);
     }
   }
-  return html
-    .replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([\s\S]+?)\*/g, '<em>$1</em>');
+  return html;
 };
 
 const renderLine = (line) => {
@@ -1762,6 +1753,17 @@ export const generateLessonHTML = (lesson, settings = {}) => {
           customBodyStyle += `line-height:${customLineHeight} !important;`;
         }
 
+        const { showContent: showExContent, showItems: showExItems } = resolveSectionContentVsItems(sec);
+        let exBodyContentHtml = showExContent && sec.content
+          ? renderMathWithFigures(sec.content, secImageMap, renderItemHtml)
+          : '';
+        if (showExItems && Array.isArray(sec.items)) {
+          exBodyContentHtml += sec.items
+            .filter(it => it && it.type !== 'image' && it.type !== 'table' && it.type !== 'grid_items' && it.type !== 'notation_grid')
+            .map(it => renderItemHtml(typeof it === 'string' ? { type: 'text', text: it } : it, secImageMap))
+            .join('');
+        }
+
         const hasSolution = Boolean(sec.solution);
         if (isModernPro) {
           sectionsHtml += `
@@ -1776,7 +1778,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
             </div>
             <div class="exercise-body modern-exercise-body" style="${customBodyStyle} ${isArabic ? 'text-align:right;direction:rtl' : ''}">
               ${exerciseBeforeHtml}
-              ${renderMathWithFigures(sec.content, secImageMap, renderItemHtml)}
+              ${exBodyContentHtml}
               ${exerciseAfterHtml}
             </div>
             ${sec.solution ? `
@@ -1797,7 +1799,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
             </div>
             <div class="exercise-body" style="${customBodyStyle} ${isArabic ? 'text-align:right;direction:rtl' : ''}">
               ${exerciseBeforeHtml}
-              ${renderMathWithFigures(sec.content, secImageMap, renderItemHtml)}
+              ${exBodyContentHtml}
               ${exerciseAfterHtml}
             </div>
             ${sec.solution ? `
