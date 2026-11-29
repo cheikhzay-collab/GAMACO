@@ -821,7 +821,7 @@ export default function DevoirPrimeTemplate({
           borderRadius: '10px',
           boxShadow: '0 8px 30px rgba(15, 23, 42, 0.14)',
           border: '1px solid #cbd5e1',
-          fontFamily: isArabicDoc ? UKIJ_MERDANE_FONT : "'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', serif",
+          fontFamily: "'STIX Two Text', 'Times New Roman', 'Tajawal', serif",
         }}
       >
         <style>{`
@@ -840,7 +840,7 @@ export default function DevoirPrimeTemplate({
               <tr>
                 {/* Left: Page Diagonal Box */}
                 <td style={{ width: '96px', border: '1.5px solid #000', padding: 0, verticalAlign: 'top', textAlign: 'center' }}>
-                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', padding: '5px 4px', borderBottom: '1.4px solid #000', background: '#fafafa' }}>
+                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', padding: '5px 4px', borderBottom: '1.4px solid #000', background: '#fafafa' }}>
                     الصفحة
                   </div>
                   <div style={{ position: 'relative', height: '82px', width: '100%' }}>
@@ -854,15 +854,15 @@ export default function DevoirPrimeTemplate({
 
                 {/* Center: Title + Semester + Teacher */}
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '8px 10px', verticalAlign: 'middle' }}>
-                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '21px', fontWeight: 900, lineHeight: 1.25, marginBottom: '3px' }}>
+                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '21px', fontWeight: 900, lineHeight: 1.2, marginBottom: '3px' }}>
                     {meta.title}
                   </div>
                   {meta.isNational && (
-                    <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
+                    <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
                       الامتحان الوطني الموحد لنيل شهادة البكالوريا
                     </div>
                   )}
-                  <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
+                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
                     – {meta.semester} {meta.academicYear} –
                   </div>
                   {meta.teacher && !meta.teacher.includes('Professeur') ? (
@@ -890,7 +890,7 @@ export default function DevoirPrimeTemplate({
                           />
                         ) : MOROCCO_EMBLEM}
                       </div>
-                      <div style={{ fontFamily: UKIJ_MERDANE_FONT, fontSize: '9.5px', lineHeight: 1.25 }}>
+                      <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '9.5px', lineHeight: 1.25 }}>
                         <div style={{ fontWeight: 800, fontSize: '10.5px' }}>{meta.ministryLine1}</div>
                         <div>{meta.ministryLine2}</div>
                         <div style={{ fontWeight: 700, fontSize: '9px', marginTop: '2px' }}>{meta.ministryLine3}</div>
@@ -909,7 +909,7 @@ export default function DevoirPrimeTemplate({
                 <td colSpan={2} style={{ width: '188px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 700, fontSize: '13px' }}>
                   {meta.handle}
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 900, fontSize: '14px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 900, fontSize: '14px' }}>
                   الموضوع
                 </td>
                 <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 800, fontSize: '14px', letterSpacing: '0.5px' }}>
@@ -917,30 +917,30 @@ export default function DevoirPrimeTemplate({
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 700, fontSize: '13px' }}>
+                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
                   {meta.duration}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   مدة الإنجاز
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontSize: '13px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontSize: '13px' }}>
                   {meta.subject}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المادة
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 700, fontSize: '13px' }}>
+                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
                   {meta.coefficient}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المعامل
                 </td>
-                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 600, fontSize: '12.5px' }}>
+                <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 600, fontSize: '12.5px' }}>
                   {meta.branch}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: UKIJ_MERDANE_FONT, fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   الشعبة والمسلك
                 </td>
               </tr>
@@ -949,7 +949,7 @@ export default function DevoirPrimeTemplate({
 
           {/* Student Strip (Page 1 only — supports Arabic RTL & French LTR) */}
           {meta.showStudentStrip && (
-            <table dir={isArabicDoc ? 'rtl' : 'ltr'} style={{ width: '100%', borderCollapse: 'collapse', marginTop: '8px', fontFamily: isArabicDoc ? UKIJ_MERDANE_FONT : 'inherit' }}>
+            <table dir={isArabicDoc ? 'rtl' : 'ltr'} style={{ width: '100%', borderCollapse: 'collapse', marginTop: '8px', fontFamily: isArabicDoc ? 'Tajawal, sans-serif' : 'inherit' }}>
               <tbody>
                 <tr>
                   <td style={{ width: '120px', border: '1.4px solid #000', background: '#f3f4f6', fontWeight: 700, textAlign: 'center', padding: '4px 6px', fontSize: '12.5px' }}>
@@ -982,12 +982,12 @@ export default function DevoirPrimeTemplate({
             Aperçu de l’en-tête répété automatiquement à partir de la page 2 lors de l’impression :
           </div>
           <div style={{ display: 'flex', alignItems: 'stretch', gap: '6px', height: '50px' }}>
-            <div style={{ width: '92px', border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: UKIJ_MERDANE_FONT }}>
+            <div style={{ width: '92px', border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: 'Tajawal, sans-serif' }}>
               <div style={{ fontSize: '11.5px', fontWeight: 800 }}>الصفحة</div>
               <div style={{ width: '65%', height: '1px', background: '#000', margin: '2px 0' }} />
               <div style={{ fontSize: '12px', fontWeight: 800, direction: 'ltr' }}>2 / {estimatedPages}</div>
             </div>
-            <div style={{ flex: 1, border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: UKIJ_MERDANE_FONT, padding: '2px 8px' }}>
+            <div style={{ flex: 1, border: '1.4px solid #000', borderRadius: '7px', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: 'Tajawal, sans-serif', padding: '2px 8px' }}>
               <div style={{ fontSize: '12.5px', fontWeight: 900 }}>
                 {meta.isNational
                   ? `موضوع الامتحان الوطني الموحد للبكالوريا - ${meta.semester} -`

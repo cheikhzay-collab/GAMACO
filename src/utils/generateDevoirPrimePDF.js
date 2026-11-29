@@ -433,7 +433,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       margin: 0;
       padding: 0;
       background: #e2e8f0;
-      font-family: ${isArabicDoc ? "'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', 'STIX Two Text', serif" : "'STIX Two Text', 'Times New Roman', 'UKIJ Merdane', 'Tajawal', serif"};
+      font-family: 'STIX Two Text', 'Times New Roman', 'Tajawal', serif;
       color: #000;
       font-size: 13.5px;
       line-height: 1.45;
@@ -441,6 +441,9 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
 
     .dp-rtl, .dp-rtl * {
       font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', 'STIX Two Text', serif;
+    }
+    .dp-student-strip.dp-rtl, .dp-student-strip.dp-rtl * {
+      font-family: 'Tajawal', sans-serif;
     }
     .dp-rtl .katex, .dp-rtl .katex * {
       font-family: KaTeX_Main, KaTeX_Math, 'STIX Two Text', serif !important;
@@ -569,7 +572,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       vertical-align: top !important;
     }
     .dp-page-diag-top {
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       font-weight: 800;
       font-size: 13px;
       padding: 5px 4px;
@@ -606,15 +609,15 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       padding: 8px 10px;
     }
     .dp-cover-title {
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       font-size: 22px;
       font-weight: 900;
       color: #000;
-      line-height: 1.25;
+      line-height: 1.2;
       margin-bottom: 4px;
     }
     .dp-cover-session {
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       font-size: 15px;
       font-weight: 800;
       color: #000;
@@ -637,7 +640,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       margin-bottom: 2px;
     }
     .dp-ministry-text {
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       font-size: 9.5px;
       line-height: 1.25;
       color: #000;
@@ -653,7 +656,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       border: 1.5px solid #000;
       text-align: center;
       padding: 4px 8px;
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       font-size: 13px;
       vertical-align: middle;
     }
@@ -716,7 +719,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       padding: 2px 4px;
     }
     .dp-rh-page-lbl { font-size: 12px; font-weight: 800; line-height: 1.1; }
@@ -732,7 +735,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       align-items: center;
       justify-content: center;
       text-align: center;
-      font-family: 'UKIJ Merdane', 'UKIJMerdaneRegular', 'Tajawal', sans-serif;
+      font-family: 'Tajawal', sans-serif;
       padding: 3px 10px;
     }
     .dp-rh-line1 { font-size: 13px; font-weight: 900; color: #000; line-height: 1.25; }
