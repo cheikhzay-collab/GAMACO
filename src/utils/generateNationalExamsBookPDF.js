@@ -398,6 +398,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
         min-height: 297mm !important;
         margin: 0 !important;
         box-shadow: none !important;
+        border: none !important;
       }
     }
     .cover-spine-bar {
@@ -718,65 +719,190 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       TABLE OF CONTENTS / INDEX PAGE (210mm A4 SHEET)
+       TABLE OF CONTENTS / INDEX PAGE (MATCHING BOOK EDITORIAL SPINE)
        ═══════════════════════════════════════════════════════════════════ */
     .book-index-page {
       width: 210mm;
       min-height: 297mm;
-      background: #ffffff;
-      padding: 12mm 13mm;
-      font-family: 'Cairo', sans-serif;
-      box-shadow: 0 10px 32px rgba(15, 23, 42, 0.16);
+      position: relative;
+      background: linear-gradient(170deg, #ffffff 0%, #f8fafc 58%, #eef4fb 100%);
+      padding: 0;
+      display: flex;
+      flex-direction: row;
+      box-sizing: border-box;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+      box-shadow: 0 22px 55px rgba(15, 23, 42, 0.16);
+      border: 1px solid #cbd5e1;
       page-break-after: always;
       break-after: page;
     }
-    .index-header {
-      border-bottom: 2.5px solid #005086;
-      padding-bottom: 0.75rem;
-      margin-bottom: 1.5rem;
+    .index-main-canvas {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 11mm 13mm 10mm 12mm;
+      position: relative;
+      z-index: 2;
+    }
+    .index-hero-banner {
+      background: linear-gradient(135deg, #08203e 0%, #0d3b70 65%, #124d8c 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 1.05rem 1.35rem;
+      border-bottom: 3.5px solid #d4af37;
+      box-shadow: 0 10px 26px rgba(8, 32, 62, 0.16);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      direction: rtl;
+      gap: 1rem;
+      margin-bottom: 0.9rem;
     }
-    .index-header h2 {
-      margin: 0;
-      font-size: 1.6rem;
-      font-weight: 900;
-      color: #005086;
+    .index-hero-stats {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
     }
-    .index-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 1.5rem;
-      font-size: 0.88rem;
-    }
-    .index-table th {
-      background: #005086;
-      color: #ffffff;
-      padding: 0.65rem 0.75rem;
+    .index-stat-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 99px;
+      padding: 0.3rem 0.72rem;
+      font-size: 0.75rem;
       font-weight: 800;
-      border: 1px solid #005086;
-      text-align: center;
+      color: #ffffff;
+      white-space: nowrap;
     }
-    .index-table td {
-      padding: 0.6rem 0.75rem;
-      border: 1px solid #cbd5e1;
-      text-align: center;
+    .index-domains-bar {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-radius: 12px;
+      padding: 0.6rem 0.9rem;
+      margin-bottom: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03);
     }
-    .index-table tr:nth-child(even) td {
-      background: #f8fafc;
+    .index-cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.62rem;
+      margin-bottom: auto;
+    }
+    .index-entry-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #dbe4f0;
+      border-inline-start: 4.5px solid #0b2c52;
+      border-radius: 11px;
+      padding: 0.65rem 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .index-entry-numbox {
+      width: 54px;
+      flex-shrink: 0;
+      text-align: center;
+      background: linear-gradient(160deg, #0b2c52 0%, #005086 100%);
+      color: #ffffff;
+      border-radius: 9px;
+      padding: 0.4rem 0.25rem;
+      border-bottom: 2.5px solid #d4af37;
+    }
+    .index-entry-num {
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: #fde68a;
+      letter-spacing: 0.05em;
+    }
+    .index-entry-year {
+      font-size: 1.05rem;
+      font-weight: 900;
+      line-height: 1.15;
+    }
+    .index-entry-body {
+      flex: 1;
+      min-width: 0;
+      text-align: start;
+    }
+    .index-entry-title-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.2rem;
+    }
+    .index-entry-title {
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #0b2c52;
+      line-height: 1.28;
+    }
+    .index-session-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .index-entry-branch {
+      font-size: 0.74rem;
+      color: #475569;
+      font-weight: 600;
+      margin-bottom: 0.32rem;
+    }
+    .index-entry-domains {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
     }
     .index-domain-tag {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 800;
-      padding: 0.15rem 0.45rem;
-      border-radius: 6px;
-      margin: 1px 3px;
-      background: rgba(0, 80, 134, 0.08);
-      color: #005086;
-      border: 1px solid rgba(0, 80, 134, 0.2);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22rem;
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 99px;
+      border: 1px solid;
+      white-space: nowrap;
+    }
+    .index-entry-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.28rem;
+      flex-shrink: 0;
+      min-width: 88px;
+      text-align: end;
+    }
+    .index-page-pill {
+      background: #0b2c52;
+      color: #fcd34d;
+      font-size: 0.75rem;
+      font-weight: 900;
+      padding: 2px 9px;
+      border-radius: 99px;
+      white-space: nowrap;
+      letter-spacing: 0.03em;
+    }
+    .index-footer-bar {
+      margin-top: 0.85rem;
+      padding-top: 0.65rem;
+      border-top: 1.5px solid #dbe4f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #64748b;
     }
 
     /* ═══════════════════════════════════════════════════════════════════
@@ -1156,55 +1282,101 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
        2. TABLE OF CONTENTS / INDEX PAGE
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="book-index-page">
-    <div class="index-header">
-      <h2>📑 فهرس الامتحانات والمواضيع المضمنة</h2>
-      <span style="font-weight:700; color:#64748b;">إجمالي الامتحانات: ${processedExams.length} | عدد المسائل: ${totalExercises}</span>
+    <div class="cover-spine-bar"></div>
+    <div class="cover-spine-gold"></div>
+    <div class="index-main-canvas" dir="${coverDir}">
+      <div class="cover-watermark-bg"></div>
+      <div class="cover-math-grid"></div>
+
+      <div style="position:relative; z-index:2; flex:1; display:flex; flex-direction:column;">
+        <!-- Editorial Top Banner -->
+        <div class="index-hero-banner">
+          <div style="text-align:start;">
+            <div style="font-size:0.7rem; font-weight:800; letter-spacing:0.08em; color:#fde68a; text-transform:uppercase;">
+              ${coverIsArabic ? `الفهرس العام • ${yearsRangeStr}` : `SOMMAIRE GÉNÉRAL • ${yearsRangeStr}`}
+            </div>
+            <h2 style="margin:0.2rem 0 0; font-size:1.38rem; font-weight:900; color:#ffffff; line-height:1.22;">
+              ${coverIsArabic ? '📑 فهرس الامتحانات والمواضيع المضمنة' : '📑 Table des Matières & Répertoire des Sujets'}
+            </h2>
+          </div>
+          <div class="index-hero-stats" dir="ltr">
+            <span class="index-stat-pill">${processedExams.length} ${coverIsArabic ? 'امتحان' : (processedExams.length > 1 ? 'Examens' : 'Examen')}</span>
+            <span class="index-stat-pill">${totalExercises} ${coverIsArabic ? 'تمرين' : 'Exercices'}</span>
+            <span class="index-stat-pill" style="background:rgba(212,175,55,0.22); border-color:rgba(253,230,138,0.45); color:#fde68a;">
+              ${isPrimeLayout ? '✨ PRIME' : '🏛️ OFFICIAL'}
+            </span>
+          </div>
+        </div>
+
+        <!-- Domain Distribution Chips -->
+        <div class="index-domains-bar">
+          <span style="font-size:0.72rem; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:0.04em; margin-inline-end:0.3rem;">
+            ${coverIsArabic ? 'المجالات :' : 'Domaines :'}
+          </span>
+          ${NATIONAL_EXAM_DOMAINS.filter(d => d.id !== 'all' && domainCounts[d.id]).map(d => `
+            <span style="background:${d.color}14; color:${d.color}; border:1px solid ${d.color}35; padding:0.2rem 0.62rem; border-radius:99px; font-size:0.73rem; font-weight:800; white-space:nowrap;">
+              ${d.icon} ${esc(coverIsArabic ? d.labelAr : d.labelFr)} <strong>(${domainCounts[d.id]})</strong>
+            </span>
+          `).join('')}
+        </div>
+
+        <!-- Chapter Cards -->
+        <div class="index-cards-list">
+          ${processedExams.map((exam, idx) => {
+            const numStr = String(idx + 1).padStart(2, '0');
+            const isRatt = exam.isRattrapage || /rattrapage|استدراك/i.test(`${exam.session} ${exam.title}`);
+            const entryTitle = coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title);
+            const entryBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
+            const exTotalPts = getExamTotalPoints(exam);
+            const doms = exam.domains.map(dId => {
+              const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
+              return dObj
+                ? `<span class="index-domain-tag" style="color:${dObj.color}; border-color:${dObj.color}38; background:${dObj.color}10;">${dObj.icon} ${esc(coverIsArabic ? dObj.labelAr : dObj.labelFr)}</span>`
+                : '';
+            }).join('');
+
+            return `
+              <div class="index-entry-card">
+                <div class="index-entry-numbox" dir="ltr">
+                  <div class="index-entry-num">N° ${numStr}</div>
+                  <div class="index-entry-year">${esc(exam.year)}</div>
+                </div>
+
+                <div class="index-entry-body">
+                  <div class="index-entry-title-row">
+                    <span class="index-entry-title" dir="auto">${esc(entryTitle)}</span>
+                    <span class="index-session-badge" style="background:${isRatt ? '#fef3c7' : '#dcfce7'}; color:${isRatt ? '#b45309' : '#047857'}; border:1px solid ${isRatt ? '#fde68a' : '#a7f3d0'};">
+                      ${esc(coverIsArabic ? (isRatt ? 'استدراكية' : 'عادية') : (isRatt ? 'Rattrapage' : 'Normale'))}
+                    </span>
+                    <span class="index-session-badge" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">
+                      ${esc(exam.code || 'NS')}
+                    </span>
+                  </div>
+                  <div class="index-entry-branch" dir="auto">${esc(entryBranch)}</div>
+                  <div class="index-entry-domains">${doms || '—'}</div>
+                </div>
+
+                <div class="index-entry-meta" dir="ltr">
+                  <span class="index-page-pill" data-toc-page-ex="${idx}">—</span>
+                  <div style="font-size:0.73rem; font-weight:800; color:#334155; white-space:nowrap;">
+                    ${exam.sections.length} ${coverIsArabic ? 'تمارين' : 'ex.'} &bull; ${esc(exTotalPts)} pts
+                  </div>
+                  <div style="font-size:0.71rem; font-weight:800; color:${exam.hasSolutions && showSolutions ? '#059669' : '#64748b'}; white-space:nowrap;">
+                    ${exam.hasSolutions && showSolutions ? (coverIsArabic ? '✓ بالتصحيح' : '✓ Corrigé') : (coverIsArabic ? 'الموضوع فقط' : 'Sujet')}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- Bottom Imprint Strip -->
+      <div class="index-footer-bar" style="position:relative; z-index:2;">
+        <span>📘 ${esc(title)}</span>
+        <span>${esc(profName)} &bull; <span dir="ltr" style="unicode-bidi:isolate;">${esc(academicYear)}</span></span>
+      </div>
     </div>
-
-    <!-- Domain Distribution Pills -->
-    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1.25rem; direction:rtl;">
-      ${NATIONAL_EXAM_DOMAINS.filter(d => d.id !== 'all' && domainCounts[d.id]).map(d => `
-        <span style="background:${d.color}15; color:${d.color}; border:1px solid ${d.color}35; padding:0.25rem 0.75rem; border-radius:99px; font-size:0.78rem; font-weight:800;">
-          ${d.icon} ${esc(d.labelAr)} (${domainCounts[d.id]} تمرين)
-        </span>
-      `).join('')}
-    </div>
-
-    <table class="index-table">
-      <thead>
-        <tr>
-          <th style="width:45px;">N°</th>
-          <th style="width:75px;">السنة</th>
-          <th style="width:130px;">الدورة</th>
-          <th>الشعبة / المسلك</th>
-          <th>المجالات والمواضيع المعالجة</th>
-          <th style="width:80px;">التمارين</th>
-          <th style="width:90px;">التصحيح</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${processedExams.map((exam, idx) => {
-          const doms = exam.domains.map(dId => {
-            const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
-            return dObj ? `<span class="index-domain-tag">${dObj.icon} ${esc(dObj.labelAr)}</span>` : '';
-          }).join('');
-
-          return `
-            <tr>
-              <td><strong>${idx + 1}</strong></td>
-              <td><strong style="color:#005086; font-size:1rem;">${exam.year}</strong></td>
-              <td>${esc(exam.session)}</td>
-              <td style="text-align:right; font-size:0.82rem;">${esc(exam.branch)}</td>
-              <td style="text-align:right;">${doms || '—'}</td>
-              <td><strong>${exam.sections.length}</strong></td>
-              <td style="color:${exam.hasSolutions && showSolutions ? '#059669' : '#64748b'}; font-weight:800;">
-                ${exam.hasSolutions && showSolutions ? '✓ متاح' : '—'}
-              </td>
-            </tr>
-          `;
-        }).join('')}
-      </tbody>
-    </table>
   </div>
   ` : ''}
 
@@ -1221,7 +1393,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     const heroBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
 
     const dividerHtml = includeExamDivider ? `
-      <div class="book-exam-divider-page" id="divider-${exam.id}">
+      <div class="book-exam-divider-page" data-divider-exam-idx="${exIdx}" id="divider-${exam.id}">
         <div class="cover-spine-bar"></div>
         <div class="cover-spine-gold"></div>
         <div class="divider-canvas">
@@ -1535,7 +1707,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
           paginateExamStaging(st, maxSheetInnerHeight);
         });
 
-        // Mark very last printable page so Chrome never appends an extra trailing blank page
+        // Mark very last printable page & stamp real TOC page numbers
         var flow = document.querySelector('.book-pages-flow');
         if (flow) {
           var allPages = Array.from(flow.querySelectorAll('.book-cover-page, .book-index-page, .book-exam-divider-page, .book-sheet, .book-back-cover-page'));
@@ -1543,6 +1715,17 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
           if (allPages.length > 0) {
             allPages[allPages.length - 1].classList.add('book-last-printed-page');
           }
+
+          var pagePrefix = ${JSON.stringify(coverIsArabic ? 'ص ' : 'p. ')};
+          var tocSlots = Array.from(flow.querySelectorAll('[data-toc-page-ex]'));
+          tocSlots.forEach(function (slot) {
+            var idx = slot.getAttribute('data-toc-page-ex');
+            var startEl = flow.querySelector('[data-divider-exam-idx="' + idx + '"]') || flow.querySelector('.book-exam-pages-root[data-exam-idx="' + idx + '"] .book-sheet');
+            var pIdx = startEl ? allPages.indexOf(startEl) : -1;
+            if (pIdx !== -1) {
+              slot.textContent = pagePrefix + String(pIdx + 1).padStart(2, '0');
+            }
+          });
         }
       }
 
