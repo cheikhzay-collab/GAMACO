@@ -69,6 +69,8 @@ export default function NationalExamsPage() {
   const [bookShowSolutions, setBookShowSolutions] = useState(true);
   const [bookIncludeCover, setBookIncludeCover] = useState(true);
   const [bookIncludeIndex, setBookIncludeIndex] = useState(true);
+  const [bookIncludeDivider, setBookIncludeDivider] = useState(true);
+  const [bookLayoutMode, setBookLayoutMode] = useState('official');
   const [bookGenerating, setBookGenerating] = useState(false);
 
   // Load National Exams
@@ -196,7 +198,9 @@ export default function NationalExamsPage() {
         showSolutions: bookShowSolutions,
         domainFilter: bookDomain,
         includeCover: bookIncludeCover,
-        includeIndex: bookIncludeIndex
+        includeIndex: bookIncludeIndex,
+        includeExamDivider: bookIncludeDivider,
+        layoutMode: bookLayoutMode
       });
       setShowBookModal(false);
     } catch (err) {
@@ -1126,6 +1130,61 @@ export default function NationalExamsPage() {
                 </div>
               </div>
 
+              {/* Layout Mode Selector (OFFICIAL vs DEVOIR PRIME) */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.45rem' }}>
+                  Format de mise en page des examens
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                  {[
+                    {
+                      id: 'official',
+                      icon: '🏛️',
+                      title: 'OFFICIAL',
+                      desc: 'En-tête ministériel officiel et structure classique'
+                    },
+                    {
+                      id: 'devoir_prime',
+                      icon: '✨',
+                      title: 'PRIME',
+                      desc: 'Cartouche Devoir Prime moderne avec barème en marge'
+                    }
+                  ].map(opt => {
+                    const active = bookLayoutMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBookLayoutMode(opt.id)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '0.7rem 0.85rem',
+                          borderRadius: '11px',
+                          cursor: 'pointer',
+                          border: active ? '2px solid #005086' : '1.5px solid var(--border-color)',
+                          background: active ? 'rgba(0, 80, 134, 0.08)' : 'var(--bg-secondary)',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.88rem', color: active ? '#005086' : 'var(--text-primary)' }}>
+                            {opt.icon} {opt.title}
+                          </span>
+                          {active && (
+                            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#fff', background: '#005086', borderRadius: '99px', padding: '1px 7px' }}>
+                              Actif
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Toggles Options */}
               <div style={{ background: 'rgba(0, 80, 134, 0.04)', borderRadius: '12px', padding: '0.85rem 1rem', border: '1px solid rgba(0, 80, 134, 0.12)' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
@@ -1147,6 +1206,16 @@ export default function NationalExamsPage() {
                       style={{ width: '17px', height: '17px' }}
                     />
                     <span>Inclure le sommaire complet (Tableau des examens, domaines et barèmes)</span>
+                  </label>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 700, color: '#0b2c52' }}>
+                    <input
+                      type="checkbox"
+                      checked={bookIncludeDivider}
+                      onChange={e => setBookIncludeDivider(e.target.checked)}
+                      style={{ width: '17px', height: '17px' }}
+                    />
+                    <span>Inclure une page séparatrice grand titre avant chaque examen</span>
                   </label>
 
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 700, color: '#059669' }}>
