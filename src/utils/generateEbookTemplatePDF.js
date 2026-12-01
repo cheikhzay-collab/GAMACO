@@ -4,7 +4,7 @@
 
 import katex from 'katex';
 import QRCode from 'qrcode';
-import { getLevelDisplayName, normalizeLevel, buildPdfDocumentTitle } from './levelHelpers.js';
+import { getLevelDisplayName, normalizeLevel, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 
 const formatEbookLevelParts = (rawLevel, isArabic = false) => {
@@ -1288,13 +1288,5 @@ export const openEbookTemplatePrintWindow = async (data, options = {}) => {
   }
 
   const html = generateEbookTemplateHTML(data, qrDataUrl, options);
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-    }, 800);
-  }
+  openHtmlPrintWindow(html, { existingWindow: win, autoPrint: true, autoPrintDelayMs: 500 });
 };

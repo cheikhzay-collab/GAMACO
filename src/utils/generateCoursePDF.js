@@ -15,7 +15,7 @@ import {
   buildCourseOutline,
 } from './courseHelpers';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
-import { buildPdfDocumentTitle } from './levelHelpers';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 
 function esc(str) {
   return String(str ?? '')
@@ -759,12 +759,7 @@ function stepFont(delta) {
  */
 export function openCoursePrintWindow(lesson, options = {}) {
   const html = generateCoursePDFHtml(lesson, options);
-  const w = window.open('', '_blank');
-  if (!w) {
-    alert('Veuillez autoriser les fenêtres pop-up pour ouvrir l\'aperçu d\'impression PDF.');
-    return;
-  }
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
+  openHtmlPrintWindow(html, {
+    fallbackAlert: 'Veuillez autoriser les fenêtres pop-up pour ouvrir l\'aperçu d\'impression PDF.',
+  });
 }

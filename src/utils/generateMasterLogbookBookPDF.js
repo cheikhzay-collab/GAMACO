@@ -12,6 +12,7 @@ import {
 } from './generateLogbookPDF.js';
 import { mergeConsecutiveEntries, ORDERED_TIME_SLOTS } from './scheduleHelpers.js';
 import { getOfficialMoroccanHolidays } from '../services/schoolService.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 
 // Moroccan Kingdom Coat of Arms SVG Vector
 const MOROCCAN_EMBLEM_SVG = `
@@ -494,7 +495,7 @@ export function generateMasterLogbookBookHTML({
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <title>دفتر النصوص الشامل — ${esc(profName)} — الموسم الدراسي ${esc(academicYear)}</title>
+  <title>${esc(buildPdfDocumentTitle({ level: profName, docType: 'دفتر النصوص الشامل', title: `الموسم الدراسي ${academicYear}`, isArabic: true, fallbackTitle: 'دفتر النصوص الشامل' }))}</title>
   
   <!-- Official Fonts & French handwriting cursive fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1885,13 +1886,8 @@ export function openMasterLogbookBookPrintWindow({
     return;
   }
 
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const win = window.open(url, '_blank', 'width=1040,height=850,scrollbars=yes');
-  if (!win) {
-    URL.revokeObjectURL(url);
-    alert('يرجى السماح بالنوافذ المنبثقة (Popups) لمعاينة وطباعة دفتر النصوص الشامل.');
-    return;
-  }
-  win.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+  openHtmlPrintWindow(html, {
+    features: 'width=1040,height=850,scrollbars=yes',
+    fallbackAlert: 'يرجى السماح بالنوافذ المنبثقة (Popups) لمعاينة وطباعة دفتر النصوص الشامل.',
+  });
 }

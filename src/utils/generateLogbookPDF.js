@@ -1,5 +1,6 @@
 import katex from 'katex';
 import { mergeConsecutiveEntries } from './scheduleHelpers.js';
+import { openHtmlPrintWindow } from './levelHelpers.js';
 
 const KATEX_OPTIONS = {
   strict: 'ignore',
@@ -1361,13 +1362,8 @@ export const openLogbookPrintWindow = (selectedClass, entries, profName, styleCo
     return;
   }
 
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const win = window.open(url, '_blank', 'width=960,height=720,scrollbars=yes');
-  if (!win) {
-    URL.revokeObjectURL(url);
-    alert('Veuillez autoriser les popups pour ce site.');
-    return;
-  }
-  win.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+  openHtmlPrintWindow(html, {
+    features: 'width=960,height=720,scrollbars=yes',
+    fallbackAlert: 'Veuillez autoriser les popups pour ce site.',
+  });
 };

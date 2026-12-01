@@ -8,7 +8,7 @@
 //   * showSolutions = true  -> Concise Moroccan teacher-style clean math solution in blue ink + yellow highlighted final result boxes
 
 import QRCode from 'qrcode';
-import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import {
   getDefaultDevoirPrimeMeta,
   normalizeToDevoirPrimeExercises,
@@ -1393,12 +1393,8 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
  */
 export async function openDevoirPrimePrintWindow(lesson, options = {}) {
   const html = await generateDevoirPrimeHTML(lesson, options);
-  const win = window.open('', '_blank', 'width=1020,height=900');
-  if (!win) {
-    alert("Veuillez autoriser les fenêtres pop-up pour afficher l'aperçu d'impression DEVOIR PRIME.");
-    return;
-  }
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  openHtmlPrintWindow(html, {
+    features: 'width=1020,height=900',
+    fallbackAlert: "Veuillez autoriser les fenêtres pop-up pour afficher l'aperçu d'impression DEVOIR PRIME.",
+  });
 }

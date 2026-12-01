@@ -1,6 +1,6 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
-import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
@@ -4299,32 +4299,18 @@ export const openLessonPrintWindow = (lesson, settings = {}) => {
     return;
   }
 
-  const win = window.open('', '_blank', 'width=960,height=720,scrollbars=yes');
-  if (!win) {
-    alert('Veuillez autoriser les popups pour ce site.');
-    return;
-  }
-  try {
-    // [FIX] Store the HTML so the print window can re-write itself on style changes
-    // (window.location.reload() wipes about:blank pages that used document.write)
-    try { localStorage.setItem('print_html_series', html); } catch(_) {}
+  // Store the HTML so the print window can re-render if needed
+  try { localStorage.setItem('print_html_series', html); } catch(_) {}
 
-    // Expose regeneration function so child window can request a new render
-    window._regeneratePrintHTML = (childWin, newStyle) => {
-      const newHtml = generateLessonHTML(lesson, { ...settings, style: newStyle });
-      try { localStorage.setItem('print_html_series', newHtml); } catch(_) {}
-      childWin.document.open();
-      childWin.document.write(newHtml);
-      childWin.document.close();
-    };
+  // Expose regeneration function so child window can request a new render
+  window._regeneratePrintHTML = (childWin, newStyle) => {
+    const newHtml = generateLessonHTML(lesson, { ...settings, style: newStyle });
+    try { localStorage.setItem('print_html_series', newHtml); } catch(_) {}
+    openHtmlPrintWindow(newHtml, { existingWindow: childWin });
+  };
 
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-  } catch (err) {
-    console.error('Error writing to print window:', err);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    win.location.href = url;
-  }
+  openHtmlPrintWindow(html, {
+    features: 'width=960,height=720,scrollbars=yes',
+    fallbackAlert: 'Veuillez autoriser les popups pour ce site.',
+  });
 };

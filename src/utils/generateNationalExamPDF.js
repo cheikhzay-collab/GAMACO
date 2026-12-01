@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { parseNationalExamExercise, extractNationalExamMeta } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
-import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import {
   buildFigureMapFromList,
   splitTextByFigureTokens,
@@ -847,11 +847,5 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
 
 export const openNationalExamPrintWindow = async (examData, settings = {}) => {
   const html = await generateNationalExamHTML(examData, settings);
-  const win = window.open('', '_blank');
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-  }
+  openHtmlPrintWindow(html);
 };

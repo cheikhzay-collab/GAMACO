@@ -2,7 +2,7 @@
 // Standalone high-fidelity HTML & PDF generator for Moroccan Student Progress & Diagnostic Reports
 // (Bilan Individuel de l'Élève & Fiche de Suivi Pédagogique)
 
-import { getLevelDisplayName } from './levelHelpers';
+import { getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 
 const esc = (s) => {
   if (typeof s !== 'string') return String(s ?? '');
@@ -276,9 +276,12 @@ export function generateSingleStudentHTML(student, classObj = {}, options = {}) 
  */
 export function buildStudentProgressDocumentHTML(students = [], classObj = {}, options = {}) {
   const isBulk = students.length > 1;
-  const docTitle = isBulk 
-    ? `Bilans_Individuels_${classObj.name || 'Classe'}_2026` 
-    : `Bilan_${students[0]?.name?.replace(/\s+/g, '_') || 'Eleve'}`;
+  const docTitle = buildPdfDocumentTitle({
+    level: classObj?.name || classObj?.level || '',
+    docType: isBulk ? 'Bilans Individuels' : 'Bilan Élève',
+    title: isBulk ? `Promotion ${new Date().getFullYear()}` : (students[0]?.name || 'Élève'),
+    fallbackTitle: isBulk ? 'Bilans Individuels' : 'Bilan Élève',
+  });
 
   const pagesHTML = students
     .map(st => generateSingleStudentHTML(st, classObj, options))
@@ -617,16 +620,9 @@ export function openStudentProgressPrintWindow(students = [], classObj = {}, opt
   }
 
   const html = buildStudentProgressDocumentHTML(studentList, classObj, options);
-  const win = window.open('', '_blank');
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-    }, 600);
-  } else {
-    alert("Veuillez autoriser les fenêtres pop-up dans votre navigateur pour imprimer le bilan.");
-  }
+  openHtmlPrintWindow(html, {
+    fallbackAlert: "Veuillez autoriser les fenêtres pop-up dans votre navigateur pour imprimer le bilan.",
+    autoPrint: true,
+    autoPrintDelayMs: 600,
+  });
 }

@@ -2,7 +2,7 @@
 // High-Fidelity Printable PDF Generator for Moroccan Official Diagnostic & Remediation Reports
 // (Rapport d'Analyse Diagnostique & Plan de Soutien Pédagogique Officiel)
 
-import { getLevelDisplayName } from './levelHelpers';
+import { getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 
 const esc = (s) => {
   if (typeof s !== 'string') return String(s ?? '');
@@ -57,7 +57,7 @@ export function buildDiagnosticReportHTML(diagnosticData) {
     <html lang="fr" dir="ltr">
     <head>
       <meta charset="utf-8" />
-      <title>Rapport_Diagnostique_${esc(controlName)}_${esc(className)}</title>
+      <title>${esc(buildPdfDocumentTitle({ level: `${className} (${levelLabel})`, docType: 'Rapport Diagnostique', title: controlName, fallbackTitle: 'Rapport Diagnostique' }))}</title>
       <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Kufi+Arabic:wght@400;600;700;800;900&display=swap');
 
@@ -626,16 +626,9 @@ export function buildDiagnosticReportHTML(diagnosticData) {
  */
 export function openDiagnosticReportPrintWindow(diagnosticData = {}) {
   const html = buildDiagnosticReportHTML(diagnosticData);
-  const win = window.open('', '_blank');
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-    }, 600);
-  } else {
-    alert("Veuillez autoriser les fenêtres pop-up pour imprimer le rapport diagnostique.");
-  }
+  openHtmlPrintWindow(html, {
+    fallbackAlert: "Veuillez autoriser les fenêtres pop-up pour imprimer le rapport diagnostique.",
+    autoPrint: true,
+    autoPrintDelayMs: 500,
+  });
 }

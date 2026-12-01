@@ -12,7 +12,7 @@
 import QRCode from 'qrcode';
 import { detectExerciseDomains, isNationalExamMetaSection, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
-import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { buildNationalExamBookEntry, NE_SHARED_BOOK_CSS } from './generateNationalExamPDF.js';
 import { buildDevoirPrimeBookEntry, DP_SHARED_BOOK_CSS } from './generateDevoirPrimePDF.js';
 
@@ -1566,12 +1566,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
  */
 export async function openNationalExamsBookPrintWindow(exams, options = {}) {
   const html = await generateNationalExamsBookHTML(exams, options);
-  const printWin = window.open('', '_blank');
-  if (!printWin) {
-    alert("Veuillez autoriser les fenêtres pop-up dans votre navigateur pour afficher et imprimer le livre des examens nationaux.");
-    return;
-  }
-  printWin.document.open();
-  printWin.document.write(html);
-  printWin.document.close();
+  openHtmlPrintWindow(html, {
+    fallbackAlert: "Veuillez autoriser les fenêtres pop-up dans votre navigateur pour afficher et imprimer le livre des examens nationaux.",
+  });
 }

@@ -3,7 +3,7 @@
 
 import katex from 'katex';
 import QRCode from 'qrcode';
-import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 
 /**
@@ -1292,13 +1292,5 @@ export const openCourseSummaryPrintWindow = async (data) => {
   }
 
   const html = generateCourseSummaryHTML(data, qrDataUrl);
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-    }, 800);
-  }
+  openHtmlPrintWindow(html, { existingWindow: win, autoPrint: true, autoPrintDelayMs: 500 });
 };

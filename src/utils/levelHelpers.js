@@ -195,11 +195,13 @@ const LEVEL_CODE_RE = /^(?:common_core(?:_sci|_arts)?|1bac(?:_sci|_sm|_arts)?|2b
 export const sanitizeFilenamePart = (value) => {
   if (value === null || value === undefined) return '';
   return String(value)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\x00-\x1F\x7F\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
     .replace(/\$+/g, '')
     .replace(/[\/\\]+/g, '-')
     .replace(/[:*?"<>|]/g, '')
-    .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/^[\s.\-]+|[\s.]+$/g, '')
     .trim();
 };
 
@@ -238,5 +240,67 @@ export const buildPdfDocumentTitle = ({
   if (typePart) parts.push(typePart);
   if (titlePart) parts.push(titlePart);
 
-  return parts.join(' - ') || sanitizeFilenamePart(fallbackTitle) || 'Document';
+  const joined = parts.join(' - ') || sanitizeFilenamePart(fallbackTitle) || 'Document';
+  return joined.length > 140 ? joined.slice(0, 140).replace(/[\s.\-]+$/g, '') : joined;
+};
+
+/**
+ * Opens generated printable HTML via a same-origin Blob URL (never raw about:blank)
+ * so Chrome/Edge pre-fills the Save-as-PDF filename cleanly from <title>.
+ */
+export const openHtmlPrintWindow = (
+  html,
+  {
+    features = '',
+    existingWindow = null,
+    fallbackAlert = "Veuillez autoriser les fenêtres pop-up pour afficher et imprimer ce document.",
+    autoPrint = false,
+    autoPrintDelayMs = 450,
+  } = {}
+) => {
+  let finalHtml = String(html || '');
+  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  if (origin && !/<base\b/i.test(finalHtml) && /<head\b[^>]*>/i.test(finalHtml)) {
+    finalHtml = finalHtml.replace(/<head\b([^>]*)>/i, `<head$1>\n<base href="${origin}/">`);
+  }
+
+  const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+
+  let win = existingWindow;
+  if (win && !win.closed) {
+    try {
+      win.location.replace(url);
+    } catch (_) {
+      win.location.href = url;
+    }
+  } else {
+    win = window.open(url, '_blank', features || undefined);
+    if (!win) {
+      URL.revokeObjectURL(url);
+      if (fallbackAlert) alert(fallbackAlert);
+      return null;
+    }
+  }
+
+  const cleanup = () => {
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  };
+  try {
+    win.addEventListener('beforeunload', cleanup, { once: true });
+  } catch (_) {}
+  setTimeout(cleanup, 5 * 60 * 1000);
+
+  if (autoPrint) {
+    try {
+      win.addEventListener('load', () => {
+        setTimeout(() => {
+          try { win.print(); } catch (_) {}
+        }, autoPrintDelayMs);
+      }, { once: true });
+    } catch (_) {}
+  }
+
+  try { win.focus(); } catch (_) {}
+  return win;
 };
