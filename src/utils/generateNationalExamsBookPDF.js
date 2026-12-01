@@ -44,6 +44,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     showSolutions = true,
     domainFilter = 'all', // 'all' or domain id ('suites', 'complexes', etc.)
     includeCover = true,
+    includeBackCover = includeCover,
     includeIndex = true,
     layoutMode = 'official', // 'official' or 'devoir_prime'
     ministryLogo: optionMinistryLogo = '',
@@ -121,6 +122,43 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       </span>`;
     })
     .join('');
+
+  const pillarWeights = {
+    analysis: { ptsFr: '8 à 11 pts', ptsAr: '8 إلى 11 ن', descFr: 'Limites, continuité, dérivabilité, courbe (Cf), ln/exp & intégrales', descAr: 'النهايات، الاتصال، الاشتقاق، المنحنى والتكامل' },
+    suites: { ptsFr: '3 à 4 pts', ptsAr: '3 إلى 4 ن', descFr: 'Suites récurrentes, monotonie, convergence & suites liées à f', descAr: 'المتتاليات الترجعية، الرتابة والتقارب' },
+    complexes: { ptsFr: '3 à 3,5 pts', ptsAr: '3 إلى 3.5 ن', descFr: 'Formes trigonométrique/exponentielle & transformations géométriques', descAr: 'الشكل المثلثي والأسي والتحويلات الهندسية' },
+    geometrie: { ptsFr: '3 pts', ptsAr: '3 ن', descFr: 'Produit scalaire & vectoriel, équations de plans & sphères', descAr: 'الجداء السلمي والمتجهي، المستوى والفلكة' },
+    probabilites: { ptsFr: '2,5 à 3 pts', ptsAr: '2.5 إلى 3 ن', descFr: 'Dénombrement, probabilités conditionnelles & loi binomiale', descAr: 'السحب، الاحتمالات الشرطية والمتغير العشوائي' },
+    arithmetique: { ptsFr: '3 pts', ptsAr: '3 ن', descFr: 'Divisibilité, congruences, PGCD, Bézout & Gauss (SM)', descAr: 'القابلية للقسمة، الموافقات وبوزو (ع.ر)' },
+    structures: { ptsFr: '3,5 pts', ptsAr: '3.5 ن', descFr: 'Lois de composition internes, groupes, anneaux & corps (SM)', descAr: 'قوانين التركيب الداخلية والبنيات الجبرية' },
+  };
+  const backCoverPillarsHtml = NATIONAL_EXAM_DOMAINS
+    .filter(d => d.id !== 'all' && (domainCounts[d.id] || ['analysis', 'suites', 'complexes', 'geometrie', 'probabilites'].includes(d.id)))
+    .map(d => {
+      const metaP = pillarWeights[d.id] || { ptsFr: '', ptsAr: '', descFr: '', descAr: '' };
+      const count = domainCounts[d.id] || 0;
+      return `<div class="bc-pillar-card" style="border-top-color:${d.color};">
+        <div class="bc-pillar-top">
+          <span class="bc-pillar-title" style="color:${d.color};">${d.icon} ${esc(coverIsArabic ? d.labelAr : d.labelFr)}</span>
+          <span class="bc-pillar-badge">${esc(coverIsArabic ? metaP.ptsAr : metaP.ptsFr)}${count ? ` • ${count}` : ''}</span>
+        </div>
+        <div class="bc-pillar-desc">${esc(coverIsArabic ? metaP.descAr : metaP.descFr)}</div>
+      </div>`;
+    })
+    .join('');
+
+  const barcodeCode = `978-9920-${String(minYear).slice(-2)}${String(maxYear).slice(-2)}-${String(totalExercises).padStart(2, '0')}`;
+  const barcodeBars = [2,1,2,3,1,1,2,1,3,2,1,2,1,1,3,1,2,2,1,3,1,2,1,1,2,3,1,2,1,2,1,3,2,1,2];
+  let bx = 2;
+  const barcodeRects = barcodeBars.map((w, idx) => {
+    const rect = idx % 2 === 0 ? `<rect x="${bx}" y="2" width="${w * 1.4}" height="34" fill="#0b2c52"/>` : '';
+    bx += w * 1.4 + 1.1;
+    return rect;
+  }).join('');
+  const barcodeSvgHtml = `<svg width="138" height="46" viewBox="0 0 ${Math.ceil(bx + 4)} 46" xmlns="http://www.w3.org/2000/svg" aria-label="Barcode">
+    ${barcodeRects}
+    <text x="${Math.ceil(bx / 2)}" y="44" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700" fill="#334155">${esc(barcodeCode)}</text>
+  </svg>`;
 
   return `<!DOCTYPE html>
 <html lang="${coverIsArabic ? 'ar' : 'fr'}" dir="ltr">
@@ -204,6 +242,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
 
     /* Page Breaks */
     .book-cover-page,
+    .book-back-cover-page,
     .book-index-page,
     .book-exam-wrapper {
       page-break-before: always;
@@ -215,9 +254,10 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       ROYAL MOROCCAN EDITION COVER PAGE (FULL A4 TEXTBOOK EDITION)
+       ROYAL MOROCCAN EDITION COVER & BACK COVER PAGES (FULL A4 TEXTBOOK)
        ═══════════════════════════════════════════════════════════════════ */
-    .book-cover-page {
+    .book-cover-page,
+    .book-back-cover-page {
       page: cover;
       width: 210mm;
       height: 297mm;
@@ -232,8 +272,13 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       box-shadow: 0 22px 55px rgba(15, 23, 42, 0.16);
       border: 1px solid #cbd5e1;
     }
+    .book-back-cover-page {
+      flex-direction: row-reverse;
+      background: linear-gradient(170deg, #f8fafc 0%, #ffffff 48%, #edf3fa 100%);
+    }
     @media print {
-      .book-cover-page {
+      .book-cover-page,
+      .book-back-cover-page {
         margin: 0 !important;
         box-shadow: none !important;
         border: none !important;
@@ -461,6 +506,98 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       justify-content: space-between;
       gap: 1rem;
       box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
+
+    /* Back Cover Components */
+    .bc-top-banner {
+      background: linear-gradient(135deg, #08203e 0%, #0d3b70 65%, #124d8c 100%);
+      color: #ffffff;
+      border-radius: 14px;
+      padding: 1.35rem 1.5rem;
+      border-bottom: 3.5px solid #d4af37;
+      box-shadow: 0 10px 26px rgba(8, 32, 62, 0.16);
+      text-align: start;
+    }
+    .bc-synopsis-box {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-inline-start: 4px solid #0b2c52;
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      text-align: start;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      font-size: 0.88rem;
+      line-height: 1.65;
+      color: #334155;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
+    .bc-pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.65rem;
+      margin-top: 0.75rem;
+    }
+    .bc-pillar-card {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-top: 3px solid #0b2c52;
+      border-radius: 10px;
+      padding: 0.7rem 0.85rem;
+      text-align: start;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
+    .bc-pillar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      margin-bottom: 0.25rem;
+    }
+    .bc-pillar-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .bc-pillar-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      background: #f1f5f9;
+      color: #334155;
+      padding: 1px 6px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .bc-pillar-desc {
+      font-size: 0.73rem;
+      color: #64748b;
+      line-height: 1.4;
+    }
+    .bc-strengths-strip {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.45rem 0.9rem;
+      background: rgba(11, 44, 82, 0.04);
+      border: 1px solid #dbe4f0;
+      border-radius: 12px;
+      padding: 0.85rem 1.15rem;
+      text-align: start;
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: #0b2c52;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
+    .bc-imprint-bar {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #d4af37;
+      border-radius: 14px;
+      padding: 0.85rem 1.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
       font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
 
@@ -981,6 +1118,83 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       </div>
     `;
   }).join('')}
+
+  ${includeBackCover ? `
+  <!-- ═══════════════════════════════════════════════════════════════════
+       4. ROYAL MOROCCAN BACK COVER PAGE (QUATRIÈME DE COUVERTURE)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <div class="book-back-cover-page">
+    <div class="cover-spine-bar"></div>
+    <div class="cover-spine-gold"></div>
+    <div class="cover-main-canvas" dir="${coverDir}">
+      <div class="cover-watermark-bg"></div>
+      <div class="cover-math-grid"></div>
+
+      <!-- Top Editorial Header Banner -->
+      <div class="bc-top-banner" style="position:relative; z-index:2;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.72rem; font-weight:800; letter-spacing:0.08em; color:#fde68a; text-transform:uppercase;">
+              ${coverIsArabic ? 'سلسلة حوليات البكالوريا المغربية • خيار فرنسية BIOF' : 'COLLECTION ANNALES OFFICIELLES • 2ÈME BACCALAURÉAT BIOF'}
+            </div>
+            <h2 style="margin:0.3rem 0 0; font-size:1.38rem; font-weight:900; color:#ffffff; font-family:'Playfair Display','Plus Jakarta Sans','Cairo',serif; line-height:1.25;">
+              ${esc(title)}
+            </h2>
+          </div>
+          <div style="text-align:${coverIsArabic ? 'left' : 'right'}; font-size:0.78rem; color:#dbeafe; font-weight:700; white-space:nowrap;">
+            <span dir="ltr" style="unicode-bidi:isolate;">${yearsRangeStr}</span> &bull; ${processedExams.length} ${coverIsArabic ? 'امتحانات' : (processedExams.length > 1 ? 'Examens' : 'Examen')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Synopsis, 5 Programme Pillars & Key Strengths -->
+      <div style="position:relative; z-index:2; margin:auto 0; display:flex; flex-direction:column; gap:0.85rem;">
+        <div class="bc-synopsis-box">
+          <div style="font-size:0.82rem; font-weight:900; color:#0b2c52; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.35rem;">
+            ${coverIsArabic ? '📘 حول هذا المصنف التربوي' : '📘 À propos de cet ouvrage'}
+          </div>
+          ${coverIsArabic
+            ? `يُعدّ هذا المصنف مرجعاً شاملاً وموثوقاً للتحضير الجيد لامتحان البكالوريا في مادة الرياضيات (${esc(branch)}). يضمّ مواضيع رسمية منتقاة (${yearsRangeStr}) مع سلم التنقيط المعتمد وتوزيع منهجي يغطي كافة المكونات الرسمية لتمكين المترشح من ضبط المنهجية واكتساب الدقة والسرعة يوم الامتحان.`
+            : `Conçu selon les orientations pédagogiques officielles du Baccalauréat Marocain (<span dir="auto" style="unicode-bidi:isolate; font-weight:700;">${esc(branch)}</span>), ce recueil rassemble les sujets nationaux (<span dir="ltr" style="unicode-bidi:isolate;">${yearsRangeStr}</span>) accompagnés du barème détaillé et d'une classification rigoureuse par composantes officielles afin de maîtriser chaque compétence le jour J.`}
+        </div>
+
+        <div>
+          <div style="font-size:0.74rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.06em; text-align:start; margin-bottom:0.2rem;">
+            ${coverIsArabic ? '🎯 المكونات الرسمية للامتحان الوطني المغطاة' : '🎯 Architecture officielle du programme couverte'}
+          </div>
+          <div class="bc-pillars-grid">
+            ${backCoverPillarsHtml}
+          </div>
+        </div>
+
+        <div class="bc-strengths-strip">
+          <div>${coverIsArabic ? '✓ مواضيع رسمية مطابقة للإطار المرجعي' : '✓ Sujets conformes au cadre référentiel'}</div>
+          <div>${coverIsArabic ? (showSolutions ? '✓ حلول مفصلة ومنهجية مفتش تربوي' : '✓ مثالي للتدريب والاختبار الذاتي') : (showSolutions ? '✓ Corrigés rigoureux étape par étape' : '✓ Idéal pour l’entraînement intensif')}</div>
+          <div>${coverIsArabic ? '✓ تصحيح سلم التنقيط بدقة لكل سؤال' : '✓ Barème détaillé par sous-question'}</div>
+          <div>${coverIsArabic ? '✓ ربط رقمي مباشر عبر رمز الاستجابة QR' : '✓ Accès numérique rapide via QR Code'}</div>
+        </div>
+      </div>
+
+      <!-- Bottom Publishing Imprint, Barcode & QR Seal -->
+      <div class="bc-imprint-bar" style="position:relative; z-index:2;">
+        <div style="display:flex; align-items:center; gap:0.85rem; text-align:start;">
+          ${qrCodeDataUrl ? `
+            <div style="padding:3px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; flex-shrink:0;">
+              <img src="${qrCodeDataUrl}" alt="QR Code" style="width:58px; height:58px; display:block;" />
+            </div>` : ''}
+          <div style="font-size:0.74rem; color:#475569; line-height:1.45;">
+            <div style="font-size:0.88rem; font-weight:900; color:#0b2c52;">${esc(profName)}</div>
+            <div>${coverIsArabic ? 'الموسم الدراسي :' : 'Édition :'} <strong dir="ltr" style="unicode-bidi:isolate;">${esc(academicYear)}</strong></div>
+            <div style="font-size:0.7rem; color:#64748b;">&copy; ${new Date().getFullYear()} L&apos;CONQ &bull; GAMACO &mdash; ${coverIsArabic ? 'جميع الحقوق محفوظة' : 'Tous droits réservés'}</div>
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; justify-content:center; flex-shrink:0;" dir="ltr">
+          ${barcodeSvgHtml}
+        </div>
+      </div>
+    </div>
+  </div>
+  ` : ''}
 
 </body>
 </html>`;
