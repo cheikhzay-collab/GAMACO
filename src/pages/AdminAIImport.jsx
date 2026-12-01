@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { UploadCloud, Sparkles, Loader2, CheckCircle2, Trash2, Plus, Send, AlertCircle, FileText, StopCircle, ArrowLeft, Wand2, RefreshCw, Zap, TrendingUp, Sliders, Check, Key } from 'lucide-react';
 import { getLevelDisplayName } from '../utils/levelHelpers';
 import { getEffectiveExamPrompt } from '../utils/extractionPrompts';
+import { NATIONAL_EXAM_CLASSIFICATION_PROMPT } from '../utils/nationalExamHelpers';
 import * as pdfjsLib from 'pdfjs-dist';
 import { generateSubjectHTML, generateCorrectionHTML, openPrintWindow } from '../utils/generateExamPDF';
 import NationalExamTemplate from '../components/NationalExamTemplate';
@@ -388,6 +389,7 @@ const SYSTEM_PROMPT = `Tu es un Professeur Agrégé et Inspecteur Pédagogique d
    - Si le document est un Examen National du Baccalauréat (الامتحان الوطني الموحد للبكالوريا) :
      • Définis "is_national_exam": true
      • Extrais "national_exam_meta": {"year", "session", "subject", "branch", "code", "subject_number", "duration", "coefficient", "total_pages", "general_instructions", "subject_components", "notations"}.
+${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
 
 ════════════════════════════════════════════════════════════
 RÈGLE ABSOLUE DE LANGUE — CONSERVATION RIGOUREUSE DE LA LANGUE D'ORIGINE

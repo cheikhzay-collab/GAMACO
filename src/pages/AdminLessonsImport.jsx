@@ -10,6 +10,7 @@ import {
   Clock, RefreshCw, Check, Play, ListFilter, Inbox, ArrowRight, Key
 } from 'lucide-react';
 import { addLesson } from '../services/lessonService';
+import { NATIONAL_EXAM_CLASSIFICATION_PROMPT } from '../utils/nationalExamHelpers';
 import { saveGrade, extractPointsTableFromSections, calculateTotalPointsFromTable } from '../services/gradeService';
 import {
   getExtractionTasks,
@@ -349,9 +350,10 @@ Ton objectif UNIQUE est de produire un JSON structuré représentant FIDÈLEMENT
      - "coefficient": Coefficient de la matière (ex: "7")
      - "total_pages": Nombre total de pages (ex: 8)
      - "general_instructions": Tableau des consignes générales (ex: ["L'utilisation d'une calculatrice non programmable est autorisée ;", ...])
-     - "subject_components": Tableau des composantes du sujet [{"name": "Exercice 1", "topic": "Géométrie dans l'espace", "points": "3 points"}, ...]
+     - "subject_components": Tableau des composantes du sujet [{"name": "Exercice 1", "topic": "Géométrie dans l'espace", "points": "3 points", "domain": "geometrie", "domains": ["geometrie"]}, ...]
      - "notations": Tableau des notations officielles figurant sur la page de garde.
      - Pour CHAQUE sous-question de chaque exercice, indique les points attribués ("0.5 pt", "0.25 pt", etc.) et conserve les formules mathématiques en LaTeX ($ ... $).
+${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
 
 5. DÉTECTION ET CAPTURE AUTOMATIQUE DES FIGURES GÉOMÉTRIQUES ET COURBES ("figure_bbox") :
    - Si un exercice, une question ou une partie de cours est accompagné d'une figure géométrique, d'une courbe $(C_f)$, d'un tableau graphique, d'un schéma ou d'un dessin :

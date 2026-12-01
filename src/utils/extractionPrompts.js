@@ -2,6 +2,8 @@
 // Central repository and configuration manager for AI Extraction Prompts & Directives
 // Supports Exams/QCM Extraction, Lessons/Courses Extraction, and Extractor Custom Directives.
 
+import { NATIONAL_EXAM_CLASSIFICATION_PROMPT } from './nationalExamHelpers.js';
+
 export const STORAGE_KEY_EXAM_PROMPT = 'lconq_prompt_exam';
 export const STORAGE_KEY_LESSON_PROMPT = 'lconq_prompt_lesson';
 export const STORAGE_KEY_EXTRACTOR_DIRECTIVES = 'lconq_extractor_directives';
@@ -32,6 +34,7 @@ export const DEFAULT_EXAM_SYSTEM_PROMPT = `Tu es un Professeur Agrégé et Inspe
    - Si le document est un Examen National du Baccalauréat (الامتحان الوطني الموحد للبكالوريا) :
      • Définis "is_national_exam": true
      • Extrais "national_exam_meta": {"year", "session", "subject", "branch", "code", "subject_number", "duration", "coefficient", "total_pages", "general_instructions", "subject_components", "notations"}.
+${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
 
 ════════════════════════════════════════════════════════════
 RÈGLE ABSOLUE DE LANGUE — CONSERVATION RIGOUREUSE DE LA LANGUE D'ORIGINE

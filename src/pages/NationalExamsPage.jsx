@@ -12,7 +12,7 @@ import {
   isNationalExamDocument,
   sortNationalExams,
   NATIONAL_EXAM_DOMAINS,
-  detectExerciseDomain
+  detectExerciseDomains
 } from '../utils/nationalExamHelpers';
 import { openNationalExamPrintWindow } from '../utils/generateNationalExamPDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -133,9 +133,11 @@ export default function NationalExamsPage() {
         return false;
       }
 
-      // Domain Filter
+      // Domain Filter (matches primary OR secondary domains on any exercise/problem, plus exam-level domains)
       if (selectedDomain !== 'all') {
-        const hasDomain = exam.sections.some(s => detectExerciseDomain(s) === selectedDomain);
+        const hasDomain =
+          exam.sections.some(s => detectExerciseDomains(s, exam).includes(selectedDomain)) ||
+          (Array.isArray(exam.domains) && exam.domains.includes(selectedDomain));
         if (!hasDomain) return false;
       }
 
@@ -725,7 +727,7 @@ export default function NationalExamsPage() {
                     {/* Structure & Points */}
                     <td style={{ padding: '0.95rem 1rem', verticalAlign: 'middle' }}>
                       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        {exam.sections.length} {exam.sections.length > 1 ? 'exercices' : 'exercice'}
+                        {(exam.exerciseCount ?? exam.sections.length)} {(exam.exerciseCount ?? exam.sections.length) > 1 ? 'exercices' : 'exercice'}
                       </div>
                       <div style={{ fontSize: '0.74rem', color: '#005086', fontWeight: 800, marginTop: '0.15rem' }}>
                         Barème : {exam.totalPoints} pts • {exam.durationFr}
@@ -903,7 +905,7 @@ export default function NationalExamsPage() {
                     alignItems: 'center',
                     justifyContent: 'space-between'
                   }}>
-                    <span>Exercices &amp; problèmes : <strong>{exam.sections.length}</strong></span>
+                    <span>Exercices &amp; problèmes : <strong>{exam.exerciseCount ?? exam.sections.length}</strong></span>
                     <span style={{ color: '#005086', fontWeight: 800 }}>Barème : {exam.totalPoints} pts</span>
                   </div>
                 </div>

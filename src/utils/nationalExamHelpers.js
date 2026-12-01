@@ -14,69 +14,182 @@ export const NATIONAL_EXAM_DOMAINS = [
   { id: 'analysis',     labelAr: 'دراسة الدوال وحساب التكامل', labelFr: 'Analyse & Intégrales',    icon: '📈', color: '#2563eb' },
   { id: 'suites',       labelAr: 'المتتاليات العددية',         labelFr: 'Suites Numériques',      icon: '🔢', color: '#0891b2' },
   { id: 'complexes',    labelAr: 'الأعداد العقدية',           labelFr: 'Nombres Complexes',      icon: '🌐', color: '#7c3aed' },
-  { id: 'probabilites', labelAr: 'حساب الاحتمالات',          labelFr: 'Calcul des Probabilités',icon: '🎲', color: '#059669' },
   { id: 'geometrie',    labelAr: 'الهندسة الفضائية',          labelFr: "Géométrie dans l'Espace",icon: '📐', color: '#d97706' },
+  { id: 'probabilites', labelAr: 'حساب الاحتمالات',          labelFr: 'Calcul des Probabilités',icon: '🎲', color: '#059669' },
   { id: 'arithmetique', labelAr: 'الحسابيات (علوم رياضية)',    labelFr: 'Arithmétique (SM)',      icon: '➗', color: '#dc2626' },
   { id: 'structures',   labelAr: 'البنيات الجبرية (علوم رياضية)', labelFr: 'Structures Algébriques', icon: '🏛️', color: '#4f46e5' },
 ];
 
+const VALID_DOMAIN_IDS = new Set(NATIONAL_EXAM_DOMAINS.filter(d => d.id !== 'all').map(d => d.id));
+const CANONICAL_DOMAIN_ORDER = ['analysis', 'suites', 'complexes', 'geometrie', 'probabilites', 'arithmetique', 'structures'];
+
 /**
- * Detect the mathematical domain of an exercise section from its title and content.
+ * Shared prompt instructions injected into AI National Exam extractors so newly imported
+ * exams tag each exercise and `subject_components` accurately using official Moroccan Bac rules.
  */
-export function detectExerciseDomain(section) {
-  if (!section) return 'analysis';
+export const NATIONAL_EXAM_CLASSIFICATION_PROMPT = `
+RÈGLES STRICTES DE CLASSIFICATION DES COMPOSANTES ET DOMAINES (EXAMEN NATIONAL MAROCAIN — PC / SVT / AGRI & SM) :
+1. Les 5 composantes officielles d'un Examen National (PC / SVT / Agronomie) sont :
+   - "analysis" (📈 Analyse & Intégrales / Étude de Fonctions — 8 à 11 pts) : Problème d'étude de fonction (limites, continuité, dérivabilité, tableau de variations, branches infinies, courbe (C_f), fonctions ln/exp, intégrale, calcul d'aire). ATTENTION : la mention "repère orthonormé (O, i, j)" dans l'étude de courbe appartient à "analysis" et JAMAIS à "geometrie" !
+   - "suites" (🔢 Suites Numériques — 3 à 4 pts) : Exercice indépendant de suites OU dernière partie du Problème (u_{n+1} = f(u_n)). Si le Problème d'Analyse se termine par une suite u_{n+1} = f(u_n), classe sa composante principale en "analysis" ET attribue "domains": ["analysis", "suites"] pour que l'examen apparaisse sous les deux filtres.
+   - "complexes" (🌐 Nombres Complexes — ~3 pts) : Présence de i, conjugué \\bar{z}, module, argument, affixe, forme trigonométrique/exponentielle, translation/homothétie/rotation dans le plan complexe.
+   - "geometrie" (📐 Géométrie dans l'Espace — ~3 pts) : Repère de l'espace (O, i, j, k), produit scalaire, produit vectoriel (\\wedge), équation de plan (P), sphère (S), droite dans l'espace.
+   - "probabilites" (🎲 Calcul des Probabilités — 2.5 à 3 pts) : Urne, boules, tirage, événements, probabilité conditionnelle, variable aléatoire, loi binomiale.
+   - (Sciences Mathématiques uniquement si applicable) : "arithmetique" et "structures".
+2. Pour chaque exercice / problème dans "sections", extrais obligatoirement :
+   - "domain": identifiant principal parmi ("analysis" | "suites" | "complexes" | "geometrie" | "probabilites" | "arithmetique" | "structures")
+   - "domains": tableau des identifiants couverts (ex: ["analysis"] ou ["analysis", "suites"] si le Problème inclut une partie suite).
+3. Dans "national_exam_meta.subject_components", liste fidèlement les exercices/problème avec {"name", "topic", "points", "domain", "domains"}.`.trim();
 
-  const title = (section.title || section.name || '').toLowerCase();
-  const content = (section.content || section.description || '').toLowerCase();
+/**
+ * Returns true if a section holds non-exercise metadata (instructions, subject components, notations).
+ */
+export function isNationalExamMetaSection(section) {
+  if (!section) return true;
+  const title = (section.title || section.name || '').toLowerCase().trim();
+  if (!title) return false;
+  if (/\b(?:exercice|probl[èe]me)\b|تمرين|مسألة/i.test(title)) return false;
+  return /composante|instruction|notation|consigne|تعليمات|مكونات|رموز/i.test(title);
+}
+
+const extractSectionPoints = (section) => {
+  const num = parseFloat(section?.points);
+  if (Number.isFinite(num) && num > 0) return num;
+  const m = String(section?.title || section?.name || '').match(/(\d+(?:[.,]\d+)?)\s*(?:pts?|points?|نقطة|نقط|ن)\b/i);
+  return m ? parseFloat(m[1].replace(',', '.')) || 0 : 0;
+};
+
+/**
+ * Detect ALL mathematical domains covered by an exercise/problem section.
+ * Returns an ordered array `[primaryDomain, ...secondaryDomains]`:
+ * - Any Problème / function study (`ln`, `exp`, variations, `(C_f)`, intégrale, 8-11 pts) -> primary `'analysis'`.
+ * - If that Problème also contains a sequence part (`u_{n+1} = f(u_n)`), returns `['analysis', 'suites']`.
+ * - Never misclassifies 2D `"repère orthonormé (O, i, j)"` in Analyse as `'geometrie'`.
+ */
+export function detectExerciseDomains(section, examContext = {}) {
+  if (!section || isNationalExamMetaSection(section)) return [];
+
+  const title = String(section.title || section.name || '');
+  const header = String(section.section_header || '');
+  const content = String(section.content || section.description || '');
   const itemsText = Array.isArray(section.items)
-    ? section.items.map(it => (typeof it === 'string' ? it : (it?.text || '')).toLowerCase()).join(' ')
+    ? section.items.map(it => (typeof it === 'string' ? it : (it?.text || ''))).join(' ')
     : '';
-  const text = `${title} ${content} ${itemsText}`;
+  const text = `${title} ${header} ${content} ${itemsText}`.toLowerCase();
+  const points = extractSectionPoints(section);
 
-  // 1. Structures algébriques (SM)
-  if (/structure|groupe|anneau|corps|loi de composition|بنيات|زمرة|حلقة|جسم|قانون تركيب/i.test(text)) {
-    return 'structures';
+  const branchSource = `${examContext?.branchKey || ''} ${examContext?.branch || ''} ${examContext?.level || ''} ${examContext?.title || ''}`;
+  const isSmBranch = /sciences?\s*math|علوم\s*رياضية|2bac_sm|\bsm\b/i.test(branchSource);
+
+  const isProbleme = /\bprobl[èe]me\b|مسألة/i.test(`${title} ${header}`) || points >= 7;
+
+  // 1. Structures algébriques (SM-specific algebraic structures only)
+  const isStructures = (isSmBranch || /\bloi de composition interne\b|قانون تركيب داخلي/i.test(text)) &&
+    /\b(?:loi de composition interne|sous-groupe|groupe commutatif|anneau commutatif|anneau unitaire|corps commutatif|morphisme|homomorphisme)\b|زمرة|بنيات جبرية|قانون تركيب داخلي|حلقة واحدية/i.test(text);
+
+  // 2. Arithmétique (SM-specific modular arithmetic / divisibility, never "première partie")
+  const isArithmetique = /\b(?:arithm[ée]tique|congruence|pgcd|ppcm|b[ée]zout|fermat|gauss|divisibilit[ée]|nombres?\s+premiers?|premiers\s+entre\s+eux)\b|\\equiv|حسابيات|موافقات|أوليان فيما بينهما/i.test(text);
+
+  // 3. Géométrie dans l'espace (3D indicators only — NEVER bare "repère orthonormé")
+  const has3DPoint = /[a-z]\s*\(\s*-?\d+(?:[.,]\d+)?\s*[,;]\s*-?\d+(?:[.,]\d+)?\s*[,;]\s*-?\d+(?:[.,]\d+)?\s*\)/i.test(text);
+  const has3DFrame = /\\(?:vec|overrightarrow)\s*\{\s*k\s*\}|produit\s+vectoriel|\\wedge\b|جداء\s+متجهي/i.test(text);
+  const isGeometrie = has3DPoint || has3DFrame ||
+    /\b(?:dans\s+l['’]espace|g[ée]om[ée]trie\s+dans\s+l['’]espace|sph[èe]re|produit\s+scalaire|vecteur\s+normal|[ée]quation\s+cart[ée]sienne\s+d['’]un\s+plan|repr[ée]sentation\s+param[ée]trique|plan\s+\([pqr]\)|distance\s+d['’]un\s+point\s+[àa]\s+(?:un\s+plan|une\s+droite))\b|في\s+الفضاء|الهندسة\s+الفضائية|فلكة|جداء\s+سلمي|متجهة\s+منظمية|معادلة\s+(?:ديكارتية\s+)?لمستوى/i.test(text);
+
+  // 4. Calcul des Probabilités
+  const isProbabilites = /\b(?:probabilit[ée]s?|urne|boules?|tirage|tirer|indiscernables?\s+au\s+toucher|variable\s+al[ée]atoire|loi\s+binomiale|esp[ée]rance\s+math[ée]matique|[ée]v[ée]nements?\s+(?:ind[ée]pendants?|contraire)|pi[èe]ce\s+de\s+monnaie|d[ée]s?\s+cubiques?|jetons?|sch[ée]ma\s+de\s+bernoulli)\b|احتمال|احتمالات|صندوق|كرات|سحب|متغير\s+عشوائي|أمل\s+رياضي|لا\s+يمكن\s+التمييز/i.test(text);
+
+  // 5. Nombres Complexes
+  const hasComplexAlgebra = /\b(?:nombres?\s+complexes?|plan\s+complexe|affixe|forme\s+(?:alg[ée]brique|trigonom[ée]trique|exponentielle)|cocyclique|module\s+et\s+argument|\\arg\s*\()\b|\\overline\{?z\}?|\\bar\{z\}|e\^\{?i\s*(?:\\frac|\\pi|\\theta)|الأعداد\s+العقدية|عدد\s+عقدي|لحق|الشكل\s+المثلثي|الشكل\s+الأسي|عمدة/i.test(text);
+  const hasComplexTransform = hasComplexAlgebra && /\b(?:rotation|translation|homoth[ée]tie|image\s+du\s+point)\b|دوران|تحاكي|إزاحة/i.test(text);
+  const isComplexes = hasComplexAlgebra || hasComplexTransform;
+
+  // 6. Analyse & Étude de fonctions + Intégration
+  const hasStrongAnalysisKeywords = /\b(?:[ée]tude\s+de\s+fonctions?|tableau\s+de\s+variations?|variations?\s+de\s+[fgh]|branches?\s+infinies?|asymptote|point\s+d['’]inflexion|convexit[ée]|concavit[ée]|d[ée]rivable|d[ée]riv[ée]e|primitive|int[ée]grale?|aire\s+du\s+domaine|valeurs\s+interm[ée]diaires|\btvi\b|fonction\s+r[ée]ciproque|bijection|courbe\s+repr[ée]sentative|domaine\s+de\s+d[ée]finition|fonction\s+num[ée]rique|\(c_?[fgh]\)|\\mathcal\{c\})\b|\\int\b|جدول\s+التغيرات|الفروع\s+اللانهائية|مقارب|منحنى|دالة\s+مشتقة|دالة\s+أصلية|حساب\s+التكامل|تكامل|المساحة|القيم\s+الوسيطية|الدالة\s+العكسية|دراسة\s+دالة/i.test(text);
+  const isAnalysis = isProbleme || hasStrongAnalysisKeywords;
+
+  // 7. Suites Numériques (independent OR nested inside Problème as u_{n+1} = f(u_n))
+  const isSuites = /\b(?:suite\s+num[ée]rique|suite\s+r[ée]currente|suite\s+(?:arithm[ée]tique|g[ée]om[ée]trique)|terme\s+g[ée]n[ée]ral|monotonie|major[ée]e?|minor[ée]e?|born[ée]e?|convergente|diverge|par\s+r[ée]currence|r[ée]currence)\b|[uvw]_\{?n(?:\+1)?\}?\s*=|\([uvw]_n\)|متتالية|الترجع|متقاربة|رتابة/i.test(text);
+
+  // Explicit saved domains (normalized to canonical IDs)
+  const savedExplicit = [];
+  if (Array.isArray(section.domains)) {
+    section.domains.forEach(d => {
+      const id = String(d || '').trim().toLowerCase();
+      if (VALID_DOMAIN_IDS.has(id) && !savedExplicit.includes(id)) savedExplicit.push(id);
+    });
+  }
+  if (typeof section.domain === 'string') {
+    const id = section.domain.trim().toLowerCase();
+    if (VALID_DOMAIN_IDS.has(id) && !savedExplicit.includes(id)) savedExplicit.unshift(id);
   }
 
-  // 2. Arithmétique (SM)
-  if (/arithm[ée]tique|congruence|pgcd|ppcm|premier|fermat|b[ée]zout|gauss|حسابيات|موافقات|أولي/i.test(text)) {
-    return 'arithmetique';
+  const detected = [];
+
+  // Rule 1 & 2: Analysis / Problème takes priority; if coupled with sequences (u_{n+1}=f(u_n)), add 'suites' as secondary
+  if (isAnalysis) {
+    detected.push('analysis');
+    if (isSuites) detected.push('suites');
+  } else if (isComplexes) {
+    detected.push('complexes');
+  } else if (isProbabilites) {
+    detected.push('probabilites');
+  } else if (isGeometrie) {
+    detected.push('geometrie');
+  } else if (isSuites) {
+    detected.push('suites');
+  } else if (isStructures) {
+    detected.push('structures');
+  } else if (isArithmetique) {
+    detected.push('arithmetique');
   }
 
-  // 3. Géométrie dans l'espace
-  if (/g[ée]om[ée]trie dans l'espace|sph[èe]re|produit scalaire|produit vectoriel|plan\s*\(p\)|rep[èe]re orthonorm[ée]|فلكة|جداء سلمي|جداء متجهي|مستوى|هندسة فضائية/i.test(text)) {
-    return 'geometrie';
-  }
+  // Merge any explicit AI-saved domain tags that were not contradicted (keep Problème anchored in analysis)
+  savedExplicit.forEach(id => {
+    if (id === 'geometrie' && detected.includes('analysis') && !isGeometrie) return;
+    if (!detected.includes(id)) detected.push(id);
+  });
 
-  // 4. Probabilités
-  if (/probabilit[ée]|urne|boule|variable al[ée]atoire|tirage|esp[ée]rance|احتمال|صندوق|كرات|متغير عشوائي|سحب/i.test(text)) {
-    return 'probabilites';
-  }
-
-  // 5. Nombres complexes
-  if (/complexe|forme trigonom[ée]trique|forme exponentielle|rotation|translation|homoth[ée]tie|affixe|module|argument|عقدية|شكل مثلثي|إزاحة|دوران|تحاك|لحق|معيار/i.test(text)) {
-    return 'complexes';
-  }
-
-  // 6. Suites numériques
-  if (/suite|u_n|v_n|w_n|r[ée]currence|convergente|arithm[ée]tique|g[ée]om[ée]trique|متتالية|ترجع|متقاربة/i.test(text)) {
-    return 'suites';
-  }
-
-  // 7. Analyse / Fonctions (Default or detected)
-  return 'analysis';
+  return detected.length > 0 ? detected : ['analysis'];
 }
 
 /**
- * Extract domains present across all sections of an exam.
+ * Detect the primary mathematical domain of an exercise section.
+ */
+export function detectExerciseDomain(section, examContext = {}) {
+  const domains = detectExerciseDomains(section, examContext);
+  return domains[0] || 'analysis';
+}
+
+/**
+ * Extract all unique domains present across all math exercises/problems of an exam,
+ * sorted in canonical Bac exam order and excluding metadata sections.
  */
 export function getExamDomains(exam) {
-  const sections = exam.content?.sections || exam.sections || exam.items || [];
+  const sections = exam?.content?.sections || exam?.sections || exam?.items || [];
   const domainSet = new Set();
+
   sections.forEach(sec => {
-    domainSet.add(detectExerciseDomain(sec));
+    detectExerciseDomains(sec, exam).forEach(d => domainSet.add(d));
   });
-  return Array.from(domainSet);
+
+  // Also check national_exam_meta.subject_components if explicit domains exist there
+  const neMeta = exam?.content?.header?.national_exam_meta || exam?.header?.national_exam_meta || exam?.national_exam_meta || {};
+  if (Array.isArray(neMeta.subject_components)) {
+    neMeta.subject_components.forEach(comp => {
+      if (comp && VALID_DOMAIN_IDS.has(String(comp.domain || '').toLowerCase())) {
+        domainSet.add(String(comp.domain).toLowerCase());
+      }
+      if (Array.isArray(comp?.domains)) {
+        comp.domains.forEach(d => {
+          const id = String(d || '').toLowerCase();
+          if (VALID_DOMAIN_IDS.has(id)) domainSet.add(id);
+        });
+      }
+    });
+  }
+
+  return CANONICAL_DOMAIN_ORDER.filter(id => domainSet.has(id));
 }
 
 /**
@@ -156,9 +269,16 @@ export function normalizeNationalExam(exam) {
     ? content.sections
     : (Array.isArray(exam.sections) ? exam.sections : (Array.isArray(content.exercises) ? content.exercises : []));
 
-  const domains = getExamDomains(exam);
+  const domains = getExamDomains({ ...exam, branchKey, branch, sections });
+  const exerciseCount = sections.filter(s => !isNationalExamMetaSection(s)).length;
   const rawSubject = rawMeta.subject || header.subject || 'Mathématiques';
   const subjectFr = /[\u0600-\u06FF]/.test(rawSubject) ? 'Mathématiques' : rawSubject;
+
+  const rawDurationStr = String(rawMeta.duration || '').trim();
+  const durMatch = rawDurationStr.match(/(\d+(?:[.,]\d+)?)/);
+  const durationFr = rawDurationStr
+    ? (/ساعات|ساعة|س|\bh\b/i.test(rawDurationStr) && durMatch ? `${durMatch[1]}h` : rawDurationStr.replace(/ساعات|ساعة|س/g, 'h').trim())
+    : (branchKey === 'sm' ? '4h' : '3h');
 
   return {
     ...exam,
@@ -175,12 +295,13 @@ export function normalizeNationalExam(exam) {
     branchKey,
     code: rawMeta.code || (branchKey === 'sm' ? 'NS 26F' : 'NS 22F'),
     duration: rawMeta.duration || (branchKey === 'sm' ? '4س' : '3س'),
-    durationFr: rawMeta.duration ? String(rawMeta.duration).replace('س', 'h') : (branchKey === 'sm' ? '4h' : '3h'),
+    durationFr,
     coefficient: rawMeta.coefficient || (branchKey === 'sm' ? '9' : '7'),
     subject: rawMeta.subject || header.subject || 'الرياضيات',
     subjectFr,
     totalPoints: header.total_points || 20,
     sections,
+    exerciseCount,
     domains,
     hasSolutions: sections.some(s => Boolean(s.solution && String(s.solution).trim())),
   };

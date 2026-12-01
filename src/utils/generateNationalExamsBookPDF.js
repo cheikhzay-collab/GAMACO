@@ -10,7 +10,7 @@
  */
 
 import QRCode from 'qrcode';
-import { detectExerciseDomain, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
+import { detectExerciseDomains, isNationalExamMetaSection, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
 import { buildPdfDocumentTitle } from './levelHelpers.js';
 
@@ -54,11 +54,11 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   const selectedDomainObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === domainFilter) || NATIONAL_EXAM_DOMAINS[0];
   const isThematic = domainFilter !== 'all';
 
-  // Prepare filtered exams / exercises
+  // Prepare filtered exams / exercises (excluding metadata sections)
   const processedExams = normalizedExams.map(exam => {
-    let sections = exam.sections || [];
+    let sections = (exam.sections || []).filter(sec => !isNationalExamMetaSection(sec));
     if (isThematic) {
-      sections = sections.filter(sec => detectExerciseDomain(sec) === domainFilter);
+      sections = sections.filter(sec => detectExerciseDomains(sec, exam).includes(domainFilter));
     }
     return {
       ...exam,
@@ -90,8 +90,9 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   processedExams.forEach(exam => {
     exam.sections.forEach(sec => {
       totalExercises++;
-      const dom = detectExerciseDomain(sec);
-      domainCounts[dom] = (domainCounts[dom] || 0) + 1;
+      detectExerciseDomains(sec, exam).forEach(dom => {
+        domainCounts[dom] = (domainCounts[dom] || 0) + 1;
+      });
     });
   });
 
@@ -760,8 +761,11 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
 
         <!-- Exercises List -->
         ${exam.sections.map((sec, sIdx) => {
-          const dom = detectExerciseDomain(sec);
-          const domObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dom);
+          const domIds = detectExerciseDomains(sec, exam);
+          const domPillsHtml = domIds.map(dId => {
+            const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
+            return dObj ? `<span style="font-size:0.75rem; background:#ffffff; border:1px solid #cbd5e1; padding:1px 8px; border-radius:99px; color:#475569;">${dObj.icon} ${esc(dObj.labelAr)}</span>` : '';
+          }).join(' ');
           const pointsStr = sec.points ? `${sec.points} pts` : (sec.title?.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)?.[1] ? `${sec.title.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)[1]} pts` : '');
 
           const titleClean = (sec.title || `Exercice ${sIdx + 1}`).replace(/\*\*/g, '').trim();
@@ -769,9 +773,9 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
           return `
             <div class="ex-card-box">
               <div class="ex-card-header">
-                <div style="display:flex; align-items:center; gap:0.6rem;">
+                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
                   <span style="color:#005086;">${esc(titleClean)}</span>
-                  ${domObj ? `<span style="font-size:0.75rem; background:#ffffff; border:1px solid #cbd5e1; padding:1px 8px; border-radius:99px; color:#475569;">${domObj.icon} ${esc(domObj.labelAr)}</span>` : ''}
+                  ${domPillsHtml}
                 </div>
                 ${pointsStr ? `<span style="background:#005086; color:#ffffff; padding:2px 10px; border-radius:99px; font-size:0.8rem;">${esc(pointsStr)}</span>` : ''}
               </div>
