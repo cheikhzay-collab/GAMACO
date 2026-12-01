@@ -13,6 +13,8 @@ import QRCode from 'qrcode';
 import { detectExerciseDomains, isNationalExamMetaSection, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
 import { buildPdfDocumentTitle } from './levelHelpers.js';
+import { buildNationalExamBookEntry, NE_SHARED_BOOK_CSS } from './generateNationalExamPDF.js';
+import { buildDevoirPrimeBookEntry, DP_SHARED_BOOK_CSS } from './generateDevoirPrimePDF.js';
 
 // Helper to escape HTML safely
 const esc = (str) => String(str || '')
@@ -20,17 +22,6 @@ const esc = (str) => String(str || '')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
-
-// Helper to clean LaTeX
-const cleanLatex = (str) => {
-  if (!str || typeof str !== 'string') return '';
-  return str
-    .replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)([A-ZÀ-ÖØ-ß])/g, '\n $1')
-    .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
-    .replace(/\\\\([a-zA-Z]+)/g, '\\$1')
-    .replace(/\*\*/g, '')
-    .trim();
-};
 
 export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   const normalizedExams = (rawExams || []).map(normalizeNationalExam).filter(Boolean);
@@ -172,15 +163,43 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     return Number.isInteger(total) ? `${total}` : total.toFixed(1).replace(/\.0$/, '');
   };
 
-  const renderExamEmblemHtml = (size = 36, dark = false) => ministryLogo
-    ? `<img src="${esc(ministryLogo)}" alt="Logo du Ministère" style="max-height:${size + 6}px;max-width:155px;width:auto;height:auto;object-fit:contain;display:block;margin:0 auto;" />`
-    : `<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="none">
-        <circle cx="50" cy="50" r="46" stroke="${dark ? '#0b2c52' : '#000'}" stroke-width="2" fill="none" />
-        <path d="M40 22 Q50 14 60 22 L57 26 Q50 19 43 26 Z" fill="${dark ? '#b48a28' : '#000'}" />
-        <circle cx="50" cy="15" r="2.5" fill="${dark ? '#b48a28' : '#000'}" />
-        <path d="M34 30 Q50 32 66 30 Q66 58 50 68 Q34 58 34 30 Z" stroke="${dark ? '#0b2c52' : '#000'}" stroke-width="2" fill="#fff" />
-        <path d="M50 36 L53 44 L61 44 L55 49 L57 57 L50 52 L43 57 L45 49 L39 44 L47 44 Z" stroke="${dark ? '#b48a28' : '#000'}" stroke-width="1.5" fill="${dark ? '#b48a28' : '#000'}" fill-opacity="0.18" />
-      </svg>`;
+  const primeSettings = {
+    ...getGlobalPrimeSettings(),
+    teacher: profName,
+    academicYear,
+    ministryLogo,
+  };
+
+  // Pre-build each exam's exact layout entry using the authentic Official or DEVOIR PRIME engine
+  const examEntries = await Promise.all(
+    processedExams.map(async (exam) => {
+      const filteredPayload = {
+        ...exam,
+        title: coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title),
+        sections: exam.sections,
+        content: {
+          ...(exam.content || {}),
+          sections: exam.sections,
+          ...(isThematic ? { devoir_prime_exercises: undefined } : {}),
+        },
+        ...(isThematic ? { devoir_prime_exercises: undefined } : {}),
+      };
+
+      if (isPrimeLayout) {
+        return buildDevoirPrimeBookEntry(filteredPayload, {
+          showSolutions,
+          showQR: false,
+          settings: primeSettings,
+        });
+      }
+      return buildNationalExamBookEntry(filteredPayload, {
+        showSolutions,
+        showQR: false,
+        isThematic,
+        ministryLogo,
+      });
+    })
+  );
 
   return `<!DOCTYPE html>
 <html lang="${coverIsArabic ? 'ar' : 'fr'}" dir="ltr">
@@ -191,19 +210,16 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;800;900&family=Tajawal:wght@400;500;700;900&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;800;900&family=Tajawal:wght@400;500;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&family=Kalam:wght@400;700&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css" rel="stylesheet">
   
-  <!-- KaTeX CSS -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body, { delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}, {left: '\\\\(', right: '\\\\)', display: false}, {left: '\\\\[', right: '\\\\]', display: true}], ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] });"></script>
+  <!-- KaTeX CSS & JS -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 
   <style>
     @page {
-      size: A4 portrait;
-      margin: 12mm 14mm 14mm 14mm;
-    }
-    @page cover {
       size: A4 portrait;
       margin: 0;
     }
@@ -212,10 +228,12 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    body {
+    html, body {
       margin: 0;
       padding: 0;
-      background: #ffffff;
+    }
+    body {
+      background: #cbd5e1;
       color: #0f172a;
       font-family: 'Inter', 'Cairo', 'Segoe UI', Arial, sans-serif;
       font-size: 13px;
@@ -257,23 +275,63 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       color: #059669;
     }
 
-    @media print {
-      .screen-toolbar { display: none !important; }
-      body { background: #fff !important; }
+    /* Main Screen Page Stack */
+    .book-pages-flow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      padding: 18px 0 40px;
     }
 
-    /* Page Breaks */
-    .book-cover-page,
-    .book-back-cover-page,
-    .book-exam-divider-page,
-    .book-index-page,
-    .book-exam-wrapper {
-      page-break-before: always;
-      break-before: page;
+    /* Fixed Full A4 Sheet Container (Index + Exam Pages) */
+    .book-sheet {
+      width: 210mm;
+      height: 297mm;
+      background: #ffffff;
+      padding: 10mm 12mm 11mm 12mm;
+      box-shadow: 0 10px 32px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      page-break-after: always;
+      break-after: page;
     }
-    .book-cover-page:first-child {
-      page-break-before: avoid;
-      break-before: avoid;
+    .book-sheet-official {
+      font-family: 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', Georgia, serif;
+      font-size: 10.8pt;
+      line-height: 1.56;
+    }
+    .book-sheet-prime {
+      font-family: 'STIX Two Text', 'Times New Roman', 'Tajawal', serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #000000;
+    }
+    .book-sheet-body {
+      display: block;
+      width: 100%;
+    }
+    .book-sheet .dp-line-controls {
+      display: none !important;
+    }
+
+    /* Hidden Staging Containers for Exact Pagination */
+    .book-exam-staging {
+      position: absolute;
+      left: -99999px;
+      top: 0;
+      width: 186mm;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .book-exam-pages-root {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
     }
 
     /* ═══════════════════════════════════════════════════════════════════
@@ -282,7 +340,6 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     .book-cover-page,
     .book-back-cover-page,
     .book-exam-divider-page {
-      page: cover;
       width: 210mm;
       height: 297mm;
       position: relative;
@@ -290,23 +347,57 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       padding: 0;
       display: flex;
       flex-direction: row;
-      margin: 14px auto;
+      margin: 0;
       box-sizing: border-box;
       overflow: hidden;
+      flex-shrink: 0;
       box-shadow: 0 22px 55px rgba(15, 23, 42, 0.16);
       border: 1px solid #cbd5e1;
+      page-break-after: always;
+      break-after: page;
     }
     .book-back-cover-page {
       flex-direction: row-reverse;
       background: linear-gradient(170deg, #f8fafc 0%, #ffffff 48%, #edf3fa 100%);
     }
+    .book-last-printed-page {
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+
     @media print {
+      .screen-toolbar,
+      .book-exam-staging {
+        display: none !important;
+      }
+      html, body {
+        width: 210mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+      }
+      .book-pages-flow,
+      .book-exam-pages-root {
+        display: block !important;
+        padding: 0 !important;
+        gap: 0 !important;
+        width: 210mm !important;
+      }
       .book-cover-page,
       .book-back-cover-page,
-      .book-exam-divider-page {
+      .book-exam-divider-page,
+      .book-sheet {
+        width: 210mm !important;
+        height: 297mm !important;
         margin: 0 !important;
         box-shadow: none !important;
         border: none !important;
+      }
+      .book-index-page {
+        width: 210mm !important;
+        min-height: 297mm !important;
+        margin: 0 !important;
+        box-shadow: none !important;
       }
     }
     .cover-spine-bar {
@@ -627,12 +718,17 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       TABLE OF CONTENTS / INDEX PAGE
+       TABLE OF CONTENTS / INDEX PAGE (210mm A4 SHEET)
        ═══════════════════════════════════════════════════════════════════ */
     .book-index-page {
+      width: 210mm;
+      min-height: 297mm;
       background: #ffffff;
-      padding: 6mm 0;
+      padding: 12mm 13mm;
       font-family: 'Cairo', sans-serif;
+      box-shadow: 0 10px 32px rgba(15, 23, 42, 0.16);
+      page-break-after: always;
+      break-after: page;
     }
     .index-header {
       border-bottom: 2.5px solid #005086;
@@ -684,146 +780,17 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       EXAMS & EXERCISES STYLES
+       EXAMS & EXERCISES STYLES (AUTHENTIC OFFICIAL + DEVOIR PRIME)
        ═══════════════════════════════════════════════════════════════════ */
-    .book-exam-wrapper {
-      margin-bottom: 2rem;
-      page-break-inside: auto;
+    .katex { font-size: 1.02em; }
+    .katex-display {
+      margin: 0.4em 0 !important;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
     }
-    .exam-official-header {
-      border: 2px solid #000000;
-      display: grid;
-      grid-template-columns: 120px 1fr 200px;
-      height: 135px;
-      margin-bottom: 14px;
-      box-sizing: border-box;
-      page-break-inside: avoid;
-    }
-    .exam-header-col-left {
-      border-right: 1.5px solid #000;
-      text-align: center;
-      padding: 6px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    .exam-header-col-center {
-      border-right: 1.5px solid #000;
-      text-align: center;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    .exam-header-col-right {
-      text-align: center;
-      padding: 6px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-    }
-
-    .exam-meta-table {
-      width: 100%;
-      border-collapse: collapse;
-      border: 1.5px solid #000;
-      margin-bottom: 12px;
-      font-size: 0.88rem;
-      page-break-inside: avoid;
-    }
-    .exam-meta-table td, .exam-meta-table th {
-      border: 1.5px solid #000;
-      padding: 6px 8px;
-      text-align: center;
-    }
-
-    .instructions-box {
-      border: 1.5px solid #000;
-      padding: 8px 12px;
-      margin-bottom: 14px;
-      font-size: 0.82rem;
-      background: #fafafa;
-      page-break-inside: avoid;
-    }
-    .instructions-box ul {
-      margin: 4px 0 0 1.25rem;
-      padding: 0;
-    }
-
-    /* Exercise Rows */
-    .ex-card-box {
-      border: 1.5px solid #000;
-      margin-bottom: 14px;
-      page-break-inside: avoid;
-    }
-    .ex-card-header {
-      background: #f1f5f9;
-      border-bottom: 1.5px solid #000;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-weight: 800;
-      font-size: 0.95rem;
-    }
-    .ex-card-body {
-      padding: 10px 14px;
-      font-size: 0.92rem;
-      line-height: 1.6;
-    }
-
-    .question-row {
-      display: flex;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      margin-bottom: 8px;
-      overflow: hidden;
-      page-break-inside: avoid;
-    }
-    .question-bareme {
-      width: 75px;
-      background: #f8fafc;
-      border-right: 1px solid #cbd5e1;
-      font-weight: 800;
-      font-size: 0.85rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #005086;
-      flex-shrink: 0;
-    }
-    .question-content {
-      flex: 1;
-      padding: 8px 12px;
-      font-size: 0.9rem;
-    }
-
-    /* Solution Box */
-    .solution-accordion-box {
-      margin-top: 10px;
-      border: 1.5px solid #059669;
-      border-radius: 8px;
-      background: #f0fdf4;
-      padding: 10px 14px;
-      page-break-inside: avoid;
-    }
-    .solution-header-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px dashed rgba(5, 150, 105, 0.3);
-      padding-bottom: 6px;
-      margin-bottom: 8px;
-      font-weight: 800;
-      color: #059669;
-      font-size: 0.9rem;
-    }
-    .solution-body-text {
-      color: #064e3b;
-      font-size: 0.88rem;
-      line-height: 1.65;
-    }
+    ${NE_SHARED_BOOK_CSS}
+    ${DP_SHARED_BOOK_CSS}
 
     /* ═══════════════════════════════════════════════════════════════════
        EXAM SEPARATOR / TITLE DIVIDER COVER PAGE
@@ -1045,169 +1012,9 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       color: #64748b;
     }
 
-    /* ═══════════════════════════════════════════════════════════════════
-       DEVOIR PRIME EXAM LAYOUT OVERRIDES (.is-prime-layout)
-       ═══════════════════════════════════════════════════════════════════ */
-    .dp-book-header-wrap {
-      border: 1.5px solid #0f172a;
-      border-radius: 4px;
-      overflow: hidden;
-      margin-bottom: 10px;
-      background: #ffffff;
-      page-break-inside: avoid;
-    }
-    .dp-book-top-grid {
-      display: grid;
-      grid-template-columns: 105px 1fr 195px;
-      border-bottom: 1.5px solid #0f172a;
-    }
-    .dp-book-diag-col {
-      border-right: 1.5px solid #0f172a;
-      display: flex;
-      flex-direction: column;
-    }
-    .dp-book-diag-head {
-      background: #f8fafc;
-      border-bottom: 1.5px solid #0f172a;
-      text-align: center;
-      font-size: 0.75rem;
-      font-weight: 800;
-      padding: 4px;
-      color: #0b2c52;
-    }
-    .dp-book-diag-body {
-      position: relative;
-      flex: 1;
-      min-height: 74px;
-      background: #ffffff;
-    }
-    .dp-book-center-col {
-      border-right: 1.5px solid #0f172a;
-      text-align: center;
-      padding: 8px 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 3px;
-    }
-    .dp-book-right-col {
-      padding: 6px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      gap: 3px;
-    }
-    .dp-book-meta-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.82rem;
-    }
-    .dp-book-meta-table td {
-      border-top: 1px solid #0f172a;
-      border-right: 1px solid #0f172a;
-      padding: 4px 8px;
-      text-align: center;
-      font-weight: 700;
-    }
-    .dp-book-meta-table tr:first-child td {
-      border-top: none;
-    }
-    .dp-book-meta-table td:last-child {
-      border-right: none;
-    }
-    .dp-book-meta-lbl {
-      background: #f1f5f9;
-      color: #334155;
-      font-weight: 800 !important;
-    }
-    .dp-book-student-strip {
-      display: grid;
-      grid-template-columns: 1.5fr 1fr 0.7fr;
-      border: 1.5px solid #0f172a;
-      margin-bottom: 14px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      page-break-inside: avoid;
-    }
-    .dp-book-student-strip > div {
-      padding: 5px 10px;
-      border-right: 1px solid #0f172a;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .dp-book-student-strip > div:last-child {
-      border-right: none;
-    }
-
-    /* Prime Exercise & Question Overrides inside .is-prime-layout */
-    .is-prime-layout .ex-card-box {
-      border: 1.5px solid #cbd5e1;
-      border-radius: 10px;
-      overflow: hidden;
-      margin-bottom: 16px;
-      box-shadow: 0 2px 10px rgba(11, 44, 82, 0.04);
-    }
-    .is-prime-layout .ex-card-header {
-      background: linear-gradient(95deg, #0b2c52 0%, #005086 100%);
-      color: #ffffff;
-      border-bottom: 3px solid #b48a28;
-      padding: 8px 14px;
-    }
-    .is-prime-layout .ex-card-title-txt {
-      color: #ffffff !important;
-      font-size: 0.98rem;
-      letter-spacing: 0.01em;
-    }
-    .is-prime-layout .ex-domain-pill {
-      background: rgba(255, 255, 255, 0.14) !important;
-      border-color: rgba(255, 255, 255, 0.28) !important;
-      color: #f8fafc !important;
-    }
-    .is-prime-layout .ex-points-pill {
-      background: #eab308 !important;
-      color: #0b2c52 !important;
-      font-weight: 900 !important;
-    }
-    .is-prime-layout .question-row {
-      border: none;
-      border-bottom: 1px dashed #cbd5e1;
-      border-radius: 0;
-      padding: 2px 0;
-      margin-bottom: 6px;
-    }
-    .is-prime-layout .question-row:last-child {
-      border-bottom: none;
-      margin-bottom: 0;
-    }
-    .is-prime-layout .question-bareme {
-      width: 68px;
-      background: #eef4fb;
-      border: 1px solid #bfdbfe;
-      border-radius: 6px;
-      margin: 6px 8px 6px 0;
-      padding: 3px 6px;
-      height: fit-content;
-      color: #0b2c52;
-      font-size: 0.78rem;
-    }
-    .is-prime-layout .solution-accordion-box {
-      border: 1px solid #bfdbfe;
-      border-left: 4px solid #0b2c52;
-      background: #f8fbff;
-    }
-    .is-prime-layout .solution-header-bar {
-      color: #0b2c52;
-      border-bottom-color: rgba(11, 44, 82, 0.2);
-    }
-    .is-prime-layout .solution-body-text {
-      color: #0f172a;
-    }
   </style>
 </head>
-<body>
+<body class="${showSolutions ? '' : 'hide-solutions'}">
 
   <!-- Screen Floating Actions -->
   <div class="screen-toolbar">
@@ -1227,6 +1034,8 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       </button>
     </div>
   </div>
+
+  <div class="book-pages-flow">
 
   ${includeCover ? `
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1502,169 +1311,9 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       </div>
     ` : '';
 
-    const examHeaderHtml = isPrimeLayout ? `
-      <!-- DEVOIR PRIME Header Cartouche -->
-      <div class="dp-book-header-wrap">
-        <div class="dp-book-top-grid">
-          <div class="dp-book-diag-col">
-            <div class="dp-book-diag-head">الامتحان N°</div>
-            <div class="dp-book-diag-body">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">
-                <line x1="0" y1="0" x2="100" y2="100" stroke="#0f172a" stroke-width="1.5" />
-              </svg>
-              <div style="position:absolute; top:10px; right:14px; font-size:1.35rem; font-weight:900; color:#0b2c52;">${exIdx + 1}</div>
-              <div style="position:absolute; bottom:8px; left:10px; font-size:1rem; font-weight:900; color:#0f172a;">${esc(exam.year)}</div>
-            </div>
-          </div>
-          <div class="dp-book-center-col">
-            <div style="font-size:1.12rem; font-weight:900; color:#0f172a; line-height:1.25;" dir="auto">${esc(exam.title || exam.session)}</div>
-            <div style="font-size:0.92rem; font-weight:800; color:#b45309; font-family:'Amiri','Tajawal',serif;">الامتحان الوطني الموحد لنيل شهادة البكالوريا</div>
-            <div style="font-size:0.84rem; font-weight:700; color:#334155;" dir="auto">${esc(exam.session)} — ${esc(exam.branchFr || exam.branch)}</div>
-            <div style="font-size:0.88rem; font-weight:900; color:#0b2c52; margin-top:2px;">${esc(profName)}</div>
-          </div>
-          <div class="dp-book-right-col">
-            ${renderExamEmblemHtml(34, true)}
-            <div style="font-weight:800; font-size:0.65rem; line-height:1.25; color:#0b2c52;">
-              المملكة المغربية<br/>وزارة التربية الوطنية
-            </div>
-          </div>
-        </div>
-        <table class="dp-book-meta-table">
-          <tr>
-            <td style="width:22%; font-weight:900; letter-spacing:0.04em; color:#0b2c52;">MATHS PRIME</td>
-            <td colspan="2" style="color:#005086;">Sujet officiel — Code : ${esc(exam.code || 'NS')}</td>
-            <td style="width:22%;" class="dp-book-meta-lbl">Barème : ${esc(examTotalPts)} pts</td>
-          </tr>
-          <tr>
-            <td class="dp-book-meta-lbl">Matière : ${esc(exam.subjectFr || exam.subject)}</td>
-            <td>Durée : <strong>${esc(exam.durationFr || exam.duration)}</strong></td>
-            <td>Coefficient : <strong>${esc(exam.coefficient)}</strong></td>
-            <td><strong>${exam.sections.length} exercices</strong></td>
-          </tr>
-        </table>
-      </div>
-      <div class="dp-book-student-strip">
-        <div><span>Nom et prénom :</span><span style="flex:1; border-bottom:1.5px dotted #64748b; height:12px;"></span></div>
-        <div><span>Année :</span><span style="color:#0b2c52;">${esc(academicYear)}</span></div>
-        <div style="justify-content:center; color:#0b2c52;">N° ${exNumStr}</div>
-      </div>
-    ` : `
-      <!-- Official Cartouche Header -->
-      <div class="exam-official-header">
-        <div class="exam-header-col-left">
-          <div style="font-size:0.95rem; font-weight:bold; font-family:'Tajawal',sans-serif;">الامتحان N°</div>
-          <div style="font-size:1.6rem; font-weight:900; color:#005086; line-height:1;">${exIdx + 1}</div>
-          <div style="width:30px; height:1.5px; background:#000; margin:4px auto;"></div>
-          <div style="font-size:1.1rem; font-weight:bold;">${exam.year}</div>
-        </div>
-
-        <div class="exam-header-col-center">
-          <h2 style="font-size:1.25rem; font-weight:900; margin:0 0 4px 0; font-family:'Tajawal',sans-serif; color:#005086;">
-            الامتحان الوطني الموحد للبكالوريا
-          </h2>
-          <h3 style="font-size:1.05rem; font-weight:700; margin:0; font-family:'Tajawal',sans-serif;">
-            - ${esc(exam.session)} -
-          </h3>
-          <div style="font-size:0.75rem; color:#475569; font-weight:600; margin-top:4px;">
-            ${esc(exam.branch)}
-          </div>
-        </div>
-
-        <div class="exam-header-col-right">
-          ${renderExamEmblemHtml(36, false)}
-          <div style="font-weight:bold; font-size:0.62rem; line-height:1.2; font-family:'Tajawal',sans-serif; margin-top:3px;">
-            المملكة المغربية<br/>
-            وزارة التربية الوطنية
-          </div>
-        </div>
-      </div>
-
-      <!-- Meta Table -->
-      <table class="exam-meta-table">
-        <tr>
-          <td style="width:25%;"><strong>المادة :</strong> ${esc(exam.subject)}</td>
-          <td style="width:25%;"><strong>المعامل :</strong> ${esc(exam.coefficient)}</td>
-          <td style="width:25%;"><strong>مدة الإنجاز :</strong> ${esc(exam.duration)}</td>
-          <td style="width:25%;"><strong>الرمز :</strong> ${esc(exam.code)}</td>
-        </tr>
-      </table>
-
-      <!-- Instructions Box -->
-      <div class="instructions-box">
-        <strong style="display:block; margin-bottom:2px;">تعليمات عامة للمترشح(ة) :</strong>
-        <ul>
-          <li>يسمح باستعمال الآلة الحاسبة غير القابلة للبرمجة ؛</li>
-          <li>يمكن للمترشح إنجاز تمارين الموضوع حسب الترتيب الذي يناسبه ؛</li>
-          <li>يوصى بتفادي استعمال اللون الأحمر عند تحرير عناصر الإجابة.</li>
-        </ul>
-      </div>
-    `;
-
     return `
       ${dividerHtml}
-      <div class="book-exam-wrapper ${isPrimeLayout ? 'is-prime-layout' : 'is-official-layout'}" id="exam-${exam.id}">
-        ${examHeaderHtml}
-
-        <!-- Exercises List -->
-        ${exam.sections.map((sec, sIdx) => {
-          const domIds = detectExerciseDomains(sec, exam);
-          const domPillsHtml = domIds.map(dId => {
-            const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
-            return dObj ? `<span class="ex-domain-pill" style="font-size:0.75rem; background:#ffffff; border:1px solid #cbd5e1; padding:1px 8px; border-radius:99px; color:#475569;">${dObj.icon} ${esc(dObj.labelAr)}</span>` : '';
-          }).join(' ');
-          const pointsStr = sec.points ? `${sec.points} pts` : (sec.title?.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)?.[1] ? `${sec.title.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)[1]} pts` : '');
-
-          const titleClean = (sec.title || `Exercice ${sIdx + 1}`).replace(/\*\*/g, '').trim();
-
-          return `
-            <div class="ex-card-box">
-              <div class="ex-card-header">
-                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                  <span class="ex-card-title-txt" style="color:#005086;">${esc(titleClean)}</span>
-                  ${domPillsHtml}
-                </div>
-                ${pointsStr ? `<span class="ex-points-pill" style="background:#005086; color:#ffffff; padding:2px 10px; border-radius:99px; font-size:0.8rem;">${esc(pointsStr)}</span>` : ''}
-              </div>
-
-              <div class="ex-card-body">
-                ${sec.content ? `<div style="margin-bottom:0.75rem; line-height:1.65;">${cleanLatex(sec.content)}</div>` : ''}
-
-                <!-- Sub-questions if present -->
-                ${Array.isArray(sec.items) && sec.items.length > 0 ? `
-                  <div style="display:flex; flex-direction:column; gap:6px;">
-                    ${sec.items.map((it, itIdx) => {
-                      const itText = it.text || (typeof it === 'string' ? it : '');
-                      const itPoints = it.points ? `${it.points} pt` : '';
-                      return `
-                        <div class="question-row">
-                          ${itPoints ? `<div class="question-bareme">${esc(itPoints)}</div>` : ''}
-                          <div class="question-content">
-                            ${cleanLatex(itText)}
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                ` : ''}
-
-                <!-- Solution Section -->
-                ${showSolutions && sec.solution ? `
-                  <div class="solution-accordion-box">
-                    <div class="solution-header-bar">
-                      <span>📖 الحل النموذجي المفصل وسلم التنقيط :</span>
-                      <span style="font-size:0.78rem; font-weight:700;">Corrigé officiel</span>
-                    </div>
-                    <div class="solution-body-text">
-                      ${cleanLatex(sec.solution)}
-                    </div>
-                  </div>
-                ` : ''}
-              </div>
-            </div>
-          `;
-        }).join('')}
-
-      </div>
+      <div class="book-exam-pages-root" data-exam-idx="${exIdx}" data-layout="${layoutMode}" id="exam-${exam.id}"></div>
     `;
   }).join('')}
 
@@ -1744,6 +1393,169 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     </div>
   </div>
   ` : ''}
+  </div>
+
+  <!-- Hidden Staging Containers for Exact Per-Exam A4 DOM Pagination -->
+  ${examEntries.map((entry, exIdx) => `
+    <div class="book-exam-staging" data-exam-idx="${exIdx}" data-layout="${layoutMode}">
+      <template class="tpl-cover-header">${entry.coverHeaderHtml || ''}</template>
+      <template class="tpl-running-header">${entry.runningHeaderHtml || ''}</template>
+      <div class="staging-flow-items">${entry.flowItemsHtml || ''}</div>
+    </div>
+  `).join('')}
+
+  <script>
+    (function () {
+      function renderAllMath() {
+        if (typeof window.renderMathInElement === 'function') {
+          try {
+            window.renderMathInElement(document.body, {
+              delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false },
+                { left: '\\\\(', right: '\\\\)', display: false },
+                { left: '\\\\[', right: '\\\\]', display: true }
+              ],
+              strict: 'ignore',
+              throwOnError: false,
+              ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+            });
+          } catch (e) { console.warn('KaTeX render warning:', e); }
+        }
+      }
+
+      function getFullHeight(el) {
+        if (!el) return 0;
+        var cs = window.getComputedStyle(el);
+        return el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+      }
+
+      function getActualUsedHeight(sheet, body) {
+        var header = sheet.firstElementChild;
+        var headerH = (header && header !== body) ? getFullHeight(header) : 0;
+        var bodyH = 0;
+        Array.from(body.children).forEach(function (ch) {
+          bodyH += getFullHeight(ch);
+        });
+        return headerH + bodyH;
+      }
+
+      function paginateExamStaging(staging, maxSheetInnerHeight) {
+        var exIdx = staging.getAttribute('data-exam-idx');
+        var layout = staging.getAttribute('data-layout') || 'official';
+        var isPrime = layout === 'devoir_prime';
+        var root = document.querySelector('.book-exam-pages-root[data-exam-idx="' + exIdx + '"]');
+        var itemsHolder = staging.querySelector('.staging-flow-items');
+        if (!root || !itemsHolder) return;
+
+        var items = Array.from(itemsHolder.querySelectorAll(':scope > .ne-flow-item, :scope > .dp-flow-item'));
+        if (items.length === 0) return;
+
+        var coverTpl = staging.querySelector('.tpl-cover-header');
+        var runningTpl = staging.querySelector('.tpl-running-header');
+        var itemHeights = items.map(function (el) { return getFullHeight(el); });
+
+        function createSheet(pageIndex) {
+          var sheet = document.createElement('section');
+          sheet.className = 'book-sheet ' + (isPrime ? 'book-sheet-prime' : 'book-sheet-official');
+          if (isPrime) {
+            if (pageIndex === 1 && coverTpl) {
+              sheet.appendChild(coverTpl.content.cloneNode(true));
+            } else if (runningTpl) {
+              sheet.appendChild(runningTpl.content.cloneNode(true));
+            }
+          } else {
+            if (pageIndex > 1 && runningTpl) {
+              sheet.appendChild(runningTpl.content.cloneNode(true));
+            }
+          }
+          var body = document.createElement('div');
+          body.className = 'book-sheet-body';
+          sheet.appendChild(body);
+          root.appendChild(sheet);
+          return { sheet: sheet, body: body };
+        }
+
+        var pageNum = 1;
+        var current = createSheet(pageNum);
+
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          var startsExercises = item.getAttribute('data-exercises-start') === 'true';
+
+          if (!isPrime && startsExercises && pageNum === 1 && current.body.children.length > 0) {
+            pageNum += 1;
+            current = createSheet(pageNum);
+          }
+
+          current.body.appendChild(item);
+
+          var usedH = getActualUsedHeight(current.sheet, current.body);
+          var overflow = usedH > maxSheetInnerHeight - 2 || current.sheet.scrollHeight > current.sheet.clientHeight + 2;
+
+          var keepWithNext = item.getAttribute('data-keep-with-next') === 'true';
+          if (!overflow && keepWithNext && i + 1 < items.length) {
+            var lookaheadH = 0;
+            var j = i + 1;
+            while (j < items.length) {
+              lookaheadH += itemHeights[j] || 110;
+              if (items[j].getAttribute('data-keep-with-next') !== 'true') break;
+              j++;
+            }
+            if (usedH + lookaheadH > maxSheetInnerHeight - 2) {
+              overflow = true;
+            }
+          }
+
+          if (overflow && current.body.children.length > 1) {
+            pageNum += 1;
+            current = createSheet(pageNum);
+            current.body.appendChild(item);
+          }
+        }
+
+        // Stamp exact X / N pagination across this exam's sheets
+        var sheets = root.querySelectorAll('.book-sheet');
+        var total = sheets.length;
+        sheets.forEach(function (sh, idx) {
+          sh.querySelectorAll('.ne-page-num, .dp-page-num').forEach(function (el) { el.textContent = String(idx + 1); });
+          sh.querySelectorAll('.ne-total-pages, .dp-total-pages').forEach(function (el) { el.textContent = String(total); });
+        });
+      }
+
+      function paginateAllExams() {
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;left:-9999px;height:276mm;width:10px;';
+        document.body.appendChild(probe);
+        var maxSheetInnerHeight = probe.offsetHeight;
+        document.body.removeChild(probe);
+
+        var stagings = Array.from(document.querySelectorAll('.book-exam-staging'));
+        stagings.forEach(function (st) {
+          paginateExamStaging(st, maxSheetInnerHeight);
+        });
+
+        // Mark very last printable page so Chrome never appends an extra trailing blank page
+        var flow = document.querySelector('.book-pages-flow');
+        if (flow) {
+          var allPages = Array.from(flow.querySelectorAll('.book-cover-page, .book-index-page, .book-exam-divider-page, .book-sheet, .book-back-cover-page'));
+          allPages.forEach(function (p) { p.classList.remove('book-last-printed-page'); });
+          if (allPages.length > 0) {
+            allPages[allPages.length - 1].classList.add('book-last-printed-page');
+          }
+        }
+      }
+
+      window.addEventListener('load', function () {
+        renderAllMath();
+        var fontReady = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+        fontReady.then(function () {
+          renderAllMath();
+          paginateAllExams();
+        });
+      });
+    })();
+  </script>
 
 </body>
 </html>`;

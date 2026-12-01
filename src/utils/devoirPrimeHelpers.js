@@ -8,6 +8,7 @@ import {
   FIGURE_TOKEN_GLOBAL_RE,
 } from './figureShortcodes.js';
 import { normalizeGraphSpec } from './mathGraphPlotter.js';
+import { splitExerciseTextToBlocks } from './nationalExamHelpers.js';
 
 const VISUAL_CUE_RE = /(?:graphique\s*(?:ci[- ]dessous|suivant)|courbe[s]?.*(?:ci[- ]dessous|rep[èe]re)|figure\s*(?:ci[- ]dessous|suivante)|sch[ée]ma\s*(?:ci[- ]dessous|suivant)|tableau\s*ci[- ]dessous|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل\s*(?:جانبه|أسفله)|المبيان)/i;
 
@@ -458,8 +459,6 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
 
   // Build candidate lines from either rawItems or rawContent
   let candidateBlocks = [];
-  const textItemsCount = rawItems.filter(it => typeof it === 'string' || (it && it.type !== 'image' && it.type !== 'table')).length;
-
   const mapItemToBlock = (it) => {
     const imgUrl = it?.type === 'image' ? getImageItemUrl(it) : '';
     return {
@@ -473,17 +472,47 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
     };
   };
 
+  const isNonEmptyTextItem = (it) => {
+    if (typeof it === 'string') return Boolean(cleanPrimeText(it).trim());
+    if (!it || it.type === 'image' || it.type === 'table' || Array.isArray(it.grid_items)) return false;
+    return Boolean(cleanPrimeText(it.text || it.question || it.content || '').trim());
+  };
+  const textItemsCount = rawItems.filter(isNonEmptyTextItem).length;
+
+  const parseRawContentBlocks = (contentStr) => {
+    const blocks = splitExerciseTextToBlocks(contentStr);
+    if (blocks.length >= 2) {
+      return blocks.map(b => ({
+        text: b.kind === 'question' ? `${b.number ? `${b.number} ` : ''}${b.text}`.trim() : b.text,
+        points: b.points || '',
+        type: b.kind === 'question' ? 'bullet' : 'text',
+        solution: b.solution || '',
+        image: null,
+        imageObj: null,
+        caption: '',
+      })).filter(b => b.text);
+    }
+    return contentStr.split('\n').map(l => ({ text: l.trim(), type: 'auto' })).filter(b => b.text);
+  };
+
   if (rawItems.length > 0 && textItemsCount > 0) {
     // Check if rawContent has full multi-line text while rawItems only has 1 summary entry (e.g. + 1 image)
-    const firstTextItem = rawItems.find(it => typeof it === 'string' || (it && it.type !== 'image' && it.type !== 'table'));
+    const firstTextItem = rawItems.find(isNonEmptyTextItem);
     const firstItemText = cleanPrimeText(typeof firstTextItem === 'string' ? firstTextItem : (firstTextItem?.text || ''));
     if (textItemsCount === 1 && rawContent && rawContent.split('\n').length > 2 && (!firstItemText || !rawContent.startsWith(firstItemText.slice(0, 20)))) {
-      candidateBlocks = rawContent.split('\n').map(l => ({ text: l.trim(), type: 'auto' })).filter(b => b.text);
+      candidateBlocks = parseRawContentBlocks(rawContent);
     } else {
-      candidateBlocks = rawItems.map(mapItemToBlock).filter(b => b.text || b.image);
+      const mapped = rawItems.map(mapItemToBlock).filter(b => b.text || b.image);
+      // If mapped has only 1 giant concatenated text item, split it cleanly into sub-questions too
+      if (textItemsCount === 1 && firstItemText && splitExerciseTextToBlocks(firstItemText).length >= 2) {
+        const imgs = mapped.filter(b => b.image);
+        candidateBlocks = [...parseRawContentBlocks(firstItemText), ...imgs];
+      } else {
+        candidateBlocks = mapped;
+      }
     }
   } else if (rawContent) {
-    candidateBlocks = rawContent.split('\n').map(l => ({ text: l.trim(), type: 'auto' })).filter(b => b.text);
+    candidateBlocks = parseRawContentBlocks(rawContent);
   } else if (rawItems.length > 0) {
     candidateBlocks = rawItems.map(mapItemToBlock).filter(b => b.text || b.image);
   }

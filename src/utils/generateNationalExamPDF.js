@@ -62,197 +62,7 @@ const formatRichHtmlWithFigures = (raw, figMap) => {
 
 const isArabicStr = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
 
-export const generateNationalExamHTML = async (examData, settings = {}) => {
-  const showSolutions = Boolean(settings.showSolutions);
-  const showQR = settings.showQR !== false;
-  const ministryLogo = settings.ministryLogo || getGlobalPrimeSettings().ministryLogo || '';
-
-  const {
-    session,
-    subject,
-    branch,
-    code,
-    duration,
-    coeff,
-    subjectNumber,
-    instructions,
-    components,
-    notations,
-  } = extractNationalExamMeta(examData);
-
-  const rawSections = examData?.sections || examData?.items || examData?.questions || [];
-  const exercises = Array.isArray(rawSections)
-    ? rawSections
-        .filter(sec => {
-          const t = (sec.title || sec.name || '').toLowerCase().trim();
-          return !t.includes('composante') && !t.includes('instruction') && !t.includes('notation');
-        })
-        .map((sec, idx) => parseNationalExamExercise(sec, idx))
-    : [];
-
-  // Generate compact QR codes for graded question blocks
-  const qrCodeUrls = {};
-  if (showQR) {
-    for (let eIdx = 0; eIdx < exercises.length; eIdx++) {
-      const ex = exercises[eIdx];
-      const blocks = ex.blocks || [];
-      let qCounter = 0;
-      for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
-        const blk = blocks[bIdx];
-        if (blk.kind !== 'question') continue;
-        qCounter++;
-        const key = `ex${eIdx}_b${bIdx}`;
-        const payload = blk.qr_code_data || blk.qr_code_url || `https://lconq.ma/solve?ex=${eIdx + 1}&q=${qCounter}&code=${encodeURIComponent(code)}`;
-        try {
-          qrCodeUrls[key] = await QRCode.toDataURL(payload, {
-            width: 96,
-            margin: 1,
-            color: { dark: '#0f172a', light: '#ffffff' }
-          });
-        } catch {
-          qrCodeUrls[key] = '';
-        }
-      }
-    }
-  }
-
-  const renderGridTable = (blk) => {
-    const cells = Array.isArray(blk.grid_items) ? blk.grid_items : [];
-    if (cells.length === 0) return '';
-    // Heuristic: if cells look like 2 rows of probability distribution (length % 2 === 0 and > 4), split into 2 rows
-    const rowLen = cells.length >= 6 && cells.length % 2 === 0 ? cells.length / 2 : Math.max(2, Number(blk.cols) || 4);
-    const rows = [];
-    for (let i = 0; i < cells.length; i += rowLen) {
-      rows.push(cells.slice(i, i + rowLen));
-    }
-    return `
-      <div style="margin: 8px 0 12px; display: flex; justify-content: center;">
-        <table class="ne-prob-table">
-          <tbody>
-            ${rows.map((r, rIdx) => `
-              <tr>
-                ${r.map((cell, cIdx) => `
-                  <td style="${cIdx === 0 || rIdx === 0 ? 'font-weight:700; background:#f8fafc;' : 'min-width:52px;'}">
-                    ${cell ? formatRichMathHtml(String(cell)) : '&nbsp;'}
-                  </td>
-                `).join('')}
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-  };
-
-  const neIsArabic = /[\u0600-\u06FF]/.test(`${branch} ${session} ${examData?.title || ''}`);
-  const neRawTitle = examData?.title || examData?.header?.fiche_title || session;
-  const neDocTitle = buildPdfDocumentTitle({
-    level: branch,
-    docType: neIsArabic ? 'امتحان وطني' : 'Examen National',
-    title: `${neRawTitle}${code && !String(neRawTitle).includes(code) ? ` (${code})` : ''}`,
-    isArabic: neIsArabic,
-    fallbackLevel: neIsArabic ? 'الثانية باكالوريا' : '2ème Bac',
-    fallbackTitle: code || 'Examen National',
-  });
-
-  return `<!DOCTYPE html>
-<html lang="fr" dir="ltr">
-<head>
-  <meta charset="UTF-8">
-  <title>${escapeHtml(neDocTitle)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <style>
-    @page {
-      size: A4 portrait;
-      margin: 0;
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-
-    body {
-      font-family: 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', Georgia, serif;
-      margin: 0;
-      padding: 0;
-      color: #0f172a;
-      background: #cbd5e1;
-      font-size: 10.8pt;
-      line-height: 1.56;
-    }
-
-    .screen-toolbar {
-      position: sticky;
-      top: 0;
-      z-index: 9999;
-      background: #0f172a;
-      color: #fff;
-      padding: 10px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-family: 'Tajawal', 'Cairo', system-ui, sans-serif;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.2);
-    }
-
-    .screen-toolbar button {
-      background: #ffffff;
-      color: #005086;
-      border: none;
-      padding: 7px 16px;
-      border-radius: 8px;
-      font-weight: 800;
-      font-size: 13px;
-      cursor: pointer;
-    }
-
-    #ne-pages-root {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      padding: 20px 0 40px;
-    }
-
-    .ne-sheet {
-      width: 210mm;
-      height: 297mm;
-      background: #ffffff;
-      padding: 10mm 13mm 11mm 13mm;
-      box-shadow: 0 10px 35px rgba(15, 23, 42, 0.16);
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      overflow: hidden;
-      page-break-after: always;
-      break-after: page;
-    }
-    .ne-sheet:last-child {
-      page-break-after: auto;
-      break-after: auto;
-    }
-    .ne-sheet-body {
-      display: block;
-      width: 100%;
-    }
-    #ne-staging {
-      position: absolute;
-      left: -99999px;
-      top: 0;
-      width: 184mm;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
+export const NE_SHARED_BOOK_CSS = `
     /* ── PAGES 2..N COMPACT 3-PART RUNNING HEADER ── */
     .ne-running-header {
       display: flex;
@@ -375,6 +185,7 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
       margin: 5px 0 8px 0;
       color: #111827;
       text-align: justify;
+      overflow-wrap: anywhere;
     }
 
     .ne-q-box {
@@ -413,6 +224,7 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
       flex-direction: column;
       justify-content: center;
       overflow-wrap: anywhere;
+      min-width: 0;
     }
 
     .ne-q-qr {
@@ -453,7 +265,398 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
       color: #064e3b;
       border-radius: 0 4px 4px 0;
       break-inside: avoid;
+      overflow-wrap: anywhere;
     }
+`;
+
+export const buildNationalExamBookEntry = async (examData, settings = {}) => {
+  const showSolutions = Boolean(settings.showSolutions);
+  const showQR = settings.showQR !== false;
+  const isThematic = Boolean(settings.isThematic);
+  const ministryLogo = settings.ministryLogo || getGlobalPrimeSettings().ministryLogo || '';
+
+  const meta = extractNationalExamMeta(examData);
+  const {
+    session,
+    subject,
+    branch,
+    code,
+    duration,
+    coeff,
+    subjectNumber,
+    instructions,
+    components,
+    notations,
+  } = meta;
+
+  const rawSections = examData?.sections || examData?.items || examData?.questions || [];
+  const exercises = Array.isArray(rawSections)
+    ? rawSections
+        .filter(sec => {
+          const t = (sec.title || sec.name || '').toLowerCase().trim();
+          return !t.includes('composante') && !t.includes('instruction') && !t.includes('notation');
+        })
+        .map((sec, idx) => parseNationalExamExercise(sec, idx))
+    : [];
+
+  // Generate compact QR codes for graded question blocks
+  const qrCodeUrls = {};
+  if (showQR) {
+    for (let eIdx = 0; eIdx < exercises.length; eIdx++) {
+      const ex = exercises[eIdx];
+      const blocks = ex.blocks || [];
+      let qCounter = 0;
+      for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
+        const blk = blocks[bIdx];
+        if (blk.kind !== 'question') continue;
+        qCounter++;
+        const key = `ex${eIdx}_b${bIdx}`;
+        const payload = blk.qr_code_data || blk.qr_code_url || `https://lconq.ma/solve?ex=${eIdx + 1}&q=${qCounter}&code=${encodeURIComponent(code)}`;
+        try {
+          qrCodeUrls[key] = await QRCode.toDataURL(payload, {
+            width: 96,
+            margin: 1,
+            color: { dark: '#0f172a', light: '#ffffff' }
+          });
+        } catch {
+          qrCodeUrls[key] = '';
+        }
+      }
+    }
+  }
+
+  const renderGridTable = (blk) => {
+    const cells = Array.isArray(blk.grid_items) ? blk.grid_items : [];
+    if (cells.length === 0) return '';
+    const rowLen = cells.length >= 6 && cells.length % 2 === 0 ? cells.length / 2 : Math.max(2, Number(blk.cols) || 4);
+    const rows = [];
+    for (let i = 0; i < cells.length; i += rowLen) {
+      rows.push(cells.slice(i, i + rowLen));
+    }
+    return `
+      <div style="margin: 8px 0 12px; display: flex; justify-content: center;">
+        <table class="ne-prob-table">
+          <tbody>
+            ${rows.map((r, rIdx) => `
+              <tr>
+                ${r.map((cell, cIdx) => `
+                  <td style="${cIdx === 0 || rIdx === 0 ? 'font-weight:700; background:#f8fafc;' : 'min-width:52px;'}">
+                    ${cell ? formatRichMathHtml(String(cell)) : '&nbsp;'}
+                  </td>
+                `).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  const runningHeaderHtml = `
+    <div class="ne-running-header">
+      <div class="ne-rh-page-box">
+        <div class="ne-rh-page-lbl">الصفحة</div>
+        <div class="ne-rh-page-sep"></div>
+        <div class="ne-rh-page-val"><span class="ne-page-num">2</span> / <span class="ne-total-pages">1</span></div>
+      </div>
+      <div class="ne-rh-center-box" dir="rtl">
+        <div class="ne-rh-line1">موضوع الامتحان الوطني الموحد للبكالوريا - ${escapeHtml(session)} -</div>
+        <div class="ne-rh-line2">مادة : ${escapeHtml(subject)} - ${escapeHtml(branch)}</div>
+      </div>
+      <div class="ne-rh-code-box">${escapeHtml(code)}</div>
+    </div>
+  `;
+
+  const coverPartsHtml = [];
+  coverPartsHtml.push(`
+    <div class="ne-flow-item" data-page-one="true">
+      <div class="ne-box" style="display: grid; grid-template-columns: 112px 1fr 220px; min-height: 136px; margin-bottom: 14px;">
+        <div style="border-right: 1.5px solid #0f172a; text-align: center; padding: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+          <div style="font-size: 10.5pt; font-weight: 800; margin-bottom: 6px; font-family: 'Tajawal', sans-serif;" dir="rtl">الصفحة</div>
+          <div style="font-size: 20pt; font-weight: 900; line-height: 1;">1</div>
+          <div style="width: 34px; height: 1.5px; background: #0f172a; margin: 5px auto;"></div>
+          <div style="font-size: 9pt; font-weight: 700; color: #334155; font-family: 'Tajawal', sans-serif;" dir="rtl">الموضوع</div>
+        </div>
+
+        <div style="border-right: 1.5px solid #0f172a; text-align: center; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center;" dir="rtl">
+          <h1 style="font-size: 15.5pt; font-weight: 900; margin: 0 0 6px 0; font-family: 'Tajawal', sans-serif; color: #0f172a;">الامتحان الوطني الموحد للبكالوريا</h1>
+          <h2 style="font-size: 11.5pt; font-weight: 700; margin: 0; font-family: 'Tajawal', sans-serif; color: #1e293b;">- ${escapeHtml(session)} -</h2>
+        </div>
+
+        <div style="position: relative; text-align: center; padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+          <svg width="36" height="36" viewBox="0 0 36 36" style="position: absolute; top: 0; left: 0;">
+            <polygon points="0,0 36,0 0,36" fill="#0f172a" />
+            <text x="6" y="15" fill="#ffffff" font-family="STIX Two Text, Tajawal, sans-serif" font-size="11" font-weight="800">${escapeHtml(subjectNumber)}</text>
+          </svg>
+
+          ${ministryLogo ? `<img src="${escapeHtml(ministryLogo)}" alt="Logo du Ministère" style="max-height:46px;max-width:175px;width:auto;height:auto;object-fit:contain;display:block;margin:0 auto;" />` : `<svg width="42" height="42" viewBox="0 0 100 100" fill="none">
+            <circle cx="50" cy="50" r="46" stroke="#0f172a" stroke-width="2" fill="none" />
+            <path d="M40 22 Q50 14 60 22 L57 26 Q50 19 43 26 Z" fill="#0f172a" />
+            <circle cx="50" cy="15" r="2.5" fill="#0f172a" />
+            <path d="M34 30 Q50 32 66 30 Q66 58 50 68 Q34 58 34 30 Z" stroke="#0f172a" stroke-width="2" fill="#fff" />
+            <path d="M50 36 L53 44 L61 44 L55 49 L57 57 L50 52 L43 57 L45 49 L39 44 L47 44 Z" stroke="#0f172a" stroke-width="1.5" fill="#0f172a" fill-opacity="0.12" />
+          </svg>`}
+          <div style="font-weight: 700; font-size: 7.5pt; line-height: 1.3; font-family: 'Tajawal', sans-serif; margin-top: 4px;" dir="rtl">
+            المملكة المغربية<br/>
+            وزارة التربية الوطنية والتعليم الأولي والرياضة<br/>
+            <span style="font-size: 6.8pt; font-weight: 500; color: #334155;">المركز الوطني للتقويم والامتحانات والتوجيه</span>
+          </div>
+        </div>
+      </div>
+
+      <table class="ne-table" style="margin-bottom: 16px;">
+        <tbody>
+          <tr>
+            <td style="width: 112px; font-weight: 800; font-size: 11pt; background: #f8fafc;">${escapeHtml(code)}</td>
+            <td style="font-weight: 900; font-size: 13pt; font-family: 'Tajawal', sans-serif;" dir="rtl">الموضوع</td>
+          </tr>
+          <tr>
+            <td style="padding: 7px;" dir="rtl">
+              <div style="font-size: 8pt; font-family: 'Tajawal', sans-serif; color: #475569;">مدة الإنجاز</div>
+              <div style="font-weight: 800; font-size: 11pt; font-family: 'Tajawal', sans-serif;">${escapeHtml(duration)}</div>
+            </td>
+            <td style="font-weight: 800; font-size: 11.5pt; text-align: center; padding: 7px; font-family: 'Tajawal', sans-serif;" dir="${isArabicStr(subject) ? 'rtl' : 'ltr'}">
+              <div style="font-size: 8pt; font-weight: 500; color: #475569; margin-bottom: 2px;" dir="rtl">المادة</div>
+              ${escapeHtml(subject)}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 7px;" dir="rtl">
+              <div style="font-size: 8pt; font-family: 'Tajawal', sans-serif; color: #475569;">المعامل</div>
+              <div style="font-weight: 800; font-size: 11pt; font-family: 'Tajawal', sans-serif;">${escapeHtml(coeff)}</div>
+            </td>
+            <td style="font-weight: 700; font-size: 10.2pt; text-align: center; padding: 7px; font-family: 'Tajawal', sans-serif;" dir="${isArabicStr(branch) ? 'rtl' : 'ltr'}">
+              <div style="font-size: 8pt; font-weight: 500; color: #475569; margin-bottom: 2px;" dir="rtl">الشعبة والمسلك</div>
+              ${escapeHtml(branch)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `);
+
+  if (!isThematic) {
+    coverPartsHtml.push(`
+      <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 16px;">
+        <h3 class="ne-section-title"><span>Instructions générales</span></h3>
+        <ul style="margin: 0; padding-left: 24px; font-size: 10.6pt; line-height: 1.55;">
+          ${instructions.map(i => `<li style="margin-bottom: 4px;" dir="${isArabicStr(i) ? 'rtl' : 'ltr'}">${formatRichMathHtml(i)}</li>`).join('')}
+        </ul>
+      </div>
+
+      <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 16px;">
+        <h3 class="ne-section-title"><span>Composantes du sujet</span></h3>
+        <p style="font-size: 10.5pt; margin: 0 0 10px 0; line-height: 1.5;">
+          L&apos;épreuve est composée des exercices et du problème suivants, indépendants entre eux, et répartis selon les domaines comme suit :
+        </p>
+        <table class="ne-table" style="font-size: 10.2pt;">
+          <tbody>
+            ${components.map(c => `
+              <tr>
+                <td style="width: 140px; font-weight: 700; text-align: left; padding-left: 12px;" dir="${isArabicStr(c.name) ? 'rtl' : 'ltr'}">${escapeHtml(c.name)}</td>
+                <td style="text-align: left; padding-left: 12px;" dir="${isArabicStr(c.topic) ? 'rtl' : 'ltr'}">${escapeHtml(c.topic)}</td>
+                <td style="width: 110px; font-weight: 700;" dir="${isArabicStr(c.points) ? 'rtl' : 'ltr'}">${escapeHtml(c.points)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 10px;">
+        <h3 class="ne-section-title"><span>Notations</span></h3>
+        <ul style="margin: 0; padding-left: 24px; font-size: 10.6pt; line-height: 1.55;">
+          ${notations.map(n => `<li style="margin-bottom: 4px;" dir="${isArabicStr(n) ? 'rtl' : 'ltr'}">${formatRichMathHtml(n)}</li>`).join('')}
+        </ul>
+      </div>
+    `);
+  }
+
+  const exercisesHtml = exercises.map((ex, eIdx) => {
+    const titleHasPoints = /point|pt|نقط/i.test(ex.title);
+    const blocks = ex.blocks || [];
+    const figMap = buildFigureMapFromList(ex.figures || []);
+
+    const itemsHtml = [];
+    itemsHtml.push(`
+      <div class="ne-flow-item" ${!isThematic && eIdx === 0 ? 'data-exercises-start="true"' : ''} data-keep-with-next="true">
+        <div class="ne-ex-head" dir="${isArabicStr(ex.title) ? 'rtl' : 'ltr'}">
+          <h3 class="ne-ex-title">${escapeHtml(ex.title)}</h3>
+          ${(ex.points && !titleHasPoints) ? `<span class="ne-ex-points">(${escapeHtml(ex.points)})</span>` : ''}
+        </div>
+      </div>
+    `);
+
+    blocks.forEach((blk, bIdx) => {
+      if (blk.kind === 'table') {
+        itemsHtml.push(`<div class="ne-flow-item">${renderGridTable(blk)}</div>`);
+        return;
+      }
+      if (blk.kind === 'image') {
+        itemsHtml.push(`<div class="ne-flow-item">${renderNePdfFigure(blk)}</div>`);
+        return;
+      }
+      if (blk.kind === 'text') {
+        itemsHtml.push(`<div class="ne-flow-item" data-keep-with-next="true"><div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap)}</div></div>`);
+        return;
+      }
+
+      const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
+      const ptsDisplay = blk.points ? escapeHtml(blk.points) : '&mdash;';
+      itemsHtml.push(`
+        <div class="ne-flow-item">
+          <div class="ne-q-box">
+            <div class="ne-q-points">${ptsDisplay}</div>
+            <div class="ne-q-content" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">
+              <div>${blk.number ? `<strong style="margin-right: 6px;">${escapeHtml(blk.number)}</strong>` : ''}${formatRichHtmlWithFigures(blk.text, figMap)}</div>
+            </div>
+            ${showQR ? `<div class="ne-q-qr">${qrUrl ? `<img src="${qrUrl}" alt="QR" />` : ''}</div>` : ''}
+          </div>
+          ${showSolutions && blk.solution ? `
+            <div class="ne-sol-box" dir="${isArabicStr(blk.solution) ? 'rtl' : 'ltr'}">
+              <strong>Corrigé :</strong> ${formatRichHtmlWithFigures(blk.solution, figMap)}
+            </div>
+          ` : ''}
+        </div>
+      `);
+    });
+
+    if (showSolutions && ex.solution) {
+      itemsHtml.push(`
+        <div class="ne-flow-item">
+          <div class="ne-sol-box" dir="${isArabicStr(ex.solution) ? 'rtl' : 'ltr'}">
+            <strong style="display:block; margin-bottom:3px;">📖 Éléments de réponse / Corrigé détaillé :</strong>
+            ${formatRichHtmlWithFigures(ex.solution, figMap)}
+          </div>
+        </div>
+      `);
+    }
+
+    return itemsHtml.join('\n');
+  }).join('\n');
+
+  return {
+    meta,
+    exercises,
+    runningHeaderHtml,
+    flowItemsHtml: `${coverPartsHtml.join('\n')}\n${exercisesHtml}`,
+  };
+};
+
+export const generateNationalExamHTML = async (examData, settings = {}) => {
+  const showSolutions = Boolean(settings.showSolutions);
+  const { meta, runningHeaderHtml, flowItemsHtml } = await buildNationalExamBookEntry(examData, settings);
+  const { session, subject, branch, code } = meta;
+
+  const neIsArabic = /[\u0600-\u06FF]/.test(`${branch} ${session} ${examData?.title || ''}`);
+  const neRawTitle = examData?.title || examData?.header?.fiche_title || session;
+  const neDocTitle = buildPdfDocumentTitle({
+    level: branch,
+    docType: neIsArabic ? 'امتحان وطني' : 'Examen National',
+    title: `${neRawTitle}${code && !String(neRawTitle).includes(code) ? ` (${code})` : ''}`,
+    isArabic: neIsArabic,
+    fallbackLevel: neIsArabic ? 'الثانية باكالوريا' : '2ème Bac',
+    fallbackTitle: code || 'Examen National',
+  });
+
+  return `<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(neDocTitle)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body {
+      font-family: 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', Georgia, serif;
+      margin: 0;
+      padding: 0;
+      color: #0f172a;
+      background: #cbd5e1;
+      font-size: 10.8pt;
+      line-height: 1.56;
+    }
+
+    .screen-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 9999;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: 'Tajawal', 'Cairo', system-ui, sans-serif;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+    }
+
+    .screen-toolbar button {
+      background: #ffffff;
+      color: #005086;
+      border: none;
+      padding: 7px 16px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #ne-pages-root {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      padding: 20px 0 40px;
+    }
+
+    .ne-sheet {
+      width: 210mm;
+      height: 297mm;
+      background: #ffffff;
+      padding: 10mm 13mm 11mm 13mm;
+      box-shadow: 0 10px 35px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+    }
+    .ne-sheet:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    .ne-sheet-body {
+      display: block;
+      width: 100%;
+    }
+    #ne-staging {
+      position: absolute;
+      left: -99999px;
+      top: 0;
+      width: 184mm;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    ${NE_SHARED_BOOK_CSS}
 
     .ne-page-break {
       page-break-before: always;
@@ -512,183 +715,12 @@ export const generateNationalExamHTML = async (examData, settings = {}) => {
 
   <!-- Repeating Header Template for Pages 2..N -->
   <template id="ne-tpl-running-header">
-    <div class="ne-running-header">
-      <div class="ne-rh-page-box">
-        <div class="ne-rh-page-lbl">الصفحة</div>
-        <div class="ne-rh-page-sep"></div>
-        <div class="ne-rh-page-val"><span class="ne-page-num">2</span> / <span class="ne-total-pages">1</span></div>
-      </div>
-      <div class="ne-rh-center-box" dir="rtl">
-        <div class="ne-rh-line1">موضوع الامتحان الوطني الموحد للبكالوريا - ${escapeHtml(session)} -</div>
-        <div class="ne-rh-line2">مادة : ${escapeHtml(subject)} - ${escapeHtml(branch)}</div>
-      </div>
-      <div class="ne-rh-code-box">${escapeHtml(code)}</div>
-    </div>
+    ${runningHeaderHtml}
   </template>
 
   <!-- Hidden Staging Container for Exact DOM Pagination -->
   <div id="ne-staging">
-    <!-- ── PAGE 1 COVER HEADER & METADATA ── -->
-    <div class="ne-flow-item" data-page-one="true">
-      <div class="ne-box" style="display: grid; grid-template-columns: 112px 1fr 220px; min-height: 136px; margin-bottom: 14px;">
-        <div style="border-right: 1.5px solid #0f172a; text-align: center; padding: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
-          <div style="font-size: 10.5pt; font-weight: 800; margin-bottom: 6px; font-family: 'Tajawal', sans-serif;" dir="rtl">الصفحة</div>
-          <div style="font-size: 20pt; font-weight: 900; line-height: 1;">1</div>
-          <div style="width: 34px; height: 1.5px; background: #0f172a; margin: 5px auto;"></div>
-          <div style="font-size: 9pt; font-weight: 700; color: #334155; font-family: 'Tajawal', sans-serif;" dir="rtl">الموضوع</div>
-        </div>
-
-        <div style="border-right: 1.5px solid #0f172a; text-align: center; padding: 10px 12px; display: flex; flex-direction: column; justify-content: center;" dir="rtl">
-          <h1 style="font-size: 15.5pt; font-weight: 900; margin: 0 0 6px 0; font-family: 'Tajawal', sans-serif; color: #0f172a;">الامتحان الوطني الموحد للبكالوريا</h1>
-          <h2 style="font-size: 11.5pt; font-weight: 700; margin: 0; font-family: 'Tajawal', sans-serif; color: #1e293b;">- ${escapeHtml(session)} -</h2>
-        </div>
-
-        <div style="position: relative; text-align: center; padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; align-items: center;">
-          <svg width="36" height="36" viewBox="0 0 36 36" style="position: absolute; top: 0; left: 0;">
-            <polygon points="0,0 36,0 0,36" fill="#0f172a" />
-            <text x="6" y="15" fill="#ffffff" font-family="STIX Two Text, Tajawal, sans-serif" font-size="11" font-weight="800">${escapeHtml(subjectNumber)}</text>
-          </svg>
-
-          ${ministryLogo ? `<img src="${escapeHtml(ministryLogo)}" alt="Logo du Ministère" style="max-height:46px;max-width:175px;width:auto;height:auto;object-fit:contain;display:block;margin:0 auto;" />` : `<svg width="42" height="42" viewBox="0 0 100 100" fill="none">
-            <circle cx="50" cy="50" r="46" stroke="#0f172a" stroke-width="2" fill="none" />
-            <path d="M40 22 Q50 14 60 22 L57 26 Q50 19 43 26 Z" fill="#0f172a" />
-            <circle cx="50" cy="15" r="2.5" fill="#0f172a" />
-            <path d="M34 30 Q50 32 66 30 Q66 58 50 68 Q34 58 34 30 Z" stroke="#0f172a" stroke-width="2" fill="#fff" />
-            <path d="M50 36 L53 44 L61 44 L55 49 L57 57 L50 52 L43 57 L45 49 L39 44 L47 44 Z" stroke="#0f172a" stroke-width="1.5" fill="#0f172a" fill-opacity="0.12" />
-          </svg>`}
-          <div style="font-weight: 700; font-size: 7.5pt; line-height: 1.3; font-family: 'Tajawal', sans-serif; margin-top: 4px;" dir="rtl">
-            المملكة المغربية<br/>
-            وزارة التربية الوطنية والتعليم الأولي والرياضة<br/>
-            <span style="font-size: 6.8pt; font-weight: 500; color: #334155;">المركز الوطني للتقويم والامتحانات والتوجيه</span>
-          </div>
-        </div>
-      </div>
-
-      <table class="ne-table" style="margin-bottom: 18px;">
-        <tbody>
-          <tr>
-            <td style="width: 112px; font-weight: 800; font-size: 11pt; background: #f8fafc;">${escapeHtml(code)}</td>
-            <td style="font-weight: 900; font-size: 13pt; font-family: 'Tajawal', sans-serif;" dir="rtl">الموضوع</td>
-          </tr>
-          <tr>
-            <td style="padding: 7px;" dir="rtl">
-              <div style="font-size: 8pt; font-family: 'Tajawal', sans-serif; color: #475569;">مدة الإنجاز</div>
-              <div style="font-weight: 800; font-size: 11pt; font-family: 'Tajawal', sans-serif;">${escapeHtml(duration)}</div>
-            </td>
-            <td style="font-weight: 800; font-size: 11.5pt; text-align: center; padding: 7px; font-family: 'Tajawal', sans-serif;" dir="${isArabicStr(subject) ? 'rtl' : 'ltr'}">
-              <div style="font-size: 8pt; font-weight: 500; color: #475569; margin-bottom: 2px;" dir="rtl">المادة</div>
-              ${escapeHtml(subject)}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding: 7px;" dir="rtl">
-              <div style="font-size: 8pt; font-family: 'Tajawal', sans-serif; color: #475569;">المعامل</div>
-              <div style="font-weight: 800; font-size: 11pt; font-family: 'Tajawal', sans-serif;">${escapeHtml(coeff)}</div>
-            </td>
-            <td style="font-weight: 700; font-size: 10.2pt; text-align: center; padding: 7px; font-family: 'Tajawal', sans-serif;" dir="${isArabicStr(branch) ? 'rtl' : 'ltr'}">
-              <div style="font-size: 8pt; font-weight: 500; color: #475569; margin-bottom: 2px;" dir="rtl">الشعبة والمسلك</div>
-              ${escapeHtml(branch)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 16px;">
-      <h3 class="ne-section-title"><span>Instructions générales</span></h3>
-      <ul style="margin: 0; padding-left: 24px; font-size: 10.6pt; line-height: 1.55;">
-        ${instructions.map(i => `<li style="margin-bottom: 4px;" dir="${isArabicStr(i) ? 'rtl' : 'ltr'}">${formatRichMathHtml(i)}</li>`).join('')}
-      </ul>
-    </div>
-
-    <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 16px;">
-      <h3 class="ne-section-title"><span>Composantes du sujet</span></h3>
-      <p style="font-size: 10.5pt; margin: 0 0 10px 0; line-height: 1.5;">
-        L&apos;épreuve est composée des exercices et du problème suivants, indépendants entre eux, et répartis selon les domaines comme suit :
-      </p>
-      <table class="ne-table" style="font-size: 10.2pt;">
-        <tbody>
-          ${components.map(c => `
-            <tr>
-              <td style="width: 140px; font-weight: 700; text-align: left; padding-left: 12px;" dir="${isArabicStr(c.name) ? 'rtl' : 'ltr'}">${escapeHtml(c.name)}</td>
-              <td style="text-align: left; padding-left: 12px;" dir="${isArabicStr(c.topic) ? 'rtl' : 'ltr'}">${escapeHtml(c.topic)}</td>
-              <td style="width: 110px; font-weight: 700;" dir="${isArabicStr(c.points) ? 'rtl' : 'ltr'}">${escapeHtml(c.points)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-
-    <div class="ne-flow-item" data-page-one="true" style="margin-bottom: 10px;">
-      <h3 class="ne-section-title"><span>Notations</span></h3>
-      <ul style="margin: 0; padding-left: 24px; font-size: 10.6pt; line-height: 1.55;">
-        ${notations.map(n => `<li style="margin-bottom: 4px;" dir="${isArabicStr(n) ? 'rtl' : 'ltr'}">${formatRichMathHtml(n)}</li>`).join('')}
-      </ul>
-    </div>
-
-    <!-- ── PAGES 2..N EXERCISES (Every page 2..N gets the 3-part repeating header) ── -->
-    ${exercises.map((ex, eIdx) => {
-      const titleHasPoints = /point|pt|نقط/i.test(ex.title);
-      const blocks = ex.blocks || [];
-      const figMap = buildFigureMapFromList(ex.figures || []);
-
-      const itemsHtml = [];
-      itemsHtml.push(`
-        <div class="ne-flow-item" ${eIdx === 0 ? 'data-exercises-start="true"' : ''} data-keep-with-next="true">
-          <div class="ne-ex-head" dir="${isArabicStr(ex.title) ? 'rtl' : 'ltr'}">
-            <h3 class="ne-ex-title">${escapeHtml(ex.title)}</h3>
-            ${(ex.points && !titleHasPoints) ? `<span class="ne-ex-points">(${escapeHtml(ex.points)})</span>` : ''}
-          </div>
-        </div>
-      `);
-
-      blocks.forEach((blk, bIdx) => {
-        if (blk.kind === 'table') {
-          itemsHtml.push(`<div class="ne-flow-item">${renderGridTable(blk)}</div>`);
-          return;
-        }
-        if (blk.kind === 'image') {
-          itemsHtml.push(`<div class="ne-flow-item">${renderNePdfFigure(blk)}</div>`);
-          return;
-        }
-        if (blk.kind === 'text') {
-          itemsHtml.push(`<div class="ne-flow-item" data-keep-with-next="true"><div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap)}</div></div>`);
-          return;
-        }
-
-        const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
-        const ptsDisplay = blk.points ? escapeHtml(blk.points) : '&mdash;';
-        itemsHtml.push(`
-          <div class="ne-flow-item">
-            <div class="ne-q-box">
-              <div class="ne-q-points">${ptsDisplay}</div>
-              <div class="ne-q-content" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">
-                <div>${blk.number ? `<strong style="margin-right: 6px;">${escapeHtml(blk.number)}</strong>` : ''}${formatRichHtmlWithFigures(blk.text, figMap)}</div>
-              </div>
-              ${showQR ? `<div class="ne-q-qr">${qrUrl ? `<img src="${qrUrl}" alt="QR" />` : ''}</div>` : ''}
-            </div>
-            ${showSolutions && blk.solution ? `
-              <div class="ne-sol-box" dir="${isArabicStr(blk.solution) ? 'rtl' : 'ltr'}">
-                <strong>Corrigé :</strong> ${formatRichHtmlWithFigures(blk.solution, figMap)}
-              </div>
-            ` : ''}
-          </div>
-        `);
-      });
-
-      if (showSolutions && ex.solution) {
-        itemsHtml.push(`
-          <div class="ne-flow-item">
-            <div class="ne-sol-box" dir="${isArabicStr(ex.solution) ? 'rtl' : 'ltr'}">
-              <strong style="display:block; margin-bottom:3px;">📖 Éléments de réponse / Corrigé détaillé :</strong>
-              ${formatRichHtmlWithFigures(ex.solution, figMap)}
-            </div>
-          </div>
-        `);
-      }
-
-      return itemsHtml.join('\n');
-    }).join('\n')}
+    ${flowItemsHtml}
   </div>
 
   <!-- Paginated A4 Sheets Root -->

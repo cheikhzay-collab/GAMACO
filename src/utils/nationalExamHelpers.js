@@ -440,7 +440,7 @@ function classifyBlockKind(rawText, explicitType = '', explicitPoints = '') {
  * Split a single concatenated exercise text string into ordered text/question blocks
  * while safely ignoring anything inside $...$ or $$...$$ math blocks.
  */
-function splitExerciseTextToBlocks(rawText) {
+export function splitExerciseTextToBlocks(rawText) {
   const cleaned = cleanNationalExamLatex(rawText);
   if (isMeaninglessFragment(cleaned)) return [];
 
@@ -454,18 +454,17 @@ function splitExerciseTextToBlocks(rawText) {
   const unmask = (s) => s.replace(/__MATH_TOK_(\d+)__/g, (_, i) => mathTokens[Number(i)] || '');
 
   // Match question markers at line starts or sentence boundaries:
-  // e.g. **1.a.** | **1. a)** | 1. a) | 1.b) | **2.** | 1) | **a)** | b)
-  const markerRe = /(?:^|\n|\s)(?:(\*\*(?:\d+\s*[.)]\s*[a-zA-Z\u0621-\u064A]\s*[.)]?|\d+\s*[.)]|[a-zA-Z\u0621-\u064A]\s*[.)])\*\*)|((?:^|\n|[.?!:]\s+)\s*(?:\d+\s*[.)]\s*[a-zA-Z\u0621-\u064A]\s*[.)]?|\d+\s*[.)]))|((?:^|\n|\s)\s*[a-zA-Z\u0621-\u064A]\)))/g;
+  // e.g. **1.a.** | **1. a)** | 1.a. | 1. a) | 2. | a) | b)
+  const markerRe = /(?:^|\n|\s)(\*\*(?:\d+\s*[.)]\s*[a-zA-Z\u0621-\u064A]\s*[.)]?|\d+\s*[.)]|[a-zA-Z\u0621-\u064A]\s*[.)])\*\*)|(?:^|\n|\s)(\d+\s*[.)]\s*[a-zA-Z\u0621-\u064A]\s*[.)]?)(?=\s)|(?:^|\n|[.?!:]\s+)(\d+\s*[.)])(?=\s)|(?:^|\n|\s)([a-zA-Z\u0621-\u064A]\))(?=\s)/g;
 
   const matches = [];
   let m;
   while ((m = markerRe.exec(masked)) !== null) {
     const full = m[0];
-    const labelRaw = m[1] || m[2] || m[3] || '';
-    const trimmedLabel = labelRaw.replace(/^[.?!:\s]+/, '').replace(/\*\*/g, '').trim();
+    const labelRaw = m[1] || m[2] || m[3] || m[4] || '';
+    const trimmedLabel = labelRaw.replace(/\*\*/g, '').trim();
     if (!trimmedLabel) continue;
-    // Skip matches like "c)" inside "c.à.d" or single uppercase letters mid-sentence
-    const matchStart = m.index + full.indexOf(labelRaw.replace(/^[.?!:\s]+/, ''));
+    const matchStart = m.index + full.indexOf(labelRaw);
     const matchEnd = m.index + full.length;
     matches.push({ start: matchStart, end: matchEnd, label: trimmedLabel });
   }
@@ -525,7 +524,12 @@ export function parseNationalExamExercise(sec, idx = 0) {
 
   const blocks = [];
 
-  if (nonTableItems.length > 0) {
+  const meaningfulNonTableItems = nonTableItems.filter(it =>
+    (it && it.type === 'image') ||
+    !isMeaninglessFragment(typeof it === 'string' ? it : (it?.text || it?.question || it?.content || ''))
+  );
+
+  if (meaningfulNonTableItems.length > 0) {
     const textItemsOnly = nonTableItems.filter(it => typeof it === 'string' || (it && it.type !== 'image'));
     // Check if rawContent is a distinct preamble/partial block NOT duplicated in nonTableItems
     if (rawContent && !isMeaninglessFragment(rawContent)) {
