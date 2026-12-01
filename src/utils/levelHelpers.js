@@ -244,9 +244,126 @@ export const buildPdfDocumentTitle = ({
   return joined.length > 140 ? joined.slice(0, 140).replace(/[\s.\-]+$/g, '') : joined;
 };
 
+const buildPrintFilenameHelperSnippet = () => `
+<style id="lconq-pdf-helper-style">
+  #lconq-pdf-helper {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    background: rgba(15, 23, 42, 0.94);
+    color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 12px;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100vw - 24px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    font-family: 'Cairo', 'Tajawal', system-ui, sans-serif;
+    font-size: 12px;
+    direction: ltr;
+  }
+  #lconq-pdf-helper .lph-name {
+    max-width: 360px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+    color: #e0f2fe;
+  }
+  #lconq-pdf-helper .lph-tip {
+    color: #cbd5e1;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #lconq-pdf-helper button {
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 800;
+    font-family: inherit;
+    font-size: 11.5px;
+    padding: 4px 10px;
+  }
+  #lconq-pdf-helper .lph-copy {
+    background: #0284c7;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  #lconq-pdf-helper .lph-close {
+    background: transparent;
+    color: #94a3b8;
+    padding: 2px 6px;
+    font-size: 14px;
+  }
+  @media print {
+    #lconq-pdf-helper { display: none !important; }
+  }
+</style>
+<script id="lconq-pdf-helper-script">
+(function () {
+  function copyTitle() {
+    var t = (document.title || '').trim();
+    if (!t) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).catch(function () {});
+    }
+    var btn = document.getElementById('lconq-copy-filename-btn');
+    if (btn) {
+      btn.textContent = '✓ Copié';
+      btn.style.background = '#059669';
+      setTimeout(function () {
+        btn.textContent = '📋 Copier nom';
+        btn.style.background = '#0284c7';
+      }, 1800);
+    }
+  }
+  function refreshLabel() {
+    var el = document.getElementById('lconq-pdf-filename-text');
+    if (el) el.textContent = document.title || 'Document PDF';
+  }
+  function mountHelper() {
+    if (!document.body || document.getElementById('lconq-pdf-helper')) return;
+    var bar = document.createElement('div');
+    bar.id = 'lconq-pdf-helper';
+    bar.innerHTML =
+      '<span class="lph-name" id="lconq-pdf-filename-text"></span>' +
+      '<button type="button" class="lph-copy" id="lconq-copy-filename-btn">📋 Copier nom</button>' +
+      '<span class="lph-tip" dir="rtl">💡 اختر <b>Enregistrer au format PDF</b> للتسمية التلقائية (أو <b>Ctrl+V</b> مع Microsoft Print to PDF)</span>' +
+      '<button type="button" class="lph-close" id="lconq-close-helper-btn" title="Fermer">×</button>';
+    document.body.appendChild(bar);
+    refreshLabel();
+    document.getElementById('lconq-copy-filename-btn').addEventListener('click', copyTitle);
+    document.getElementById('lconq-close-helper-btn').addEventListener('click', function () { bar.remove(); });
+    var titleEl = document.querySelector('title');
+    if (titleEl && typeof MutationObserver !== 'undefined') {
+      new MutationObserver(refreshLabel).observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'p') copyTitle();
+  });
+  document.addEventListener('pointerdown', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (btn && /print|imprim|طباعة/i.test((btn.getAttribute('onclick') || '') + ' ' + (btn.textContent || ''))) {
+      copyTitle();
+    }
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountHelper);
+  } else {
+    mountHelper();
+  }
+})();
+</script>`;
+
 /**
  * Opens generated printable HTML via a same-origin Blob URL (never raw about:blank)
- * so Chrome/Edge pre-fills the Save-as-PDF filename cleanly from <title>.
+ * so Chrome/Edge pre-fills the Save-as-PDF filename cleanly from <title>, and equips
+ * the preview window with automatic filename clipboard copy for Windows Print-to-PDF.
  */
 export const openHtmlPrintWindow = (
   html,
@@ -261,7 +378,28 @@ export const openHtmlPrintWindow = (
   let finalHtml = String(html || '');
   const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   if (origin && !/<base\b/i.test(finalHtml) && /<head\b[^>]*>/i.test(finalHtml)) {
-    finalHtml = finalHtml.replace(/<head\b([^>]*)>/i, `<head$1>\n<base href="${origin}/">`);
+    finalHtml = finalHtml.replace(/<head\b([^>]*)>/i, (_, attrs) => `<head${attrs}>\n<base href="${origin}/">`);
+  }
+
+  // Pre-copy extracted document title immediately during user click gesture
+  try {
+    const titleMatch = finalHtml.match(/<title>([\s\S]*?)<\/title>/i);
+    if (titleMatch && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      const decodedTitle = titleMatch[1]
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .trim();
+      if (decodedTitle) navigator.clipboard.writeText(decodedTitle).catch(() => {});
+    }
+  } catch (_) {}
+
+  if (!finalHtml.includes('id="lconq-pdf-helper-script"')) {
+    const snippet = buildPrintFilenameHelperSnippet();
+    finalHtml = /<\/body>/i.test(finalHtml)
+      ? finalHtml.replace(/<\/body>/i, () => `${snippet}\n</body>`)
+      : `${finalHtml}\n${snippet}`;
   }
 
   const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
