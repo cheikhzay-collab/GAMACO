@@ -108,8 +108,22 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     fallbackTitle: `${title} (${yearsRangeStr})`,
   });
 
+  const coverIsArabic = /[\u0600-\u06FF]/.test(title) && !/[\x41-\x7A]{5,}/.test(title.replace(/BIOF|L'CONQ|GAMACO|Mathématiques/gi, ''));
+  const coverDir = coverIsArabic ? 'rtl' : 'ltr';
+  const coverDomainBadgesHtml = NATIONAL_EXAM_DOMAINS
+    .filter(d => d.id !== 'all' && domainCounts[d.id])
+    .map(d => {
+      const label = coverIsArabic ? d.labelAr : d.labelFr;
+      return `<span class="cover-domain-chip" style="border-color:${d.color}40; color:${d.color}; background:${d.color}12;">
+        <span>${d.icon}</span>
+        <span>${esc(label)}</span>
+        <strong style="margin-inline-start:3px;">(${domainCounts[d.id]})</strong>
+      </span>`;
+    })
+    .join('');
+
   return `<!DOCTYPE html>
-<html lang="fr" dir="ltr">
+<html lang="${coverIsArabic ? 'ar' : 'fr'}" dir="ltr">
 <head>
   <meta charset="UTF-8">
   <title>${esc(bookDocTitle)}</title>
@@ -117,7 +131,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Tajawal:wght@400;500;700;900&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Playfair+Display:wght@700;800;900&family=Tajawal:wght@400;500;700;900&family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   
   <!-- KaTeX CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
@@ -128,6 +142,10 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     @page {
       size: A4 portrait;
       margin: 12mm 14mm 14mm 14mm;
+    }
+    @page cover {
+      size: A4 portrait;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
@@ -197,134 +215,253 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     }
 
     /* ═══════════════════════════════════════════════════════════════════
-       ROYAL MOROCCAN COVER PAGE
+       ROYAL MOROCCAN EDITION COVER PAGE (FULL A4 TEXTBOOK EDITION)
        ═══════════════════════════════════════════════════════════════════ */
     .book-cover-page {
-      min-height: 270mm;
+      page: cover;
+      width: 210mm;
+      height: 297mm;
       position: relative;
-      background: #ffffff;
-      border: 3.5px double #005086;
-      padding: 12mm 14mm;
+      background: linear-gradient(170deg, #ffffff 0%, #f8fafc 58%, #eef4fb 100%);
+      padding: 0;
+      display: flex;
+      flex-direction: row;
+      margin: 14px auto;
+      box-sizing: border-box;
+      overflow: hidden;
+      box-shadow: 0 22px 55px rgba(15, 23, 42, 0.16);
+      border: 1px solid #cbd5e1;
+    }
+    @media print {
+      .book-cover-page {
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+    }
+    .cover-spine-bar {
+      width: 9mm;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, #091d36 0%, #0d3666 50%, #091d36 100%);
+      position: relative;
+    }
+    .cover-spine-gold {
+      width: 1.8mm;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, #b48a28 0%, #eab308 50%, #b48a28 100%);
+    }
+    .cover-main-canvas {
+      flex: 1;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      padding: 11mm 13mm 11mm 12mm;
+      position: relative;
+      z-index: 2;
       text-align: center;
-      margin: 0 auto;
-      box-sizing: border-box;
     }
-    .cover-ornate-corner {
+    .cover-watermark-bg {
       position: absolute;
-      width: 48px;
-      height: 48px;
-      border: 2px solid #005086;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.045;
+      background-image:
+        radial-gradient(circle at 85% 22%, #005086 0%, transparent 45%),
+        radial-gradient(circle at 18% 78%, #b48a28 0%, transparent 42%);
     }
-    .cover-top-left { top: 6mm; left: 6mm; border-right: none; border-bottom: none; }
-    .cover-top-right { top: 6mm; right: 6mm; border-left: none; border-bottom: none; }
-    .cover-bottom-left { bottom: 6mm; left: 6mm; border-right: none; border-top: none; }
-    .cover-bottom-right { bottom: 6mm; right: 6mm; border-left: none; border-top: none; }
-
+    .cover-math-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.25;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+      background-size: 10mm 10mm;
+    }
     .cover-header-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 2px solid rgba(0, 80, 134, 0.25);
-      padding-bottom: 1rem;
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-top: 3px solid #0b2c52;
+      border-radius: 12px;
+      padding: 0.75rem 1.15rem;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
       direction: rtl;
       font-family: 'Amiri', 'Cairo', serif;
     }
     .cover-ministry-block {
       text-align: center;
       flex: 1;
+      padding: 0 0.75rem;
     }
     .cover-ministry-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #005086;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0b2c52;
       margin: 0;
-      line-height: 1.4;
+      line-height: 1.35;
+    }
+    .cover-hero-band {
+      background: linear-gradient(135deg, #08203e 0%, #0d3b70 55%, #124d8c 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 2rem 1.75rem 1.85rem;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 14px 32px rgba(8, 32, 62, 0.2);
+      border-bottom: 4px solid #d4af37;
+    }
+    .cover-hero-band::after {
+      content: '';
+      position: absolute;
+      top: -45px;
+      right: -45px;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      border: 24px solid rgba(255, 255, 255, 0.05);
+      pointer-events: none;
     }
     .cover-center-badge {
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      padding: 0.4rem 1.4rem;
-      background: rgba(0, 80, 134, 0.08);
-      border: 1.5px solid #005086;
+      padding: 0.35rem 1.2rem;
+      background: rgba(212, 175, 55, 0.18);
+      border: 1px solid rgba(234, 179, 8, 0.65);
       border-radius: 99px;
-      font-size: 0.92rem;
+      font-size: 0.78rem;
       font-weight: 800;
-      color: #005086;
-      margin: 1.5rem auto 0;
-      font-family: 'Cairo', sans-serif;
+      letter-spacing: 0.04em;
+      color: #fde68a;
+      margin: 0 auto;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
-
     .cover-main-title {
-      font-family: 'Cairo', 'Amiri', sans-serif;
-      font-size: 2.2rem;
+      font-family: 'Playfair Display', 'Plus Jakarta Sans', 'Cairo', serif;
+      font-size: 2.25rem;
       font-weight: 900;
-      color: #005086;
-      line-height: 1.3;
-      margin: 1.8rem 0 0.8rem;
+      color: #ffffff;
+      line-height: 1.22;
+      margin: 1rem auto 0.65rem;
       text-wrap: balance;
+      letter-spacing: -0.01em;
     }
     .cover-subtitle {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: #0369a1;
+      font-size: 1.02rem;
+      font-weight: 600;
+      color: #dbeafe;
       margin: 0 auto;
-      max-width: 80%;
+      max-width: 90%;
       line-height: 1.5;
+    }
+    .cover-branch-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1.15rem;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      padding: 0.42rem 1.15rem;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
     .cover-thematic-pill {
       display: inline-block;
-      margin-top: 1rem;
-      background: linear-gradient(135deg, #005086, #0284c7);
+      margin-top: 0.85rem;
+      background: linear-gradient(135deg, #d97706, #f59e0b);
       color: #ffffff;
-      padding: 0.45rem 1.6rem;
-      border-radius: 12px;
-      font-size: 1.05rem;
+      padding: 0.4rem 1.35rem;
+      border-radius: 99px;
+      font-size: 0.92rem;
       font-weight: 800;
-      font-family: 'Cairo', sans-serif;
+      box-shadow: 0 4px 12px rgba(217, 119, 6, 0.3);
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
-
     .cover-stats-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 1rem;
-      margin: 2rem 0;
-      direction: rtl;
-      font-family: 'Cairo', sans-serif;
+      gap: 0.85rem;
+      margin: 1.15rem 0 0;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
     .cover-stat-box {
-      border: 1.5px solid rgba(0, 80, 134, 0.2);
+      border: 1px solid #dbe4f0;
+      border-top: 3px solid #0b2c52;
       border-radius: 12px;
-      padding: 0.85rem 1rem;
-      background: rgba(0, 80, 134, 0.02);
+      padding: 0.9rem 0.75rem;
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
     .cover-stat-number {
-      font-size: 1.6rem;
+      font-size: 1.65rem;
       font-weight: 900;
-      color: #005086;
-      line-height: 1;
+      color: #0b2c52;
+      line-height: 1.1;
     }
     .cover-stat-label {
-      font-size: 0.82rem;
-      color: #64748b;
+      font-size: 0.74rem;
+      color: #475569;
       font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
       margin-top: 0.35rem;
     }
-
+    .cover-domains-panel {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      margin-top: 0.85rem;
+      text-align: center;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+    }
+    .cover-domains-heading {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin-bottom: 0.55rem;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
+    .cover-domains-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+    .cover-domain-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.28rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid;
+      font-size: 0.76rem;
+      font-weight: 700;
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
+    }
     .cover-footer-card {
-      border: 1.5px solid #005086;
-      border-radius: 16px;
-      padding: 1.25rem 1.75rem;
-      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #d4af37;
+      border-radius: 14px;
+      padding: 0.95rem 1.35rem;
+      background: #ffffff;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      direction: rtl;
-      font-family: 'Cairo', sans-serif;
-      margin-top: 1.5rem;
+      gap: 1rem;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+      font-family: 'Plus Jakarta Sans', 'Cairo', sans-serif;
     }
 
     /* ═══════════════════════════════════════════════════════════════════
@@ -550,90 +687,113 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
 
   ${includeCover ? `
   <!-- ═══════════════════════════════════════════════════════════════════
-       1. ROYAL MOROCCAN COVER PAGE
+       1. ROYAL MOROCCAN EDITION COVER PAGE
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="book-cover-page">
-    <div class="cover-ornate-corner cover-top-left"></div>
-    <div class="cover-ornate-corner cover-top-right"></div>
-    <div class="cover-ornate-corner cover-bottom-left"></div>
-    <div class="cover-ornate-corner cover-bottom-right"></div>
+    <div class="cover-spine-bar"></div>
+    <div class="cover-spine-gold"></div>
+    <div class="cover-main-canvas">
+      <div class="cover-watermark-bg"></div>
+      <div class="cover-math-grid"></div>
 
-    <!-- Ministry & Emblem Header -->
-    <div class="cover-header-row">
-      <div style="width:110px; text-align:right; font-size:0.82rem; font-weight:700;">
-        المملكة المغربية<br/>
-        Royaume du Maroc
-      </div>
-      <div class="cover-ministry-block">
-        ${ministryLogo ? `<img src="${esc(ministryLogo)}" alt="Logo du Ministère" style="max-height:56px;max-width:200px;width:auto;height:auto;object-fit:contain;margin-bottom:4px;" />` : `<svg width="52" height="52" viewBox="0 0 100 100" fill="none" style="margin-bottom:4px;">
-          <circle cx="50" cy="50" r="46" stroke="#005086" stroke-width="2.5" fill="none" />
-          <path d="M40 22 Q50 14 60 22 L57 26 Q50 19 43 26 Z" fill="#005086" />
-          <circle cx="50" cy="15" r="3" fill="#005086" />
-          <path d="M34 30 Q50 32 66 30 Q66 58 50 68 Q34 58 34 30 Z" stroke="#005086" stroke-width="2" fill="#ffffff" />
-          <path d="M50 36 L53 44 L61 44 L55 49 L57 57 L50 52 L43 57 L45 49 L39 44 L47 44 Z" stroke="#005086" stroke-width="1.5" fill="#005086" fill-opacity="0.15" />
-          <circle cx="50" cy="30" r="3.5" fill="#005086" />
-          <path d="M30 74 Q50 80 70 74 Q60 84 50 82 Q40 84 30 74 Z" stroke="#005086" stroke-width="1.5" fill="#005086" />
-        </svg>`}
-        <h2 class="cover-ministry-title">وزارة التربية الوطنية والتعليم الأولي والرياضة</h2>
-        <span style="font-size:0.8rem; color:#475569;">المركز الوطني للتقويم والامتحانات والتوجيه</span>
-      </div>
-      <div style="width:110px; text-align:left; font-size:0.82rem; font-weight:700;">
-        مادة الرياضيات<br/>
-        Mathématiques
-      </div>
-    </div>
-
-    <!-- Center Titles -->
-    <div>
-      <div class="cover-center-badge">
-        <span>⭐ الطبعة الرسمية المعتمدة للمراجعة والتحضير للبكالوريا ⭐</span>
-      </div>
-
-      <h1 class="cover-main-title">${esc(title)}</h1>
-      <div class="cover-subtitle">${esc(subtitle)}</div>
-
-      ${isThematic ? `
-        <div class="cover-thematic-pill">
-          🎯 مصنف موضوعاتي خاص بمجال: ${esc(selectedDomainObj.labelAr)} (${esc(selectedDomainObj.labelFr)})
+      <!-- Top Official Ministry Header Card -->
+      <div class="cover-header-row" style="position:relative; z-index:2;">
+        <div style="width:118px; text-align:right; font-size:0.78rem; font-weight:700; color:#0b2c52; line-height:1.45;">
+          المملكة المغربية<br/>
+          <span dir="ltr" style="unicode-bidi:isolate; font-family:'Plus Jakarta Sans',sans-serif; font-size:0.72rem; color:#475569;">Royaume du Maroc</span>
         </div>
-      ` : ''}
-
-      <div style="margin-top:1.2rem; font-size:1.15rem; font-weight:800; color:#0f172a; font-family:'Cairo',sans-serif;">
-        السلك: ${esc(branch)}
-      </div>
-
-      <!-- Stats Grid -->
-      <div class="cover-stats-grid">
-        <div class="cover-stat-box">
-          <div class="cover-stat-number">${yearsRangeStr}</div>
-          <div class="cover-stat-label">السنوات المشمولة</div>
+        <div class="cover-ministry-block">
+          ${ministryLogo ? `<img src="${esc(ministryLogo)}" alt="Logo du Ministère" style="max-height:50px;max-width:190px;width:auto;height:auto;object-fit:contain;margin-bottom:3px;" />` : `<svg width="46" height="46" viewBox="0 0 100 100" fill="none" style="margin-bottom:3px;">
+            <circle cx="50" cy="50" r="46" stroke="#0b2c52" stroke-width="2.5" fill="none" />
+            <path d="M40 22 Q50 14 60 22 L57 26 Q50 19 43 26 Z" fill="#b48a28" />
+            <circle cx="50" cy="15" r="3" fill="#b48a28" />
+            <path d="M34 30 Q50 32 66 30 Q66 58 50 68 Q34 58 34 30 Z" stroke="#0b2c52" stroke-width="2" fill="#ffffff" />
+            <path d="M50 36 L53 44 L61 44 L55 49 L57 57 L50 52 L43 57 L45 49 L39 44 L47 44 Z" stroke="#b48a28" stroke-width="1.5" fill="#b48a28" fill-opacity="0.25" />
+            <circle cx="50" cy="30" r="3.5" fill="#0b2c52" />
+            <path d="M30 74 Q50 80 70 74 Q60 84 50 82 Q40 84 30 74 Z" stroke="#0b2c52" stroke-width="1.5" fill="#0b2c52" />
+          </svg>`}
+          <h2 class="cover-ministry-title">وزارة التربية الوطنية والتعليم الأولي والرياضة</h2>
+          <span style="font-size:0.75rem; color:#64748b; font-weight:700;">المركز الوطني للتقويم والامتحانات والتوجيه</span>
         </div>
-        <div class="cover-stat-box">
-          <div class="cover-stat-number">${processedExams.length}</div>
-          <div class="cover-stat-label">امتحان وطني موحد</div>
-        </div>
-        <div class="cover-stat-box">
-          <div class="cover-stat-number">${totalExercises}</div>
-          <div class="cover-stat-label">تمرين ومسألة شاملة</div>
+        <div style="width:118px; text-align:left; font-size:0.78rem; font-weight:700; color:#0b2c52; line-height:1.45;">
+          مادة الرياضيات<br/>
+          <span dir="ltr" style="unicode-bidi:isolate; font-family:'Plus Jakarta Sans',sans-serif; font-size:0.72rem; color:#475569;">Mathématiques</span>
         </div>
       </div>
-    </div>
 
-    <!-- Footer Profile & QR Box -->
-    <div class="cover-footer-card">
-      <div style="display:flex; align-items:center; gap:1.25rem;">
-        ${qrCodeDataUrl ? `<img src="${qrCodeDataUrl}" alt="QR Code" style="width:78px; height:78px; border-radius:8px; border:1px solid #cbd5e1;" />` : ''}
-        <div>
-          <div style="font-size:1.1rem; font-weight:900; color:#005086;">${esc(profName)}</div>
-          <div style="font-size:0.85rem; color:#64748b; font-weight:700; margin-top:2px;">الموسم الدراسي: ${esc(academicYear)}</div>
-          <div style="font-size:0.75rem; color:#059669; font-weight:800; margin-top:4px;">
-            ${showSolutions ? '✓ مصحوب بالحلول النموذجية المفصلة وسلم التنقيط' : '• مواضيع الامتحانات الرسمية للتدريب الفعلي'}
+      <!-- Centerpiece Royal Navy Editorial Hero & Stats -->
+      <div style="position:relative; z-index:2; margin:auto 0; padding:0.75rem 0;" dir="${coverDir}">
+        <div class="cover-hero-band">
+          <div class="cover-center-badge">
+            <span>${coverIsArabic ? '★ الطبعة الرسمية المعتمدة للمراجعة والتحضير للبكالوريا ★' : '★ ÉDITION OFFICIELLE • PRÉPARATION AU BACCALAURÉAT ★'}</span>
+          </div>
+
+          <h1 class="cover-main-title">${esc(title)}</h1>
+          <div class="cover-subtitle">${esc(subtitle)}</div>
+
+          ${isThematic ? `
+            <div class="cover-thematic-pill">
+              ${coverIsArabic
+                ? `🎯 مصنف موضوعاتي : ${esc(selectedDomainObj.labelAr)}`
+                : `🎯 Cahier Thématique : ${esc(selectedDomainObj.labelFr)}`}
+            </div>
+          ` : ''}
+
+          <div>
+            <span class="cover-branch-pill">
+              ${coverIsArabic ? 'السلك : ' : 'Filière : '}<span dir="auto" style="unicode-bidi:isolate; margin-inline-start:4px;">${esc(branch)}</span>
+            </span>
           </div>
         </div>
+
+        <!-- 3 KPI Stats -->
+        <div class="cover-stats-grid" dir="${coverDir}">
+          <div class="cover-stat-box">
+            <div class="cover-stat-number" dir="ltr" style="unicode-bidi:isolate;">${yearsRangeStr}</div>
+            <div class="cover-stat-label">${coverIsArabic ? 'السنوات المشمولة' : 'Période couverte'}</div>
+          </div>
+          <div class="cover-stat-box">
+            <div class="cover-stat-number">${processedExams.length}</div>
+            <div class="cover-stat-label">${coverIsArabic ? 'امتحان وطني موحد' : (processedExams.length > 1 ? 'Examens nationaux' : 'Examen national')}</div>
+          </div>
+          <div class="cover-stat-box">
+            <div class="cover-stat-number">${totalExercises}</div>
+            <div class="cover-stat-label">${coverIsArabic ? 'تمرين ومسألة شاملة' : 'Exercices &amp; Problèmes'}</div>
+          </div>
+        </div>
+
+        ${coverDomainBadgesHtml ? `
+        <div class="cover-domains-panel" dir="${coverDir}">
+          <div class="cover-domains-heading">${coverIsArabic ? 'المجالات العلمية المضمنة' : 'Composantes &amp; Domaines inclus'}</div>
+          <div class="cover-domains-list">${coverDomainBadgesHtml}</div>
+        </div>
+        ` : ''}
       </div>
-      <div style="text-align:left; font-size:0.8rem; color:#64748b; font-weight:600; direction:ltr;">
-        L'CONQ / GAMACO<br/>
-        Préparation Baccalauréat BIOF
+
+      <!-- Footer Profile & QR Seal Card -->
+      <div class="cover-footer-card" dir="${coverDir}" style="position:relative; z-index:2;">
+        <div style="display:flex; align-items:center; gap:1rem; text-align:${coverIsArabic ? 'right' : 'left'};">
+          ${qrCodeDataUrl ? `
+            <div style="padding:4px; background:#fff; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.05); flex-shrink:0;">
+              <img src="${qrCodeDataUrl}" alt="QR Code" style="width:68px; height:68px; display:block; border-radius:6px;" />
+            </div>` : ''}
+          <div>
+            <div style="font-size:1.05rem; font-weight:900; color:#0b2c52;">${esc(profName)}</div>
+            <div style="font-size:0.82rem; color:#475569; font-weight:700; margin-top:2px;">
+              ${coverIsArabic ? 'الموسم الدراسي :' : 'Année scolaire :'} <span dir="ltr" style="unicode-bidi:isolate;">${esc(academicYear)}</span>
+            </div>
+            <div style="font-size:0.76rem; color:${showSolutions ? '#059669' : '#0369a1'}; font-weight:800; margin-top:4px;">
+              ${coverIsArabic
+                ? (showSolutions ? '✓ مصحوب بالحلول النموذجية المفصلة وسلم التنقيط' : '• مواضيع الامتحانات الرسمية للتدريب الفعلي')
+                : (showSolutions ? '✓ Avec corrigés détaillés &amp; barème officiel' : '• Sujets officiels d\'entraînement')}
+            </div>
+          </div>
+        </div>
+        <div style="text-align:${coverIsArabic ? 'left' : 'right'}; font-size:0.75rem; color:#475569; font-weight:700; direction:ltr; line-height:1.45; border-${coverIsArabic ? 'right' : 'left'}:1px solid #e2e8f0; padding-${coverIsArabic ? 'right' : 'left'}:1rem;">
+          <div style="color:#0b2c52; font-weight:900; letter-spacing:0.05em;">L&apos;CONQ &bull; GAMACO</div>
+          <div>Collection Annales BIOF</div>
+          <div style="color:#b48a28; font-weight:800;">Mathématiques 2ème Bac</div>
+        </div>
       </div>
     </div>
   </div>
