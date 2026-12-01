@@ -119,6 +119,7 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
     duration,
     coeff,
     subjectNumber,
+    totalPages,
     instructions,
     components,
     notations,
