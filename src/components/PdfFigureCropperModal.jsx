@@ -149,6 +149,7 @@ export default function PdfFigureCropperModal({
   const [figAlt, setFigAlt] = useState('');
   const [figWidth, setFigWidth] = useState(80);
   const [figAlign, setFigAlign] = useState('center');
+  const [figPosition, setFigPosition] = useState('bottom');
 
   const [isSelecting, setIsSelecting] = useState(false);
   const [cropBox, setCropBox] = useState(null);
@@ -290,6 +291,7 @@ export default function PdfFigureCropperModal({
           alt: figAlt.trim() || `Figure (Page ${currentPage})`,
           width_pct: figWidth,
           align: figAlign,
+          position: figPosition,
           targetSectionIdx: selectedSecIdx,
           targetItemIdx: selectedItemIdx
         });
@@ -726,40 +728,88 @@ export default function PdfFigureCropperModal({
               />
             </div>
 
-            {/* Width + Alignment */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+            {/* Position + Width + Alignment */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               <div>
-                <p style={{ margin: '0 0 0.4rem', fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>📐 Largeur</p>
-                <select
-                  value={figWidth}
-                  onChange={e => setFigWidth(parseInt(e.target.value))}
-                  style={{ width: '100%', padding: '0.5rem', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, color: '#e2e8f0', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', outline: 'none', appearance: 'none' }}
-                >
-                  <option value={100}>100% — Pleine</option>
-                  <option value={85}>85% — Grande</option>
-                  <option value={70}>70% — Moyenne</option>
-                  <option value={50}>50% — Compacte</option>
-                </select>
-              </div>
-              <div>
-                <p style={{ margin: '0 0 0.4rem', fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>📍 Alignement</p>
-                <div style={{ display: 'flex', borderRadius: 9, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <p style={{ margin: '0 0 0.4rem', fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  🧩 Emplacement par rapport au texte
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem' }}>
                   {[
-                    { value: 'left', icon: <AlignLeft size={13} /> },
-                    { value: 'center', icon: <AlignCenter size={13} /> },
-                    { value: 'right', icon: <AlignRight size={13} /> },
-                  ].map(opt => (
-                    <button key={opt.value} onClick={() => setFigAlign(opt.value)} style={{
-                      flex: 1, padding: '0.5rem',
-                      background: figAlign === opt.value ? 'rgba(99,102,241,0.25)' : 'rgba(255,255,255,0.03)',
-                      border: 'none', borderRight: '1px solid rgba(255,255,255,0.06)',
-                      color: figAlign === opt.value ? '#a5b4fc' : 'rgba(255,255,255,0.35)',
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      transition: 'all 0.15s'
-                    }}>
-                      {opt.icon}
-                    </button>
-                  ))}
+                    { value: 'bottom', label: '⬇️ En bas du texte' },
+                    { value: 'side_right', label: '➡️ À droite (ci-contre)' },
+                    { value: 'side_left', label: '⬅️ À gauche du texte' },
+                    { value: 'top', label: '⬆️ Au-dessus du texte' },
+                  ].map(opt => {
+                    const active = figPosition === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setFigPosition(opt.value);
+                          if ((opt.value === 'side_right' || opt.value === 'side_left') && figWidth > 55) {
+                            setFigWidth(40);
+                          } else if ((opt.value === 'bottom' || opt.value === 'top') && figWidth < 55) {
+                            setFigWidth(75);
+                          }
+                        }}
+                        style={{
+                          padding: '0.45rem 0.5rem',
+                          borderRadius: 8,
+                          border: active ? '1px solid rgba(16,185,129,0.65)' : '1px solid rgba(255,255,255,0.08)',
+                          background: active ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.03)',
+                          color: active ? '#6ee7b7' : 'rgba(255,255,255,0.65)',
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          transition: 'all 0.15s',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                <div>
+                  <p style={{ margin: '0 0 0.4rem', fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>📐 Largeur</p>
+                  <select
+                    value={figWidth}
+                    onChange={e => setFigWidth(parseInt(e.target.value))}
+                    style={{ width: '100%', padding: '0.5rem', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, color: '#e2e8f0', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', outline: 'none', appearance: 'none' }}
+                  >
+                    <option value={100}>100% — Pleine</option>
+                    <option value={85}>85% — Grande</option>
+                    <option value={70}>70% — Moyenne</option>
+                    <option value={50}>50% — Demi-page</option>
+                    <option value={40}>40% — Ci-contre</option>
+                    <option value={35}>35% — Compacte</option>
+                  </select>
+                </div>
+                <div>
+                  <p style={{ margin: '0 0 0.4rem', fontSize: '0.68rem', fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>📍 Alignement</p>
+                  <div style={{ display: 'flex', borderRadius: 9, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    {[
+                      { value: 'left', icon: <AlignLeft size={13} /> },
+                      { value: 'center', icon: <AlignCenter size={13} /> },
+                      { value: 'right', icon: <AlignRight size={13} /> },
+                    ].map(opt => (
+                      <button key={opt.value} type="button" onClick={() => setFigAlign(opt.value)} style={{
+                        flex: 1, padding: '0.5rem',
+                        background: figAlign === opt.value ? 'rgba(99,102,241,0.25)' : 'rgba(255,255,255,0.03)',
+                        border: 'none', borderRight: '1px solid rgba(255,255,255,0.06)',
+                        color: figAlign === opt.value ? '#a5b4fc' : 'rgba(255,255,255,0.35)',
+                        cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        transition: 'all 0.15s'
+                      }}>
+                        {opt.icon}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

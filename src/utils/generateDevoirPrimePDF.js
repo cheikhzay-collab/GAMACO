@@ -25,6 +25,9 @@ import {
   resolveFigureItem,
   hasFigureToken,
   getImageItemUrl,
+  normalizeFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from './figureShortcodes.js';
 import { buildMathGraphSvg } from './mathGraphPlotter.js';
 
@@ -56,12 +59,23 @@ const formatRichMathHtml = (raw) => {
 const renderPdfFigureHtml = (fig, cls = 'dp-q-img') => {
   const url = getImageItemUrl(fig);
   if (!url) return '';
+  const pos = normalizeFigurePosition(fig.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
   const align = fig.align === 'left' || fig.align === 'right' ? fig.align : 'center';
-  const widthPct = Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
+  const widthPct = isSide
+    ? resolveSideFigureWidthPct(fig.width_pct)
+    : Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
   const marginRule = align === 'center' ? '6px auto' : align === 'right' ? '6px 0 6px auto' : '6px auto 6px 0';
   const rawCap = (fig.caption || fig.alt || '').trim();
   const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
-  return `<div class="${cls}" style="text-align:${align};"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" style="width:${widthPct}%;max-width:100%;margin:${marginRule};" />${!isRedundant ? `<div style="font-size:11px;color:#475569;font-style:italic;margin-top:2px;">${formatRichMathHtml(rawCap)}</div>` : ''}</div>`;
+  const capHtml = !isRedundant ? `<div style="font-size:11px;color:#475569;font-style:italic;margin-top:2px;">${formatRichMathHtml(rawCap)}</div>` : '';
+
+  if (isSide) {
+    const floatCls = pos === 'side_left' ? 'dp-fig-side-left' : 'dp-fig-side-right';
+    return `<div class="${cls} ${floatCls}" style="width:${widthPct}%;"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" />${capHtml}</div>`;
+  }
+
+  return `<div class="${cls}" style="text-align:${align};"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" style="width:${widthPct}%;max-width:100%;margin:${marginRule};" />${capHtml}</div>`;
 };
 
 const formatRichHtmlWithFigures = (raw, figMap = null, renderedUrlsSet = null, cls = 'dp-q-img') => {
@@ -97,22 +111,6 @@ const formatRichHtmlWithFigures = (raw, figMap = null, renderedUrlsSet = null, c
         .join('');
     })
     .join('');
-};
-
-const renderExtraPdfImagesHtml = (imgList = [], primaryUrl = '', renderedSet = new Set(), cls = 'dp-q-img') => {
-  const seen = new Set(renderedSet);
-  const out = [];
-  const pushImg = (entry) => {
-    if (!entry) return;
-    const obj = typeof entry === 'string' ? { url: entry, align: 'center', width_pct: 75 } : entry;
-    const u = getImageItemUrl(obj);
-    if (!u || seen.has(u)) return;
-    seen.add(u);
-    out.push(renderPdfFigureHtml({ ...obj, url: u }, cls));
-  };
-  if (Array.isArray(imgList)) imgList.forEach(pushImg);
-  if (primaryUrl) pushImg(primaryUrl);
-  return out.join('');
 };
 
 const MOROCCO_EMBLEM_SVG = `
@@ -539,12 +537,40 @@ export const DP_SHARED_BOOK_CSS = `
       margin: 6px auto;
       border-radius: 3px;
     }
+    .dp-fig-side-right {
+      float: right;
+      max-width: 100%;
+      margin: 2px 0 8px 14px;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+    .dp-fig-side-left {
+      float: left;
+      max-width: 100%;
+      margin: 2px 14px 8px 0;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+    .dp-fig-side-right img, .dp-fig-side-left img {
+      width: 100% !important;
+      max-width: 100%;
+      margin: 0 auto !important;
+    }
+    .dp-q-statement-side-wrap {
+      display: block;
+    }
+    .dp-side-clearfix {
+      clear: both;
+    }
 
     /* ── QUESTION CARD ── */
     .dp-q-card {
       border: 1.4px solid #000;
       margin-bottom: 10px;
       background: #fff;
+      display: flow-root;
     }
     .dp-q-header {
       display: flex;
@@ -611,6 +637,7 @@ export const DP_SHARED_BOOK_CSS = `
       color: #000;
       border-inline-start: 3px solid #1e3a8a;
       background: #f8fafc;
+      display: flow-root;
     }
 
     /* ── DOTTED ANSWER ZONE ── */
@@ -785,35 +812,58 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
   exercises.forEach((ex, eIdx) => {
     const rawSec = Array.isArray(rawSections) ? rawSections[eIdx] : null;
     const secFigs = rawSec ? getSectionImageEntries(rawSec).map(e => ({ ...e.item, figId: e.figId })) : [];
-    const figMap = buildFigureMapFromList([...(ex.figures || []), ...secFigs]);
+    const figMap = buildFigureMapFromList([...secFigs, ...(ex.figures || [])]);
     const exRenderedUrls = new Set();
-    const preambleHtml = ex.preamble ? formatRichHtmlWithFigures(ex.preamble, figMap, exRenderedUrls, 'dp-ex-img') : '';
-    const extraPreambleImgHtml = renderExtraPdfImagesHtml(ex.preambleImages, ex.preambleImage, exRenderedUrls, 'dp-ex-img');
+    const preamblePart = partitionTextAndFiguresByPosition(
+      ex.preamble || '',
+      figMap,
+      ex.preambleImages,
+      ex.preambleImage,
+      exRenderedUrls
+    );
+    const hasPreSideFigs = preamblePart.sideRightFigs.length > 0 || preamblePart.sideLeftFigs.length > 0;
+    const topPreambleHtml = preamblePart.topFigs.map(f => renderPdfFigureHtml(f, 'dp-ex-img')).join('');
+    const sidePreambleHtml = [...preamblePart.sideRightFigs, ...preamblePart.sideLeftFigs]
+      .map(f => renderPdfFigureHtml(f, 'dp-ex-img'))
+      .join('');
+    const preambleHtml = preamblePart.cleanedText
+      ? formatRichHtmlWithFigures(preamblePart.cleanedText, figMap, exRenderedUrls, 'dp-ex-img')
+      : '';
+    const bottomPreambleHtml = preamblePart.bottomFigs.map(f => renderPdfFigureHtml(f, 'dp-ex-img')).join('');
 
     const isArabicEx = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''}`));
     const ptsLabel = ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : '';
-    flowBlocksHtml.push(`
-      <div class="dp-flow-item dp-ex-heading-block ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}" data-keep-with-next="true">
-        <div class="dp-ex-title">${escapeHtml(ex.title)}${escapeHtml(ptsLabel)} :</div>
-        ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
-        ${extraPreambleImgHtml}
-      </div>
-    `);
 
     let hasQuestionSolution = false;
-    (ex.questions || []).forEach((q, qIdx) => {
+    const renderQuestionItemHtml = (q, qIdx, asFlowItem = true) => {
       const qRenderedUrls = new Set();
       const isArabicQ = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicEx || isArabicPrimeText(`${q.text || ''} ${(q.steps || []).join(' ')}`));
+      const qPart = partitionTextAndFiguresByPosition(
+        (q.text || '').replace(/^\s+/, ''),
+        figMap,
+        q.images,
+        q.image,
+        qRenderedUrls
+      );
+      const hasQSideFigs = qPart.sideRightFigs.length > 0 || qPart.sideLeftFigs.length > 0;
+      const qTopHtml = qPart.topFigs.map(f => renderPdfFigureHtml(f, 'dp-q-img')).join('');
+      const qSideHtml = [...qPart.sideRightFigs, ...qPart.sideLeftFigs].map(f => renderPdfFigureHtml(f, 'dp-q-img')).join('');
+      const qTextHtml = formatRichHtmlWithFigures(qPart.cleanedText, figMap, qRenderedUrls, 'dp-q-img');
+      const qBottomHtml = qPart.bottomFigs.map(f => renderPdfFigureHtml(f, 'dp-q-img')).join('');
+      const flowCls = asFlowItem ? 'dp-flow-item ' : '';
+
       if (q.isStem) {
-        const stemTextHtml = formatRichHtmlWithFigures((q.text || '').replace(/^\s+/, ''), figMap, qRenderedUrls, 'dp-q-img');
-        const extraStemImgHtml = renderExtraPdfImagesHtml(q.images, q.image, qRenderedUrls, 'dp-q-img');
-        flowBlocksHtml.push(`
-          <div class="dp-flow-item dp-stem-block ${isArabicQ ? 'dp-rtl' : ''}" dir="${isArabicQ ? 'rtl' : 'ltr'}" data-keep-with-next="true">
-            <div><span class="dp-q-num">${escapeHtml(q.number || '')}</span> <span class="dp-q-text">${stemTextHtml}</span></div>
-            ${extraStemImgHtml}
+        return `
+          <div class="${flowCls}dp-stem-block ${isArabicQ ? 'dp-rtl' : ''}" dir="${isArabicQ ? 'rtl' : 'ltr'}" ${asFlowItem ? 'data-keep-with-next="true"' : ''}>
+            ${qTopHtml}
+            <div class="dp-q-statement-side-wrap">
+              ${qSideHtml}
+              <div><span class="dp-q-num">${escapeHtml(q.number || '')}</span> <span class="dp-q-text">${qTextHtml}</span></div>
+              ${hasQSideFigs ? '<div class="dp-side-clearfix"></div>' : ''}
+            </div>
+            ${qBottomHtml}
           </div>
-        `);
-        return;
+        `;
       }
 
       const qrDataUrl = qrMap[`${eIdx}_${qIdx}`] || '';
@@ -822,16 +872,19 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
       const initialLines = Math.max(1, Math.min(24, Number(q.linesCount) || 5));
       const dottedHtml = buildDottedLinesHtml(initialLines);
       const minHeightPx = initialLines * 29 + 14;
-      const qTextHtml = formatRichHtmlWithFigures((q.text || '').replace(/^\s+/, ''), figMap, qRenderedUrls, 'dp-q-img');
-      const extraQImgHtml = renderExtraPdfImagesHtml(q.images, q.image, qRenderedUrls, 'dp-q-img');
 
-      flowBlocksHtml.push(`
-        <div class="dp-flow-item dp-q-card ${isArabicQ ? 'dp-rtl' : ''}">
+      return `
+        <div class="${flowCls}dp-q-card ${isArabicQ ? 'dp-rtl' : ''}">
           <div class="dp-q-header" dir="${isArabicQ ? 'rtl' : 'ltr'}">
             <div class="dp-q-pts">${escapeHtml(formatDisplayPoints(q.points || '1 pt', isArabicQ))}</div>
             <div class="dp-q-statement">
-              <div class="dp-q-statement-body"><span class="dp-q-num">${escapeHtml(q.number || `${qIdx + 1}.`)}</span> <span class="dp-q-text">${qTextHtml}</span></div>
-              ${extraQImgHtml}
+              ${qTopHtml}
+              <div class="dp-q-statement-side-wrap">
+                ${qSideHtml}
+                <div class="dp-q-statement-body"><span class="dp-q-num">${escapeHtml(q.number || `${qIdx + 1}.`)}</span> <span class="dp-q-text">${qTextHtml}</span></div>
+                ${hasQSideFigs ? '<div class="dp-side-clearfix"></div>' : ''}
+              </div>
+              ${qBottomHtml}
             </div>
             ${showQR ? `
               <div class="dp-q-qr">
@@ -848,8 +901,46 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
             </div>
           </div>
         </div>
+      `;
+    };
+
+    const qs = ex.questions || [];
+    let qStartIdx = 0;
+    if (hasPreSideFigs) {
+      const groupedHtml = [];
+      while (qStartIdx < qs.length && qs[qStartIdx]?.isStem) {
+        groupedHtml.push(renderQuestionItemHtml(qs[qStartIdx], qStartIdx, false));
+        qStartIdx += 1;
+      }
+      if (qStartIdx < qs.length) {
+        groupedHtml.push(renderQuestionItemHtml(qs[qStartIdx], qStartIdx, false));
+        qStartIdx += 1;
+      }
+      flowBlocksHtml.push(`
+        <div class="dp-flow-item dp-ex-heading-block dp-ex-side-unit ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}">
+          <div class="dp-ex-title">${escapeHtml(ex.title)}${escapeHtml(ptsLabel)} :</div>
+          ${topPreambleHtml}
+          ${sidePreambleHtml}
+          ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
+          ${bottomPreambleHtml}
+          ${groupedHtml.join('\n')}
+          <div class="dp-side-clearfix"></div>
+        </div>
       `);
-    });
+    } else {
+      flowBlocksHtml.push(`
+        <div class="dp-flow-item dp-ex-heading-block ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}" data-keep-with-next="true">
+          <div class="dp-ex-title">${escapeHtml(ex.title)}${escapeHtml(ptsLabel)} :</div>
+          ${topPreambleHtml}
+          ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
+          ${bottomPreambleHtml}
+        </div>
+      `);
+    }
+
+    for (let qIdx = qStartIdx; qIdx < qs.length; qIdx++) {
+      flowBlocksHtml.push(renderQuestionItemHtml(qs[qIdx], qIdx, true));
+    }
 
     // If exercise-level solution exists (common on National Exams) and wasn't mapped to per-question steps
     const rawExSol = rawSec?.solution ? String(rawSec.solution).trim() : '';

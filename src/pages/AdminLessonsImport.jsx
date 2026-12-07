@@ -972,7 +972,7 @@ export default function AdminLessonsImport({ onBack }) {
   };
 
   // Handle completed crop from modal
-  const handleCropComplete = ({ url, alt, width_pct, align, targetSectionIdx, targetItemIdx }) => {
+  const handleCropComplete = ({ url, alt, width_pct, align, position, targetSectionIdx, targetItemIdx }) => {
     setSections(prev => {
       const next = [...prev];
       const secIdx = (targetSectionIdx !== undefined && targetSectionIdx !== null && next[targetSectionIdx]) ? targetSectionIdx : 0;
@@ -986,7 +986,8 @@ export default function AdminLessonsImport({ onBack }) {
         url,
         alt: alt || 'Figure géométrique',
         width_pct: width_pct || 80,
-        align: align || 'center'
+        align: align || 'center',
+        position: position || ''
       };
 
       if (targetItemIdx !== null && targetItemIdx >= 0 && items[targetItemIdx]?.type === 'image') {
@@ -995,7 +996,8 @@ export default function AdminLessonsImport({ onBack }) {
           url,
           alt: alt || items[targetItemIdx].alt || 'Figure géométrique',
           width_pct: width_pct || items[targetItemIdx].width_pct || 80,
-          align: align || items[targetItemIdx].align || 'center'
+          align: align || items[targetItemIdx].align || 'center',
+          position: position || items[targetItemIdx].position || ''
         };
       } else if (targetItemIdx !== null && targetItemIdx >= 0) {
         items.splice(targetItemIdx + 1, 0, newImageItem);

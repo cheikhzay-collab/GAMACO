@@ -1109,6 +1109,32 @@ export default function LessonSectionSplitEditor({
                                 </button>
                               ))}
                             </div>
+                            <select
+                              value={item.position || 'after'}
+                              onChange={e => {
+                                const pos = e.target.value;
+                                onUpdateItem(secIdx, idx, 'position', pos);
+                                if ((pos === 'side_right' || pos === 'side_left') && (!item.width_pct || Number(item.width_pct) > 55)) {
+                                  onUpdateItem(secIdx, idx, 'width_pct', 40);
+                                }
+                              }}
+                              title="Emplacement par rapport au texte"
+                              style={{
+                                padding: '2px 6px',
+                                borderRadius: '5px',
+                                border: '1px solid var(--border)',
+                                background: (item.position === 'side_right' || item.position === 'side_left') ? 'rgba(16,185,129,0.14)' : 'var(--bg-main)',
+                                color: (item.position === 'side_right' || item.position === 'side_left') ? '#059669' : 'var(--text-main)',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <option value="after">⬇️ En bas du texte</option>
+                              <option value="side_right">➡️ À droite (ci-contre)</option>
+                              <option value="side_left">⬅️ À gauche du texte</option>
+                              <option value="before">⬆️ Au-dessus du texte</option>
+                            </select>
                             {isPlacedViaCode ? (
                               <span
                                 title="La figure s’affiche automatiquement à l’emplacement du shortcode"

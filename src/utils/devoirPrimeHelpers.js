@@ -6,6 +6,7 @@ import {
   getSectionImageEntries,
   getImageItemUrl,
   FIGURE_TOKEN_GLOBAL_RE,
+  normalizeFigurePosition,
 } from './figureShortcodes.js';
 import { normalizeGraphSpec } from './mathGraphPlotter.js';
 import { splitExerciseTextToBlocks } from './nationalExamHelpers.js';
@@ -29,13 +30,14 @@ function collectReferencedFigIdsInStrings(strings = []) {
 function toFigureObj(it, fallbackId = '') {
   const url = getImageItemUrl(it);
   if (!url) return null;
+  const normPos = normalizeFigurePosition(it.position);
   return {
     figId: it.figId !== undefined && it.figId !== null && String(it.figId).trim() !== '' ? String(it.figId).trim() : fallbackId,
     url,
     caption: it.caption || it.alt || '',
     width_pct: Number(it.width_pct) || 75,
     align: it.align || 'center',
-    position: it.position || '',
+    position: normPos || it.position || '',
   };
 }
 
@@ -701,12 +703,16 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
         ? getSectionImageEntries(matchingSec).map(e => toFigureObj(e.item, e.figId)).filter(Boolean)
         : [];
       const mergedFigures = [...secFigures];
-      const seenFigUrls = new Set(mergedFigures.map(f => f.url));
+      const figIndexByUrl = new Map(mergedFigures.map((f, idx) => [f.url, idx]));
       if (Array.isArray(ex.figures)) {
         ex.figures.forEach(f => {
           const obj = toFigureObj(f);
-          if (obj && !seenFigUrls.has(obj.url)) {
-            seenFigUrls.add(obj.url);
+          if (!obj) return;
+          if (figIndexByUrl.has(obj.url)) {
+            const idx = figIndexByUrl.get(obj.url);
+            mergedFigures[idx] = { ...mergedFigures[idx], ...obj };
+          } else {
+            figIndexByUrl.set(obj.url, mergedFigures.length);
             mergedFigures.push(obj);
           }
         });
@@ -975,4 +981,73 @@ export function ensureMathDelimiters(raw) {
   return parts
     .map((part, idx) => (idx % 2 === 1 ? part : wrapBareLatexInTextSegment(part)))
     .join('');
+}
+
+/**
+ * Updates layout properties (`position`, `align`, `width_pct`, `caption`) for a figure
+ * matching `targetFig` across `ex.figures`, `ex.preambleImages`, and `ex.questions[].images`.
+ */
+export function updateFigureStyleInExercise(ex, targetFig, patch = {}) {
+  if (!ex || !targetFig) return ex;
+  const targetUrl = getImageItemUrl(targetFig);
+  const targetFigId = targetFig.figId ? String(targetFig.figId).trim().toLowerCase() : '';
+  const matches = (item) => {
+    if (!item || typeof item !== 'object') return false;
+    const u = getImageItemUrl(item);
+    if (targetUrl && u && u === targetUrl) return true;
+    if (targetFigId && item.figId && String(item.figId).trim().toLowerCase() === targetFigId) return true;
+    return false;
+  };
+
+  let foundInFigures = false;
+  const nextFigures = (Array.isArray(ex.figures) ? ex.figures : []).map((f) => {
+    if (!matches(f)) return f;
+    foundInFigures = true;
+    return { ...f, ...patch };
+  });
+  if (!foundInFigures && targetUrl) {
+    nextFigures.push({
+      figId: targetFig.figId || '',
+      url: targetUrl,
+      caption: targetFig.caption || targetFig.alt || '',
+      width_pct: targetFig.width_pct || 75,
+      align: targetFig.align || 'center',
+      position: targetFig.position || '',
+      ...patch,
+    });
+  }
+
+  const nextPreambleImages = (Array.isArray(ex.preambleImages) ? ex.preambleImages : []).map((img) =>
+    matches(img) ? { ...img, ...patch } : img
+  );
+
+  const nextQuestions = (Array.isArray(ex.questions) ? ex.questions : []).map((q) => {
+    const qImgs = Array.isArray(q.images) ? q.images : [];
+    const matchedInList = qImgs.some(matches);
+    const matchesPrimary = targetUrl && q.image === targetUrl;
+    if (!matchedInList && !matchesPrimary) return q;
+    let updatedList = qImgs.map((img) => (matches(img) ? { ...img, ...patch } : img));
+    if (!matchedInList && matchesPrimary) {
+      updatedList = [
+        ...updatedList,
+        {
+          figId: targetFig.figId || '',
+          url: targetUrl,
+          caption: q.imageCaption || targetFig.caption || '',
+          width_pct: targetFig.width_pct || 75,
+          align: targetFig.align || 'center',
+          position: targetFig.position || '',
+          ...patch,
+        },
+      ];
+    }
+    return { ...q, images: updatedList };
+  });
+
+  return {
+    ...ex,
+    figures: nextFigures,
+    preambleImages: nextPreambleImages,
+    questions: nextQuestions,
+  };
 }

@@ -1,14 +1,46 @@
 // src/utils/figureShortcodes.js
 // Shared shortcode engine for placing section images anywhere inside text or solutions
-// using concise tokens like [[FIG:1]] (or optional [[FIG:1|60%|center]]).
+// using concise tokens like [[FIG:1]] (or optional [[FIG:1|40%|side_right]]).
 
 export const FIGURE_TOKEN_GLOBAL_RE = /\[\[\s*FIG\s*:\s*([^\]|\s]+)(?:\|([^\]]*))?\s*\]\]/gi;
 export const FIGURE_TOKEN_SINGLE_RE = /^\[\[\s*FIG\s*:\s*([^\]|\s]+)(?:\|([^\]]*))?\s*\]\]$/i;
 
+export const normalizeFigurePosition = (pos = '') => {
+  const lower = String(pos || '').trim().toLowerCase();
+  if (!lower) return '';
+  if (
+    lower === 'side_right' || lower === 'side-right' || lower === 'float_right' ||
+    lower === 'beside_right' || lower === 'ci-contre' || lower === 'droite-texte' ||
+    lower === 'à droite' || lower === 'a droite' || lower === 'بجانب_يمين'
+  ) return 'side_right';
+  if (
+    lower === 'side_left' || lower === 'side-left' || lower === 'float_left' ||
+    lower === 'beside_left' || lower === 'gauche-texte' ||
+    lower === 'à gauche' || lower === 'a gauche' || lower === 'بجانب_يسار'
+  ) return 'side_left';
+  if (lower === 'top' || lower === 'before' || lower === 'above' || lower === 'haut' || lower === 'أعلى') return 'top';
+  if (lower === 'bottom' || lower === 'after' || lower === 'below' || lower === 'bas' || lower === 'أسفل') return 'bottom';
+  return '';
+};
+
+export const isSideFigurePosition = (pos = '') => {
+  const norm = normalizeFigurePosition(pos);
+  return norm === 'side_right' || norm === 'side_left';
+};
+
+export const resolveSideFigureWidthPct = (widthPct) => {
+  const n = Number(widthPct);
+  if (!Number.isFinite(n) || n <= 0) return 40;
+  // Convert large full-width defaults (e.g. 75% / 80%) cleanly when placing side-by-side
+  if (n > 60) return 40;
+  return Math.min(58, Math.max(20, n));
+};
+
 const parseOptionalParams = (paramStr = '') => {
   let widthOverride = null;
   let alignOverride = null;
-  if (!paramStr) return { widthOverride, alignOverride };
+  let posOverride = '';
+  if (!paramStr) return { widthOverride, alignOverride, posOverride };
   const parts = String(paramStr).split('|').map(p => p.trim()).filter(Boolean);
   for (const part of parts) {
     const pctMatch = part.match(/^(\d{2,3})\s*%?$/);
@@ -18,11 +50,16 @@ const parseOptionalParams = (paramStr = '') => {
       continue;
     }
     const lower = part.toLowerCase();
+    const normPos = normalizeFigurePosition(lower);
+    if (normPos) {
+      posOverride = normPos;
+      continue;
+    }
     if (lower === 'left' || lower === 'gauche' || lower === 'يسار') alignOverride = 'left';
     else if (lower === 'center' || lower === 'centre' || lower === 'وسط') alignOverride = 'center';
     else if (lower === 'right' || lower === 'droite' || lower === 'يمين') alignOverride = 'right';
   }
-  return { widthOverride, alignOverride };
+  return { widthOverride, alignOverride, posOverride };
 };
 
 export const getImageItemUrl = (item) => {
@@ -132,11 +169,12 @@ export const isStandaloneFigureLine = (line) => {
   if (!line) return null;
   const m = String(line).trim().match(FIGURE_TOKEN_SINGLE_RE);
   if (!m) return null;
-  const { widthOverride, alignOverride } = parseOptionalParams(m[2]);
+  const { widthOverride, alignOverride, posOverride } = parseOptionalParams(m[2]);
   return {
     figId: m[1].trim(),
     widthOverride,
     alignOverride,
+    posOverride,
     rawToken: m[0],
   };
 };
@@ -156,12 +194,13 @@ export const splitTextByFigureTokens = (text) => {
     if (match.index > lastIndex) {
       segments.push({ type: 'text', value: str.slice(lastIndex, match.index) });
     }
-    const { widthOverride, alignOverride } = parseOptionalParams(match[2]);
+    const { widthOverride, alignOverride, posOverride } = parseOptionalParams(match[2]);
     segments.push({
       type: 'figure',
       figId: match[1].trim(),
       widthOverride,
       alignOverride,
+      posOverride,
       rawToken: match[0],
     });
     lastIndex = re.lastIndex;
@@ -216,5 +255,84 @@ export const resolveFigureItem = (imageMap, tokenObj) => {
     figId: entry.figId,
     width_pct: tokenObj.widthOverride || entry.item.width_pct || 75,
     align: tokenObj.alignOverride || entry.item.align || 'center',
+    position: tokenObj.posOverride || normalizeFigurePosition(entry.item.position) || '',
   };
+};
+
+/**
+ * Partitions both inline [[FIG:...]] tokens and unrendered attached images into
+ * positioned buckets (`topFigs`, `sideRightFigs`, `sideLeftFigs`, `bottomFigs`),
+ * stripping top/side tokens out of `cleanedText` so side/top figures float cleanly
+ * beside or above the full text block rather than where the token sat in string order.
+ */
+export const partitionTextAndFiguresByPosition = (
+  text = '',
+  figMap = null,
+  rawExtraList = [],
+  primaryExtraUrl = '',
+  renderedUrlsSet = null
+) => {
+  const topFigs = [];
+  const sideRightFigs = [];
+  const sideLeftFigs = [];
+  const bottomFigs = [];
+  const inlineUrls = new Set(renderedUrlsSet || []);
+
+  const pushPositioned = (fig) => {
+    const pos = normalizeFigurePosition(fig?.position);
+    if (pos === 'side_right') sideRightFigs.push(fig);
+    else if (pos === 'side_left') sideLeftFigs.push(fig);
+    else if (pos === 'top') topFigs.push(fig);
+    else bottomFigs.push(fig);
+  };
+
+  let cleanedText = String(text || '');
+  // Track legacy [IMAGE:url] URLs so attached copies don't duplicate
+  cleanedText.replace(/\[IMAGE:([^\]]+)\]/gi, (_, u) => {
+    const url = String(u || '').trim();
+    if (url) inlineUrls.add(url);
+    return _;
+  });
+
+  if (cleanedText && figMap && figMap.size > 0 && hasFigureToken(cleanedText)) {
+    const segs = splitTextByFigureTokens(cleanedText);
+    const rebuilt = [];
+    for (const seg of segs) {
+      if (seg.type !== 'figure') {
+        rebuilt.push(seg.value);
+        continue;
+      }
+      const resolved = resolveFigureItem(figMap, seg);
+      if (!resolved) {
+        rebuilt.push(seg.rawToken);
+        continue;
+      }
+      if (resolved.url) inlineUrls.add(resolved.url);
+      const pos = normalizeFigurePosition(resolved.position);
+      if (pos === 'side_right' || pos === 'side_left' || pos === 'top') {
+        if (renderedUrlsSet && resolved.url) renderedUrlsSet.add(resolved.url);
+        pushPositioned(resolved);
+      } else {
+        rebuilt.push(seg.rawToken);
+      }
+    }
+    cleanedText = rebuilt.join('').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  const pushExtra = (entry) => {
+    if (!entry) return;
+    const obj = typeof entry === 'string'
+      ? { url: entry, align: 'center', width_pct: 75, position: '' }
+      : entry;
+    const u = getImageItemUrl(obj);
+    if (!u || inlineUrls.has(u)) return;
+    inlineUrls.add(u);
+    if (renderedUrlsSet) renderedUrlsSet.add(u);
+    pushPositioned({ ...obj, url: u });
+  };
+
+  if (Array.isArray(rawExtraList)) rawExtraList.forEach(pushExtra);
+  if (primaryExtraUrl) pushExtra(primaryExtraUrl);
+
+  return { cleanedText, topFigs, sideRightFigs, sideLeftFigs, bottomFigs };
 };

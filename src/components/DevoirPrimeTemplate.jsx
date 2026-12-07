@@ -19,6 +19,7 @@ import {
   isArabicPrimeDoc,
   isArabicPrimeText,
   formatDisplayPoints,
+  updateFigureStyleInExercise,
 } from '../utils/devoirPrimeHelpers';
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -30,48 +31,174 @@ import {
   resolveFigureItem,
   hasFigureToken,
   getImageItemUrl,
+  normalizeFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from '../utils/figureShortcodes';
 
 const UKIJ_MERDANE_FONT = "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif";
 
 const renderPrimeMath = (txt) => renderWithMath(ensureMathDelimiters(txt || ''));
 
-const renderPrimeFigureNode = (fig, key) => {
-  const url = getImageItemUrl(fig);
-  if (!url) return null;
-  const align = fig.align || 'center';
-  const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
-  const widthPct = Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
-  const rawCap = (fig.caption || fig.alt || '').trim();
-  const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
+const renderPrimeFigureControls = (fig, pos, widthPct, align, onStyleChange) => {
+  if (!onStyleChange) return null;
+  const isSide = pos === 'side_right' || pos === 'side_left';
+  const minW = isSide ? 22 : 25;
+  const maxW = isSide ? 58 : 100;
+  const stepBtnStyle = (active = false) => ({
+    padding: '2px 6px',
+    borderRadius: '4px',
+    border: active ? '1px solid #1d4ed8' : '1px solid #cbd5e1',
+    background: active ? '#1e3a8a' : '#fff',
+    color: active ? '#fff' : '#334155',
+    fontSize: '10.5px',
+    fontWeight: 700,
+    cursor: 'pointer',
+    lineHeight: 1.2,
+  });
+
+  const handleSetPos = (nextPos) => {
+    const nextIsSide = nextPos === 'side_right' || nextPos === 'side_left';
+    const rawW = Number(fig.width_pct) || 75;
+    const patch = { position: nextPos };
+    if (nextIsSide && rawW > 55) patch.width_pct = 40;
+    else if (!nextIsSide && rawW < 55) patch.width_pct = 75;
+    onStyleChange(fig, patch);
+  };
+
   return (
-    <div key={key} style={{ display: 'flex', justifyContent: justify, margin: '8px 0', width: '100%' }}>
-      <figure style={{ margin: 0, width: `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
-        <img
-          src={url}
-          alt={rawCap || 'Figure'}
-          style={{
-            maxWidth: '100%',
-            maxHeight: '300px',
-            width: 'auto',
-            height: 'auto',
-            objectFit: 'contain',
-            display: 'block',
-            margin: align === 'center' ? '0 auto' : align === 'right' ? '0 0 0 auto' : '0 auto 0 0',
-            borderRadius: '4px',
-          }}
-        />
-        {!isRedundant && (
-          <figcaption style={{ marginTop: '4px', fontSize: '11.5px', color: '#475569', fontStyle: 'italic' }}>
-            {renderPrimeMath(rawCap)}
-          </figcaption>
-        )}
-      </figure>
+    <div
+      className="no-print"
+      dir="ltr"
+      style={{
+        marginTop: '5px',
+        display: 'inline-flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '3px',
+        padding: '3px 6px',
+        borderRadius: '6px',
+        background: '#f8fafc',
+        border: '1px solid #cbd5e1',
+        fontFamily: 'Tajawal, sans-serif',
+      }}
+    >
+      <button type="button" onClick={() => handleSetPos('bottom')} style={stepBtnStyle(!pos || pos === 'bottom')} title="En bas du texte">
+        ⬇️ Bas
+      </button>
+      <button type="button" onClick={() => handleSetPos('side_right')} style={stepBtnStyle(pos === 'side_right')} title="Placer à droite du texte (ci-contre)">
+        ➡️ À droite
+      </button>
+      <button type="button" onClick={() => handleSetPos('side_left')} style={stepBtnStyle(pos === 'side_left')} title="Placer à gauche du texte">
+        ⬅️ À gauche
+      </button>
+      <button type="button" onClick={() => handleSetPos('top')} style={stepBtnStyle(pos === 'top')} title="Au-dessus du texte">
+        ⬆️ Haut
+      </button>
+      <span style={{ width: '1px', height: '14px', background: '#cbd5e1', margin: '0 2px' }} />
+      {!isSide && (
+        <>
+          {['left', 'center', 'right'].map((al) => (
+            <button
+              key={al}
+              type="button"
+              onClick={() => onStyleChange(fig, { align: al })}
+              style={stepBtnStyle(align === al)}
+              title={`Aligner : ${al}`}
+            >
+              {al === 'left' ? 'G' : al === 'center' ? 'C' : 'D'}
+            </button>
+          ))}
+          <span style={{ width: '1px', height: '14px', background: '#cbd5e1', margin: '0 2px' }} />
+        </>
+      )}
+      <button
+        type="button"
+        onClick={() => onStyleChange(fig, { width_pct: Math.max(minW, widthPct - 5) })}
+        style={stepBtnStyle(false)}
+        title="Réduire la largeur"
+      >
+        −
+      </button>
+      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0f172a', minWidth: '30px', textAlign: 'center' }}>{widthPct}%</span>
+      <button
+        type="button"
+        onClick={() => onStyleChange(fig, { width_pct: Math.min(maxW, widthPct + 5) })}
+        style={stepBtnStyle(false)}
+        title="Agrandir la largeur"
+      >
+        +
+      </button>
     </div>
   );
 };
 
-const renderPrimeRichWithFigures = (txt, figMap, renderedUrlsSet = null) => {
+const renderPrimeFigureNode = (fig, key, onStyleChange = null) => {
+  const url = getImageItemUrl(fig);
+  if (!url) return null;
+  const pos = normalizeFigurePosition(fig.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
+  const align = fig.align || 'center';
+  const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+  const widthPct = isSide
+    ? resolveSideFigureWidthPct(fig.width_pct)
+    : Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
+  const rawCap = (fig.caption || fig.alt || '').trim();
+  const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
+
+  const figureContent = (
+    <figure style={{ margin: 0, width: isSide ? '100%' : `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
+      <img
+        src={url}
+        alt={rawCap || 'Figure'}
+        style={{
+          maxWidth: '100%',
+          maxHeight: '300px',
+          width: isSide ? '100%' : 'auto',
+          height: 'auto',
+          objectFit: 'contain',
+          display: 'block',
+          margin: isSide ? '0 auto' : (align === 'center' ? '0 auto' : align === 'right' ? '0 0 0 auto' : '0 auto 0 0'),
+          borderRadius: '4px',
+        }}
+      />
+      {!isRedundant && (
+        <figcaption style={{ marginTop: '4px', fontSize: '11.5px', color: '#475569', fontStyle: 'italic' }}>
+          {renderPrimeMath(rawCap)}
+        </figcaption>
+      )}
+      {renderPrimeFigureControls(fig, pos, widthPct, align, onStyleChange)}
+    </figure>
+  );
+
+  if (pos === 'side_right' || pos === 'side_left') {
+    return (
+      <div
+        key={key}
+        style={{
+          float: pos === 'side_left' ? 'left' : 'right',
+          width: `${widthPct}%`,
+          maxWidth: '100%',
+          margin: pos === 'side_left' ? '2px 14px 8px 0' : '2px 0 8px 14px',
+          position: 'relative',
+          zIndex: 2,
+          textAlign: 'center',
+        }}
+      >
+        {figureContent}
+      </div>
+    );
+  }
+
+  return (
+    <div key={key} style={{ display: 'flex', justifyContent: justify, margin: '8px 0', width: '100%' }}>
+      {figureContent}
+    </div>
+  );
+};
+
+const renderPrimeRichWithFigures = (txt, figMap, renderedUrlsSet = null, onStyleChange = null) => {
   if (txt === null || txt === undefined) return null;
   const raw = String(txt);
   if (!raw.trim()) return null;
@@ -91,7 +218,7 @@ const renderPrimeRichWithFigures = (txt, figMap, renderedUrlsSet = null) => {
         if (legacyMatch) {
           const url = legacyMatch[1].trim();
           if (renderedUrlsSet) renderedUrlsSet.add(url);
-          return renderPrimeFigureNode({ url, align: 'center', width_pct: 75 }, `leg-fig-${pIdx}`);
+          return renderPrimeFigureNode({ url, align: 'center', width_pct: 75 }, `leg-fig-${pIdx}`, onStyleChange);
         }
         if (!part) return null;
         if (!hasFigureToken(part) || !figMap || figMap.size === 0) {
@@ -103,29 +230,13 @@ const renderPrimeRichWithFigures = (txt, figMap, renderedUrlsSet = null) => {
             const resolved = resolveFigureItem(figMap, seg);
             if (!resolved) return null;
             if (renderedUrlsSet && resolved.url) renderedUrlsSet.add(resolved.url);
-            return renderPrimeFigureNode(resolved, `fig-${pIdx}-${sIdx}-${seg.figId}`);
+            return renderPrimeFigureNode(resolved, `fig-${pIdx}-${sIdx}-${seg.figId}`, onStyleChange);
           }
           return seg.value.trim() ? <span key={`seg-${pIdx}-${sIdx}`}>{renderPrimeMath(seg.value)}</span> : null;
         });
       })}
     </>
   );
-};
-
-const getUnrenderedImages = (imgList = [], primaryUrl = '', renderedSet = new Set()) => {
-  const out = [];
-  const seen = new Set(renderedSet);
-  const add = (entry) => {
-    if (!entry) return;
-    const obj = typeof entry === 'string' ? { url: entry, align: 'center', width_pct: 75 } : entry;
-    const url = getImageItemUrl(obj);
-    if (!url || seen.has(url)) return;
-    seen.add(url);
-    out.push({ ...obj, url });
-  };
-  if (Array.isArray(imgList)) imgList.forEach(add);
-  if (primaryUrl) add(primaryUrl);
-  return out;
 };
 
 const MOROCCO_EMBLEM = (
@@ -266,6 +377,11 @@ export default function DevoirPrimeTemplate({
         questions: updatedQs,
       };
     }));
+  };
+
+  const updateExerciseFigureStyle = (eIdx, targetFig, patch) => {
+    hasEditedRef.current = true;
+    setExercises(prev => prev.map((ex, ei) => (ei === eIdx ? updateFigureStyleInExercise(ex, targetFig, patch) : ex)));
   };
 
   const toggleQuestionStem = (eIdx, qIdx) => {
@@ -1012,9 +1128,21 @@ export default function DevoirPrimeTemplate({
             const secFigs = rawSec
               ? getSectionImageEntries(rawSec).map(e => ({ ...e.item, figId: e.figId }))
               : [];
-            const figMap = buildFigureMapFromList([...(ex.figures || []), ...secFigs]);
+            const figMap = buildFigureMapFromList([...secFigs, ...(ex.figures || [])]);
             const renderedExUrls = new Set();
-            const extraPreambleImgs = getUnrenderedImages(ex.preambleImages, ex.preambleImage, renderedExUrls);
+            const onFigStyle = editable ? (figObj, patch) => updateExerciseFigureStyle(eIdx, figObj, patch) : null;
+            const preamblePart = partitionTextAndFiguresByPosition(
+              ex.preamble || '',
+              figMap,
+              ex.preambleImages,
+              ex.preambleImage,
+              renderedExUrls
+            );
+            const hasPreSideFigs = preamblePart.sideRightFigs.length > 0 || preamblePart.sideLeftFigs.length > 0;
+            const hasPreContent = Boolean(preamblePart.cleanedText)
+              || preamblePart.topFigs.length > 0
+              || preamblePart.bottomFigs.length > 0
+              || hasPreSideFigs;
             const isArabicEx = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicDoc || isArabicPrimeText(`${ex.title || ''} ${ex.preamble || ''}`));
 
             return (
@@ -1048,11 +1176,24 @@ export default function DevoirPrimeTemplate({
                   )}
                 </div>
 
-                {(ex.preamble || extraPreambleImgs.length > 0) && (
+                {/* Top Figures Above Preamble */}
+                {preamblePart.topFigs.map((img, iIdx) =>
+                  renderPrimeFigureNode(img, `pre-top-img-${eIdx}-${iIdx}`, onFigStyle)
+                )}
+
+                {/* Side-floated Preamble Figures (right / left beside preamble + opening stem/question) */}
+                {preamblePart.sideRightFigs.map((img, iIdx) =>
+                  renderPrimeFigureNode(img, `pre-sr-img-${eIdx}-${iIdx}`, onFigStyle)
+                )}
+                {preamblePart.sideLeftFigs.map((img, iIdx) =>
+                  renderPrimeFigureNode(img, `pre-sl-img-${eIdx}-${iIdx}`, onFigStyle)
+                )}
+
+                {hasPreContent && (preamblePart.cleanedText || preamblePart.bottomFigs.length > 0) && (
                   <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ fontSize: isArabicEx ? '14.5px' : '13.5px', marginBottom: '8px', lineHeight: 1.6, textAlign: isArabicEx ? 'right' : 'left' }}>
-                    {ex.preamble && renderPrimeRichWithFigures(ex.preamble, figMap, renderedExUrls)}
-                    {getUnrenderedImages(ex.preambleImages, ex.preambleImage, renderedExUrls).map((img, iIdx) =>
-                      renderPrimeFigureNode(img, `pre-img-${eIdx}-${iIdx}`)
+                    {preamblePart.cleanedText && renderPrimeRichWithFigures(preamblePart.cleanedText, figMap, renderedExUrls, onFigStyle)}
+                    {preamblePart.bottomFigs.map((img, iIdx) =>
+                      renderPrimeFigureNode(img, `pre-img-${eIdx}-${iIdx}`, onFigStyle)
                     )}
                   </div>
                 )}
@@ -1069,6 +1210,14 @@ export default function DevoirPrimeTemplate({
                   const hasSolution = (q.steps && q.steps.length > 0) || Boolean(q.finalBox) || Boolean(graphSvg) || (q.layout === 'two_columns' && ((q.leftSteps && q.leftSteps.length > 0) || (q.rightSteps && q.rightSteps.length > 0)));
                   const renderedQUrls = new Set();
                   const isArabicQ = meta.docLang === 'ar' ? true : meta.docLang === 'fr' ? false : (isArabicEx || isArabicPrimeText(`${q.text || ''} ${(q.steps || []).join(' ')}`));
+                  const qPart = partitionTextAndFiguresByPosition(
+                    String(q.text || '').replace(/^\s+/, ''),
+                    figMap,
+                    q.images,
+                    q.image,
+                    renderedQUrls
+                  );
+                  const hasQSideFigs = qPart.sideRightFigs.length > 0 || qPart.sideLeftFigs.length > 0;
 
                   // Parent Stem Banner (e.g. "2. Calculer les limites suivantes :" before a), b), c) — NO points, NO QR, NO dotted box!)
                   if (q.isStem) {
@@ -1078,16 +1227,26 @@ export default function DevoirPrimeTemplate({
                         padding: '6px 10px',
                         borderInlineStart: '3px solid #1e3a8a',
                         background: '#f8fafc',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '6px',
+                        display: 'flow-root',
                         fontFamily: isArabicQ ? UKIJ_MERDANE_FONT : 'inherit',
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
                           <div style={{ fontSize: isArabicQ ? '15px' : '14px', fontWeight: 700, color: '#000', lineHeight: 1.55, flex: 1, textAlign: isArabicQ ? 'right' : 'left' }}>
-                            {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${String(q.text || '').replace(/^\s+/, '')}`, figMap, renderedQUrls)}
-                            {getUnrenderedImages(q.images, q.image, renderedQUrls).map((img, iIdx) =>
-                              renderPrimeFigureNode(img, `stem-img-${eIdx}-${qIdx}-${iIdx}`)
+                            {qPart.topFigs.map((img, iIdx) =>
+                              renderPrimeFigureNode(img, `stem-top-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                            )}
+                            <div style={{ display: 'block' }}>
+                              {qPart.sideRightFigs.map((img, iIdx) =>
+                                renderPrimeFigureNode(img, `stem-sr-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                              )}
+                              {qPart.sideLeftFigs.map((img, iIdx) =>
+                                renderPrimeFigureNode(img, `stem-sl-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                              )}
+                              {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle)}
+                              {hasQSideFigs && <div style={{ clear: 'both' }} />}
+                            </div>
+                            {qPart.bottomFigs.map((img, iIdx) =>
+                              renderPrimeFigureNode(img, `stem-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
                             )}
                           </div>
                           {editable && (
@@ -1146,7 +1305,7 @@ export default function DevoirPrimeTemplate({
                   }
 
                   return (
-                    <div key={q.id || key} className={isArabicQ ? 'dp-rtl-zone' : ''} style={{ border: '1.4px solid #000', marginBottom: '12px', background: '#fff', fontFamily: isArabicQ ? UKIJ_MERDANE_FONT : 'inherit' }}>
+                    <div key={q.id || key} className={isArabicQ ? 'dp-rtl-zone' : ''} style={{ border: '1.4px solid #000', marginBottom: '12px', background: '#fff', display: 'flow-root', fontFamily: isArabicQ ? UKIJ_MERDANE_FONT : 'inherit' }}>
                       {/* Top Row: Points | Question Statement | QR Code (auto-mirrors cleanly when dir="rtl") */}
                       <div dir={isArabicQ ? 'rtl' : 'ltr'} style={{ display: 'flex', alignItems: 'stretch', borderBottom: '1.4px solid #000', minHeight: '54px' }}>
                         {/* Barème Cell */}
@@ -1184,11 +1343,21 @@ export default function DevoirPrimeTemplate({
 
                         {/* Center Question Statement */}
                         <div style={{ flex: 1, padding: '8px 12px', display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: isArabicQ ? '14.5px' : '13.5px', textAlign: isArabicQ ? 'right' : 'left' }}>
-                          <div style={{ lineHeight: isArabicQ ? 1.7 : 1.5 }}>
-                            {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${String(q.text || '').replace(/^\s+/, '')}`, figMap, renderedQUrls)}
+                          {qPart.topFigs.map((img, iIdx) =>
+                            renderPrimeFigureNode(img, `q-top-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                          )}
+                          <div style={{ display: 'block', lineHeight: isArabicQ ? 1.7 : 1.5 }}>
+                            {qPart.sideRightFigs.map((img, iIdx) =>
+                              renderPrimeFigureNode(img, `q-sr-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                            )}
+                            {qPart.sideLeftFigs.map((img, iIdx) =>
+                              renderPrimeFigureNode(img, `q-sl-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
+                            )}
+                            {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle)}
+                            {hasQSideFigs && <div style={{ clear: 'both' }} />}
                           </div>
-                          {getUnrenderedImages(q.images, q.image, renderedQUrls).map((img, iIdx) =>
-                            renderPrimeFigureNode(img, `q-img-${eIdx}-${qIdx}-${iIdx}`)
+                          {qPart.bottomFigs.map((img, iIdx) =>
+                            renderPrimeFigureNode(img, `q-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
                           )}
                         </div>
 
@@ -1682,6 +1851,7 @@ export default function DevoirPrimeTemplate({
                     </div>
                   );
                 })}
+                {hasPreSideFigs && <div style={{ clear: 'both' }} />}
               </div>
             );
           })

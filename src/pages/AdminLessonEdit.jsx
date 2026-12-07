@@ -712,7 +712,7 @@ export default function AdminLessonEdit() {
     }));
   };
 
-  const handleCropComplete = ({ url, alt, width_pct, align, targetSectionIdx, targetItemIdx }) => {
+  const handleCropComplete = ({ url, alt, width_pct, align, position, targetSectionIdx, targetItemIdx }) => {
     pushUndoSnapshot(sections);
     setSections(prev => {
       const next = [...prev];
@@ -730,7 +730,7 @@ export default function AdminLessonEdit() {
           alt: alt || 'Figure',
           width_pct: width_pct || 75,
           align: align || 'center',
-          position: items[targetItemIdx].position || 'after',
+          position: position || items[targetItemIdx].position || 'after',
         };
       } else {
         items.push({
@@ -740,7 +740,7 @@ export default function AdminLessonEdit() {
           alt: alt || 'Figure',
           width_pct: width_pct || 75,
           align: align || 'center',
-          position: 'after',
+          position: position || 'after',
         });
       }
       sec.items = items;
