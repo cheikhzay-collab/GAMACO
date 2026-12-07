@@ -12,6 +12,10 @@ import {
   isStandaloneFigureLine,
   splitTextByFigureTokens,
   resolveFigureItem,
+  normalizeFigurePosition,
+  isSideFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from './figureShortcodes.js';
 
 /* ── RTL mode flag — set per render call ── */
@@ -918,8 +922,11 @@ const renderMathWithFigures = (text, imageMap = null, renderFigureFn = null) => 
   if (!imageMap || !renderFigureFn || !hasFigureToken(text)) {
     return renderMath(text);
   }
-  const segments = splitTextByFigureTokens(String(text));
-  return segments.map((seg) => {
+  const part = partitionTextAndFiguresByPosition(String(text), imageMap);
+  const topHtml = part.topFigs.map(f => renderFigureFn(f)).join('');
+  const sideHtml = [...part.sideRightFigs, ...part.sideLeftFigs].map(f => renderFigureFn(f)).join('');
+  const segments = part.cleanedText ? splitTextByFigureTokens(part.cleanedText) : [];
+  const bodyHtml = segments.map((seg) => {
     if (seg.type === 'figure') {
       const resolved = resolveFigureItem(imageMap, seg);
       if (resolved) {
@@ -929,6 +936,9 @@ const renderMathWithFigures = (text, imageMap = null, renderFigureFn = null) => 
     }
     return seg.value.trim() ? renderMath(seg.value) : '';
   }).join('');
+
+  if (!topHtml && !sideHtml) return bodyHtml;
+  return `<div style="display:block;">${topHtml}${sideHtml}${bodyHtml}${sideHtml ? '<div style="clear:both;"></div>' : ''}</div>`;
 };
 
 /* ── Render Devoir Surveillé homework body with barème ── */
@@ -1406,8 +1416,10 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         </table>
       </div>`;
     } else if (item.type === 'image') {
+      const pos = normalizeFigurePosition(item.position);
+      const isSide = pos === 'side_right' || pos === 'side_left';
       const align = item.align || 'center';
-      const widthPct = item.width_pct || 80;
+      const widthPct = isSide ? resolveSideFigureWidthPct(item.width_pct) : (item.width_pct || 80);
       const textAlign = align;
       const rawUrl = (item.url || '').trim();
       const altText = item.alt || item.description || '';
@@ -1428,10 +1440,22 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         </div>`;
       } else {
         const isRedundantAlt = !altText || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|dessin|شكل(\s*هندسي)?)$/i.test(String(altText).trim());
+        if (isSide) {
+          const floatDir = pos === 'side_left' ? 'left' : 'right';
+          const floatMargin = pos === 'side_left' ? '0.15rem 1rem 0.6rem 0' : '0.15rem 0 0.6rem 1rem';
+          return `<div class="${isModernPro ? 'modern-figure-wrapper ' : ''}lesson-fig-side-${floatDir}" style="float:${floatDir};width:${widthPct}%;max-width:100%;margin:${floatMargin};text-align:center;">
+            <div style="padding:4px;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+              <img src="${esc(rawUrl)}" alt="${esc(altText)}"
+                style="width:100%;max-width:100%;border-radius:6px;object-fit:contain;display:block;"
+              />
+              ${(!isRedundantAlt) ? `<div style="font-size:0.75rem;font-weight:600;color:#64748b;margin-top:0.25rem;text-align:center">${renderMath(altText)}</div>` : ''}
+            </div>
+          </div>`;
+        }
         if (isModernPro) {
           return `<div class="modern-figure-wrapper" style="text-align:${textAlign};margin:0.35rem 0;">
             <div style="display:inline-block;padding:4px;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.03);max-width:${widthPct}%;">
-              <img src="${esc(item.url)}" alt="${esc(altText)}"
+              <img src="${esc(rawUrl)}" alt="${esc(altText)}"
                 style="width:100%;max-width:100%;border-radius:6px;object-fit:contain;display:block;"
               />
               ${(!isRedundantAlt) ? `<div style="font-size:0.75rem;font-weight:600;color:#64748b;margin-top:0.25rem;text-align:center">${renderMath(altText)}</div>` : ''}
@@ -1440,7 +1464,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         } else {
           return `<div style="text-align:${textAlign};margin:0.75rem 0">
             <div style="display:inline-block;padding:0.6rem;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.05);max-width:${widthPct}%;">
-              <img src="${esc(item.url)}" alt="${esc(altText)}"
+              <img src="${esc(rawUrl)}" alt="${esc(altText)}"
                 style="width:100%;max-width:100%;border-radius:8px;object-fit:contain;"
               />
               ${altText ? `<div style="font-size:0.8rem;font-weight:700;color:#475569;margin-top:0.4rem;text-align:center">${renderMath(altText)}</div>` : ''}
@@ -1692,13 +1716,17 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 
       // Render any attached images or tables in exercise items (skip images already placed via [[FIG:N]] shortcode)
       let exerciseBeforeHtml = '';
+      let exerciseSideHtml = '';
       let exerciseAfterHtml = '';
       if (Array.isArray(sec.items)) {
         sec.items.forEach((it, itIdx) => {
           if (it.type === 'image' && isItemReferencedByCode(itIdx)) return;
           if (it.type === 'image' || it.type === 'table') {
-            if (it.position === 'before') {
+            const normPos = it.type === 'image' ? normalizeFigurePosition(it.position) : '';
+            if (normPos === 'top' || it.position === 'before') {
               exerciseBeforeHtml += renderItemHtml(it, secImageMap);
+            } else if (normPos === 'side_right' || normPos === 'side_left') {
+              exerciseSideHtml += renderItemHtml(it, secImageMap);
             } else {
               exerciseAfterHtml += renderItemHtml(it, secImageMap);
             }
@@ -1722,10 +1750,10 @@ export const generateLessonHTML = (lesson, settings = {}) => {
               <div class="homework-content-cell homework-media-cell">${exerciseBeforeHtml}</div>
             </div>` : ''}
             ${renderHomeworkBody(sec.content, isArabic, secImageMap, renderItemHtml)}
-            ${exerciseAfterHtml ? `
+            ${(exerciseSideHtml || exerciseAfterHtml) ? `
             <div class="homework-row homework-media-row">
               <div class="homework-bareme-cell"></div>
-              <div class="homework-content-cell homework-media-cell">${exerciseAfterHtml}</div>
+              <div class="homework-content-cell homework-media-cell">${exerciseSideHtml}${exerciseAfterHtml}</div>
             </div>` : ''}
             ${sec.solution ? `
             <div class="homework-row homework-solution-row" style="background: rgba(16,185,129,0.01);">
@@ -1754,15 +1782,26 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         }
 
         const { showContent: showExContent, showItems: showExItems } = resolveSectionContentVsItems(sec);
-        let exBodyContentHtml = showExContent && sec.content
-          ? renderMathWithFigures(sec.content, secImageMap, renderItemHtml)
-          : '';
+        const contentPart = showExContent && sec.content && showExItems
+          ? partitionTextAndFiguresByPosition(sec.content, secImageMap)
+          : null;
+        const liftedTopHtml = contentPart ? contentPart.topFigs.map(f => renderItemHtml({ ...f, type: 'image' }, secImageMap)).join('') : '';
+        const liftedSideHtml = contentPart ? [...contentPart.sideRightFigs, ...contentPart.sideLeftFigs].map(f => renderItemHtml({ ...f, type: 'image' }, secImageMap)).join('') : '';
+        const combinedSideHtml = exerciseSideHtml + liftedSideHtml;
+
+        let exBodyContentHtml = '';
+        if (liftedTopHtml) exBodyContentHtml += liftedTopHtml;
+        if (combinedSideHtml) exBodyContentHtml += combinedSideHtml;
+        if (showExContent && sec.content) {
+          exBodyContentHtml += renderMathWithFigures(contentPart ? contentPart.cleanedText : sec.content, secImageMap, renderItemHtml);
+        }
         if (showExItems && Array.isArray(sec.items)) {
           exBodyContentHtml += sec.items
             .filter(it => it && it.type !== 'image' && it.type !== 'table' && it.type !== 'grid_items' && it.type !== 'notation_grid')
             .map(it => renderItemHtml(typeof it === 'string' ? { type: 'text', text: it } : it, secImageMap))
             .join('');
         }
+        if (combinedSideHtml) exBodyContentHtml += '<div style="clear:both;"></div>';
 
         const hasSolution = Boolean(sec.solution);
         if (isModernPro) {

@@ -19,6 +19,9 @@ import {
   getReferencedFigIds,
   splitTextByFigureTokens,
   resolveFigureItem,
+  normalizeFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from '../../utils/figureShortcodes';
 import SmartTableRenderer from '../SmartTableRenderer';
 
@@ -60,15 +63,57 @@ const BG_PRESETS = [
 ];
 
 function renderPreviewFigureCard(imgItem, key) {
+  const pos = normalizeFigurePosition(imgItem.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
   const align = imgItem.align || 'center';
   const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+  const widthPct = isSide
+    ? resolveSideFigureWidthPct(imgItem.width_pct)
+    : Math.min(100, Math.max(20, Number(imgItem.width_pct) || 75));
+
+  if (isSide) {
+    return (
+      <div
+        key={key}
+        style={{
+          float: pos === 'side_left' ? 'left' : 'right',
+          width: `${widthPct}%`,
+          maxWidth: '100%',
+          margin: pos === 'side_left' ? '0.15rem 1rem 0.6rem 0' : '0.15rem 0 0.6rem 1rem',
+          textAlign: 'center',
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
+        <img
+          src={imgItem.url || imgItem.src}
+          alt={imgItem.alt || 'Figure'}
+          style={{
+            width: '100%',
+            maxWidth: '100%',
+            height: 'auto',
+            borderRadius: '8px',
+            border: '1px solid #e2e8f0',
+            background: '#fff',
+            display: 'block',
+          }}
+        />
+        {imgItem.alt && (
+          <span style={{ display: 'block', fontSize: '0.72rem', color: '#64748b', marginTop: '0.2rem', fontStyle: 'italic' }}>
+            {imgItem.alt}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div key={key} style={{ display: 'flex', flexDirection: 'column', alignItems: justify, margin: '0.55rem 0' }}>
       <img
         src={imgItem.url || imgItem.src}
         alt={imgItem.alt || 'Figure'}
         style={{
-          width: `${imgItem.width_pct || 75}%`,
+          width: `${widthPct}%`,
           maxWidth: '100%',
           height: 'auto',
           borderRadius: '8px',
@@ -85,11 +130,19 @@ function renderPreviewFigureCard(imgItem, key) {
   );
 }
 
-function renderPreviewParagraphs(rawText, isAr, imageMap = null) {
-  if (!rawText || !String(rawText).trim()) return null;
-  const segments = splitTextByFigureTokens(String(rawText));
+function renderPreviewParagraphs(rawText, isAr, imageMap = null, extraSideFigs = []) {
+  const hasRaw = Boolean(rawText && String(rawText).trim());
+  const hasExtras = Array.isArray(extraSideFigs) && extraSideFigs.length > 0;
+  if (!hasRaw && !hasExtras) return null;
+
+  const part = partitionTextAndFiguresByPosition(String(rawText || ''), imageMap, extraSideFigs);
   const out = [];
 
+  part.topFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `top-fig-${idx}`)));
+  part.sideRightFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `sr-fig-${idx}`)));
+  part.sideLeftFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `sl-fig-${idx}`)));
+
+  const segments = part.cleanedText ? splitTextByFigureTokens(part.cleanedText) : [];
   segments.forEach((seg, segIdx) => {
     if (seg.type === 'figure') {
       const resolved = resolveFigureItem(imageMap, seg);
@@ -144,6 +197,11 @@ function renderPreviewParagraphs(rawText, isAr, imageMap = null) {
       );
     });
   });
+
+  part.bottomFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `bot-fig-${idx}`)));
+  if (part.sideRightFigs.length > 0 || part.sideLeftFigs.length > 0) {
+    out.push(<div key="side-clear" style={{ clear: 'both' }} />);
+  }
 
   return out;
 }
@@ -395,10 +453,15 @@ export default function LessonSectionSplitEditor({
   const showPreviewPane = viewMode === 'split' || viewMode === 'preview';
   const gridCols = !isMobile && viewMode === 'split' ? 'minmax(0, 1.05fr) minmax(0, 0.95fr)' : 'minmax(0, 1fr)';
 
-  const renderPreviewImages = (position) => {
-    const matching = imageItems.filter(
-      ({ item, figId }) => !referencedFigIds.has(figId.toLowerCase()) && (item.position || 'after') === position
-    );
+  const renderPreviewImages = (bucket) => {
+    const matching = imageItems.filter(({ item, figId }) => {
+      if (referencedFigIds.has(figId.toLowerCase())) return false;
+      const norm = normalizeFigurePosition(item.position);
+      if (bucket === 'before') return norm === 'top';
+      if (bucket === 'side') return norm === 'side_right' || norm === 'side_left';
+      return !norm || norm === 'bottom';
+    });
+    if (bucket === 'side') return matching.map(({ item }) => item);
     if (matching.length === 0) return null;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', margin: '0.65rem 0' }}>
@@ -406,6 +469,7 @@ export default function LessonSectionSplitEditor({
       </div>
     );
   };
+  const unplacedSideImages = renderPreviewImages('side');
 
   return (
     <div
@@ -1110,12 +1174,14 @@ export default function LessonSectionSplitEditor({
                               ))}
                             </div>
                             <select
-                              value={item.position || 'after'}
+                              value={normalizeFigurePosition(item.position) || 'bottom'}
                               onChange={e => {
                                 const pos = e.target.value;
                                 onUpdateItem(secIdx, idx, 'position', pos);
                                 if ((pos === 'side_right' || pos === 'side_left') && (!item.width_pct || Number(item.width_pct) > 55)) {
                                   onUpdateItem(secIdx, idx, 'width_pct', 40);
+                                } else if ((pos === 'bottom' || pos === 'top') && Number(item.width_pct) < 55) {
+                                  onUpdateItem(secIdx, idx, 'width_pct', 75);
                                 }
                               }}
                               title="Emplacement par rapport au texte"
@@ -1130,12 +1196,12 @@ export default function LessonSectionSplitEditor({
                                 cursor: 'pointer',
                               }}
                             >
-                              <option value="after">⬇️ En bas du texte</option>
+                              <option value="bottom">⬇️ En bas du texte</option>
                               <option value="side_right">➡️ À droite (ci-contre)</option>
                               <option value="side_left">⬅️ À gauche du texte</option>
-                              <option value="before">⬆️ Au-dessus du texte</option>
+                              <option value="top">⬆️ Au-dessus du texte</option>
                             </select>
-                            {isPlacedViaCode ? (
+                            {isPlacedViaCode && (
                               <span
                                 title="La figure s’affiche automatiquement à l’emplacement du shortcode"
                                 style={{
@@ -1150,22 +1216,6 @@ export default function LessonSectionSplitEditor({
                               >
                                 ✓ Insérée par code
                               </span>
-                            ) : (
-                              <select
-                                value={item.position || 'after'}
-                                onChange={e => onUpdateItem(secIdx, idx, 'position', e.target.value)}
-                                style={{
-                                  padding: '1px 4px',
-                                  borderRadius: '5px',
-                                  border: '1px solid var(--border)',
-                                  background: 'var(--bg-main)',
-                                  color: 'var(--text-main)',
-                                  fontSize: '0.69rem',
-                                }}
-                              >
-                                <option value="before">Avant le texte</option>
-                                <option value="after">Après le texte</option>
-                              </select>
                             )}
                           </div>
                         </div>
@@ -1368,10 +1418,10 @@ export default function LessonSectionSplitEditor({
               {/* Before Images */}
               {renderPreviewImages('before')}
 
-              {/* Main Rendered Math Content */}
-              {section.content && String(section.content).trim() ? (
-                <div style={{ color: '#0f172a' }}>
-                  {renderPreviewParagraphs(section.content, secIsAr, imageMap)}
+              {/* Main Rendered Math Content (also wraps unplaced side images cleanly beside text) */}
+              {(section.content && String(section.content).trim()) || unplacedSideImages.length > 0 ? (
+                <div style={{ color: '#0f172a', display: 'block' }}>
+                  {renderPreviewParagraphs(section.content || '', secIsAr, imageMap, unplacedSideImages)}
                 </div>
               ) : (
                 <div style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.84rem', padding: '0.6rem 0' }}>

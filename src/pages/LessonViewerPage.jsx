@@ -36,6 +36,10 @@ import {
   isStandaloneFigureLine,
   splitTextByFigureTokens,
   resolveFigureItem,
+  normalizeFigurePosition,
+  isSideFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from '../utils/figureShortcodes';
 
 /**
@@ -312,10 +316,38 @@ const renderInlineFigureNode = (imgItem, key) => {
   if (!imgItem) return null;
   const rawUrl = (imgItem.url || imgItem.src || '').trim();
   if (!rawUrl) return null;
+  const pos = normalizeFigurePosition(imgItem.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
   const align = imgItem.align || 'center';
-  const widthPct = imgItem.width_pct || 80;
+  const widthPct = isSide ? resolveSideFigureWidthPct(imgItem.width_pct) : (imgItem.width_pct || 80);
   const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
   const altText = imgItem.alt || imgItem.description || '';
+
+  if (isSide) {
+    return (
+      <div
+        key={key}
+        style={{
+          float: pos === 'side_left' ? 'left' : 'right',
+          width: `${widthPct}%`,
+          maxWidth: '100%',
+          margin: pos === 'side_left' ? '0.15rem 1.1rem 0.65rem 0' : '0.15rem 0 0.65rem 1.1rem',
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border)',
+          borderRadius: '12px',
+          padding: '0.45rem',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+          textAlign: 'center',
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
+        <img src={rawUrl} alt={altText || 'Figure'} style={{ width: '100%', maxHeight: '340px', borderRadius: '8px', objectFit: 'contain', display: 'block' }} />
+        {altText && <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center' }}>{renderWithMath(altText)}</div>}
+      </div>
+    );
+  }
+
   return (
     <div key={key} style={{ display: 'flex', flexDirection: 'column', alignItems: justifyMap[align] || 'center', margin: '0.75rem 0', width: '100%' }}>
       <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.6rem', maxWidth: `${widthPct}%`, minWidth: '180px', display: 'inline-flex', flexDirection: 'column', alignItems: 'center', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
@@ -332,8 +364,11 @@ const renderMathWithSectionFigures = (text, section) => {
     return renderWithMath(text);
   }
   const imageMap = getSectionImageMap(section);
-  const segments = splitTextByFigureTokens(String(text));
-  return (
+  const part = partitionTextAndFiguresByPosition(String(text), imageMap);
+  const hasTop = part.topFigs.length > 0;
+  const hasSide = part.sideRightFigs.length > 0 || part.sideLeftFigs.length > 0;
+  const segments = part.cleanedText ? splitTextByFigureTokens(part.cleanedText) : [];
+  const body = (
     <>
       {segments.map((seg, idx) => {
         if (seg.type === 'figure') {
@@ -343,6 +378,18 @@ const renderMathWithSectionFigures = (text, section) => {
         return seg.value.trim() ? <span key={`inline-txt-${idx}`}>{renderWithMath(seg.value)}</span> : null;
       })}
     </>
+  );
+
+  if (!hasTop && !hasSide) return body;
+
+  return (
+    <div style={{ display: 'block' }}>
+      {part.topFigs.map((f, idx) => renderInlineFigureNode(f, `inline-top-fig-${idx}`))}
+      {part.sideRightFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sr-fig-${idx}`))}
+      {part.sideLeftFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sl-fig-${idx}`))}
+      {body}
+      {hasSide && <div style={{ clear: 'both' }} />}
+    </div>
   );
 };
 
@@ -4695,7 +4742,7 @@ export default function LessonViewerPage() {
                                   </div>
                                 )}
 
-                                {/* Attached images/tables with position === 'before' (skip images already placed via [[FIG:N]]) */}
+                                {/* Attached images/tables with position === 'before'/'top' (skip images already placed via [[FIG:N]]) */}
                                 {(() => {
                                   const refFigs = getReferencedFigIds(sec);
                                   const entriesByIdx = new Map(getSectionImageEntries(sec).map(e => [e.itemIdx, e.figId.toLowerCase()]));
@@ -4703,7 +4750,7 @@ export default function LessonViewerPage() {
                                     .map((it, origIdx) => ({ item: it, origIdx }))
                                     .filter(({ item, origIdx }) =>
                                       (item.type === 'image' || item.type === 'table') &&
-                                      item.position === 'before' &&
+                                      (normalizeFigurePosition(item.position) === 'top' || item.position === 'before') &&
                                       !(item.type === 'image' && refFigs.has(entriesByIdx.get(origIdx)))
                                     )
                                     .map(({ item, origIdx }) => {
@@ -4743,18 +4790,40 @@ export default function LessonViewerPage() {
                                   />
                                 ) : (() => {
                                   const { showContent, showItems } = resolveSectionContentVsItems(sec);
+                                  const refFigs = getReferencedFigIds(sec);
+                                  const entriesByIdx = new Map(getSectionImageEntries(sec).map(e => [e.itemIdx, e.figId.toLowerCase()]));
+                                  const unplacedSideItems = (sec.items || [])
+                                    .map((it, origIdx) => ({ item: it, origIdx }))
+                                    .filter(({ item, origIdx }) =>
+                                      item.type === 'image' &&
+                                      isSideFigurePosition(item.position) &&
+                                      !refFigs.has(entriesByIdx.get(origIdx))
+                                    );
+                                  // Lift side-positioned [[FIG:...]] tokens out of sec.content when items follow,
+                                  // so the figure sits cleanly beside both sec.content and sec.items!
+                                  const exImageMap = getSectionImageMap(sec);
+                                  const contentPart = showContent && sec.content && showItems
+                                    ? partitionTextAndFiguresByPosition(sec.content, exImageMap)
+                                    : null;
+                                  const hasOuterSide = unplacedSideItems.length > 0
+                                    || (contentPart && (contentPart.sideRightFigs.length > 0 || contentPart.sideLeftFigs.length > 0));
+
                                   return (
-                                    <>
-                                      {showContent ? renderMathWithSectionFigures(sec.content, sec) : null}
+                                    <div style={{ display: 'block' }}>
+                                      {contentPart && contentPart.topFigs.map((f, i) => renderInlineFigureNode(f, `ex-top-sc-${i}`))}
+                                      {contentPart && contentPart.sideRightFigs.map((f, i) => renderInlineFigureNode(f, `ex-sr-sc-${i}`))}
+                                      {contentPart && contentPart.sideLeftFigs.map((f, i) => renderInlineFigureNode(f, `ex-sl-sc-${i}`))}
+                                      {unplacedSideItems.map(({ item, origIdx }) => renderInlineFigureNode(item, `ex-side-${origIdx}`))}
+                                      {showContent ? renderMathWithSectionFigures(contentPart ? contentPart.cleanedText : sec.content, sec) : null}
                                       {showItems && (
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: showContent ? '0.75rem' : '0' }}>
+                                        <div style={{ display: 'block', marginTop: showContent ? '0.65rem' : '0' }}>
                                           {(sec.items || [])
                                             .filter(it => it && it.type !== 'image' && it.type !== 'table')
                                             .map((it, itIdx) => {
                                               const itText = it?.text || (typeof it === 'string' ? it : '');
                                               if (!itText) return null;
                                               return (
-                                                <div key={itIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem' }}>
+                                                <div key={itIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', marginBottom: '0.45rem' }}>
                                                   {it.type === 'bullet' && <span style={{ color: 'var(--violet)', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1.5 }}>•</span>}
                                                   <span style={{ flex: 1 }}>{renderMathWithSectionFigures(itText, sec)}</span>
                                                 </div>
@@ -4762,11 +4831,12 @@ export default function LessonViewerPage() {
                                             })}
                                         </div>
                                       )}
-                                    </>
+                                      {hasOuterSide && <div style={{ clear: 'both' }} />}
+                                    </div>
                                   );
                                 })()}
 
-                            {/* Attached images and tables inside exercise (default / after, skip images placed via [[FIG:N]]) */}
+                            {/* Attached images and tables inside exercise (default / after, skip images placed via [[FIG:N]] or side) */}
                             {(() => {
                               const refFigs = getReferencedFigIds(sec);
                               const entriesByIdx = new Map(getSectionImageEntries(sec).map(e => [e.itemIdx, e.figId.toLowerCase()]));
@@ -4774,7 +4844,9 @@ export default function LessonViewerPage() {
                                 .map((it, origIdx) => ({ item: it, origIdx }))
                                 .filter(({ item, origIdx }) =>
                                   (item.type === 'image' || item.type === 'table') &&
+                                  normalizeFigurePosition(item.position) !== 'top' &&
                                   item.position !== 'before' &&
+                                  !isSideFigurePosition(item.position) &&
                                   !(item.type === 'image' && refFigs.has(entriesByIdx.get(origIdx)))
                                 )
                                 .map(({ item, origIdx }) => {

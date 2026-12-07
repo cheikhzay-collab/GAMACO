@@ -10,47 +10,92 @@ import {
   resolveFigureItem,
   hasFigureToken,
   getImageItemUrl,
+  normalizeFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from '../utils/figureShortcodes';
 
 const renderNeFigure = (fig, key) => {
   const url = getImageItemUrl(fig);
   if (!url) return null;
+  const pos = normalizeFigurePosition(fig.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
   const align = fig.align === 'left' || fig.align === 'right' ? fig.align : 'center';
   const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
-  const widthPct = Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
+  const widthPct = isSide
+    ? resolveSideFigureWidthPct(fig.width_pct)
+    : Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
   const rawCap = (fig.caption || fig.alt || '').trim();
   const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
+
+  const figEl = (
+    <figure style={{ margin: 0, width: isSide ? '100%' : `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
+      <img
+        src={url}
+        alt={rawCap || 'Figure'}
+        style={{ width: isSide ? '100%' : 'auto', maxWidth: '100%', maxHeight: '300px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '4px' }}
+      />
+      {!isRedundant && (
+        <figcaption style={{ marginTop: '4px', fontSize: '9pt', color: '#475569', fontStyle: 'italic' }}>
+          {renderWithMath(rawCap)}
+        </figcaption>
+      )}
+    </figure>
+  );
+
+  if (isSide) {
+    return (
+      <div
+        key={key}
+        style={{
+          float: pos === 'side_left' ? 'left' : 'right',
+          width: `${widthPct}%`,
+          maxWidth: '100%',
+          margin: pos === 'side_left' ? '2px 14px 8px 0' : '2px 0 8px 14px',
+          textAlign: 'center',
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
+        {figEl}
+      </div>
+    );
+  }
+
   return (
     <div key={key} style={{ display: 'flex', justifyContent: justify, margin: '10px 0', width: '100%' }}>
-      <figure style={{ margin: 0, width: `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
-        <img
-          src={url}
-          alt={rawCap || 'Figure'}
-          style={{ maxWidth: '100%', maxHeight: '300px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '4px' }}
-        />
-        {!isRedundant && (
-          <figcaption style={{ marginTop: '4px', fontSize: '9pt', color: '#475569', fontStyle: 'italic' }}>
-            {renderWithMath(rawCap)}
-          </figcaption>
-        )}
-      </figure>
+      {figEl}
     </div>
   );
 };
 
-const renderNeRichText = (txt, figMap) => {
+const renderNeRichText = (txt, figMap, wrapBlockSide = true) => {
   if (txt === null || txt === undefined) return null;
   const str = String(txt);
   if (!hasFigureToken(str) || !figMap || figMap.size === 0) {
     return renderWithMath(str);
   }
-  return splitTextByFigureTokens(str).map((seg, i) => {
+  const part = partitionTextAndFiguresByPosition(str, figMap);
+  const hasTop = part.topFigs.length > 0;
+  const hasSide = part.sideRightFigs.length > 0 || part.sideLeftFigs.length > 0;
+  const inner = (part.cleanedText ? splitTextByFigureTokens(part.cleanedText) : []).map((seg, i) => {
     if (seg.type === 'figure') {
       const resolved = resolveFigureItem(figMap, seg);
       return resolved ? renderNeFigure(resolved, `ne-fig-${i}-${seg.figId}`) : null;
     }
     return seg.value.trim() ? <span key={`ne-txt-${i}`}>{renderWithMath(seg.value)}</span> : null;
   });
+
+  if (!hasTop && !hasSide) return inner;
+  return (
+    <div style={{ display: 'block' }}>
+      {part.topFigs.map((f, idx) => renderNeFigure(f, `ne-top-fig-${idx}`))}
+      {wrapBlockSide && part.sideRightFigs.map((f, idx) => renderNeFigure(f, `ne-sr-fig-${idx}`))}
+      {wrapBlockSide && part.sideLeftFigs.map((f, idx) => renderNeFigure(f, `ne-sl-fig-${idx}`))}
+      {inner}
+      {wrapBlockSide && hasSide && <div style={{ clear: 'both' }} />}
+    </div>
+  );
 };
 
 // High-precision Moroccan Emblem Coat of Arms SVG Icon
@@ -205,7 +250,7 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
           .ne-box { border: 1.5px solid #0f172a; box-sizing: border-box; }
           .ne-table { border-collapse: collapse; width: 100%; font-size: 10.4pt; }
           .ne-table td, .ne-table th { border: 1.25px solid #0f172a; padding: 7px 10px; text-align: center; }
-          .ne-q-box { border: 1px solid #334155; border-radius: 3px; margin-bottom: 7px; display: flex; width: 100%; box-sizing: border-box; min-height: 40px; }
+          .ne-q-box { border: 1px solid #334155; border-radius: 3px; margin-bottom: 7px; display: flex; box-sizing: border-box; min-height: 40px; }
           .ne-q-points { width: 68px; border-right: 1px solid #334155; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 9.5pt; background: #f8fafc; color: #0f172a; text-align: center; padding: 4px; flex-shrink: 0; }
           .ne-q-content { flex: 1; padding: 7px 12px; font-size: 10.6pt; line-height: 1.64; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
           .ne-q-qr { width: 52px; border-left: 1px solid #334155; display: flex; align-items: center; justify-content: center; background: #fff; padding: 3px; flex-shrink: 0; }
@@ -389,53 +434,69 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                     )}
                   </div>
 
-                  {blocks.map((blk, bIdx) => {
-                    if (blk.kind === 'table') {
-                      return renderGridTable(blk, bIdx);
-                    }
-
-                    if (blk.kind === 'image') {
-                      return renderNeFigure(blk, `blk-img-${eIdx}-${bIdx}`);
-                    }
-
-                    if (blk.kind === 'text') {
-                      return (
-                        <div
-                          key={bIdx}
-                          style={{ fontSize: '10.8pt', lineHeight: 1.62, margin: '5px 0 8px 0', color: '#111827', textAlign: 'justify' }}
-                          dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}
-                        >
-                          {renderNeRichText(blk.text, figMap)}
-                        </div>
-                      );
-                    }
-
-                    const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
+                  {(() => {
+                    let hasExSideFloat = false;
                     return (
-                      <React.Fragment key={bIdx}>
-                        <div className="ne-q-box">
-                          <div className="ne-q-points">
-                            {blk.points || '—'}
-                          </div>
-                          <div className="ne-q-content" dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}>
-                            <div>
-                              {blk.number && <strong style={{ marginRight: '6px' }}>{blk.number}</strong>}
-                              {renderNeRichText(blk.text, figMap)}
-                            </div>
-                          </div>
-                          <div className="ne-q-qr">
-                            {qrUrl && <img src={qrUrl} alt="QR" />}
-                          </div>
-                        </div>
-                        {solutionMode && blk.solution && (
-                          <div className="ne-sol-box" dir={isArabicStr(blk.solution) ? 'rtl' : 'ltr'}>
-                            <strong>Corrigé : </strong>
-                            {renderNeRichText(blk.solution, figMap)}
-                          </div>
-                        )}
-                      </React.Fragment>
+                      <>
+                        {blocks.map((blk, bIdx) => {
+                          if (blk.kind === 'table') {
+                            return renderGridTable(blk, bIdx);
+                          }
+
+                          if (blk.kind === 'image') {
+                            const norm = normalizeFigurePosition(blk.position);
+                            if (norm === 'side_right' || norm === 'side_left') hasExSideFloat = true;
+                            return renderNeFigure(blk, `blk-img-${eIdx}-${bIdx}`);
+                          }
+
+                          if (blk.kind === 'text') {
+                            const part = hasFigureToken(blk.text) ? partitionTextAndFiguresByPosition(blk.text, figMap) : null;
+                            const blkSide = part ? [...part.sideRightFigs, ...part.sideLeftFigs] : [];
+                            if (blkSide.length > 0) hasExSideFloat = true;
+                            return (
+                              <React.Fragment key={bIdx}>
+                                {part && part.topFigs.map((f, i) => renderNeFigure(f, `blk-top-${eIdx}-${bIdx}-${i}`))}
+                                {blkSide.map((f, i) => renderNeFigure(f, `blk-side-${eIdx}-${bIdx}-${i}`))}
+                                <div
+                                  style={{ fontSize: '10.8pt', lineHeight: 1.62, margin: '5px 0 8px 0', color: '#111827', textAlign: 'justify' }}
+                                  dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}
+                                >
+                                  {renderNeRichText(part ? part.cleanedText : blk.text, figMap, false)}
+                                </div>
+                              </React.Fragment>
+                            );
+                          }
+
+                          const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
+                          return (
+                            <React.Fragment key={bIdx}>
+                              <div className="ne-q-box">
+                                <div className="ne-q-points">
+                                  {blk.points || '—'}
+                                </div>
+                                <div className="ne-q-content" dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}>
+                                  <div>
+                                    {blk.number && <strong style={{ marginRight: '6px' }}>{blk.number}</strong>}
+                                    {renderNeRichText(blk.text, figMap)}
+                                  </div>
+                                </div>
+                                <div className="ne-q-qr">
+                                  {qrUrl && <img src={qrUrl} alt="QR" />}
+                                </div>
+                              </div>
+                              {solutionMode && blk.solution && (
+                                <div className="ne-sol-box" dir={isArabicStr(blk.solution) ? 'rtl' : 'ltr'}>
+                                  <strong>Corrigé : </strong>
+                                  {renderNeRichText(blk.solution, figMap)}
+                                </div>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                        {hasExSideFloat && <div style={{ clear: 'both' }} />}
+                      </>
                     );
-                  })}
+                  })()}
 
                   {solutionMode && ex.solution && (
                     <div className="ne-sol-box" dir={isArabicStr(ex.solution) ? 'rtl' : 'ltr'}>

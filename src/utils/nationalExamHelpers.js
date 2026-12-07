@@ -7,6 +7,9 @@ import {
   getSectionImageEntries,
   getImageItemUrl,
   getReferencedFigIds,
+  isSideFigurePosition,
+  isStandaloneFigureLine,
+  normalizeFigurePosition,
 } from './figureShortcodes.js';
 
 export const NATIONAL_EXAM_DOMAINS = [
@@ -513,7 +516,8 @@ export function parseNationalExamExercise(sec, idx = 0) {
 
   const nonTableItems = rawItems.filter(it => !(it && (it.type === 'grid_items' || Array.isArray(it.grid_items))));
   const tableItems = rawItems.filter(it => it && (it.type === 'grid_items' || Array.isArray(it.grid_items)));
-  const sectionFigures = getSectionImageEntries(sec).map(e => ({
+  const sectionImgEntries = getSectionImageEntries(sec);
+  const sectionFigures = sectionImgEntries.map(e => ({
     figId: e.figId,
     url: getImageItemUrl(e.item),
     caption: e.item.caption || e.item.alt || '',
@@ -521,6 +525,9 @@ export function parseNationalExamExercise(sec, idx = 0) {
     align: e.item.align || 'center',
     position: e.item.position || '',
   })).filter(f => f.url);
+  const refFigIds = getReferencedFigIds(sec);
+  const figIdByRawItemIdx = new Map(sectionImgEntries.map(e => [e.itemIdx, String(e.figId).toLowerCase()]));
+  const figPosById = new Map(sectionFigures.map(f => [String(f.figId).toLowerCase(), normalizeFigurePosition(f.position)]));
 
   const blocks = [];
 
@@ -559,6 +566,10 @@ export function parseNationalExamExercise(sec, idx = 0) {
       }
 
       if (it && it.type === 'image') {
+        const fid = figIdByRawItemIdx.get(itemIdx);
+        if (fid && refFigIds.has(fid)) {
+          return;
+        }
         const url = getImageItemUrl(it);
         if (url) {
           const imgBlock = {
@@ -571,10 +582,15 @@ export function parseNationalExamExercise(sec, idx = 0) {
           };
           const hasTextAfter = rawItems.slice(itemIdx + 1).some(nxt => typeof nxt === 'string' || (nxt && nxt.type !== 'image' && nxt.type !== 'table' && nxt.type !== 'grid_items'));
           const prevBlk = blocks[blocks.length - 1];
+          const isSide = isSideFigurePosition(imgBlock.position);
+          if (isSide && prevBlk && (prevBlk.kind === 'text' || prevBlk.kind === 'question')) {
+            blocks.splice(blocks.length - 1, 0, imgBlock);
+            return;
+          }
           if (!hasTextAfter && (!prevBlk || !NE_CUE_EARLY_RE.test(prevBlk.text || ''))) {
             const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_EARLY_RE.test(b.text || ''));
             if (cueIdx !== -1) {
-              blocks.splice(cueIdx + 1, 0, imgBlock);
+              blocks.splice(isSide ? cueIdx : cueIdx + 1, 0, imgBlock);
               return;
             }
           }
@@ -610,7 +626,23 @@ export function parseNationalExamExercise(sec, idx = 0) {
   }
 
   // Ensure any unreferenced/unemitted section figures appear in their matching visual-cue spot
-  const refFigIds = getReferencedFigIds(sec);
+  // Also merge standalone side-positioned [[FIG:...]] text blocks into their preceding text block
+  for (let bIdx = blocks.length - 1; bIdx >= 1; bIdx--) {
+    if (blocks[bIdx].kind === 'text' && blocks[bIdx - 1].kind === 'text') {
+      const standalone = isStandaloneFigureLine(blocks[bIdx].text);
+      if (standalone) {
+        const effPos = standalone.posOverride || figPosById.get(standalone.figId.toLowerCase()) || '';
+        if (isSideFigurePosition(effPos)) {
+          blocks[bIdx - 1] = {
+            ...blocks[bIdx - 1],
+            text: `${blocks[bIdx - 1].text}\n${standalone.rawToken}`,
+          };
+          blocks.splice(bIdx, 1);
+        }
+      }
+    }
+  }
+
   const emittedUrls = new Set(blocks.filter(b => b.kind === 'image' && b.url).map(b => b.url));
   const NE_CUE_RE = /(?:graphique\s*(?:ci[- ]dessous|suivant)|courbe[s]?.*(?:ci[- ]dessous|rep[èe]re)|figure\s*(?:ci[- ]dessous|suivante)|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل|المبيان)/i;
 
@@ -625,14 +657,17 @@ export function parseNationalExamExercise(sec, idx = 0) {
       align: fig.align,
       position: fig.position,
     };
-    if (fig.position === 'before') {
+    const normPos = normalizeFigurePosition(fig.position);
+    if (normPos === 'top' || fig.position === 'before') {
       blocks.unshift(imgBlock);
       emittedUrls.add(fig.url);
       return;
     }
     const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_RE.test(b.text || ''));
     if (cueIdx !== -1) {
-      blocks.splice(cueIdx + 1, 0, imgBlock);
+      blocks.splice(isSideFigurePosition(normPos) ? cueIdx : cueIdx + 1, 0, imgBlock);
+    } else if (isSideFigurePosition(normPos)) {
+      blocks.unshift(imgBlock);
     } else {
       blocks.push(imgBlock);
     }

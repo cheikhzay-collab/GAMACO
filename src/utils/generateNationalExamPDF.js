@@ -8,6 +8,10 @@ import {
   resolveFigureItem,
   hasFigureToken,
   getImageItemUrl,
+  normalizeFigurePosition,
+  isSideFigurePosition,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
 } from './figureShortcodes.js';
 
 const escapeHtml = (str) => String(str || '')
@@ -38,18 +42,32 @@ const formatRichMathHtml = (raw) => {
 const renderNePdfFigure = (fig) => {
   const url = getImageItemUrl(fig);
   if (!url) return '';
+  const pos = normalizeFigurePosition(fig.position);
+  const isSide = pos === 'side_right' || pos === 'side_left';
   const align = fig.align === 'left' || fig.align === 'right' ? fig.align : 'center';
-  const widthPct = Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
+  const widthPct = isSide
+    ? resolveSideFigureWidthPct(fig.width_pct)
+    : Math.min(100, Math.max(20, Number(fig.width_pct) || 75));
   const marginRule = align === 'center' ? '8px auto' : align === 'right' ? '8px 0 8px auto' : '8px auto 8px 0';
   const rawCap = (fig.caption || fig.alt || '').trim();
   const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
-  return `<div style="text-align:${align};margin:8px 0;"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" style="width:${widthPct}%;max-width:100%;max-height:290px;object-fit:contain;display:block;margin:${marginRule};border-radius:4px;" />${!isRedundant ? `<div style="font-size:9pt;color:#475569;font-style:italic;margin-top:3px;">${formatRichMathHtml(rawCap)}</div>` : ''}</div>`;
+  const capHtml = !isRedundant ? `<div style="font-size:9pt;color:#475569;font-style:italic;margin-top:3px;">${formatRichMathHtml(rawCap)}</div>` : '';
+
+  if (isSide) {
+    const floatCls = pos === 'side_left' ? 'ne-fig-side-left' : 'ne-fig-side-right';
+    return `<div class="${floatCls}" style="width:${widthPct}%;"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" />${capHtml}</div>`;
+  }
+
+  return `<div style="text-align:${align};margin:8px 0;"><img src="${escapeHtml(url)}" alt="${escapeHtml(rawCap || 'Figure')}" style="width:${widthPct}%;max-width:100%;max-height:290px;object-fit:contain;display:block;margin:${marginRule};border-radius:4px;" />${capHtml}</div>`;
 };
 
-const formatRichHtmlWithFigures = (raw, figMap) => {
+const formatRichHtmlWithFigures = (raw, figMap, wrapBlockSide = true) => {
   if (!raw || typeof raw !== 'string') return '';
   if (!hasFigureToken(raw) || !figMap || figMap.size === 0) return formatRichMathHtml(raw);
-  return splitTextByFigureTokens(raw)
+  const part = partitionTextAndFiguresByPosition(raw, figMap);
+  const topHtml = part.topFigs.map(f => renderNePdfFigure(f)).join('');
+  const sideHtml = [...part.sideRightFigs, ...part.sideLeftFigs].map(f => renderNePdfFigure(f)).join('');
+  const innerHtml = (part.cleanedText ? splitTextByFigureTokens(part.cleanedText) : [])
     .map((seg) => {
       if (seg.type === 'figure') {
         const resolved = resolveFigureItem(figMap, seg);
@@ -58,6 +76,10 @@ const formatRichHtmlWithFigures = (raw, figMap) => {
       return formatRichMathHtml(seg.value);
     })
     .join('');
+
+  if (!topHtml && !sideHtml) return innerHtml;
+  if (!wrapBlockSide) return `${topHtml}${sideHtml}${innerHtml}`;
+  return `<div style="display:block;">${topHtml}${sideHtml}${innerHtml}${sideHtml ? '<div class="ne-side-clearfix"></div>' : ''}</div>`;
 };
 
 const isArabicStr = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
@@ -188,12 +210,40 @@ export const NE_SHARED_BOOK_CSS = `
       overflow-wrap: anywhere;
     }
 
+    .ne-fig-side-right {
+      float: right;
+      max-width: 100%;
+      margin: 2px 0 8px 14px;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+    .ne-fig-side-left {
+      float: left;
+      max-width: 100%;
+      margin: 2px 14px 8px 0;
+      text-align: center;
+      position: relative;
+      z-index: 2;
+    }
+    .ne-fig-side-right img, .ne-fig-side-left img {
+      width: 100%;
+      max-width: 100%;
+      max-height: 290px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+      border-radius: 4px;
+    }
+    .ne-side-clearfix {
+      clear: both;
+    }
+
     .ne-q-box {
       border: 1px solid #334155;
       border-radius: 3px;
       margin-bottom: 6px;
       display: flex;
-      width: 100%;
       min-height: 40px;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -486,24 +536,12 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
       </div>
     `);
 
-    blocks.forEach((blk, bIdx) => {
-      if (blk.kind === 'table') {
-        itemsHtml.push(`<div class="ne-flow-item">${renderGridTable(blk)}</div>`);
-        return;
-      }
-      if (blk.kind === 'image') {
-        itemsHtml.push(`<div class="ne-flow-item">${renderNePdfFigure(blk)}</div>`);
-        return;
-      }
-      if (blk.kind === 'text') {
-        itemsHtml.push(`<div class="ne-flow-item" data-keep-with-next="true"><div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap)}</div></div>`);
-        return;
-      }
-
+    const renderNeQuestionBlockHtml = (blk, bIdx, asFlowItem = true) => {
       const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
       const ptsDisplay = blk.points ? escapeHtml(blk.points) : '&mdash;';
-      itemsHtml.push(`
-        <div class="ne-flow-item">
+      const flowCls = asFlowItem ? ' class="ne-flow-item"' : '';
+      return `
+        <div${flowCls}>
           <div class="ne-q-box">
             <div class="ne-q-points">${ptsDisplay}</div>
             <div class="ne-q-content" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">
@@ -517,8 +555,61 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
             </div>
           ` : ''}
         </div>
-      `);
-    });
+      `;
+    };
+
+    for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
+      const blk = blocks[bIdx];
+      if (blk.kind === 'table') {
+        itemsHtml.push(`<div class="ne-flow-item">${renderGridTable(blk)}</div>`);
+        continue;
+      }
+      if (blk.kind === 'image') {
+        if (isSideFigurePosition(blk.position) && bIdx + 1 < blocks.length && (blocks[bIdx + 1].kind === 'text' || blocks[bIdx + 1].kind === 'question')) {
+          const groupInner = [renderNePdfFigure(blk)];
+          let endIdx = bIdx;
+          if (blocks[bIdx + 1].kind === 'text') {
+            endIdx = bIdx + 1;
+            const tBlk = blocks[endIdx];
+            groupInner.push(`<div class="ne-intro-p" dir="${isArabicStr(tBlk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(tBlk.text, figMap, false)}</div>`);
+          }
+          let qCount = 0;
+          while (endIdx + 1 < blocks.length && blocks[endIdx + 1].kind === 'question' && qCount < 2) {
+            endIdx += 1;
+            qCount += 1;
+            groupInner.push(renderNeQuestionBlockHtml(blocks[endIdx], endIdx, false));
+          }
+          itemsHtml.push(`<div class="ne-flow-item ne-side-group">${groupInner.join('\n')}<div class="ne-side-clearfix"></div></div>`);
+          bIdx = endIdx;
+          continue;
+        }
+        itemsHtml.push(`<div class="ne-flow-item">${renderNePdfFigure(blk)}</div>`);
+        continue;
+      }
+      if (blk.kind === 'text') {
+        const part = hasFigureToken(blk.text) ? partitionTextAndFiguresByPosition(blk.text, figMap) : null;
+        const hasTextSide = part && (part.sideRightFigs.length > 0 || part.sideLeftFigs.length > 0);
+        if (hasTextSide) {
+          const groupInner = [
+            `<div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap, false)}</div>`,
+          ];
+          let endIdx = bIdx;
+          let qCount = 0;
+          while (endIdx + 1 < blocks.length && blocks[endIdx + 1].kind === 'question' && qCount < 2) {
+            endIdx += 1;
+            qCount += 1;
+            groupInner.push(renderNeQuestionBlockHtml(blocks[endIdx], endIdx, false));
+          }
+          itemsHtml.push(`<div class="ne-flow-item ne-side-group">${groupInner.join('\n')}<div class="ne-side-clearfix"></div></div>`);
+          bIdx = endIdx;
+          continue;
+        }
+        itemsHtml.push(`<div class="ne-flow-item" data-keep-with-next="true"><div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap)}</div></div>`);
+        continue;
+      }
+
+      itemsHtml.push(renderNeQuestionBlockHtml(blk, bIdx, true));
+    }
 
     if (showSolutions && ex.solution) {
       itemsHtml.push(`
