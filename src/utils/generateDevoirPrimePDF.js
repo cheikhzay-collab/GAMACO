@@ -51,7 +51,10 @@ const formatRichMathHtml = (raw) => {
         // Inside LaTeX math block — escape only HTML angle brackets safely without breaking < or >
         return part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       }
-      return escapeHtml(part).replace(/\n/g, '<br/>');
+      return escapeHtml(part)
+        .replace(/\*\*([^*\n]+?)\*\*/g, '<strong style="font-weight:800;font-size:1.08em;">$1</strong>')
+        .replace(/\*\*/g, '')
+        .replace(/\n/g, '<br/>');
     })
     .join('');
 };

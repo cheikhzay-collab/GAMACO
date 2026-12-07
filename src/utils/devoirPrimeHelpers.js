@@ -374,8 +374,7 @@ export function cleanPrimeText(str) {
           .replace(/(?<![a-zA-Z\\])ot(?=\\(?:subset|subseteq|supset|supseteq|in|ni|equiv|approx|sim|cong|parallel|perp)\b)/g, '\\not');
       }
       return part
-        .replace(/\\(?!n(?:eq|e|otin|abla|subseteq|supseteq|exists|parallel|atural|earrow|warrow|i|ot|eg|u)\b)n/gi, '\n')
-        .replace(/\*\*/g, '');
+        .replace(/\\(?!n(?:eq|e|otin|abla|subseteq|supseteq|exists|parallel|atural|earrow|warrow|i|ot|eg|u)\b)n/gi, '\n');
     })
     .join('')
     .replace(/\r\n/g, '\n')
@@ -444,7 +443,7 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
 
   const pointsRegex = /\(\s*(\d+(?:[.,]\d+)?)\s*(?:pts?|points?|ن|نقطة|نقط)\s*\)/i;
   const leadingPtsRegex = /^[\(\[]\s*(\d+(?:[.,]\d+)?)\s*(?:pts?|points?|ن)?\s*[\)\]]\s*/i;
-  const qStartRegex = /^(\d+\s*[.)]\s*[a-zأبجدهـوزحط]\s*[.)]|\d+\s*[.)]|[a-zأبجدهـوزحط]\s*[.)]|I+\s*[.)])\s*/i;
+  const qStartRegex = /^(?:\*\*)?(\d+\s*[.)]\s*[a-zأبجدهـوزحط]\s*[.)]|\d+\s*[.)]|[a-zأبجدهـوزحط]\s*[.)]|I+\s*[.)])(?:\*\*)?\s*/i;
 
   let preambleLines = [];
   let questions = [];

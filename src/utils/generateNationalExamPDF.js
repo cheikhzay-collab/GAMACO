@@ -31,7 +31,7 @@ const formatRichMathHtml = (raw) => {
   });
 
   let html = escapeHtml(masked)
-    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '<strong style="font-weight:800;font-size:1.08em;">$1</strong>')
     .replace(/\*\*/g, '')
     .replace(/\n/g, '<br/>');
 
@@ -342,11 +342,11 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
   const rawSections = examData?.sections || examData?.items || examData?.questions || [];
   const exercises = Array.isArray(rawSections)
     ? rawSections
-        .filter(sec => {
-          const t = (sec.title || sec.name || '').toLowerCase().trim();
-          return !t.includes('composante') && !t.includes('instruction') && !t.includes('notation');
-        })
-        .map((sec, idx) => parseNationalExamExercise(sec, idx))
+      .filter(sec => {
+        const t = (sec.title || sec.name || '').toLowerCase().trim();
+        return !t.includes('composante') && !t.includes('instruction') && !t.includes('notation');
+      })
+      .map((sec, idx) => parseNationalExamExercise(sec, idx))
     : [];
 
   // Generate compact QR codes for graded question blocks
