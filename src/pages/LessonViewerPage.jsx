@@ -1127,6 +1127,26 @@ export default function LessonViewerPage() {
     if (!lesson) return;
     setIsSaving(true);
     try {
+      const nextDocType = lesson.docType || lesson.doc_type || lesson.content?.doc_type || 'course';
+      const nextSections = lesson.content?.sections || [];
+      const fallbackTotal = lesson.content?.header?.total_points || lesson.content?.total_points || 20;
+      const computedTable = Array.isArray(lesson.content?.devoir_prime_exercises) && lesson.content.devoir_prime_exercises.length > 0
+        ? buildPointsTableFromPrimeExercises(lesson.content.devoir_prime_exercises)
+        : extractPointsTableFromSections(nextSections, fallbackTotal);
+      const nextPointsTable = computedTable.length > 0 ? computedTable : (lesson.content?.points_table || lesson.content?.header?.points_table || []);
+      const computedTotal = nextPointsTable.length > 0
+        ? (calculateTotalPointsFromTable(nextPointsTable) || fallbackTotal)
+        : fallbackTotal;
+
+      const updatedContent = {
+        ...(lesson.content || {}),
+        ...(nextPointsTable.length > 0 ? { points_table: nextPointsTable, total_points: computedTotal } : {}),
+        header: {
+          ...(lesson.content?.header || {}),
+          ...(nextPointsTable.length > 0 ? { points_table: nextPointsTable, total_points: computedTotal } : {}),
+        },
+      };
+
       const updates = {
         title: lesson.title,
         subject: lesson.subject,
@@ -1135,11 +1155,29 @@ export default function LessonViewerPage() {
         phone: lesson.phone || lesson.content?.header?.phone,
         schools: lesson.schools || lesson.content?.header?.schools,
         level: lesson.level || lesson.content?.level,
-        docType: lesson.docType || lesson.doc_type || lesson.content?.doc_type || 'course',
+        docType: nextDocType,
         isActive: lesson.isActive !== undefined ? lesson.isActive : (lesson.is_active !== undefined ? lesson.is_active : true),
-        content: lesson.content,
+        content: updatedContent,
       };
       await updateLesson(id, updates);
+
+      if (nextPointsTable.length > 0) {
+        await saveGrade({
+          id: `grade-${id}`,
+          lesson_id: id,
+          title: lesson.title,
+          doc_type: nextDocType,
+          total_points: computedTotal,
+          data: {
+            points_table: nextPointsTable,
+            total_points: computedTotal,
+            title: lesson.title,
+            level: lesson.level || lesson.content?.level || '2bac_pc_svt',
+          },
+        }).catch((e) => console.warn('[DirectEdit] Grade sync warning:', e));
+      }
+
+      setLesson(prev => prev ? { ...prev, content: updatedContent } : prev);
       setIsDirectEdit(false);
       setOriginalLessonBackup(null);
       alert(lesson.content?.metadata?.language === 'ar' ? 'تم حفظ التعديلات بنجاح!' : 'Modifications enregistrées avec succès !');

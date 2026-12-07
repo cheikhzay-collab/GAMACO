@@ -544,6 +544,7 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_lessons MODIFY COLUMN subject VARCHAR(255)",
       "ALTER TABLE tbl_lessons MODIFY COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_lessons ADD COLUMN doc_type VARCHAR(64) DEFAULT 'course'",
+      "ALTER TABLE tbl_lessons ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
       "ALTER TABLE tbl_lessons ADD INDEX idx_lessons_doctype (doc_type)",
       "ALTER TABLE tbl_lessons MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_classes MODIFY COLUMN name TEXT",
@@ -559,6 +560,8 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_grades MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN meta_json LONGTEXT",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN exercises_json LONGTEXT NOT NULL",
+      "ALTER TABLE tbl_grades ADD INDEX idx_grades_updated (updated_at)",
+      "ALTER TABLE tbl_devoir_prime ADD INDEX idx_dp_updated (updated_at)",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_text LONGTEXT",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT"
     ];
@@ -1913,9 +1916,36 @@ export const handleApiRequest = async (req, res, next) => {
                   if (dpRows.length > 0) {
                     const dpMeta = safeJsonParse(dpRows[0].meta_json, null);
                     const dpExs = safeJsonParse(dpRows[0].exercises_json, null);
+                    const dpTime = dpRows[0].updated_at ? new Date(dpRows[0].updated_at).getTime() : 0;
+                    const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
                     lesson.content = lesson.content || {};
-                    if (dpMeta && Object.keys(dpMeta).length > 0) lesson.content.devoir_prime_meta = dpMeta;
-                    if (Array.isArray(dpExs) && dpExs.length > 0) lesson.content.devoir_prime_exercises = dpExs;
+                    if (dpMeta && Object.keys(dpMeta).length > 0 && (!lesson.content.devoir_prime_meta || dpTime >= lessonTime)) {
+                      lesson.content.devoir_prime_meta = dpMeta;
+                    }
+                    if (Array.isArray(dpExs) && dpExs.length > 0 && (!Array.isArray(lesson.content.devoir_prime_exercises) || lesson.content.devoir_prime_exercises.length === 0 || dpTime >= lessonTime)) {
+                      lesson.content.devoir_prime_exercises = dpExs;
+                    }
+                  }
+                } catch (_) { }
+
+                // Hydrate latest barème / points_table from tbl_grades if newer or missing
+                try {
+                  const [gRows] = await dbPool.query('SELECT total_points, data, updated_at FROM tbl_grades WHERE lesson_id = ? ORDER BY updated_at DESC LIMIT 1', [singleId]);
+                  if (gRows.length > 0) {
+                    const gData = safeJsonParse(gRows[0].data, {});
+                    const gTable = gData?.data?.points_table || gData?.points_table;
+                    const gTotal = parseFloat(gData?.total_points || gRows[0].total_points);
+                    const gTime = gRows[0].updated_at ? new Date(gRows[0].updated_at).getTime() : 0;
+                    const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
+                    if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(lesson.content?.points_table) || lesson.content.points_table.length === 0 || gTime >= lessonTime)) {
+                      lesson.content = lesson.content || {};
+                      lesson.content.points_table = gTable;
+                      lesson.content.header = { ...(lesson.content.header || {}), points_table: gTable };
+                      if (Number.isFinite(gTotal) && gTotal > 0) {
+                        lesson.content.total_points = gTotal;
+                        lesson.content.header.total_points = gTotal;
+                      }
+                    }
                   }
                 } catch (_) { }
 
@@ -1940,7 +1970,39 @@ export const handleApiRequest = async (req, res, next) => {
         if (found) {
           const docType = found.docType || found.doc_type || found.content?.doc_type || 'course';
           const isActive = found.isActive !== undefined ? Boolean(found.isActive) : (found.is_active !== undefined ? Boolean(found.is_active) : true);
-          return sendJSON(res, 200, { ...found, docType, doc_type: docType, isActive, is_active: isActive });
+          const hydrated = { ...found, docType, doc_type: docType, isActive, is_active: isActive, content: { ...(found.content || {}) } };
+          const foundTime = new Date(found.updatedAt || found.updated_at || 0).getTime();
+
+          // Local JSON mode: hydrate latest devoir_prime.json & grades.json if newer
+          const dpList = readDataFile('devoir_prime.json', []);
+          const dpRec = dpList.find(d => d.lesson_id === singleId || d.id === `dp-${singleId}`);
+          if (dpRec) {
+            const dpTime = new Date(dpRec.updated_at || 0).getTime();
+            if (dpRec.meta && Object.keys(dpRec.meta).length > 0 && (!hydrated.content.devoir_prime_meta || dpTime >= foundTime)) {
+              hydrated.content.devoir_prime_meta = dpRec.meta;
+            }
+            if (Array.isArray(dpRec.exercises) && dpRec.exercises.length > 0 && (!Array.isArray(hydrated.content.devoir_prime_exercises) || hydrated.content.devoir_prime_exercises.length === 0 || dpTime >= foundTime)) {
+              hydrated.content.devoir_prime_exercises = dpRec.exercises;
+            }
+          }
+
+          const gList = readDataFile('grades.json', []);
+          const gRec = gList.find(g => g.lesson_id === singleId || g.lessonId === singleId);
+          if (gRec) {
+            const gTable = gRec?.data?.points_table || gRec?.points_table;
+            const gTotal = parseFloat(gRec?.total_points || gRec?.totalPoints);
+            const gTime = new Date(gRec.updatedAt || gRec.updated_at || 0).getTime();
+            if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(hydrated.content.points_table) || hydrated.content.points_table.length === 0 || gTime >= foundTime)) {
+              hydrated.content.points_table = gTable;
+              hydrated.content.header = { ...(hydrated.content.header || {}), points_table: gTable };
+              if (Number.isFinite(gTotal) && gTotal > 0) {
+                hydrated.content.total_points = gTotal;
+                hydrated.content.header.total_points = gTotal;
+              }
+            }
+          }
+
+          return sendJSON(res, 200, hydrated);
         }
         return sendJSON(res, 404, { error: 'Lesson not found' });
       }
@@ -2038,11 +2100,32 @@ export const handleApiRequest = async (req, res, next) => {
         lesson.archivedAt = archivedAt;
         lesson.archived_at = archivedAt;
 
+        const lessonTotalPoints = parseFloat(lesson.content?.total_points || lesson.content?.header?.total_points || lesson.total_points) || 20;
+
         if (isMySqlActive) {
           await dbPool.query(
-            'INSERT INTO tbl_lessons (id, title, subject, level, doc_type, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), subject = VALUES(subject), level = VALUES(level), doc_type = VALUES(doc_type), data = VALUES(data), updated_at = NOW()',
-            [targetId, lesson.title || '', lesson.subject || '', lesson.level || '', docType, JSON.stringify(lesson)]
+            'INSERT INTO tbl_lessons (id, title, subject, level, doc_type, total_points, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), subject = VALUES(subject), level = VALUES(level), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
+            [targetId, lesson.title || '', lesson.subject || '', lesson.level || '', docType, lessonTotalPoints, JSON.stringify(lesson)]
           );
+
+          // Auto-sync barème / points_table into tbl_grades when present in lesson content
+          const ptsTable = lesson.content?.points_table || lesson.content?.header?.points_table || lesson.points_table;
+          if (Array.isArray(ptsTable) && ptsTable.length > 0) {
+            const gradeId = `grade-${targetId}`;
+            const gradePayload = {
+              id: gradeId,
+              lesson_id: targetId,
+              title: lesson.title || '',
+              doc_type: docType,
+              total_points: lessonTotalPoints,
+              data: { points_table: ptsTable, total_points: lessonTotalPoints, title: lesson.title || '', level: lesson.level || '' },
+              updatedAt: now,
+            };
+            await dbPool.query(
+              'INSERT INTO tbl_grades (id, lesson_id, exam_id, class_id, title, doc_type, total_points, data) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
+              [gradeId, targetId, lesson.title || '', docType, lessonTotalPoints, JSON.stringify(gradePayload)]
+            ).catch(() => { });
+          }
 
           // Auto-sync DEVOIR PRIME documents into dedicated tbl_devoir_prime table & tbl_solutions
           if (docType === 'devoir_prime' || lesson.content?.devoir_prime_exercises) {
@@ -2421,10 +2504,48 @@ export const handleApiRequest = async (req, res, next) => {
         }
 
         const fileGrades = readDataFile('grades.json', []);
-        const idx = fileGrades.findIndex(g => g.id === gradePayload.id);
+        const idx = fileGrades.findIndex(g => g.id === gradePayload.id || (lessonId && (g.lesson_id === lessonId || g.lessonId === lessonId)));
         if (idx > -1) fileGrades[idx] = { ...fileGrades[idx], ...gradePayload };
         else fileGrades.unshift(gradePayload);
         writeDataFile('grades.json', fileGrades);
+
+        // Sync barème back into tbl_lessons & lessons.json so edits persist everywhere
+        const newPtsTable = gradePayload?.data?.points_table || gradePayload?.points_table;
+        if (lessonId && Array.isArray(newPtsTable)) {
+          if (isMySqlActive) {
+            try {
+              const [lRows] = await dbPool.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
+              if (lRows.length > 0) {
+                const lObj = safeJsonParse(lRows[0].data, {});
+                lObj.content = lObj.content || {};
+                lObj.content.points_table = newPtsTable;
+                lObj.content.total_points = totalPoints;
+                lObj.content.header = { ...(lObj.content.header || {}), points_table: newPtsTable, total_points: totalPoints };
+                lObj.updatedAt = gradePayload.updatedAt;
+                await dbPool.query(
+                  'UPDATE tbl_lessons SET total_points = ?, data = ?, updated_at = NOW() WHERE id = ?',
+                  [totalPoints, JSON.stringify(lObj), lessonId]
+                );
+              }
+            } catch (_) { }
+          }
+          const lessons = readDataFile('lessons.json', []);
+          const lIdx = lessons.findIndex(l => l.id === lessonId);
+          if (lIdx > -1) {
+            lessons[lIdx] = {
+              ...lessons[lIdx],
+              updatedAt: gradePayload.updatedAt,
+              content: {
+                ...(lessons[lIdx].content || {}),
+                points_table: newPtsTable,
+                total_points: totalPoints,
+                header: { ...(lessons[lIdx].content?.header || {}), points_table: newPtsTable, total_points: totalPoints },
+              },
+            };
+            writeDataFile('lessons.json', lessons);
+          }
+          invalidateApiCache('lessons');
+        }
 
         return sendJSON(res, 200, { success: true, grade: gradePayload });
       } catch (err) {
@@ -2897,6 +3018,35 @@ export const handleApiRequest = async (req, res, next) => {
         if (idx > -1) dpList[idx] = dpRecord;
         else dpList.unshift(dpRecord);
         writeDataFile('devoir_prime.json', dpList);
+
+        // Mirror DEVOIR PRIME edits back into tbl_lessons & lessons.json
+        if (isMySqlActive) {
+          try {
+            const [lRows] = await dbPool.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
+            if (lRows.length > 0) {
+              const lObj = safeJsonParse(lRows[0].data, {});
+              lObj.title = meta.title || lObj.title;
+              lObj.content = { ...(lObj.content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints };
+              lObj.updatedAt = now;
+              await dbPool.query(
+                'UPDATE tbl_lessons SET title = ?, total_points = ?, data = ?, updated_at = NOW() WHERE id = ?',
+                [lObj.title || '', totalPoints, JSON.stringify(lObj), lessonId]
+              );
+            }
+          } catch (_) { }
+        }
+        const lessons = readDataFile('lessons.json', []);
+        const lIdx = lessons.findIndex(l => l.id === lessonId);
+        if (lIdx > -1) {
+          lessons[lIdx] = {
+            ...lessons[lIdx],
+            title: meta.title || lessons[lIdx].title,
+            updatedAt: now,
+            content: { ...(lessons[lIdx].content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints },
+          };
+          writeDataFile('lessons.json', lessons);
+        }
+        invalidateApiCache('lessons');
 
         return sendJSON(res, 200, { success: true, id: dpId, lesson_id: lessonId, updated_at: now });
       } catch (err) {
