@@ -1051,3 +1051,214 @@ export function updateFigureStyleInExercise(ex, targetFig, patch = {}) {
     questions: nextQuestions,
   };
 }
+
+function maskLatexSpans(str = '') {
+  // Preserve exact length while blanking out $$...$$ and $...$ so marker searches never split inside math
+  return String(str).replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, (m) => ' '.repeat(m.length));
+}
+
+function findQuestionSplitIndex(rawText = '') {
+  const masked = maskLatexSpans(rawText);
+
+  // 1. Sub-question / numbered marker on a new line (supports **b.** from mergeWithNextQuestion)
+  const nlMarkerRe = /\n\s*(?:\*\*)?((?:\d+\s*[.)]\s*)?[a-zA-Zأبجدهـوزحط]\s*[.)]|\d+\s*[.)]|(?:II|III|IV)\s*[.):-])(?:\*\*)?\s+/g;
+  const nlMatch = nlMarkerRe.exec(masked);
+  if (nlMatch && nlMatch.index > 0) {
+    return {
+      splitAt: nlMatch.index,
+      marker: nlMatch[1].replace(/\s+/g, ' ').trim(),
+      consumeLen: nlMatch[0].length,
+    };
+  }
+
+  // 2. Inline sub-question marker after whitespace or sentence end (e.g. "... f(x). b. Calculer ..." or "**b.**")
+  const inlineMarkerRe = /(?:\s{2,}|[.؟!:؛]\s+|\t)\s*(?:\*\*)?((?:\d+\s*[.)]\s*)?[b-zB-Zأبجدهـوزحط]\s*[.)]|\d+\s*[.)])(?:\*\*)?\s+/g;
+  let inMatch;
+  while ((inMatch = inlineMarkerRe.exec(masked)) !== null) {
+    if (inMatch.index > 3) {
+      const markerStartOffset = inMatch[0].search(/(?:\*\*)?(?:(?:\d+\s*[.)]\s*)?[b-zB-Zأبجدهـوزحط]\s*[.)]|\d+\s*[.)])/);
+      const cutPos = inMatch.index + Math.max(0, markerStartOffset);
+      const tokenLen = inMatch[0].length - Math.max(0, markerStartOffset);
+      return {
+        splitAt: cutPos,
+        marker: inMatch[1].replace(/\s+/g, ' ').trim(),
+        consumeLen: tokenLen,
+      };
+    }
+  }
+
+  // 2b. Single-space inline sub-question letter immediately followed by an uppercase / Arabic word
+  const spaceSubRe = /\s+(?:\*\*)?([b-fB-Fب-ط]\s*[.)])(?:\*\*)?\s+(?=[A-ZÀ-Ü\u0600-\u06FF\\])/g;
+  let ssMatch;
+  while ((ssMatch = spaceSubRe.exec(masked)) !== null) {
+    if (ssMatch.index > 3) {
+      const markerStartOffset = ssMatch[0].search(/(?:\*\*)?[b-fB-Fب-ط]/);
+      const cutPos = ssMatch.index + Math.max(0, markerStartOffset);
+      const tokenLen = ssMatch[0].length - Math.max(0, markerStartOffset);
+      return {
+        splitAt: cutPos,
+        marker: ssMatch[1].replace(/\s+/g, ' ').trim(),
+        consumeLen: tokenLen,
+      };
+    }
+  }
+
+  // 3. Double newline / line break near midpoint
+  const nlIndices = [];
+  for (let i = 1; i < rawText.length - 1; i++) {
+    if (rawText[i] === '\n') nlIndices.push(i);
+  }
+  if (nlIndices.length > 0) {
+    const mid = rawText.length / 2;
+    nlIndices.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+    return { splitAt: nlIndices[0], marker: '', consumeLen: 1 };
+  }
+
+  // 4. Sentence boundary outside math
+  const sentRe = /[.؟!]\s+(?=[A-ZÀ-Ü\u0600-\u06FF])/g;
+  const sentHits = [];
+  let sm;
+  while ((sm = sentRe.exec(masked)) !== null) {
+    if (sm.index > 5 && sm.index < rawText.length - 5) sentHits.push(sm.index + 1);
+  }
+  if (sentHits.length > 0) {
+    const mid = rawText.length / 2;
+    sentHits.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+    return { splitAt: sentHits[0], marker: '', consumeLen: 0 };
+  }
+
+  return null;
+}
+
+function inferNextSubNumber(prevNum = '') {
+  const s = String(prevNum || '').trim();
+  const letterMatch = s.match(/([a-yA-Y])(\s*[.)]?)$/);
+  if (letterMatch) {
+    return `${String.fromCharCode(letterMatch[1].charCodeAt(0) + 1)}.`;
+  }
+  const numMatch = s.match(/^(\d+)(\s*[.)]?)$/);
+  if (numMatch) {
+    return `${Number(numMatch[1]) + 1}${numMatch[2] || '.'}`;
+  }
+  return '';
+}
+
+function splitSolutionStepsForSplit(steps = [], q2Number = '') {
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return { steps1: [], steps2: [], didSplit: false };
+  }
+  const cleanNum = String(q2Number || '').replace(/[^\da-zA-Z\u0600-\u06FF]/g, '').toLowerCase();
+  // Match leading marker inside step like "b. Pour..." or "2) ..." or "ب. ..."
+  const matchStepMarker = (line = '') => {
+    const t = String(line).replace(/^[\s*_`]+/, '');
+    if (cleanNum) {
+      const reExact = new RegExp(`^(?:\\d+\\s*[.)]\\s*)?${cleanNum.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[.):]`, 'i');
+      if (reExact.test(t)) return true;
+    }
+    return /^(?:\d+\s*[.)]\s*)?[b-zب-ط]\s*[.):]\s+/i.test(t);
+  };
+
+  const splitIdx = steps.findIndex((st, idx) => idx > 0 && matchStepMarker(st));
+  if (splitIdx > 0) {
+    return {
+      steps1: steps.slice(0, splitIdx),
+      steps2: steps.slice(splitIdx),
+      didSplit: true,
+    };
+  }
+  return { steps1: steps, steps2: [], didSplit: false };
+}
+
+/**
+ * Splits a single question card into two separate question cards [q1, q2].
+ * Automatically detects sub-question boundaries (`b.`, `2.`, `\n`, sentence end)
+ * unless an explicit `cursorPos` is passed, and proportionally splits points and solution steps.
+ */
+export function splitQuestionIntoTwoHelper(q, cursorPos = null) {
+  if (!q) return [q];
+  const rawText = String(q.text || '');
+  let part1 = '';
+  let part2 = '';
+  let nextNumber = '';
+
+  if (typeof cursorPos === 'number' && cursorPos > 0 && cursorPos < rawText.length) {
+    part1 = rawText.slice(0, cursorPos).trim();
+    const rawRest = rawText.slice(cursorPos).trim();
+    const leadMarker = rawRest.match(/^(?:\*\*)?((?:\d+\s*[.)]\s*)?[a-zA-Zأبجدهـوزحط]\s*[.)]|\d+\s*[.)])(?:\*\*)?\s+([\s\S]*)$/);
+    if (leadMarker) {
+      nextNumber = leadMarker[1].replace(/\s+/g, ' ').trim();
+      part2 = (leadMarker[2] || '').trim();
+    } else {
+      part2 = rawRest;
+    }
+  } else {
+    const match = findQuestionSplitIndex(rawText);
+    if (match) {
+      part1 = rawText.slice(0, match.splitAt).trim();
+      part2 = rawText.slice(match.splitAt + match.consumeLen).trim();
+      nextNumber = match.marker || '';
+    } else {
+      part1 = rawText.trim();
+      part2 = '';
+    }
+  }
+
+  if (!nextNumber) nextNumber = inferNextSubNumber(q.number);
+
+  const isAr = isArabicPrimeText(`${q.number || ''} ${rawText}`);
+  const totalPts = parseNumericPoints(q.points);
+  let pts1 = q.points || '0.5 pt';
+  let pts2 = '0.5 pt';
+  if (totalPts >= 0.5) {
+    const half1 = Math.max(0.25, Math.round((totalPts / 2) * 4) / 4);
+    const half2 = Math.max(0.25, Math.round((totalPts - half1) * 4) / 4);
+    pts1 = `${Number.isInteger(half1) ? half1 : half1} pt`;
+    pts2 = `${Number.isInteger(half2) ? half2 : half2} pt`;
+  } else if (totalPts > 0) {
+    pts1 = q.points;
+    pts2 = q.points;
+  }
+
+  const { steps1, steps2, didSplit } = splitSolutionStepsForSplit(q.steps || [], nextNumber);
+  const origLines = Number(q.linesCount) || 5;
+  const lines1 = didSplit
+    ? Math.max(3, Math.min(24, steps1.length + 1))
+    : Math.max(3, Math.min(24, Math.ceil(origLines / 2)));
+  const lines2 = didSplit
+    ? Math.max(3, Math.min(24, steps2.length + (q.finalBox ? 2 : 1)))
+    : Math.max(3, Math.min(24, Math.floor(origLines / 2)));
+
+  const q1 = {
+    ...q,
+    isStem: false,
+    text: part1 || rawText,
+    points: pts1,
+    linesCount: lines1,
+    steps: steps1,
+    finalBox: didSplit ? '' : (q.finalBox || ''),
+  };
+
+  const q2 = {
+    id: `${q.id || 'dp-q'}-split-${Date.now()}`,
+    number: nextNumber || '2.',
+    text: part2 || (isAr ? 'تتمة السؤال...' : 'Suite de la question...'),
+    points: pts2,
+    isStem: false,
+    linesCount: lines2,
+    layout: 'single',
+    steps: steps2,
+    finalBox: didSplit ? (q.finalBox || '') : '',
+    leftTitle: '',
+    leftSteps: [],
+    leftConclusion: '',
+    rightTitle: '',
+    rightSteps: [],
+    rightConclusion: '',
+    graph: null,
+    qrUrl: '',
+    image: null,
+    images: [],
+  };
+
+  return [q1, q2];
+}

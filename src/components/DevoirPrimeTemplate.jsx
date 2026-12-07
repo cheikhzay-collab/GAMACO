@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import QRCode from 'qrcode';
 import {
   Printer, Sparkles, Settings, Save, Eye, EyeOff,
-  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, FileText
+  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, FileText, Scissors
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -20,6 +20,7 @@ import {
   isArabicPrimeText,
   formatDisplayPoints,
   updateFigureStyleInExercise,
+  splitQuestionIntoTwoHelper,
 } from '../utils/devoirPrimeHelpers';
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -273,6 +274,7 @@ export default function DevoirPrimeTemplate({
   const [qrMap, setQrMap] = useState({});
   const hasEditedRef = useRef(false);
   const autoSaveTimerRef = useRef(null);
+  const editTextareaRef = useRef(null);
 
   // Re-sync if parent switches to a different lesson id
   useEffect(() => {
@@ -427,6 +429,24 @@ export default function DevoirPrimeTemplate({
         finalBox: curr.finalBox || next.finalBox || '',
       };
       qs.splice(qIdx, 2, merged);
+      const exSum = qs.filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
+      return {
+        ...ex,
+        points: exSum > 0 ? (Number.isInteger(exSum) ? String(exSum) : String(Number(exSum.toFixed(2)))) : ex.points,
+        questions: qs,
+      };
+    }));
+  };
+
+  const splitQuestionIntoTwo = (eIdx, qIdx, cursorPos = null) => {
+    hasEditedRef.current = true;
+    setExercises(prev => prev.map((ex, ei) => {
+      if (ei !== eIdx) return ex;
+      const qs = [...(ex.questions || [])];
+      const curr = qs[qIdx];
+      if (!curr) return ex;
+      const [q1, q2] = splitQuestionIntoTwoHelper(curr, cursorPos);
+      qs.splice(qIdx, 1, q1, q2);
       const exSum = qs.filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
       return {
         ...ex,
@@ -1636,6 +1656,33 @@ export default function DevoirPrimeTemplate({
 
                             <button
                               type="button"
+                              onClick={() => {
+                                const ta = isEditing ? editTextareaRef.current : null;
+                                const cursor = (ta && typeof ta.selectionStart === 'number' && ta.selectionStart > 0 && ta.selectionStart < (q.text || '').length)
+                                  ? ta.selectionStart
+                                  : null;
+                                splitQuestionIntoTwo(eIdx, qIdx, cursor);
+                                if (isEditing) setEditingQKey(null);
+                              }}
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                border: '1px solid #ddd6fe',
+                                background: '#f5f3ff',
+                                color: '#6d28d9',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                              title="Séparer en deux questions distinctes (ou scinder au curseur en mode Modifier)"
+                            >
+                              <Scissors size={12} /> Scinder en 2
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => updateQuestion(eIdx, qIdx, { layout: q.layout === 'two_columns' ? 'single' : 'two_columns' })}
                               style={{
                                 padding: '3px 8px',
@@ -1716,8 +1763,38 @@ export default function DevoirPrimeTemplate({
                               />
                             </label>
                             <label>
-                              <span style={{ fontWeight: 700 }}>Énoncé (LaTeX supporté)</span>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                <span style={{ fontWeight: 700 }}>Énoncé (LaTeX supporté)</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const ta = editTextareaRef.current;
+                                    const cursor = (ta && typeof ta.selectionStart === 'number' && ta.selectionStart > 0 && ta.selectionStart < (q.text || '').length)
+                                      ? ta.selectionStart
+                                      : null;
+                                    splitQuestionIntoTwo(eIdx, qIdx, cursor);
+                                    setEditingQKey(null);
+                                  }}
+                                  style={{
+                                    padding: '2px 7px',
+                                    borderRadius: '5px',
+                                    border: '1px solid #c4b5fd',
+                                    background: '#f5f3ff',
+                                    color: '#6d28d9',
+                                    fontWeight: 700,
+                                    fontSize: '11px',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                  title="Placez le curseur là où vous voulez séparer la question puis cliquez ici"
+                                >
+                                  <Scissors size={11} /> Scinder au curseur
+                                </button>
+                              </div>
                               <textarea
+                                ref={editTextareaRef}
                                 rows={2}
                                 value={q.text || ''}
                                 onChange={e => updateQuestion(eIdx, qIdx, { text: e.target.value })}
