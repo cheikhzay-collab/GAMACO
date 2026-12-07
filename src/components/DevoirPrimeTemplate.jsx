@@ -282,6 +282,7 @@ export default function DevoirPrimeTemplate({
   const [showSolutions, setShowSolutions] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [editingQKey, setEditingQKey] = useState(null); // `${eIdx}_${qIdx}`
+  const [editingPreambleIdx, setEditingPreambleIdx] = useState(null);
   const [solvingAll, setSolvingAll] = useState(false);
   const [solvingStatus, setSolvingStatus] = useState('');
   const [solvingQKey, setSolvingQKey] = useState(null);
@@ -402,6 +403,11 @@ export default function DevoirPrimeTemplate({
   const updateExerciseFigureStyle = (eIdx, targetFig, patch) => {
     hasEditedRef.current = true;
     setExercises(prev => prev.map((ex, ei) => (ei === eIdx ? updateFigureStyleInExercise(ex, targetFig, patch) : ex)));
+  };
+
+  const updateExerciseField = (eIdx, patch) => {
+    hasEditedRef.current = true;
+    setExercises(prev => prev.map((ex, ei) => (ei === eIdx ? { ...ex, ...patch } : ex)));
   };
 
   const toggleQuestionStem = (eIdx, qIdx) => {
@@ -1197,28 +1203,63 @@ export default function DevoirPrimeTemplate({
                     {ex.title}{ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : ''} :
                   </div>
                   {editable && (
-                    <button
-                      type="button"
-                      onClick={() => addQuestionToExercise(eIdx)}
-                      style={{
-                        fontSize: '11.5px',
-                        fontFamily: 'Tajawal, sans-serif',
-                        fontWeight: 700,
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        background: '#f8fafc',
-                        color: '#0f172a',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <Plus size={12} /> {isArabicEx ? 'إضافة سؤال' : 'Ajouter une question'}
-                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPreambleIdx(editingPreambleIdx === eIdx ? null : eIdx)}
+                        style={{
+                          fontSize: '11.5px',
+                          fontFamily: 'Tajawal, sans-serif',
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #93c5fd',
+                          background: editingPreambleIdx === eIdx ? '#2563eb' : '#eff6ff',
+                          color: editingPreambleIdx === eIdx ? '#fff' : '#1d4ed8',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                        title="Modifier le texte d'introduction (supporte **gras** et LaTeX)"
+                      >
+                        <Edit3 size={11} /> {editingPreambleIdx === eIdx ? '✓' : (isArabicEx ? 'تعديل التمهيد' : 'Préambule')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addQuestionToExercise(eIdx)}
+                        style={{
+                          fontSize: '11.5px',
+                          fontFamily: 'Tajawal, sans-serif',
+                          fontWeight: 700,
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <Plus size={12} /> {isArabicEx ? 'إضافة سؤال' : 'Ajouter une question'}
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {editable && editingPreambleIdx === eIdx && (
+                  <div className="no-print" style={{ marginBottom: '8px', padding: '8px', background: '#f0f9ff', border: '1px dashed #93c5fd', borderRadius: '6px' }}>
+                    <textarea
+                      rows={3}
+                      value={ex.preamble || ''}
+                      onChange={e => updateExerciseField(eIdx, { preamble: e.target.value })}
+                      placeholder="Ex: **Partie I :** On considère les fonctions..."
+                      style={{ width: '100%', padding: '6px', borderRadius: '5px', border: '1px solid #94a3b8', fontFamily: 'monospace', fontSize: '12px' }}
+                    />
+                  </div>
+                )}
 
                 {/* Top Figures Above Preamble */}
                 {preamblePart.topFigs.map((img, iIdx) =>

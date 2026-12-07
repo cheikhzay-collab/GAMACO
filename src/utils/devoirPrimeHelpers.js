@@ -691,6 +691,22 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
  * Converts ANY lesson/homework object into a normalized DEVOIR PRIME exercises array.
  * If already saved with `devoir_prime_exercises`, returns them intact while hydrating any attached section figures.
  */
+function restoreBoldMarkersFromSource(targetText = '', sourceText = '') {
+  if (!targetText || !sourceText || !String(sourceText).includes('**')) return targetText;
+  let out = String(targetText);
+  const boldRe = /\*\*([^*\n]{2,80}?)\*\*/g;
+  let m;
+  while ((m = boldRe.exec(String(sourceText))) !== null) {
+    const phrase = m[1];
+    if (!phrase || out.includes(`**${phrase}**`)) continue;
+    const idx = out.indexOf(phrase);
+    if (idx !== -1) {
+      out = `${out.slice(0, idx)}**${phrase}**${out.slice(idx + phrase.length)}`;
+    }
+  }
+  return out;
+}
+
 export function normalizeToDevoirPrimeExercises(lesson = {}) {
   const content = lesson?.content || {};
   const rawSections = content?.sections || lesson?.sections || [];
@@ -717,6 +733,9 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
         });
       }
 
+      const matchingSecSource = matchingSec
+        ? `${matchingSec.content || ''} ${(Array.isArray(matchingSec.items) ? matchingSec.items.map(it => (typeof it === 'string' ? it : (it?.text || it?.content || ''))).join('\n') : '')}`
+        : '';
       const initPreambleImages = normalizeImageList(ex.preambleImage, ex.preambleImages);
       const initQuestions = Array.isArray(ex.questions)
         ? ex.questions.map((q, qIdx) => {
@@ -724,7 +743,7 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
             return {
               id: q.id || `dp-ex${eIdx + 1}-q${qIdx + 1}`,
               number: q.number || `${qIdx + 1}.`,
-              text: repairCorruptedLatex(q.text || ''),
+              text: restoreBoldMarkersFromSource(repairCorruptedLatex(q.text || ''), matchingSecSource),
               isStem: Boolean(q.isStem),
               points: q.isStem ? '' : (q.points || '1 pt'),
               linesCount: q.isStem ? 0 : (Number(q.linesCount) || estimateDottedLines(q.points, q.text)),
@@ -751,7 +770,7 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
         id: ex.id || `dp-ex-${eIdx + 1}`,
         title: ex.title || `Exercice ${eIdx + 1}`,
         points: ex.points !== undefined && ex.points !== null ? String(ex.points) : '',
-        preamble: repairCorruptedLatex(ex.preamble || ''),
+        preamble: restoreBoldMarkersFromSource(repairCorruptedLatex(ex.preamble || ''), matchingSecSource),
         preambleImage: distributed.preambleImages[0]?.url || ex.preambleImage || null,
         preambleImages: distributed.preambleImages,
         figures: mergedFigures,
