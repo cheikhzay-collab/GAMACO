@@ -539,7 +539,7 @@ export const DP_SHARED_BOOK_CSS = `
     }
     .dp-preamble-side-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 14px;
       margin-bottom: 6px;
       width: 100%;

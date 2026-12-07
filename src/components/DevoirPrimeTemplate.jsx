@@ -1221,7 +1221,7 @@ export default function DevoirPrimeTemplate({
 
                 {/* Preamble Text + Side Figures scoped strictly to Preamble (keeps Question 1 card full-width below!) */}
                 {hasPreContent && (hasPreSideFigs ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '10px', width: '100%' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '10px', width: '100%' }}>
                     {preamblePart.sideLeftFigs.map((img, iIdx) =>
                       renderPrimeFigureNode(img, `pre-sl-img-${eIdx}-${iIdx}`, onFigStyle, true)
                     )}
