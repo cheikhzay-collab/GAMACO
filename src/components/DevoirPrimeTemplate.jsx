@@ -479,29 +479,32 @@ export default function DevoirPrimeTemplate({
     setExercises(prev => prev.map((ex, ei) => {
       if (ei !== eIdx) return ex;
       const nextNum = (ex.questions?.length || 0) + 1;
+      const updatedQs = [
+        ...(ex.questions || []),
+        {
+          id: `dp-ex${eIdx + 1}-q${nextNum}-${Date.now()}`,
+          number: `${nextNum}.`,
+          text: 'Nouvelle question...',
+          points: '1 pt',
+          linesCount: 5,
+          layout: 'single',
+          steps: [],
+          finalBox: '',
+          leftTitle: '',
+          leftSteps: [],
+          leftConclusion: '',
+          rightTitle: '',
+          rightSteps: [],
+          rightConclusion: '',
+          qrUrl: '',
+          image: null,
+        }
+      ];
+      const exSum = updatedQs.filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
       return {
         ...ex,
-        questions: [
-          ...(ex.questions || []),
-          {
-            id: `dp-ex${eIdx + 1}-q${nextNum}-${Date.now()}`,
-            number: `${nextNum}.`,
-            text: 'Nouvelle question...',
-            points: '1 pt',
-            linesCount: 5,
-            layout: 'single',
-            steps: [],
-            finalBox: '',
-            leftTitle: '',
-            leftSteps: [],
-            leftConclusion: '',
-            rightTitle: '',
-            rightSteps: [],
-            rightConclusion: '',
-            qrUrl: '',
-            image: null,
-          }
-        ]
+        points: exSum > 0 ? (Number.isInteger(exSum) ? String(exSum) : String(Number(exSum.toFixed(2)))) : ex.points,
+        questions: updatedQs,
       };
     }));
   };
@@ -510,9 +513,12 @@ export default function DevoirPrimeTemplate({
     hasEditedRef.current = true;
     setExercises(prev => prev.map((ex, ei) => {
       if (ei !== eIdx) return ex;
+      const updatedQs = (ex.questions || []).filter((_, qi) => qi !== qIdx);
+      const exSum = updatedQs.filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
       return {
         ...ex,
-        questions: (ex.questions || []).filter((_, qi) => qi !== qIdx),
+        points: exSum > 0 ? (Number.isInteger(exSum) ? String(exSum) : String(Number(exSum.toFixed(2)))) : '0',
+        questions: updatedQs,
       };
     }));
   };

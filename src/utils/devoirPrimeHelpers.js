@@ -777,7 +777,7 @@ export function buildPointsTableFromPrimeExercises(exercises = []) {
         points: parseNumericPoints(q.points),
       }));
     const sumSub = subpoints.reduce((s, sp) => s + (sp.points || 0), 0);
-    const exPts = parseNumericPoints(ex.points) || sumSub;
+    const exPts = sumSub > 0 ? sumSub : parseNumericPoints(ex.points);
     return {
       exercise: ex.title || `Exercice ${idx + 1}`,
       title: (ex.preamble || '').slice(0, 60),
