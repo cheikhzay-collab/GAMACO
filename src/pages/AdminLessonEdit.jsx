@@ -144,6 +144,7 @@ export default function AdminLessonEdit() {
   const isSavingRef = useRef(false);
   const lastSavedSnapshotRef = useRef('');
   const autoSaveTimerRef = useRef(null);
+  const livePrimeRef = useRef({ meta: null, exercises: null });
 
   const isArMode = docLanguage === 'ar';
 
@@ -206,6 +207,7 @@ export default function AdminLessonEdit() {
 
   // Fetch lesson on mount
   useEffect(() => {
+    livePrimeRef.current = { meta: null, exercises: null };
     const fetchLessonData = async () => {
       setLoading(true);
       setError('');
@@ -589,7 +591,7 @@ export default function AdminLessonEdit() {
       setLesson(prev => ({
         ...(prev || {}),
         title: meta?.title || ficheTitle,
-        docType: 'devoir_prime',
+        docType: targetDocType,
         content: updatedContent,
       }));
       if (meta?.title) setFicheTitle(meta.title);
@@ -925,7 +927,11 @@ export default function AdminLessonEdit() {
     const liveLesson = { ...(lesson || {}), ...lessonData, id };
     const hasSolutions = sections.some(s => s.solution && String(s.solution).trim());
     if (docType === 'devoir_prime' || docType === 'national') {
-      openDevoirPrimePrintWindow(liveLesson, { showSolutions: true });
+      openDevoirPrimePrintWindow(liveLesson, {
+        showSolutions: true,
+        ...(livePrimeRef.current.meta ? { metaOverride: livePrimeRef.current.meta } : {}),
+        ...(livePrimeRef.current.exercises ? { exercisesOverride: livePrimeRef.current.exercises } : {}),
+      });
     } else if (docType === 'course') {
       openCoursePrintWindow(liveLesson, { showSolutions: hasSolutions });
     } else if (docType === 'ebook') {
@@ -1326,6 +1332,7 @@ export default function AdminLessonEdit() {
           <DevoirPrimeTemplate
             lesson={liveLessonForPrime}
             editable={true}
+            onChange={(m, exs) => { livePrimeRef.current = { meta: m, exercises: exs }; }}
             onSave={handleSaveDevoirPrime}
           />
         </main>

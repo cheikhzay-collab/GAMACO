@@ -17,6 +17,7 @@ import {
   isArabicPrimeDoc,
   isArabicPrimeText,
   formatDisplayPoints,
+  sanitizePrimeQuestionNumber,
 } from './devoirPrimeHelpers.js';
 import {
   buildFigureMapFromList,
@@ -881,12 +882,14 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
       const flowCls = asFlowItem ? 'dp-flow-item ' : '';
 
       if (q.isStem) {
+        const stemNum = sanitizePrimeQuestionNumber(q, qIdx);
+        const stemNumHtml = stemNum ? `<span class="dp-q-num">${escapeHtml(stemNum)}</span> ` : '';
         return `
           <div class="${flowCls}dp-stem-block ${isArabicQ ? 'dp-rtl' : ''}" dir="${isArabicQ ? 'rtl' : 'ltr'}" ${asFlowItem ? 'data-keep-with-next="true"' : ''}>
             ${qTopHtml}
             <div class="dp-q-statement-side-wrap">
               ${qSideHtml}
-              <div><span class="dp-q-num">${escapeHtml(q.number || '')}</span> <span class="dp-q-text">${qTextHtml}</span></div>
+              <div>${stemNumHtml}<span class="dp-q-text">${qTextHtml}</span></div>
               ${hasQSideFigs ? '<div class="dp-side-clearfix"></div>' : ''}
             </div>
             ${qBottomHtml}
@@ -900,6 +903,8 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
       const initialLines = Math.max(1, Math.min(24, Number(q.linesCount) || 5));
       const dottedHtml = buildDottedLinesHtml(initialLines);
       const minHeightPx = initialLines * 29 + 14;
+      const qNum = sanitizePrimeQuestionNumber(q, qIdx);
+      const qNumHtml = qNum ? `<span class="dp-q-num">${escapeHtml(qNum)}</span> ` : '';
 
       return `
         <div class="${flowCls}dp-q-card ${isArabicQ ? 'dp-rtl' : ''}">
@@ -909,7 +914,7 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
               ${qTopHtml}
               <div class="dp-q-statement-side-wrap">
                 ${qSideHtml}
-                <div class="dp-q-statement-body"><span class="dp-q-num">${escapeHtml(q.number || `${qIdx + 1}.`)}</span> <span class="dp-q-text">${qTextHtml}</span></div>
+                <div class="dp-q-statement-body">${qNumHtml}<span class="dp-q-text">${qTextHtml}</span></div>
                 ${hasQSideFigs ? '<div class="dp-side-clearfix"></div>' : ''}
               </div>
               ${qBottomHtml}

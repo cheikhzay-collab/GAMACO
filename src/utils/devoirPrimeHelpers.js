@@ -563,6 +563,38 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
     }
 
     const qMatch = text.match(qStartRegex);
+    const isPartHeadingOnly = !qMatch && !pts && isPartHeadingText(text);
+    if (isPartHeadingOnly) {
+      if (!currentQ && questions.length === 0) {
+        preambleLines.push(text);
+        continue;
+      }
+      if (currentQ) {
+        questions.push(currentQ);
+      }
+      currentQ = {
+        id: `dp-ex${exIdx + 1}-q${questions.length + 1}`,
+        number: '',
+        text,
+        points: '',
+        _hasExplicitPoints: false,
+        isStem: true,
+        linesCount: 0,
+        layout: 'single',
+        steps: [],
+        finalBox: '',
+        leftTitle: '',
+        leftSteps: [],
+        leftConclusion: '',
+        rightTitle: '',
+        rightSteps: [],
+        rightConclusion: '',
+        qrUrl: '',
+        image: null,
+        images: [],
+      };
+      continue;
+    }
     const isQuestionStart = Boolean(qMatch) || blk.type === 'bullet' || Boolean(pts);
 
     if (isQuestionStart) {
@@ -740,13 +772,15 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
       const initQuestions = Array.isArray(ex.questions)
         ? ex.questions.map((q, qIdx) => {
             const qImgs = normalizeImageList(q.image, q.images);
+            const restoredText = restoreBoldMarkersFromSource(repairCorruptedLatex(q.text || ''), matchingSecSource);
+            const isStem = Boolean(q.isStem);
             return {
               id: q.id || `dp-ex${eIdx + 1}-q${qIdx + 1}`,
-              number: q.number || `${qIdx + 1}.`,
-              text: restoreBoldMarkersFromSource(repairCorruptedLatex(q.text || ''), matchingSecSource),
-              isStem: Boolean(q.isStem),
-              points: q.isStem ? '' : (q.points || '1 pt'),
-              linesCount: q.isStem ? 0 : (Number(q.linesCount) || estimateDottedLines(q.points, q.text)),
+              number: sanitizePrimeQuestionNumber({ ...q, isStem, text: restoredText }, qIdx),
+              text: restoredText,
+              isStem,
+              points: isStem ? '' : (q.points || '1 pt'),
+              linesCount: isStem ? 0 : (Number(q.linesCount) || estimateDottedLines(q.points, q.text)),
               layout: q.layout === 'two_columns' ? 'two_columns' : 'single',
               steps: Array.isArray(q.steps) ? q.steps.map(s => repairCorruptedLatex(String(s || ''))) : (q.solution ? repairCorruptedLatex(String(q.solution)).split('\n').filter(Boolean) : []),
               finalBox: repairCorruptedLatex(q.finalBox || ''),
@@ -1221,13 +1255,22 @@ export function splitQuestionIntoTwoHelper(q, cursorPos = null) {
     }
   }
 
-  if (!nextNumber) nextNumber = inferNextSubNumber(q.number);
+  const part1IsPartHeading = Boolean(part1 && part2 && isPartHeadingText(part1));
+  const part2IsPartHeading = Boolean(part1 && part2 && !nextNumber && isPartHeadingText(part2));
+
+  if (!nextNumber && !part2IsPartHeading) nextNumber = inferNextSubNumber(q.number);
 
   const isAr = isArabicPrimeText(`${q.number || ''} ${rawText}`);
   const totalPts = parseNumericPoints(q.points);
   let pts1 = q.points || '0.5 pt';
   let pts2 = '0.5 pt';
-  if (totalPts >= 0.5) {
+  if (part1IsPartHeading) {
+    pts1 = '';
+    pts2 = q.points || '1 pt';
+  } else if (part2IsPartHeading) {
+    pts1 = q.points || '1 pt';
+    pts2 = '';
+  } else if (totalPts >= 0.5) {
     const half1 = Math.max(0.25, Math.round((totalPts / 2) * 4) / 4);
     const half2 = Math.max(0.25, Math.round((totalPts - half1) * 4) / 4);
     pts1 = `${Number.isInteger(half1) ? half1 : half1} pt`;
@@ -1237,18 +1280,29 @@ export function splitQuestionIntoTwoHelper(q, cursorPos = null) {
     pts2 = q.points;
   }
 
-  const { steps1, steps2, didSplit } = splitSolutionStepsForSplit(q.steps || [], nextNumber);
+  const { steps1, steps2, didSplit } = part1IsPartHeading
+    ? { steps1: [], steps2: q.steps || [], didSplit: true }
+    : part2IsPartHeading
+      ? { steps1: q.steps || [], steps2: [], didSplit: false }
+      : splitSolutionStepsForSplit(q.steps || [], nextNumber);
   const origLines = Number(q.linesCount) || 5;
-  const lines1 = didSplit
-    ? Math.max(3, Math.min(24, steps1.length + 1))
-    : Math.max(3, Math.min(24, Math.ceil(origLines / 2)));
-  const lines2 = didSplit
-    ? Math.max(3, Math.min(24, steps2.length + (q.finalBox ? 2 : 1)))
-    : Math.max(3, Math.min(24, Math.floor(origLines / 2)));
+  const lines1 = part1IsPartHeading
+    ? 0
+    : didSplit
+      ? Math.max(3, Math.min(24, steps1.length + 1))
+      : Math.max(3, Math.min(24, Math.ceil(origLines / 2)));
+  const lines2 = part2IsPartHeading
+    ? 0
+    : part1IsPartHeading
+      ? origLines
+      : didSplit
+        ? Math.max(3, Math.min(24, steps2.length + (q.finalBox ? 2 : 1)))
+        : Math.max(3, Math.min(24, Math.floor(origLines / 2)));
 
   const q1 = {
     ...q,
-    isStem: false,
+    number: part1IsPartHeading ? '' : q.number,
+    isStem: part1IsPartHeading ? true : false,
     text: part1 || rawText,
     points: pts1,
     linesCount: lines1,
@@ -1258,25 +1312,50 @@ export function splitQuestionIntoTwoHelper(q, cursorPos = null) {
 
   const q2 = {
     id: `${q.id || 'dp-q'}-split-${Date.now()}`,
-    number: nextNumber || '2.',
+    number: part2IsPartHeading ? '' : (nextNumber || '2.'),
     text: part2 || (isAr ? 'تتمة السؤال...' : 'Suite de la question...'),
     points: pts2,
-    isStem: false,
+    isStem: part2IsPartHeading ? true : false,
     linesCount: lines2,
-    layout: 'single',
+    layout: part1IsPartHeading ? (q.layout || 'single') : 'single',
     steps: steps2,
     finalBox: didSplit ? (q.finalBox || '') : '',
-    leftTitle: '',
-    leftSteps: [],
-    leftConclusion: '',
-    rightTitle: '',
-    rightSteps: [],
-    rightConclusion: '',
-    graph: null,
+    leftTitle: part1IsPartHeading ? (q.leftTitle || '') : '',
+    leftSteps: part1IsPartHeading ? (q.leftSteps || []) : [],
+    leftConclusion: part1IsPartHeading ? (q.leftConclusion || '') : '',
+    rightTitle: part1IsPartHeading ? (q.rightTitle || '') : '',
+    rightSteps: part1IsPartHeading ? (q.rightSteps || []) : [],
+    rightConclusion: part1IsPartHeading ? (q.rightConclusion || '') : '',
+    graph: part1IsPartHeading ? (q.graph || null) : null,
     qrUrl: '',
     image: null,
     images: [],
   };
 
   return [q1, q2];
+}
+
+/**
+ * Detects standalone section/part headings like "Partie I", "**Partie III :** ...", "الجزء الثاني", "Part A".
+ */
+export function isPartHeadingText(txt = '') {
+  const cleaned = String(txt || '')
+    .replace(/^\s*(?:[*_#>-]+\s*)*/, '')
+    .trim();
+  return /^(?:Partie\s+(?:[IVXLCDM]+|\d+|[A-Z])\b|Part\s+(?:[IVXLCDM]+|\d+|[A-Z])\b|الجزء\s+\S+)/i.test(cleaned);
+}
+
+/**
+ * Preserves intentionally cleared question numbers (`""`) instead of fabricating `${qIdx + 1}.`,
+ * and strips bogus auto-generated numeric prefixes (like `16.`) on stem banners that start with `Partie ...` / `الجزء ...`.
+ */
+export function sanitizePrimeQuestionNumber(q, qIdx = 0) {
+  if (!q || typeof q !== 'object') return `${qIdx + 1}.`;
+  const isStem = Boolean(q.isStem);
+  const hasExplicitField = q.number !== undefined && q.number !== null;
+  let num = hasExplicitField ? String(q.number).trim() : (isStem ? '' : `${qIdx + 1}.`);
+  if (isStem && isPartHeadingText(q.text) && /^\d+\s*[.)-]?$/.test(num)) {
+    num = '';
+  }
+  return num;
 }

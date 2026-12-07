@@ -21,6 +21,8 @@ import {
   formatDisplayPoints,
   updateFigureStyleInExercise,
   splitQuestionIntoTwoHelper,
+  isPartHeadingText,
+  sanitizePrimeQuestionNumber,
 } from '../utils/devoirPrimeHelpers';
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
@@ -414,10 +416,19 @@ export default function DevoirPrimeTemplate({
     const q = exercises[eIdx]?.questions?.[qIdx];
     if (!q) return;
     if (q.isStem) {
-      updateQuestion(eIdx, qIdx, { isStem: false, points: '1 pt', linesCount: 5 });
+      updateQuestion(eIdx, qIdx, {
+        isStem: false,
+        number: q.number || `${qIdx + 1}.`,
+        points: '1 pt',
+        linesCount: 5,
+      });
     } else {
+      const cleanedNum = (isPartHeadingText(q.text) && /^\d+\s*[.)-]?$/.test(String(q.number || '').trim()))
+        ? ''
+        : (q.number ?? '');
       updateQuestion(eIdx, qIdx, {
         isStem: true,
+        number: cleanedNum,
         points: '',
         linesCount: 0,
         steps: [],
@@ -1314,6 +1325,7 @@ export default function DevoirPrimeTemplate({
 
                   // Parent Stem Banner (e.g. "2. Calculer les limites suivantes :" before a), b), c) — NO points, NO QR, NO dotted box!)
                   if (q.isStem) {
+                    const stemDisplayNum = sanitizePrimeQuestionNumber(q, qIdx);
                     return (
                       <div key={q.id || key} dir={isArabicQ ? 'rtl' : 'ltr'} style={{
                         margin: '10px 0 6px 0',
@@ -1335,7 +1347,7 @@ export default function DevoirPrimeTemplate({
                               {qPart.sideLeftFigs.map((img, iIdx) =>
                                 renderPrimeFigureNode(img, `stem-sl-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
                               )}
-                              {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle)}
+                              {renderPrimeRichWithFigures(`${stemDisplayNum ? `**${stemDisplayNum}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle)}
                               {hasQSideFigs && <div style={{ clear: 'both' }} />}
                             </div>
                             {qPart.bottomFigs.map((img, iIdx) =>
@@ -1446,7 +1458,10 @@ export default function DevoirPrimeTemplate({
                             {qPart.sideLeftFigs.map((img, iIdx) =>
                               renderPrimeFigureNode(img, `q-sl-img-${eIdx}-${qIdx}-${iIdx}`, onFigStyle)
                             )}
-                            {renderPrimeRichWithFigures(`${q.number ? `**${String(q.number).trim()}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle)}
+                            {(() => {
+                              const qDisplayNum = sanitizePrimeQuestionNumber(q, qIdx);
+                              return renderPrimeRichWithFigures(`${qDisplayNum ? `**${qDisplayNum}** ` : ''}${qPart.cleanedText}`, figMap, renderedQUrls, onFigStyle);
+                            })()}
                             {hasQSideFigs && <div style={{ clear: 'both' }} />}
                           </div>
                           {qPart.bottomFigs.map((img, iIdx) =>
