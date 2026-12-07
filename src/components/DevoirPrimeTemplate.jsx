@@ -114,28 +114,30 @@ const renderPrimeFigureControls = (fig, pos, widthPct, align, onStyleChange) => 
           <span style={{ width: '1px', height: '14px', background: '#cbd5e1', margin: '0 2px' }} />
         </>
       )}
-      <button
-        type="button"
-        onClick={() => onStyleChange(fig, { width_pct: Math.max(minW, widthPct - 5) })}
-        style={stepBtnStyle(false)}
-        title="Réduire la largeur"
-      >
-        −
-      </button>
-      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0f172a', minWidth: '30px', textAlign: 'center' }}>{widthPct}%</span>
-      <button
-        type="button"
-        onClick={() => onStyleChange(fig, { width_pct: Math.min(maxW, widthPct + 5) })}
-        style={stepBtnStyle(false)}
-        title="Agrandir la largeur"
-      >
-        +
-      </button>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
+        <button
+          type="button"
+          onClick={() => onStyleChange(fig, { width_pct: Math.max(minW, widthPct - 5) })}
+          style={stepBtnStyle(false)}
+          title="Réduire la largeur"
+        >
+          −
+        </button>
+        <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0f172a', minWidth: '30px', textAlign: 'center' }}>{widthPct}%</span>
+        <button
+          type="button"
+          onClick={() => onStyleChange(fig, { width_pct: Math.min(maxW, widthPct + 5) })}
+          style={stepBtnStyle(false)}
+          title="Agrandir la largeur"
+        >
+          +
+        </button>
+      </span>
     </div>
   );
 };
 
-const renderPrimeFigureNode = (fig, key, onStyleChange = null) => {
+const renderPrimeFigureNode = (fig, key, onStyleChange = null, inFlexSideSlot = false) => {
   const url = getImageItemUrl(fig);
   if (!url) return null;
   const pos = normalizeFigurePosition(fig.position);
@@ -172,6 +174,22 @@ const renderPrimeFigureNode = (fig, key, onStyleChange = null) => {
       {renderPrimeFigureControls(fig, pos, widthPct, align, onStyleChange)}
     </figure>
   );
+
+  if (isSide && inFlexSideSlot) {
+    return (
+      <div
+        key={key}
+        style={{
+          width: `${widthPct}%`,
+          flexShrink: 0,
+          maxWidth: '100%',
+          textAlign: 'center',
+        }}
+      >
+        {figureContent}
+      </div>
+    );
+  }
 
   if (pos === 'side_right' || pos === 'side_left') {
     return (
@@ -1201,22 +1219,30 @@ export default function DevoirPrimeTemplate({
                   renderPrimeFigureNode(img, `pre-top-img-${eIdx}-${iIdx}`, onFigStyle)
                 )}
 
-                {/* Side-floated Preamble Figures (right / left beside preamble + opening stem/question) */}
-                {preamblePart.sideRightFigs.map((img, iIdx) =>
-                  renderPrimeFigureNode(img, `pre-sr-img-${eIdx}-${iIdx}`, onFigStyle)
-                )}
-                {preamblePart.sideLeftFigs.map((img, iIdx) =>
-                  renderPrimeFigureNode(img, `pre-sl-img-${eIdx}-${iIdx}`, onFigStyle)
-                )}
-
-                {hasPreContent && (preamblePart.cleanedText || preamblePart.bottomFigs.length > 0) && (
+                {/* Preamble Text + Side Figures scoped strictly to Preamble (keeps Question 1 card full-width below!) */}
+                {hasPreContent && (hasPreSideFigs ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '10px', width: '100%' }}>
+                    {preamblePart.sideLeftFigs.map((img, iIdx) =>
+                      renderPrimeFigureNode(img, `pre-sl-img-${eIdx}-${iIdx}`, onFigStyle, true)
+                    )}
+                    <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ flex: 1, minWidth: 0, fontSize: isArabicEx ? '14.5px' : '13.5px', lineHeight: 1.65, textAlign: isArabicEx ? 'right' : 'left' }}>
+                      {preamblePart.cleanedText && renderPrimeRichWithFigures(preamblePart.cleanedText, figMap, renderedExUrls, onFigStyle)}
+                      {preamblePart.bottomFigs.map((img, iIdx) =>
+                        renderPrimeFigureNode(img, `pre-img-${eIdx}-${iIdx}`, onFigStyle)
+                      )}
+                    </div>
+                    {preamblePart.sideRightFigs.map((img, iIdx) =>
+                      renderPrimeFigureNode(img, `pre-sr-img-${eIdx}-${iIdx}`, onFigStyle, true)
+                    )}
+                  </div>
+                ) : (preamblePart.cleanedText || preamblePart.bottomFigs.length > 0) && (
                   <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ fontSize: isArabicEx ? '14.5px' : '13.5px', marginBottom: '8px', lineHeight: 1.6, textAlign: isArabicEx ? 'right' : 'left' }}>
                     {preamblePart.cleanedText && renderPrimeRichWithFigures(preamblePart.cleanedText, figMap, renderedExUrls, onFigStyle)}
                     {preamblePart.bottomFigs.map((img, iIdx) =>
                       renderPrimeFigureNode(img, `pre-img-${eIdx}-${iIdx}`, onFigStyle)
                     )}
                   </div>
-                )}
+                ))}
 
                 {/* Question Cards & Parent Stems */}
                 {(ex.questions || []).map((q, qIdx) => {

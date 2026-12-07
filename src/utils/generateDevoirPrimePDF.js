@@ -537,6 +537,31 @@ export const DP_SHARED_BOOK_CSS = `
       margin: 6px auto;
       border-radius: 3px;
     }
+    .dp-preamble-side-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 6px;
+      width: 100%;
+    }
+    .dp-preamble-side-text {
+      flex: 1;
+      min-width: 0;
+    }
+    .dp-preamble-side-fig {
+      flex-shrink: 0;
+      max-width: 100%;
+      text-align: center;
+    }
+    .dp-preamble-side-fig img {
+      width: 100% !important;
+      max-width: 100%;
+      max-height: 280px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto !important;
+      border-radius: 3px;
+    }
     .dp-fig-side-right {
       float: right;
       max-width: 100%;
@@ -905,26 +930,30 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
     };
 
     const qs = ex.questions || [];
-    let qStartIdx = 0;
     if (hasPreSideFigs) {
-      const groupedHtml = [];
-      while (qStartIdx < qs.length && qs[qStartIdx]?.isStem) {
-        groupedHtml.push(renderQuestionItemHtml(qs[qStartIdx], qStartIdx, false));
-        qStartIdx += 1;
-      }
-      if (qStartIdx < qs.length) {
-        groupedHtml.push(renderQuestionItemHtml(qs[qStartIdx], qStartIdx, false));
-        qStartIdx += 1;
-      }
+      const renderFlexSideFig = (f) => {
+        const u = getImageItemUrl(f);
+        if (!u) return '';
+        const w = resolveSideFigureWidthPct(f.width_pct);
+        const rawCap = (f.caption || f.alt || '').trim();
+        const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
+        const capHtml = !isRedundant ? `<div style="font-size:11px;color:#475569;font-style:italic;margin-top:2px;">${formatRichMathHtml(rawCap)}</div>` : '';
+        return `<div class="dp-ex-img dp-preamble-side-fig ${normalizeFigurePosition(f.position) === 'side_left' ? 'dp-fig-side-left' : 'dp-fig-side-right'}" style="float:none;margin:0;width:${w}%;"><img src="${escapeHtml(u)}" alt="${escapeHtml(rawCap || 'Figure')}" />${capHtml}</div>`;
+      };
+      const leftSideHtml = preamblePart.sideLeftFigs.map(renderFlexSideFig).join('');
+      const rightSideHtml = preamblePart.sideRightFigs.map(renderFlexSideFig).join('');
       flowBlocksHtml.push(`
-        <div class="dp-flow-item dp-ex-heading-block dp-ex-side-unit ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}">
+        <div class="dp-flow-item dp-ex-heading-block dp-ex-side-unit ${isArabicEx ? 'dp-rtl' : ''}" dir="${isArabicEx ? 'rtl' : 'ltr'}" data-keep-with-next="true">
           <div class="dp-ex-title">${escapeHtml(ex.title)}${escapeHtml(ptsLabel)} :</div>
           ${topPreambleHtml}
-          ${sidePreambleHtml}
-          ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
-          ${bottomPreambleHtml}
-          ${groupedHtml.join('\n')}
-          <div class="dp-side-clearfix"></div>
+          <div class="dp-preamble-side-row" dir="ltr">
+            ${leftSideHtml}
+            <div class="dp-preamble-side-text" dir="${isArabicEx ? 'rtl' : 'ltr'}">
+              ${preambleHtml ? `<div class="dp-ex-preamble">${preambleHtml}</div>` : ''}
+              ${bottomPreambleHtml}
+            </div>
+            ${rightSideHtml}
+          </div>
         </div>
       `);
     } else {
@@ -938,7 +967,7 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
       `);
     }
 
-    for (let qIdx = qStartIdx; qIdx < qs.length; qIdx++) {
+    for (let qIdx = 0; qIdx < qs.length; qIdx++) {
       flowBlocksHtml.push(renderQuestionItemHtml(qs[qIdx], qIdx, true));
     }
 
