@@ -399,10 +399,10 @@ export async function solveExerciseWithAI(exerciseContent, options = {}) {
   const preferredProvider = (options.solverProvider || localStorage.getItem('ai_solver_provider') || 'auto').trim();
   const preferredSolverModel = (options.solverModel || localStorage.getItem('ai_solver_model') || '').trim();
 
-  const deepseekAllowed = localStorage.getItem('deepseek_solve_solutions') !== 'false';
-  const geminiAllowed = localStorage.getItem('gemini_solve_solutions') !== 'false';
-  const claudeAllowed = localStorage.getItem('claude_solve_solutions') !== 'false';
-  const openaiAllowed = localStorage.getItem('openai_solve_solutions') !== 'false';
+  const deepseekAllowed = localStorage.getItem('deepseek_solve_solutions') === 'true';
+  const geminiAllowed = localStorage.getItem('gemini_solve_solutions') === 'true';
+  const claudeAllowed = localStorage.getItem('claude_solve_solutions') === 'true';
+  const openaiAllowed = localStorage.getItem('openai_solve_solutions') === 'true';
 
   const deepseekKey = (localStorage.getItem('deepseekApiKey') || '').trim();
   const deepseekUrl = (localStorage.getItem('deepseekApiUrl') || 'https://api.deepseek.com').trim().replace(/\/$/, '');
@@ -410,15 +410,12 @@ export async function solveExerciseWithAI(exerciseContent, options = {}) {
   const claudeKey = (localStorage.getItem('claudeApiKey') || '').trim();
   const openaiKey = (localStorage.getItem('openaiApiKey') || '').trim();
 
-  // Vérifier si tous les moteurs sont désactivés
-  if (!deepseekAllowed && !geminiAllowed && !claudeAllowed && !openaiAllowed) {
-    throw new Error('La résolution des exercices est désactivée dans les Paramètres IA. Veuillez activer la case "Résoudre les exercices" pour au moins un fournisseur.');
-  }
-
-  // Déterminer les moteurs candidats en respectant le fournisseur prioritaire choisi
+  // Déterminer les moteurs candidats :
+  // 1) Priorité au fournisseur choisi dans les paramètres du solveur et aux fournisseurs ayant "Résoudre les exercices" coché
+  // 2) Pour une action manuelle à la demande ("Résoudre par IA"), autoriser aussi tout fournisseur doté d'une clé API configurée (ou le proxy serveur /api/ai/solve)
   const availableEngines = [];
-  const tryPush = (eng, allowed, key) => {
-    if (allowed && key && !availableEngines.includes(eng)) availableEngines.push(eng);
+  const tryPush = (eng, cond, key) => {
+    if (cond && key && !availableEngines.includes(eng)) availableEngines.push(eng);
   };
   if (preferredProvider === 'deepseek') tryPush('deepseek', true, deepseekKey);
   if (preferredProvider === 'gemini') tryPush('gemini', true, geminiKey);
@@ -428,14 +425,11 @@ export async function solveExerciseWithAI(exerciseContent, options = {}) {
   tryPush('gemini', geminiAllowed, geminiKey);
   tryPush('openai', openaiAllowed, openaiKey);
   tryPush('claude', claudeAllowed, claudeKey);
-
-  if (availableEngines.length === 0) {
-    if (!deepseekKey && !geminiKey && !claudeKey && !openaiKey) {
-      throw new Error('Aucune clé API configurée. Veuillez renseigner votre clé DeepSeek, Gemini, OpenAI ou Claude dans les Paramètres (Admin Settings).');
-    } else {
-      throw new Error('La résolution automatique des exercices est décochée pour vos fournisseurs configurés. Activez "Résoudre les exercices" dans les Paramètres IA.');
-    }
-  }
+  // Fallback sur les clés configurées pour la résolution manuelle à la demande
+  tryPush('deepseek', true, deepseekKey);
+  tryPush('gemini', true, geminiKey);
+  tryPush('openai', true, openaiKey);
+  tryPush('claude', true, claudeKey);
 
   const isAr = language === 'ar' || /[\u0600-\u06FF]/.test(exerciseContent);
   const resolvedLang = isAr ? 'ar' : 'fr';

@@ -118,30 +118,32 @@ export default function AdminSettings() {
   const [showKey, setShowKey] = useState(false);
   const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('claudeProxyUrl') || '');
   const [keySaved, setKeySaved] = useState(false);
-  const [claudeSolveSolutions, setClaudeSolveSolutions] = useState(() => localStorage.getItem('claude_solve_solutions') !== 'false');
+  const [claudeSolveSolutions, setClaudeSolveSolutions] = useState(() => localStorage.getItem('claude_solve_solutions') === 'true');
 
   // Gemini API Key
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('geminiApiKey') || '');
   const [showGeminiKey, setShowGeminiKey] = useState(false);
   const [geminiKeySaved, setGeminiKeySaved] = useState(false);
-  const [geminiSolveSolutions, setGeminiSolveSolutions] = useState(() => localStorage.getItem('gemini_solve_solutions') !== 'false');
+  const [geminiSolveSolutions, setGeminiSolveSolutions] = useState(() => localStorage.getItem('gemini_solve_solutions') === 'true');
 
   // DeepSeek API Key
   const [deepseekKey, setDeepseekKey] = useState(() => localStorage.getItem('deepseekApiKey') || '');
   const [deepseekUrl, setDeepseekUrl] = useState(() => localStorage.getItem('deepseekApiUrl') || 'https://api.deepseek.com');
   const [showDeepseekKey, setShowDeepseekKey] = useState(false);
   const [deepseekKeySaved, setDeepseekKeySaved] = useState(false);
-  const [deepseekSolveSolutions, setDeepseekSolveSolutions] = useState(() => localStorage.getItem('deepseek_solve_solutions') !== 'false');
+  const [deepseekSolveSolutions, setDeepseekSolveSolutions] = useState(() => localStorage.getItem('deepseek_solve_solutions') === 'true');
 
   // Groq API Key
   const [groqKey, setGroqKey] = useState(() => localStorage.getItem('groqApiKey') || '');
   const [showGroqKey, setShowGroqKey] = useState(false);
   const [groqKeySaved, setGroqKeySaved] = useState(false);
+  const [groqSolveSolutions, setGroqSolveSolutions] = useState(() => localStorage.getItem('groq_solve_solutions') === 'true');
 
   // OpenAI API Key
   const [openaiKey, setOpenaiKey] = useState(() => localStorage.getItem('openaiApiKey') || '');
   const [showOpenaiKey, setShowOpenaiKey] = useState(false);
   const [openaiKeySaved, setOpenaiKeySaved] = useState(false);
+  const [openaiSolveSolutions, setOpenaiSolveSolutions] = useState(() => localStorage.getItem('openai_solve_solutions') === 'true');
 
   // Dedicated AI Solver (Exams & Exercises) Provider & Model
   const [solverProvider, setSolverProvider] = useState(() => localStorage.getItem('ai_solver_provider') || 'auto');
@@ -194,17 +196,20 @@ export default function AdminSettings() {
           setProxyUrl(remoteSettings.claudeProxyUrl);
           localStorage.setItem('claudeProxyUrl', remoteSettings.claudeProxyUrl);
         }
+        const toBoolFlag = (v) => v === true || v === 'true';
         if (remoteSettings.claude_solve_solutions !== undefined) {
-          setClaudeSolveSolutions(!!remoteSettings.claude_solve_solutions);
-          localStorage.setItem('claude_solve_solutions', String(remoteSettings.claude_solve_solutions));
+          const val = toBoolFlag(remoteSettings.claude_solve_solutions);
+          setClaudeSolveSolutions(val);
+          localStorage.setItem('claude_solve_solutions', String(val));
         }
         if (remoteSettings.geminiApiKey !== undefined) {
           setGeminiKey(remoteSettings.geminiApiKey);
           localStorage.setItem('geminiApiKey', remoteSettings.geminiApiKey);
         }
         if (remoteSettings.gemini_solve_solutions !== undefined) {
-          setGeminiSolveSolutions(!!remoteSettings.gemini_solve_solutions);
-          localStorage.setItem('gemini_solve_solutions', String(remoteSettings.gemini_solve_solutions));
+          const val = toBoolFlag(remoteSettings.gemini_solve_solutions);
+          setGeminiSolveSolutions(val);
+          localStorage.setItem('gemini_solve_solutions', String(val));
         }
         if (remoteSettings.deepseekApiKey !== undefined) {
           setDeepseekKey(remoteSettings.deepseekApiKey);
@@ -215,16 +220,27 @@ export default function AdminSettings() {
           localStorage.setItem('deepseekApiUrl', remoteSettings.deepseekApiUrl);
         }
         if (remoteSettings.deepseek_solve_solutions !== undefined) {
-          setDeepseekSolveSolutions(!!remoteSettings.deepseek_solve_solutions);
-          localStorage.setItem('deepseek_solve_solutions', String(remoteSettings.deepseek_solve_solutions));
+          const val = toBoolFlag(remoteSettings.deepseek_solve_solutions);
+          setDeepseekSolveSolutions(val);
+          localStorage.setItem('deepseek_solve_solutions', String(val));
         }
         if (remoteSettings.groqApiKey !== undefined) {
           setGroqKey(remoteSettings.groqApiKey);
           localStorage.setItem('groqApiKey', remoteSettings.groqApiKey);
         }
+        if (remoteSettings.groq_solve_solutions !== undefined) {
+          const val = toBoolFlag(remoteSettings.groq_solve_solutions);
+          setGroqSolveSolutions(val);
+          localStorage.setItem('groq_solve_solutions', String(val));
+        }
         if (remoteSettings.openaiApiKey !== undefined) {
           setOpenaiKey(remoteSettings.openaiApiKey);
           localStorage.setItem('openaiApiKey', remoteSettings.openaiApiKey);
+        }
+        if (remoteSettings.openai_solve_solutions !== undefined) {
+          const val = toBoolFlag(remoteSettings.openai_solve_solutions);
+          setOpenaiSolveSolutions(val);
+          localStorage.setItem('openai_solve_solutions', String(val));
         }
         if (remoteSettings.solverProvider !== undefined) {
           setSolverProvider(remoteSettings.solverProvider || 'auto');
@@ -261,7 +277,9 @@ export default function AdminSettings() {
       deepseekApiUrl: overrides.deepseekApiUrl !== undefined ? overrides.deepseekApiUrl : (deepseekUrl.trim() || 'https://api.deepseek.com'),
       deepseek_solve_solutions: overrides.deepseek_solve_solutions !== undefined ? overrides.deepseek_solve_solutions : deepseekSolveSolutions,
       groqApiKey: overrides.groqApiKey !== undefined ? overrides.groqApiKey : groqKey.trim(),
+      groq_solve_solutions: overrides.groq_solve_solutions !== undefined ? overrides.groq_solve_solutions : groqSolveSolutions,
       openaiApiKey: overrides.openaiApiKey !== undefined ? overrides.openaiApiKey : openaiKey.trim(),
+      openai_solve_solutions: overrides.openai_solve_solutions !== undefined ? overrides.openai_solve_solutions : openaiSolveSolutions,
       solverProvider: overrides.solverProvider !== undefined ? overrides.solverProvider : solverProvider,
       solverModel: overrides.solverModel !== undefined ? overrides.solverModel : solverModel.trim(),
       exam_extraction_prompt: overrides.exam_extraction_prompt !== undefined ? overrides.exam_extraction_prompt : examPrompt,
@@ -335,6 +353,18 @@ export default function AdminSettings() {
     syncAiSettingsToDb({ deepseek_solve_solutions: val });
   };
 
+  const handleToggleGroqSolve = (val) => {
+    setGroqSolveSolutions(val);
+    localStorage.setItem('groq_solve_solutions', String(val));
+    syncAiSettingsToDb({ groq_solve_solutions: val });
+  };
+
+  const handleToggleOpenaiSolve = (val) => {
+    setOpenaiSolveSolutions(val);
+    localStorage.setItem('openai_solve_solutions', String(val));
+    syncAiSettingsToDb({ openai_solve_solutions: val });
+  };
+
   const saveApiKey = () => {
     const trimmedKey = apiKey.trim();
     const trimmedProxy = proxyUrl.trim();
@@ -369,6 +399,7 @@ export default function AdminSettings() {
   const saveGroqKey = () => {
     const trimmedKey = groqKey.trim();
     localStorage.setItem('groqApiKey', trimmedKey);
+    localStorage.setItem('groq_solve_solutions', String(groqSolveSolutions));
     syncAiSettingsToDb({ groqApiKey: trimmedKey });
     setGroqKeySaved(true);
     setTimeout(() => setGroqKeySaved(false), 2500);
@@ -377,6 +408,7 @@ export default function AdminSettings() {
   const saveOpenaiKey = () => {
     const trimmedKey = openaiKey.trim();
     localStorage.setItem('openaiApiKey', trimmedKey);
+    localStorage.setItem('openai_solve_solutions', String(openaiSolveSolutions));
     syncAiSettingsToDb({ openaiApiKey: trimmedKey });
     setOpenaiKeySaved(true);
     setTimeout(() => setOpenaiKeySaved(false), 2500);
@@ -3252,6 +3284,25 @@ export default function AdminSettings() {
                         </button>
                       </div>
                     </div>
+
+                    <label style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      padding: '0.65rem 0.75rem', borderRadius: '10px',
+                      background: groqSolveSolutions ? 'rgba(249, 115, 22, 0.08)' : 'rgba(255,255,255,0.02)',
+                      border: groqSolveSolutions ? '1px solid rgba(249, 115, 22, 0.4)' : '1px solid var(--border)',
+                      cursor: 'pointer', transition: 'all 0.2s ease'
+                    }}>
+                      <div>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-main)', display: 'block' }}>Résoudre les exercices</span>
+                        <span style={{ fontSize: '0.66rem', color: 'var(--text-subtle)' }}>Calcul automatique des solutions à l&apos;extraction</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={groqSolveSolutions}
+                        onChange={e => handleToggleGroqSolve(e.target.checked)}
+                        style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#F97316' }}
+                      />
+                    </label>
                   </div>
 
                   <button
@@ -3356,6 +3407,25 @@ export default function AdminSettings() {
                         </button>
                       </div>
                     </div>
+
+                    <label style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      padding: '0.65rem 0.75rem', borderRadius: '10px',
+                      background: openaiSolveSolutions ? 'rgba(139, 92, 246, 0.08)' : 'rgba(255,255,255,0.02)',
+                      border: openaiSolveSolutions ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid var(--border)',
+                      cursor: 'pointer', transition: 'all 0.2s ease'
+                    }}>
+                      <div>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-main)', display: 'block' }}>Résoudre les exercices</span>
+                        <span style={{ fontSize: '0.66rem', color: 'var(--text-subtle)' }}>Calcul automatique des solutions à l&apos;extraction</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={openaiSolveSolutions}
+                        onChange={e => handleToggleOpenaiSolve(e.target.checked)}
+                        style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#8B5CF6' }}
+                      />
+                    </label>
                   </div>
 
                   <button

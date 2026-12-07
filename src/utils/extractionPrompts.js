@@ -254,6 +254,9 @@ ${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
    - Pour les sections de type \`"exercise"\` (notamment \`national\`, \`homework\`, \`exercises\`) : écris L'ÉNONCÉ INTÉGRAL avec TOUTES les questions/sous-questions ligne par ligne dans \`"content"\`, et mets dans \`"items"\` UNIQUEMENT les figures (\`"type": "image"\`) et tableaux (\`"type": "table"\`) afin d'éviter la duplication de texte et garantir l'extraction complète jusqu'à la dernière question du Problème !
    - Pour les cours (\`"course"\`, \`"definition"\`, \`"property"\`, \`"theorem"\`, \`"activity"\`) : place le corps dans \`"content"\` ou \`"items"\` (\`highlight_box\`, \`text\`, \`bullet\`, \`image\`, \`table\`) sans aucune section vide et sans \`**\` dans \`"title"\` ou \`"fiche_title"\`.
 
+9. CHAMP "solution" DES EXERCICES (PAR DÉFAUT VIDE — EXTRACTION SANS RÉSOLUTION) :
+   - Par défaut, ton rôle est d'EXTRAIRE uniquement l'énoncé sans le résoudre : laisse TOUJOURS \`"solution": ""\` (chaîne vide), SAUF si une section finale explicite \`RÈGLES DE RÉSOLUTION OFFICIELLES\` te demande expressément de rédiger les solutions.
+
 ════════════════════════════════════════════════════════════
 RÈGLE ABSOLUE DE LANGUE & LATEX
 ════════════════════════════════════════════════════════════
@@ -427,4 +430,22 @@ export function resetExtractorDirectives() {
     localStorage.removeItem(STORAGE_KEY_EXTRACTOR_DIRECTIVES);
   }
   return DEFAULT_EXTRACTOR_DIRECTIVES;
+}
+
+/**
+ * Returns true ONLY when automatic exercise solving during extraction ("Résoudre les exercices")
+ * has been explicitly enabled in Admin Settings for the given provider.
+ * Default is strictly FALSE (extract ONLY without solving).
+ */
+export function isAutoSolveOnExtractionEnabled(provider = 'gemini', remoteAiSettings = null) {
+  const key = `${String(provider || 'gemini').trim().toLowerCase()}_solve_solutions`;
+  if (remoteAiSettings && typeof remoteAiSettings === 'object' && remoteAiSettings[key] !== undefined) {
+    return remoteAiSettings[key] === true || remoteAiSettings[key] === 'true';
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      return localStorage.getItem(key) === 'true';
+    } catch {}
+  }
+  return false;
 }

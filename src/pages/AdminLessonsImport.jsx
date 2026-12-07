@@ -36,7 +36,7 @@ import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import { loadPdfDocument, renderPdfPageToCanvas, cropPdfRegion } from '../utils/pdfFigureExtractor';
 import { buildPageSnapshotsMap, attachImagesToSections } from '../utils/pdfImageExtractor';
 import { validateExercisePoints, sanitizeMoroccanLatex } from '../utils/scoreBalancingValidator';
-import { getEffectiveLessonPrompt } from '../utils/extractionPrompts';
+import { getEffectiveLessonPrompt, isAutoSolveOnExtractionEnabled } from '../utils/extractionPrompts';
 import { parseAiJsonResponse } from '../utils/safeJsonParser';
 import * as pdfjsLib from 'pdfjs-dist';
 
@@ -566,6 +566,13 @@ export default function AdminLessonsImport({ onBack }) {
             localStorage.setItem('claudeApiKey', ai.claudeApiKey);
             setClaudeKey(ai.claudeApiKey);
           }
+          for (const prov of ['gemini', 'deepseek', 'claude', 'openai', 'groq']) {
+            const flagKey = `${prov}_solve_solutions`;
+            if (ai[flagKey] !== undefined) {
+              const enabled = ai[flagKey] === true || ai[flagKey] === 'true';
+              localStorage.setItem(flagKey, String(enabled));
+            }
+          }
         }
       })
       .catch(() => {});
@@ -690,7 +697,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
     const isPdf = (fileType && fileType.includes('pdf')) || uploadFile?.name?.toLowerCase().endsWith('.pdf');
     const safeMime = isPdf ? 'application/pdf' : (fileType && fileType.includes('/') ? fileType : 'image/jpeg');
 
-    const solveSolutions = localStorage.getItem('gemini_solve_solutions') !== 'false';
+    const solveSolutions = isAutoSolveOnExtractionEnabled('gemini');
     const NO_SOLUTION_ADDENDUM = `
 ⚠️ INSTRUCTION STRICTE — MODE EXTRACTION UNIQUEMENT (SANS RÉSOLUTION) :
 - Tu dois extraire et structurer FIDÈLEMENT tout le contenu du document (énoncés, cours, définitions, théorèmes, propriétés, remarques, activités, applications).
@@ -912,7 +919,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
       ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64Data } }
       : { type: 'image', source: { type: 'base64', media_type: safeMime, data: base64Data } };
 
-    const solveSolutions = localStorage.getItem('claude_solve_solutions') !== 'false';
+    const solveSolutions = isAutoSolveOnExtractionEnabled('claude');
     const NO_SOLUTION_ADDENDUM = `
 ⚠️ INSTRUCTION STRICTE — MODE EXTRACTION UNIQUEMENT (SANS RÉSOLUTION) :
 - Tu dois extraire et structurer FIDÈLEMENT tout le contenu du document (énoncés, cours, définitions, théorèmes, propriétés, remarques, activités, applications).
@@ -1012,7 +1019,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
     const cleanUrl = deepseekUrl.trim().replace(/\/$/, '');
     const endpoint = `${cleanUrl}/v1/chat/completions`;
 
-    const solveSolutions = localStorage.getItem('deepseek_solve_solutions') !== 'false';
+    const solveSolutions = isAutoSolveOnExtractionEnabled('deepseek');
 
     const NO_SOLUTION_ADDENDUM = `
 ⚠️ INSTRUCTION STRICTE — MODE EXTRACTION UNIQUEMENT (SANS RÉSOLUTION) :
@@ -1134,7 +1141,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
   };
 
   const fetchOpenAIWithDocument = async (activeFile, base64Data, fileType, pageCount) => {
-    const solveSolutions = localStorage.getItem('openai_solve_solutions') !== 'false';
+    const solveSolutions = isAutoSolveOnExtractionEnabled('openai');
     const NO_SOLUTION_ADDENDUM = `
 ⚠️ INSTRUCTION STRICTE — MODE EXTRACTION UNIQUEMENT (SANS RÉSOLUTION) :
 - Tu dois extraire et structurer FIDÈLEMENT tout le contenu du document (énoncés, cours, définitions, théorèmes, propriétés, remarques, activités, applications).
@@ -1577,11 +1584,21 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
           finalItems = [...contentItems, ...finalItems];
         }
 
-        const hasAr = /[\u0600-\u06FF]/.test((sec.title || '') + ' ' + content + ' ' + (sec.solution || '') + ' ' + finalItems.map(it => it.text || '').join(' '));
+        const allowAutoSolutions = isAutoSolveOnExtractionEnabled(provider);
+        const cleanedSec = { ...sec };
+        if (!allowAutoSolutions) {
+          delete cleanedSec.corrigé;
+          delete cleanedSec.corrige;
+          delete cleanedSec.answer;
+          cleanedSec.solution = '';
+          cleanedSec.interactive_answers = [];
+        }
+        const hasAr = /[\u0600-\u06FF]/.test((sec.title || '') + ' ' + content + ' ' + (cleanedSec.solution || '') + ' ' + finalItems.map(it => it.text || '').join(' '));
         return {
-          ...sec,
+          ...cleanedSec,
           content,
           items: finalItems,
+          solution: allowAutoSolutions ? (sec.solution || '') : '',
           points: sec.points !== undefined && sec.points !== null ? sec.points : '',
           language: sec.language || (hasAr ? 'ar' : 'fr')
         };
@@ -1696,8 +1713,11 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
   };
 
   // Helper: Populate Phase 2 form with parsed extraction result
-  const loadParsedLesson = (parsed, docName = '') => {
+  const loadParsedLesson = (parsed, docName = '', allowSolutionsOverride = null) => {
     if (!parsed) return;
+    const allowSolutions = typeof allowSolutionsOverride === 'boolean'
+      ? allowSolutionsOverride
+      : isAutoSolveOnExtractionEnabled(provider);
     const rootMeta = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
     const nestedHeader = (parsed?.header && typeof parsed.header === 'object' && !Array.isArray(parsed.header)) ? parsed.header : {};
     const header = { ...rootMeta, ...nestedHeader };
@@ -1853,19 +1873,27 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
         finalItems = [...contentItems, ...finalItems];
       }
 
-      const solution = typeof sec.solution === 'string' ? sec.solution : (
+      const rawSolution = typeof sec.solution === 'string' ? sec.solution : (
         typeof sec.corrigé === 'string' ? sec.corrigé : (
           typeof sec.corrige === 'string' ? sec.corrige : (
             typeof sec.answer === 'string' ? sec.answer : ''
           )
         )
       );
+      const solution = allowSolutions ? rawSolution : '';
+      const cleanedSec = { ...sec };
+      if (!allowSolutions) {
+        delete cleanedSec.corrigé;
+        delete cleanedSec.corrige;
+        delete cleanedSec.answer;
+        cleanedSec.interactive_answers = [];
+      }
 
       const points = sec.points !== undefined && sec.points !== null ? sec.points : (sec.bareme || '');
       const hasAr = /[\u0600-\u06FF]/.test(title + ' ' + content + ' ' + solution + ' ' + finalItems.map(it => it.text || '').join(' '));
 
       return {
-        ...sec,
+        ...cleanedSec,
         id: sec.id || `sec-${idx + 1}`,
         title,
         content,
@@ -1947,6 +1975,15 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
       }
 
       const header = parsed.header || {};
+      const taskSolveSolutions = task?.solveSolutions === true;
+      const stripSecSolutions = (arr) => Array.isArray(arr)
+        ? arr.map(s => (s && typeof s === 'object' ? { ...s, solution: '', corrigé: undefined, corrige: undefined, answer: undefined, interactive_answers: [] } : s))
+        : arr;
+      if (!taskSolveSolutions && parsed && typeof parsed === 'object') {
+        if (Array.isArray(parsed.sections)) parsed.sections = stripSecSolutions(parsed.sections);
+        if (Array.isArray(parsed.items)) parsed.items = stripSecSolutions(parsed.items);
+        if (Array.isArray(parsed.exercises)) parsed.exercises = stripSecSolutions(parsed.exercises);
+      }
       const sections = parsed.sections || parsed.items || parsed.exercises || [];
       const headerSummary = {
         ficheTitle: header.fiche_title || header.title || file.name,
@@ -2036,7 +2073,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
           deepseekUrl,
           customPrompt: typeof getEffectiveLessonPrompt === 'function' ? getEffectiveLessonPrompt() : (localStorage.getItem('lesson_extraction_prompt') || ''),
           customDirectives: localStorage.getItem('extractor_custom_directives') || '',
-          solveSolutions: localStorage.getItem(`${provider}_solve_solutions`) !== 'false'
+          solveSolutions: isAutoSolveOnExtractionEnabled(provider)
         });
 
         // If local companion port 5002 is offline, process via the in-page asynchronous queue runner
@@ -2084,7 +2121,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
         }
       };
       setTaskUnderReview(fullTask);
-      loadParsedLesson(combinedResult, fullTask.fileName);
+      loadParsedLesson(combinedResult, fullTask.fileName, fullTask.solveSolutions === true);
     } catch (err) {
       setError(`Erreur lors du chargement de la fiche : ${err.message}`);
     } finally {

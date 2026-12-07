@@ -58,9 +58,11 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
 
 const NO_SOLUTION_ADDENDUM = `
 ⚠️ INSTRUCTION STRICTE — MODE EXTRACTION UNIQUEMENT (SANS RÉSOLUTION) :
-- Tu dois extraire et structurer FIDÈLEMENT tout le contenu du document sans résoudre.
-- Pour le champ "solution" de chaque exercice, écris UNIQUEMENT la chaîne vide "".
+- Tu dois extraire et structurer FIDÈLEMENT tout le contenu du document (énoncés, cours, définitions, théorèmes, propriétés, remarques, activités, applications) SANS RÉSOUDRE AUCUN EXERCICE.
+- Pour le champ "solution" de chaque exercice, écris UNIQUEMENT la chaîne vide "" — ne fournis AUCUNE résolution, aucune étape de calcul, aucune réponse numérique.
 - Pour le tableau "interactive_answers", retourne un tableau vide [].
+- N'explique pas pourquoi tu ne résous pas. Mets juste "" dans le champ solution.
+- Cette consigne est ABSOLUE et PRIORITAIRE sur toutes les autres instructions ou directives du prompt.
 `;
 
 const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '') => {
@@ -367,7 +369,7 @@ const waitForQuotaRegeneration = async (seconds, modelName, onProgress) => {
 };
 
 // Strict Document Validation & Normalization: Ensure output is structured and non-empty
-const validateExtractedDocument = (parsed) => {
+const validateExtractedDocument = (parsed, { solveSolutions = false } = {}) => {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error("Format JSON invalide : aucun objet structuré trouvé.");
   }
@@ -470,18 +472,26 @@ const validateExtractedDocument = (parsed) => {
       }));
     }
 
-    const solution = typeof sec.solution === 'string' ? sec.solution : (
+    const rawSolution = typeof sec.solution === 'string' ? sec.solution : (
       typeof sec.corrigé === 'string' ? sec.corrigé : (
         typeof sec.corrige === 'string' ? sec.corrige : (
           typeof sec.answer === 'string' ? sec.answer : ''
         )
       )
     );
+    const solution = solveSolutions ? rawSolution : '';
 
     const points = sec.points !== undefined && sec.points !== null ? sec.points : (sec.bareme || '');
+    const cleanedSec = { ...sec };
+    if (!solveSolutions) {
+      delete cleanedSec.corrigé;
+      delete cleanedSec.corrige;
+      delete cleanedSec.answer;
+      cleanedSec.interactive_answers = [];
+    }
 
     return {
-      ...sec,
+      ...cleanedSec,
       id: sec.id || `sec-${idx + 1}`,
       title,
       content,
@@ -845,19 +855,15 @@ export const processQueue = async () => {
 
     const isPdf = (nextTask.fileType && nextTask.fileType.includes('pdf'));
     const safeMime = isPdf ? 'application/pdf' : (nextTask.fileType && nextTask.fileType.includes('/') ? nextTask.fileType : 'image/jpeg');
-    const solveSolutions = nextTask.solveSolutions !== false;
+    const solveSolutions = nextTask.solveSolutions === true;
 
-    let systemContent = '';
-    if (nextTask.customPrompt && nextTask.customPrompt.trim()) {
-      systemContent = nextTask.customPrompt.trim();
-    } else {
-      systemContent = solveSolutions
-        ? SYSTEM_PROMPT + MOROCCAN_SOLVE_ADDENDUM
-        : SYSTEM_PROMPT + NO_SOLUTION_ADDENDUM;
-    }
+    let systemContent = (nextTask.customPrompt && nextTask.customPrompt.trim())
+      ? nextTask.customPrompt.trim()
+      : SYSTEM_PROMPT;
     if (nextTask.customDirectives && nextTask.customDirectives.trim()) {
       systemContent += `\n\n════════════════════════════════════════\n📌 DIRECTIVES SPÉCIALES D'EXTRACTION :\n${nextTask.customDirectives.trim()}\n════════════════════════════════════════`;
     }
+    systemContent += solveSolutions ? MOROCCAN_SOLVE_ADDENDUM : NO_SOLUTION_ADDENDUM;
 
     const userText = buildExtractionUserPrompt(nextTask.pageCount || 1, solveSolutions, nextTask.preExtractedPdfText);
 
@@ -979,7 +985,7 @@ export const processQueue = async () => {
         } catch (_) {
           parsed = parseJsonWithResilience(rawText);
         }
-        const validatedDoc = validateExtractedDocument(parsed);
+        const validatedDoc = validateExtractedDocument(parsed, { solveSolutions });
 
         // Document is verified NON-EMPTY with real sections!
         extractedResult = validatedDoc;
@@ -1084,7 +1090,9 @@ export const createExtractionTask = (data) => {
     model: data.model || '',
     proxyUrl: data.proxyUrl || '',
     deepseekUrl: data.deepseekUrl || '',
-    solveSolutions: data.solveSolutions !== false,
+    customPrompt: data.customPrompt || '',
+    customDirectives: data.customDirectives || '',
+    solveSolutions: data.solveSolutions === true,
     status: 'pending',
     progressPercent: 0,
     progressMessage: 'En attente dans la file...',
