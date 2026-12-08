@@ -7,6 +7,7 @@ import {
   splitTextByFigureTokens,
   resolveFigureItem,
   hasFigureToken,
+  stripFigureTokens,
   getImageItemUrl,
   normalizeFigurePosition,
   isSideFigurePosition,
@@ -63,7 +64,11 @@ const renderNePdfFigure = (fig) => {
 
 const formatRichHtmlWithFigures = (raw, figMap, wrapBlockSide = true) => {
   if (!raw || typeof raw !== 'string') return '';
-  if (!hasFigureToken(raw) || !figMap || figMap.size === 0) return formatRichMathHtml(raw);
+  if (!hasFigureToken(raw)) return formatRichMathHtml(raw);
+  if (!figMap || figMap.size === 0) {
+    const cleaned = stripFigureTokens(raw);
+    return cleaned ? formatRichMathHtml(cleaned) : '';
+  }
   const part = partitionTextAndFiguresByPosition(raw, figMap);
   const topHtml = part.topFigs.map(f => renderNePdfFigure(f)).join('');
   const sideHtml = [...part.sideRightFigs, ...part.sideLeftFigs].map(f => renderNePdfFigure(f)).join('');
@@ -536,16 +541,17 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
       </div>
     `);
 
-    const renderNeQuestionBlockHtml = (blk, bIdx, asFlowItem = true) => {
+    const renderNeQuestionBlockHtml = (blk, bIdx, asFlowItem = true, textOverride = null, allowWrapSide = true) => {
       const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
       const ptsDisplay = blk.points ? escapeHtml(blk.points) : '&mdash;';
       const flowCls = asFlowItem ? ' class="ne-flow-item"' : '';
+      const qBodyText = textOverride !== null ? textOverride : blk.text;
       return `
         <div${flowCls}>
           <div class="ne-q-box">
             <div class="ne-q-points">${ptsDisplay}</div>
-            <div class="ne-q-content" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">
-              <div>${blk.number ? `<strong style="margin-right: 6px;">${escapeHtml(blk.number)}</strong>` : ''}${formatRichHtmlWithFigures(blk.text, figMap)}</div>
+            <div class="ne-q-content" dir="${isArabicStr(qBodyText) ? 'rtl' : 'ltr'}">
+              <div>${blk.number ? `<strong style="margin-right: 6px;">${escapeHtml(blk.number)}</strong>` : ''}${formatRichHtmlWithFigures(qBodyText, figMap, allowWrapSide)}</div>
             </div>
             ${showQR ? `<div class="ne-q-qr">${qrUrl ? `<img src="${qrUrl}" alt="QR" />` : ''}</div>` : ''}
           </div>
@@ -605,6 +611,28 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
           continue;
         }
         itemsHtml.push(`<div class="ne-flow-item" data-keep-with-next="true"><div class="ne-intro-p" dir="${isArabicStr(blk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(blk.text, figMap)}</div></div>`);
+        continue;
+      }
+
+      const qPart = (figMap.size > 0 && hasFigureToken(blk.text)) ? partitionTextAndFiguresByPosition(blk.text, figMap) : null;
+      const qSideFigs = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
+      if (qSideFigs.length > 0) {
+        const topHtml = qPart.topFigs.map(f => renderNePdfFigure(f)).join('');
+        const sideHtml = qSideFigs.map(f => renderNePdfFigure(f)).join('');
+        const groupInner = [
+          topHtml,
+          sideHtml,
+          renderNeQuestionBlockHtml(blk, bIdx, false, qPart.cleanedText, false),
+        ];
+        let endIdx = bIdx;
+        let qCount = 0;
+        while (endIdx + 1 < blocks.length && blocks[endIdx + 1].kind === 'question' && qCount < 2) {
+          endIdx += 1;
+          qCount += 1;
+          groupInner.push(renderNeQuestionBlockHtml(blocks[endIdx], endIdx, false));
+        }
+        itemsHtml.push(`<div class="ne-flow-item ne-side-group">${groupInner.join('\n')}<div class="ne-side-clearfix"></div></div>`);
+        bIdx = endIdx;
         continue;
       }
 

@@ -413,6 +413,11 @@ export const wrapStandaloneLatexCommands = (text) => {
 function autoWrapLatex(text) {
   if (!text) return '';
   if (text.includes('$')) return text;
+
+  // Never wrap figure or image shortcodes ([[FIG:N]], [FIG:N], [IMAGE:...]) as LaTeX math
+  if (/\[{1,2}\s*FIG\b|\[IMAGE:/i.test(text)) {
+    return text;
+  }
   
   // Don't auto-wrap if it's a markdown bullet point or contains markdown bold/italic
   if (/^\s*[\*\-+]\s+/.test(text) || text.includes('**') || /(?<!\*)\*[^*]+\*/.test(text)) {

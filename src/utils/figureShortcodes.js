@@ -2,8 +2,23 @@
 // Shared shortcode engine for placing section images anywhere inside text or solutions
 // using concise tokens like [[FIG:1]] (or optional [[FIG:1|40%|side_right]]).
 
-export const FIGURE_TOKEN_GLOBAL_RE = /\[\[\s*FIG\s*:\s*([^\]|\s]+)(?:\|([^\]]*))?\s*\]\]/gi;
-export const FIGURE_TOKEN_SINGLE_RE = /^\[\[\s*FIG\s*:\s*([^\]|\s]+)(?:\|([^\]]*))?\s*\]\]$/i;
+export const FIGURE_TOKEN_GLOBAL_RE = /\[{1,2}\s*FIG\s*(?::\s*([^\]|\s]+)|\s+(\d+))(?:\s*\|([^\]]*))?\s*\]{1,2}/gi;
+export const FIGURE_TOKEN_SINGLE_RE = /^\[{1,2}\s*FIG\s*(?::\s*([^\]|\s]+)|\s+(\d+))(?:\s*\|([^\]]*))?\s*\]{1,2}$/i;
+
+const DOLLAR_WRAPPED_FIG_RE = /\$\$?\s*(\[{1,2}\s*FIG\s*(?::|\s+)[^\]]+\]{1,2})\s*\$\$?/gi;
+
+export const unwrapMathAroundFigureTokens = (text = '') => {
+  if (!text || typeof text !== 'string') return '';
+  return text.replace(DOLLAR_WRAPPED_FIG_RE, '$1');
+};
+
+export const stripFigureTokens = (text = '') => {
+  if (!text || typeof text !== 'string') return '';
+  return unwrapMathAroundFigureTokens(text)
+    .replace(new RegExp(FIGURE_TOKEN_GLOBAL_RE.source, 'gi'), '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
 
 export const normalizeFigurePosition = (pos = '') => {
   const lower = String(pos || '').trim().toLowerCase();
@@ -64,14 +79,27 @@ const parseOptionalParams = (paramStr = '') => {
 
 export const getImageItemUrl = (item) => {
   if (!item || typeof item !== 'object') return '';
-  return String(item.url || item.src || item.dataUrl || item.imageUrl || item.image || '').trim();
+  return String(
+    item.url ||
+    item.src ||
+    item.dataUrl ||
+    item.imageUrl ||
+    item.image_url ||
+    item.image ||
+    item.uri ||
+    item.figure?.url ||
+    ''
+  ).trim();
 };
 
 /**
  * Returns normalized image entries for a section with stable figId & shortcode token.
  */
 export const getSectionImageEntries = (section) => {
-  const items = Array.isArray(section?.items) ? section.items : [];
+  const items = [
+    ...(Array.isArray(section?.items) ? section.items : []),
+    ...(Array.isArray(section?.images) ? section.images.map(img => (typeof img === 'string' ? { type: 'image', url: img } : { type: 'image', ...img })) : []),
+  ];
   const entries = [];
   let fallbackCounter = 0;
 
@@ -167,11 +195,13 @@ export const hasFigureToken = (text) => {
 
 export const isStandaloneFigureLine = (line) => {
   if (!line) return null;
-  const m = String(line).trim().match(FIGURE_TOKEN_SINGLE_RE);
+  const cleanedLine = unwrapMathAroundFigureTokens(String(line)).trim();
+  const m = cleanedLine.match(FIGURE_TOKEN_SINGLE_RE);
   if (!m) return null;
-  const { widthOverride, alignOverride, posOverride } = parseOptionalParams(m[2]);
+  const rawId = (m[1] || m[2] || '').trim();
+  const { widthOverride, alignOverride, posOverride } = parseOptionalParams(m[3]);
   return {
-    figId: m[1].trim(),
+    figId: rawId,
     widthOverride,
     alignOverride,
     posOverride,
@@ -184,7 +214,7 @@ export const isStandaloneFigureLine = (line) => {
  */
 export const splitTextByFigureTokens = (text) => {
   if (text === null || text === undefined) return [];
-  const str = String(text);
+  const str = unwrapMathAroundFigureTokens(String(text));
   const segments = [];
   const re = new RegExp(FIGURE_TOKEN_GLOBAL_RE.source, 'gi');
   let lastIndex = 0;
@@ -194,10 +224,11 @@ export const splitTextByFigureTokens = (text) => {
     if (match.index > lastIndex) {
       segments.push({ type: 'text', value: str.slice(lastIndex, match.index) });
     }
-    const { widthOverride, alignOverride, posOverride } = parseOptionalParams(match[2]);
+    const rawId = (match[1] || match[2] || '').trim();
+    const { widthOverride, alignOverride, posOverride } = parseOptionalParams(match[3]);
     segments.push({
       type: 'figure',
-      figId: match[1].trim(),
+      figId: rawId,
       widthOverride,
       alignOverride,
       posOverride,
@@ -225,7 +256,8 @@ export const getReferencedFigIds = (section) => {
     const re = new RegExp(FIGURE_TOKEN_GLOBAL_RE.source, 'gi');
     let m;
     while ((m = re.exec(String(str))) !== null) {
-      referenced.add(m[1].trim().toLowerCase());
+      const id = (m[1] || m[2] || '').trim().toLowerCase();
+      if (id) referenced.add(id);
     }
   };
 

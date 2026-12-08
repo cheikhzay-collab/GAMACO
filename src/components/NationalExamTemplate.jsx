@@ -9,6 +9,7 @@ import {
   splitTextByFigureTokens,
   resolveFigureItem,
   hasFigureToken,
+  stripFigureTokens,
   getImageItemUrl,
   normalizeFigurePosition,
   resolveSideFigureWidthPct,
@@ -72,8 +73,12 @@ const renderNeFigure = (fig, key) => {
 const renderNeRichText = (txt, figMap, wrapBlockSide = true) => {
   if (txt === null || txt === undefined) return null;
   const str = String(txt);
-  if (!hasFigureToken(str) || !figMap || figMap.size === 0) {
+  if (!hasFigureToken(str)) {
     return renderWithMath(str);
+  }
+  if (!figMap || figMap.size === 0) {
+    const cleanedOrphan = stripFigureTokens(str);
+    return cleanedOrphan ? renderWithMath(cleanedOrphan) : null;
   }
   const part = partitionTextAndFiguresByPosition(str, figMap);
   const hasTop = part.topFigs.length > 0;
@@ -467,17 +472,25 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                             );
                           }
 
+                          const qPart = (figMap.size > 0 && hasFigureToken(blk.text))
+                            ? partitionTextAndFiguresByPosition(blk.text, figMap)
+                            : null;
+                          const qSide = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
+                          if (qSide.length > 0) hasExSideFloat = true;
+                          const qDisplayText = qPart ? qPart.cleanedText : blk.text;
                           const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
                           return (
                             <React.Fragment key={bIdx}>
+                              {qPart && qPart.topFigs.map((f, i) => renderNeFigure(f, `q-top-${eIdx}-${bIdx}-${i}`))}
+                              {qSide.map((f, i) => renderNeFigure(f, `q-side-${eIdx}-${bIdx}-${i}`))}
                               <div className="ne-q-box">
                                 <div className="ne-q-points">
                                   {blk.points || '—'}
                                 </div>
-                                <div className="ne-q-content" dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}>
+                                <div className="ne-q-content" dir={isArabicStr(qDisplayText) ? 'rtl' : 'ltr'}>
                                   <div>
                                     {blk.number && <strong style={{ marginRight: '6px' }}>{blk.number}</strong>}
-                                    {renderNeRichText(blk.text, figMap)}
+                                    {renderNeRichText(qDisplayText, figMap, false)}
                                   </div>
                                 </div>
                                 <div className="ne-q-qr">

@@ -4,9 +4,9 @@
  */
 
 import {
+  FIGURE_TOKEN_GLOBAL_RE,
   getSectionImageEntries,
   getImageItemUrl,
-  getReferencedFigIds,
   isSideFigurePosition,
   isStandaloneFigureLine,
   normalizeFigurePosition,
@@ -730,6 +730,24 @@ export function formatNationalExamExerciseTitle(sec, idx = 0) {
  *   - { kind: 'question', number, points, text, solution }
  *   - { kind: 'table', cols, grid_items }
  */
+const NE_CUE_RE = /(?:(?:graphique|courbe[s]?|figure|rep[èe]re|sch[ée]ma|tableau)\s*(?:ci[- ]?(?:contre|dessous)|suivante?)|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل(?:\s*(?:جانبه|أسفله))?|المبيان(?:\s*(?:جانبه|أسفله))?)/i;
+const NE_SIDE_CUE_RE = /(?:ci[- ]?contre|جانبه)/i;
+
+function collectFigIdsFromStrings(strs = []) {
+  const ids = new Set();
+  const re = new RegExp(FIGURE_TOKEN_GLOBAL_RE.source, 'gi');
+  for (const s of strs) {
+    if (!s || typeof s !== 'string') continue;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      const id = (m[1] || m[2] || '').trim().toLowerCase();
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
 export function parseNationalExamExercise(sec, idx = 0) {
   const cleanTitle = formatNationalExamExerciseTitle(sec, idx);
   const points = sec.points ? `${sec.points} points` : '';
@@ -749,7 +767,6 @@ export function parseNationalExamExercise(sec, idx = 0) {
     align: e.item.align || 'center',
     position: e.item.position || '',
   })).filter(f => f.url);
-  const refFigIds = getReferencedFigIds(sec);
   const figIdByRawItemIdx = new Map(sectionImgEntries.map(e => [e.itemIdx, String(e.figId).toLowerCase()]));
   const figPosById = new Map(sectionFigures.map(f => [String(f.figId).toLowerCase(), normalizeFigurePosition(f.position)]));
 
@@ -762,6 +779,7 @@ export function parseNationalExamExercise(sec, idx = 0) {
 
   if (meaningfulNonTableItems.length > 0) {
     const textItemsOnly = nonTableItems.filter(it => typeof it === 'string' || (it && it.type !== 'image'));
+    let rawContentEmitted = false;
     // Check if rawContent is a distinct preamble/partial block NOT duplicated in nonTableItems
     if (rawContent && !isMeaninglessFragment(rawContent)) {
       const firstItemText = textItemsOnly.length > 0
@@ -776,12 +794,19 @@ export function parseNationalExamExercise(sec, idx = 0) {
       const isDuplicateDump = snippet.length >= 12 && normContent.includes(snippet);
       if (!isDuplicateDump) {
         blocks.push(...splitExerciseTextToBlocks(rawContent));
+        rawContentEmitted = true;
       }
     }
 
+    // Track ONLY figure tokens that are actually present in emitted text/items (never a discarded rawContent!)
+    const itemRefFigIds = collectFigIdsFromStrings([
+      ...(rawContentEmitted ? [rawContent] : []),
+      ...textItemsOnly.map(it => (typeof it === 'string' ? it : `${it?.text || ''} ${it?.question || ''} ${it?.content || ''}`)),
+      sec.solution || '',
+    ]);
+
     // Insert tables & images in their exact item order
     let tablesInjected = false;
-    const NE_CUE_EARLY_RE = /(?:graphique\s*(?:ci[- ]dessous|suivant)|courbe[s]?.*(?:ci[- ]dessous|rep[èe]re)|figure\s*(?:ci[- ]dessous|suivante)|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل|المبيان)/i;
     rawItems.forEach((it, itemIdx) => {
       if (it && (it.type === 'grid_items' || Array.isArray(it.grid_items))) {
         blocks.push({ kind: 'table', cols: it.cols || 4, grid_items: it.grid_items || [] });
@@ -791,7 +816,7 @@ export function parseNationalExamExercise(sec, idx = 0) {
 
       if (it && it.type === 'image') {
         const fid = figIdByRawItemIdx.get(itemIdx);
-        if (fid && refFigIds.has(fid)) {
+        if (fid && itemRefFigIds.has(fid)) {
           return;
         }
         const url = getImageItemUrl(it);
@@ -807,16 +832,19 @@ export function parseNationalExamExercise(sec, idx = 0) {
           const hasTextAfter = rawItems.slice(itemIdx + 1).some(nxt => typeof nxt === 'string' || (nxt && nxt.type !== 'image' && nxt.type !== 'table' && nxt.type !== 'grid_items'));
           const prevBlk = blocks[blocks.length - 1];
           const isSide = isSideFigurePosition(imgBlock.position);
+          // When image was appended after text/questions (e.g. at end of sec.items), anchor to its cue paragraph (e.g. "Partie I : Le graphique ci-contre...")
+          if (!hasTextAfter) {
+            const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_RE.test(b.text || ''));
+            if (cueIdx !== -1) {
+              const effSide = isSide || NE_SIDE_CUE_RE.test(blocks[cueIdx].text || '');
+              if (effSide && !isSide) imgBlock.position = 'side_right';
+              blocks.splice(effSide ? cueIdx : cueIdx + 1, 0, imgBlock);
+              return;
+            }
+          }
           if (isSide && prevBlk && (prevBlk.kind === 'text' || prevBlk.kind === 'question')) {
             blocks.splice(blocks.length - 1, 0, imgBlock);
             return;
-          }
-          if (!hasTextAfter && (!prevBlk || !NE_CUE_EARLY_RE.test(prevBlk.text || ''))) {
-            const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_EARLY_RE.test(b.text || ''));
-            if (cueIdx !== -1) {
-              blocks.splice(isSide ? cueIdx : cueIdx + 1, 0, imgBlock);
-              return;
-            }
           }
           blocks.push(imgBlock);
         }
@@ -849,17 +877,22 @@ export function parseNationalExamExercise(sec, idx = 0) {
     tableItems.forEach(t => blocks.push({ kind: 'table', cols: t.cols || 4, grid_items: t.grid_items || [] }));
   }
 
-  // Ensure any unreferenced/unemitted section figures appear in their matching visual-cue spot
-  // Also merge standalone side-positioned [[FIG:...]] text blocks into their preceding text block
+  // Merge standalone side-positioned [[FIG:...]] blocks into their immediately preceding text or question block
+  // (also promote trailing standalone [[FIG:...]] to side_right when preceded by a "ci-contre" / "جانبه" cue)
   for (let bIdx = blocks.length - 1; bIdx >= 1; bIdx--) {
-    if (blocks[bIdx].kind === 'text' && blocks[bIdx - 1].kind === 'text') {
+    if (blocks[bIdx].kind === 'text' && (blocks[bIdx - 1].kind === 'text' || blocks[bIdx - 1].kind === 'question')) {
       const standalone = isStandaloneFigureLine(blocks[bIdx].text);
       if (standalone) {
-        const effPos = standalone.posOverride || figPosById.get(standalone.figId.toLowerCase()) || '';
-        if (isSideFigurePosition(effPos)) {
+        const storedPos = figPosById.get(standalone.figId.toLowerCase()) || '';
+        const effPos = standalone.posOverride || storedPos;
+        const prevHasSideCue = NE_SIDE_CUE_RE.test(blocks[bIdx - 1].text || '');
+        if (isSideFigurePosition(effPos) || (!effPos && prevHasSideCue)) {
+          const tokenToMerge = (!effPos && prevHasSideCue)
+            ? `[[FIG:${standalone.figId}|side_right]]`
+            : standalone.rawToken;
           blocks[bIdx - 1] = {
             ...blocks[bIdx - 1],
-            text: `${blocks[bIdx - 1].text}\n${standalone.rawToken}`,
+            text: `${blocks[bIdx - 1].text}\n${tokenToMerge}`,
           };
           blocks.splice(bIdx, 1);
         }
@@ -868,11 +901,14 @@ export function parseNationalExamExercise(sec, idx = 0) {
   }
 
   const emittedUrls = new Set(blocks.filter(b => b.kind === 'image' && b.url).map(b => b.url));
-  const NE_CUE_RE = /(?:graphique\s*(?:ci[- ]dessous|suivant)|courbe[s]?.*(?:ci[- ]dessous|rep[èe]re)|figure\s*(?:ci[- ]dessous|suivante)|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل|المبيان)/i;
+  const blocksRefFigIds = collectFigIdsFromStrings([
+    ...blocks.map(b => b.text || ''),
+    sec.solution || '',
+  ]);
 
   sectionFigures.forEach((fig) => {
     if (!fig.url || emittedUrls.has(fig.url)) return;
-    if (fig.figId && refFigIds.has(fig.figId.toLowerCase())) return;
+    if (fig.figId && blocksRefFigIds.has(fig.figId.toLowerCase())) return;
     const imgBlock = {
       kind: 'image',
       url: fig.url,
@@ -889,7 +925,9 @@ export function parseNationalExamExercise(sec, idx = 0) {
     }
     const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_RE.test(b.text || ''));
     if (cueIdx !== -1) {
-      blocks.splice(isSideFigurePosition(normPos) ? cueIdx : cueIdx + 1, 0, imgBlock);
+      const effSide = isSideFigurePosition(normPos) || (!normPos && NE_SIDE_CUE_RE.test(blocks[cueIdx].text || ''));
+      if (effSide && !normPos) imgBlock.position = 'side_right';
+      blocks.splice(effSide ? cueIdx : cueIdx + 1, 0, imgBlock);
     } else if (isSideFigurePosition(normPos)) {
       blocks.unshift(imgBlock);
     } else {
