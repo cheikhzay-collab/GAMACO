@@ -16,12 +16,6 @@ import {
 } from './courseHelpers';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
-import {
-  splitTextByFigureTokens,
-  resolveFigureItem,
-  hasFigureToken,
-  resolveSideFigureWidthPct,
-} from './figureShortcodes';
 
 function esc(str) {
   return String(str ?? '')
@@ -45,20 +39,10 @@ function renderLatexPiece(latex, displayMode = false) {
 }
 
 /**
- * Renders mixed text + $$display$$ + $inline$ + **bold** + [[FIG:N]] safely to HTML with KaTeX.
+ * Renders mixed text + $$display$$ + $inline$ + **bold** safely to HTML with KaTeX.
  */
-function renderCourseHtmlText(rawText, figureMap = null, isArabic = false) {
+function renderCourseHtmlText(rawText) {
   if (!rawText) return '';
-  if (figureMap && figureMap.size > 0 && hasFigureToken(String(rawText))) {
-    const segs = splitTextByFigureTokens(String(rawText));
-    return segs.map((seg) => {
-      if (seg.type === 'figure') {
-        const fig = resolveFigureItem(figureMap, seg);
-        return fig && fig.url ? renderRichItemHtml(fig, isArabic) : '';
-      }
-      return seg.value ? renderCourseHtmlText(seg.value, null, isArabic) : '';
-    }).join('');
-  }
   const text = ensureMathDelimiters(String(rawText));
 
   // Tokenize $$...$$, \[...\], $...$, \(...\)
@@ -70,7 +54,7 @@ function renderCourseHtmlText(rawText, figureMap = null, isArabic = false) {
   const formatPlain = (plain) => {
     let s = esc(plain);
     // Bold **...**
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="course-bold">$1</strong>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     // Line breaks
     s = s.replace(/\n/g, '<br/>');
     return s;
@@ -99,20 +83,6 @@ function renderCourseHtmlText(rawText, figureMap = null, isArabic = false) {
   return out;
 }
 
-function renderTableCellHtml(cell, isVariationTable = false) {
-  const s = String(cell ?? '').trim();
-  if (!s) return '';
-  if (s === '||' || s === '\\parallel' || s === '\\Vert' || s === '|') {
-    return '<span class="var-double-bar">||</span>';
-  }
-  if ((isVariationTable || /\\nearrow|\\searrow/.test(s)) && !s.includes('$')) {
-    if (/\\(?:nearrow|searrow|infty|frac|dfrac|sqrt|alpha|beta|pi)|[\^_]/.test(s)) {
-      return renderLatexPiece(s, false);
-    }
-  }
-  return renderCourseHtmlText(s);
-}
-
 function renderRichItemHtml(item, isArabic) {
   if (!item) return '';
   if (item.type === 'image') {
@@ -132,15 +102,14 @@ function renderRichItemHtml(item, isArabic) {
     const tbl = item.table;
     const headers = Array.isArray(tbl.headers) ? tbl.headers : [];
     const rows = Array.isArray(tbl.rows) ? tbl.rows : [];
-    const isVar = Boolean(tbl.isVariationTable);
     if (headers.length === 0 && rows.length === 0) return '';
     return `
       <div class="course-table-wrap">
         ${item.title ? `<div class="course-table-title">${renderCourseHtmlText(item.title)}</div>` : ''}
-        <table class="course-table ${isVar ? 'is-variation-table' : ''}" dir="${isArabic ? 'rtl' : 'ltr'}">
-          ${headers.length ? `<thead><tr>${headers.map(h => `<th>${renderTableCellHtml(h, isVar)}</th>`).join('')}</tr></thead>` : ''}
+        <table class="course-table" dir="${isArabic ? 'rtl' : 'ltr'}">
+          ${headers.length ? `<thead><tr>${headers.map(h => `<th>${renderCourseHtmlText(h)}</th>`).join('')}</tr></thead>` : ''}
           <tbody>
-            ${rows.map(r => `<tr>${(Array.isArray(r) ? r : [r]).map(c => `<td>${renderTableCellHtml(c, isVar)}</td>`).join('')}</tr>`).join('')}
+            ${rows.map(r => `<tr>${(Array.isArray(r) ? r : [r]).map(c => `<td>${renderCourseHtmlText(c)}</td>`).join('')}</tr>`).join('')}
           </tbody>
         </table>
       </div>`;
@@ -162,60 +131,17 @@ function renderRichItemHtml(item, isArabic) {
     return `
       <div class="course-grid-items">
         ${item.items.map(gi => {
-      const txt = typeof gi === 'string' ? gi : (gi?.text || '');
-      return `<div class="course-grid-cell"><span class="course-bullet-dot">▪</span><div>${renderCourseHtmlText(txt)}</div></div>`;
-    }).join('')}
+          const txt = typeof gi === 'string' ? gi : (gi?.text || '');
+          return `<div class="course-grid-cell"><span class="course-bullet-dot">▪</span><div>${renderCourseHtmlText(txt)}</div></div>`;
+        }).join('')}
       </div>`;
   }
 
   return '';
 }
 
-function renderSideFigurePdfHtml(fig) {
-  if (!fig || !fig.url) return '';
-  const wPct = resolveSideFigureWidthPct(fig.width_pct);
-  const isRedundantAlt = !fig.alt || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(fig.alt.trim());
-  return `
-    <figure class="course-side-fig" style="flex:0 0 ${wPct}%; max-width:${wPct}%;">
-      <img src="${esc(fig.url)}" alt="${esc(fig.alt || 'Figure')}" />
-      ${!isRedundantAlt ? `<figcaption>${renderCourseHtmlText(fig.alt)}</figcaption>` : ''}
-    </figure>`;
-}
-
-function renderSectionBodyWithFiguresHtml(sec, isArabic) {
-  const { meta, bodyBlocks, figureMap, topImages = [], sideLeftImages = [], sideRightImages = [], beforeItems = [], afterItems = [] } = sec;
-
-  const blocksHtml = (bodyBlocks || []).map(blk => {
-    if (blk.type === 'table' && blk.table) {
-      return renderRichItemHtml({ type: 'table', table: blk.table, title: blk.title || '' }, isArabic);
-    }
-    if (blk.type === 'bullet') {
-      return `<div class="course-bullet-row"><span class="course-bullet-dot" style="color:${meta.accent};">•</span><div class="course-bullet-text">${renderCourseHtmlText(blk.text, figureMap, isArabic)}</div></div>`;
-    }
-    if (blk.type === 'highlight_box') {
-      return `<div class="course-inline-highlight">${renderCourseHtmlText(blk.text, figureMap, isArabic)}</div>`;
-    }
-    return `<p class="course-para">${renderCourseHtmlText(blk.text, figureMap, isArabic)}</p>`;
-  }).join('');
-
-  const topHtml = topImages.map(img => renderRichItemHtml(img, isArabic)).join('');
-  const beforeHtml = beforeItems.map(it => renderRichItemHtml(it, isArabic)).join('');
-  const afterHtml = afterItems.map(it => renderRichItemHtml(it, isArabic)).join('');
-
-  const hasSide = sideLeftImages.length > 0 || sideRightImages.length > 0;
-  const contentFlowHtml = hasSide
-    ? `<div class="course-side-wrap">
-         ${sideLeftImages.map(renderSideFigurePdfHtml).join('')}
-         <div class="course-side-text">${blocksHtml}</div>
-         ${sideRightImages.map(renderSideFigurePdfHtml).join('')}
-       </div>`
-    : blocksHtml;
-
-  return `${topHtml}${beforeHtml}${contentFlowHtml}${afterHtml}`;
-}
-
 function renderSectionBlockHtml(sec, isArabic, counters) {
-  const { kind, meta, title, accentText, bodyBlocks, solution } = sec;
+  const { kind, meta, title, accentText, bodyBlocks, beforeItems, afterItems, solution } = sec;
 
   // Auto-increment clean academic numbering per block type
   let numTag = '';
@@ -226,16 +152,24 @@ function renderSectionBlockHtml(sec, isArabic, counters) {
   else if (kind === 'methode') { counters.meth++; numTag = `${counters.meth}`; }
   else if (kind === 'example') { counters.ex++; numTag = `${counters.ex}`; }
   else if (kind === 'activity') { counters.act++; numTag = `${counters.act}`; }
-  else if (kind === 'application' || kind === 'exercise') { counters.exo++; numTag = `${counters.exo}`; }
+  else if (kind === 'exercise') { counters.exo++; numTag = `${counters.exo}`; }
 
   const kindLabel = isArabic ? meta.labelAr : meta.labelFr;
   const fullLabel = numTag ? `${kindLabel} ${numTag}` : kindLabel;
   const isKeyRevisionItem = meta.isKeyBox || kind === 'content';
-  const isPracticeItem = ['activity', 'application', 'exercise', 'example'].includes(kind);
-  const filterClass = isKeyRevisionItem ? 'is-key-block' : (isPracticeItem ? 'is-practice-block is-extra-block' : 'is-extra-block');
-  const variant = meta.styleVariant || 'tcolorbox';
 
-  const bodySectionHtml = renderSectionBodyWithFiguresHtml(sec, isArabic);
+  const bodyHtml = bodyBlocks.map(blk => {
+    if (blk.type === 'bullet') {
+      return `<div class="course-bullet-row"><span class="course-bullet-dot" style="color:${meta.accent};">•</span><div class="course-bullet-text">${renderCourseHtmlText(blk.text)}</div></div>`;
+    }
+    if (blk.type === 'highlight_box') {
+      return `<div class="course-inline-highlight">${renderCourseHtmlText(blk.text)}</div>`;
+    }
+    return `<p class="course-para">${renderCourseHtmlText(blk.text)}</p>`;
+  }).join('');
+
+  const beforeHtml = beforeItems.map(it => renderRichItemHtml(it, isArabic)).join('');
+  const afterHtml = afterItems.map(it => renderRichItemHtml(it, isArabic)).join('');
 
   const customStyle = [
     sec.fontSize ? `font-size:${sec.fontSize};` : '',
@@ -251,79 +185,57 @@ function renderSectionBlockHtml(sec, isArabic, counters) {
     <div class="course-solution-block">
       <div class="course-solution-header">${solutionTitle}</div>
       <div class="course-solution-body">
-        ${solution.split(/\n/).filter(l => l.trim()).map(l => `<p class="course-para">${renderCourseHtmlText(l.trim(), sec.figureMap, isArabic)}</p>`).join('')}
+        ${solution.split(/\n/).filter(l => l.trim()).map(l => `<p class="course-para">${renderCourseHtmlText(l.trim())}</p>`).join('')}
         ${(kind === 'theorem' || kind === 'property' || kind === 'corollary') ? '<div class="qed-square">□</div>' : ''}
       </div>
     </div>` : '';
 
-  const writingLinesHtml = (kind === 'application' || kind === 'exercise' || kind === 'activity')
-    ? `<div class="course-dotted-lines" aria-hidden="true">${'<div class="course-dotted-line"></div>'.repeat(4)}</div>`
-    : '';
-
-  const compactClass = (bodyBlocks || []).length <= 6 && !solution ? 'is-compact-block' : '';
-
-  // Variant 1: Proof (Démonstration)
-  if (variant === 'proof') {
+  // Special clean rendering for `demonstration`
+  if (kind === 'demonstration') {
     return `
-      <section class="course-block course-block-demo ${filterClass} ${compactClass}" style="${customStyle}">
+      <section class="course-block course-block-demo ${isKeyRevisionItem ? 'is-key-block' : 'is-extra-block'}" style="${customStyle}">
         <div class="course-demo-header">
           <span class="course-demo-label">${esc(fullLabel)}</span>
           ${title ? `<span class="course-block-subtitle">— ${renderCourseHtmlText(title)}</span>` : ''}
         </div>
         <div class="course-demo-body">
-          ${bodySectionHtml}
+          ${beforeHtml}
+          ${bodyHtml}
+          ${afterHtml}
           <div class="qed-square">□</div>
         </div>
       </section>`;
   }
 
-  // Variant 2: Plain prose paragraph (`content`)
-  if (variant === 'prose') {
+  // Plain prose paragraph (`content`)
+  if (kind === 'content') {
     return `
-      <section class="course-block course-block-prose ${filterClass}" style="${customStyle}">
+      <section class="course-block course-block-prose is-key-block" style="${customStyle}">
         ${title ? `<h3 class="course-sub-heading">${renderCourseHtmlText(title)}</h3>` : ''}
         ${accentText ? `<div class="course-accent-note">${renderCourseHtmlText(accentText)}</div>` : ''}
-        ${bodySectionHtml}
+        ${beforeHtml}
+        ${bodyHtml}
+        ${afterHtml}
         ${solutionHtml}
       </section>`;
   }
 
-  // Variant 3: Lightweight Open Editorial Block (`example`, `remark`) — avoids Box Fatigue
-  if (variant === 'open') {
-    return `
-      <section
-        class="course-block course-open-block kind-${kind} ${filterClass} ${compactClass}"
-        style="--box-accent:${meta.accent}; --box-bg:${meta.bgLight}; --badge-bg:${meta.badgeBg}; --badge-color:${meta.badgeColor}; ${customStyle}"
-      >
-        <div class="course-open-head">
-          <span class="tcolorbox-tag">${esc(fullLabel)}</span>
-          ${title ? `<span class="tcolorbox-title">${renderCourseHtmlText(title)}</span>` : ''}
-        </div>
-        ${accentText ? `<div class="course-accent-note">${renderCourseHtmlText(accentText)}</div>` : ''}
-        <div class="course-open-body">
-          ${bodySectionHtml}
-          ${solutionHtml}
-        </div>
-      </section>`;
-  }
-
-  // Variant 4: Framed Academic tcolorbox (`definition`, `theorem`, `property`, `corollary`, `methode`, `retenir`)
-  // or Crisp White Practice Card (`activity`, `application`, `exercise`)
-  const frameClass = variant === 'card' ? 'course-practice-card' : 'course-tcolorbox';
+  // Academic tcolorbox-style frames (`definition`, `theorem`, `property`, `corollary`, `methode`, `example`, `remark`, `activity`, `exercise`)
   return `
     <section
-      class="course-block ${frameClass} kind-${kind} ${filterClass} ${compactClass}"
+      class="course-block course-tcolorbox kind-${kind} ${meta.isKeyBox ? 'is-key-block' : 'is-extra-block'}"
       style="--box-accent:${meta.accent}; --box-bg:${meta.bgLight}; --box-border:${meta.borderLight}; --badge-bg:${meta.badgeBg}; --badge-color:${meta.badgeColor}; ${customStyle}"
     >
       <div class="tcolorbox-head">
         <span class="tcolorbox-tag">${esc(fullLabel)}</span>
         ${title ? `<span class="tcolorbox-title">${renderCourseHtmlText(title)}</span>` : ''}
-        ${sec.points && (kind === 'exercise' || kind === 'application') ? `<span class="tcolorbox-pts">${esc(sec.points)} pts</span>` : ''}
+        ${sec.points && kind === 'exercise' ? `<span class="tcolorbox-pts">${esc(sec.points)} pts</span>` : ''}
       </div>
       <div class="tcolorbox-body">
         ${accentText ? `<div class="course-accent-note">${renderCourseHtmlText(accentText)}</div>` : ''}
-        ${bodySectionHtml}
-        ${writingLinesHtml}
+        ${beforeHtml}
+        ${bodyHtml}
+        ${afterHtml}
         ${solutionHtml}
       </div>
     </section>`;
@@ -335,8 +247,6 @@ function renderSectionBlockHtml(sec, isArabic, counters) {
 export function generateCoursePDFHtml(lesson, options = {}) {
   const showSolutions = options.showSolutions !== false;
   const initialCols = options.columnsCount === 2 ? 2 : 1; // Strict 1-column textbook default!
-  const initialFilter = options.initialFilter || 'all';
-  const ecoMode = Boolean(options.ecoMode);
   const meta = getCourseMeta(lesson, options);
   const { isArabic, dir } = meta;
 
@@ -500,43 +410,38 @@ body {
   .paper-sheet { margin: 0 !important; padding: 0 !important; box-shadow: none !important; max-width: none !important; }
 }
 
-/* PAGE 1 ACADEMIC CHAPTER MASTHEAD (Crisp Textbook Header — Low Ink, High Prestige) */
+/* PAGE 1 ACADEMIC CHAPTER MASTHEAD */
 .course-masthead {
-  border: 1px solid #cbd5e1;
-  border-top: 4px solid #0f294a;
+  border: 1.5px solid #0f294a;
   border-radius: 8px;
   overflow: hidden;
   margin-bottom: 0.9rem;
-  background: #ffffff;
   break-inside: avoid;
 }
 .masthead-top {
-  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-  color: #0f294a;
-  padding: 0.85rem 1.2rem 0.9rem;
+  background: linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%);
+  color: #ffffff;
+  padding: 0.85rem 1.2rem 0.95rem;
   position: relative;
 }
 .masthead-top::after {
   content: "";
-  position: absolute; bottom: 0; left: 0; right: 0; height: 2.5px;
+  position: absolute; bottom: 0; left: 0; right: 0; height: 3px;
   background: linear-gradient(90deg, #d97706, #fbbf24, #d97706);
 }
 .masthead-eyebrow {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem;
   font-family: 'Inter', 'Cairo', sans-serif;
-  font-size: 7.8pt; font-weight: 800; letter-spacing: 0.04em;
-  color: #1e3a8a; text-transform: uppercase; margin-bottom: 0.35rem;
+  font-size: 7.8pt; font-weight: 700; letter-spacing: 0.04em;
+  color: #bfdbfe; text-transform: uppercase; margin-bottom: 0.35rem;
 }
 .masthead-chapter-pill {
-  background: #0f294a; color: #fde68a; padding: 1px 10px; border-radius: 99px; font-weight: 800;
+  background: rgba(251, 191, 36, 0.2); border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a; padding: 1px 8px; border-radius: 99px; font-weight: 800;
 }
 .masthead-title {
-  font-size: 16pt; font-weight: 900; line-height: 1.25; color: #0f294a;
+  font-size: 16pt; font-weight: 900; line-height: 1.25; color: #ffffff;
   letter-spacing: -0.01em;
-}
-.course-bold {
-  font-weight: 700;
-  font-size: 1.06em;
 }
 .masthead-meta-bar {
   background: #f8fafc;
@@ -617,11 +522,10 @@ body {
   font-size: 11.4pt; font-weight: 900; color: #0f294a; line-height: 1.3;
 }
 
-/* LATEX TCOLORBOX & VISUAL HIERARCHY BLOCKS */
-.course-block { margin-bottom: 0.68rem; break-inside: auto; orphans: 3; widows: 3; }
-.course-block.is-compact-block { break-inside: avoid; }
+/* LATEX TCOLORBOX ACADEMIC BLOCKS */
+.course-block { margin-bottom: 0.65rem; break-inside: auto; }
 
-.course-tcolorbox, .course-practice-card {
+.course-tcolorbox {
   border: 1px solid var(--box-border);
   border-inline-start: 4px solid var(--box-accent);
   border-radius: 6px;
@@ -629,24 +533,11 @@ body {
   overflow: hidden;
   break-inside: avoid-column;
 }
-.course-practice-card { background: #ffffff; }
-.course-open-block {
-  border-inline-start: 3px solid var(--box-accent);
-  background: var(--box-bg);
-  padding: 0.25rem 0.75rem;
-  margin: 0.45rem 0 0.7rem;
-  border-radius: 0 5px 5px 0;
-}
-.course-open-head {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem;
-  margin-bottom: 0.22rem; break-after: avoid; page-break-after: avoid;
-}
-.course-open-body { padding-top: 0.1rem; }
 .tcolorbox-head {
   padding: 0.32rem 0.7rem;
   display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem;
   border-bottom: 1px solid var(--box-border);
-  background: rgba(255,255,255,0.68);
+  background: rgba(255,255,255,0.65);
   break-after: avoid; page-break-after: avoid;
 }
 .tcolorbox-tag {
@@ -735,17 +626,7 @@ body {
   unicode-bidi: isolate;
 }
 
-/* FIGURES (INCLUDING SIDE-BY-SIDE) & TABLES */
-.course-side-wrap {
-  display: flex; align-items: flex-start; gap: 0.85rem; margin: 0.25rem 0;
-}
-.course-side-text { flex: 1; min-width: 0; }
-.course-side-fig {
-  margin: 0; padding: 4px; background: #fff; border: 1px solid #cbd5e1; border-radius: 5px; break-inside: avoid;
-}
-.course-side-fig img { width: 100%; height: auto; display: block; border-radius: 3px; }
-.course-side-fig figcaption { font-size: 7.4pt; color: #64748b; margin-top: 3px; text-align: center; font-style: italic; }
-
+/* FIGURES & TABLES */
 .course-figure { margin: 0.55rem 0; break-inside: avoid; }
 .course-figure-inner { display: inline-block; padding: 5px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; }
 .course-figure-inner img { width: 100%; height: auto; display: block; border-radius: 4px; }
@@ -756,8 +637,6 @@ body {
 .course-table { width: 100%; border-collapse: collapse; font-size: 8.6pt; }
 .course-table th { background: #eff6ff; color: #0f294a; font-weight: 800; border: 1px solid #94a3b8; padding: 0.35rem 0.55rem; text-align: center; }
 .course-table td { border: 1px solid #cbd5e1; padding: 0.35rem 0.55rem; text-align: center; }
-.course-table.is-variation-table td { padding: 0.42rem 0.55rem; font-weight: 600; }
-.var-double-bar { color: #dc2626; font-weight: 900; letter-spacing: 1px; }
 
 .course-notation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem; margin: 0.4rem 0; }
 .course-notation-col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.45rem 0.65rem; }
@@ -765,39 +644,13 @@ body {
 .course-grid-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.85rem; margin: 0.35rem 0; }
 .course-grid-cell { display: flex; align-items: baseline; gap: 0.35rem; }
 
-/* STUDENT WRITING LINES (OPTIONAL IN STUDENT HANDOUT MODE) */
-.course-dotted-lines { display: none; margin-top: 0.45rem; }
-body.hide-solutions.show-writing-lines .course-dotted-lines { display: block; }
-.course-dotted-line { height: 22px; border-bottom: 1.1px dotted #94a3b8; width: 100%; }
-
 /* TOGGLE STATES */
 body.hide-solutions .course-solution-block,
 body.hide-solutions .course-block-demo { display: none !important; }
 body.revision-only .is-extra-block { display: none !important; }
-body.practice-only .course-block:not(.is-practice-block) { display: none !important; }
-
-/* ECO INK-SAVING BLACK & WHITE PRINT MODE */
-body.eco-bw .course-masthead { border-color: #000 !important; border-top-color: #000 !important; }
-body.eco-bw .masthead-top { background: #fff !important; color: #000 !important; }
-body.eco-bw .masthead-top::after { background: #000 !important; height: 1.5px !important; }
-body.eco-bw .masthead-eyebrow, body.eco-bw .masthead-title { color: #000 !important; }
-body.eco-bw .masthead-chapter-pill { background: #fff !important; color: #000 !important; border: 1px solid #000 !important; }
-body.eco-bw .course-chapter-ribbon { border-bottom-color: #000 !important; }
-body.eco-bw .chapter-roman { background: #1e293b !important; }
-body.eco-bw .course-chapter-title { color: #000 !important; }
-body.eco-bw .course-tcolorbox, body.eco-bw .course-practice-card {
-  background: #fff !important; border-color: #475569 !important; border-inline-start-color: #000 !important;
-}
-body.eco-bw .tcolorbox-head { background: #f8fafc !important; border-bottom-color: #94a3b8 !important; }
-body.eco-bw .tcolorbox-tag { background: #f1f5f9 !important; color: #0f172a !important; border: 1px solid #94a3b8; }
-body.eco-bw .course-open-block { background: #fff !important; border-inline-start-color: #000 !important; }
-body.eco-bw .course-solution-block { background: #fff !important; border-top-color: #000 !important; }
-body.eco-bw .course-solution-header, body.eco-bw .course-solution-body { color: #000 !important; }
-body.eco-bw .course-table th { background: #f1f5f9 !important; color: #000 !important; }
-body.eco-bw .var-double-bar { color: #000 !important; }
 </style>
 </head>
-<body class="${showSolutions ? '' : 'hide-solutions'} ${initialFilter === 'essential' ? 'revision-only' : (initialFilter === 'practice' ? 'practice-only' : '')} ${ecoMode ? 'eco-bw' : ''}">
+<body class="${showSolutions ? '' : 'hide-solutions'}">
 
 <div class="print-bar">
   <div style="font-weight:800; color:#93c5fd;">
@@ -809,18 +662,12 @@ body.eco-bw .var-double-bar { color: #000 !important; }
       <button id="btnCol2" class="bar-btn ${initialCols === 2 ? 'active' : ''}" onclick="setCols(2)">2 ${isArabic ? 'عمودين' : 'Cols'}</button>
     </div>
     <div class="bar-group">
-      <button id="btnColorMode" class="bar-btn ${!ecoMode ? 'active' : ''}" onclick="setEcoMode(false)">${isArabic ? 'ملوّن' : 'Couleur'}</button>
-      <button id="btnEcoMode" class="bar-btn ${ecoMode ? 'active' : ''}" onclick="setEcoMode(true)">${isArabic ? 'اقتصادي N&B' : 'Éco N&B'}</button>
+      <button id="btnModeFull" class="bar-btn active" onclick="setRevisionMode(false)">${isArabic ? 'الدرس كاملاً' : 'Cours complet'}</button>
+      <button id="btnModeRev" class="bar-btn" onclick="setRevisionMode(true)">${isArabic ? 'ملخص القوانين' : 'Essentiel'}</button>
     </div>
     <div class="bar-group">
-      <button id="btnModeFull" class="bar-btn ${initialFilter === 'all' ? 'active' : ''}" onclick="setContentFilter('all')">${isArabic ? 'الدرس كاملاً' : 'Cours complet'}</button>
-      <button id="btnModeRev" class="bar-btn ${initialFilter === 'essential' ? 'active' : ''}" onclick="setContentFilter('essential')">${isArabic ? 'ملخص القوانين' : 'Essentiel'}</button>
-      <button id="btnModePrac" class="bar-btn ${initialFilter === 'practice' ? 'active' : ''}" onclick="setContentFilter('practice')">${isArabic ? 'التطبيقات' : 'Applications'}</button>
-    </div>
-    <div class="bar-group">
-      <button id="btnSolOn" class="bar-btn ${showSolutions ? 'active' : ''}" onclick="setSolutions(true)">${isArabic ? 'مع الحلول' : 'Avec corrigés'}</button>
+      <button id="btnSolOn" class="bar-btn ${showSolutions ? 'active' : ''}" onclick="setSolutions(true)">${isArabic ? 'مع الحلول والبراهين' : 'Avec corrigés'}</button>
       <button id="btnSolOff" class="bar-btn ${!showSolutions ? 'active' : ''}" onclick="setSolutions(false)">${isArabic ? 'بدون حلول' : 'Sans'}</button>
-      <button id="btnLines" class="bar-btn" onclick="toggleWritingLines()" title="${isArabic ? 'إضافة أسطر منقطة للإجابة في نسخة التلميذ (بدون حلول)' : 'Lignes pointillées en mode Sans corrigés'}">${isArabic ? 'أسطر للإجابة' : 'Lignes'}</button>
     </div>
     <div class="bar-group">
       <button class="bar-btn" onclick="stepFont(-0.5)">A−</button>
@@ -890,26 +737,11 @@ function setSolutions(on) {
 }
 var _docTitleFull = ${JSON.stringify(docTitleFull).replace(/<\/script>/gi, '<\\/script>')};
 var _docTitleRev = ${JSON.stringify(docTitleRev).replace(/<\/script>/gi, '<\\/script>')};
-function setContentFilter(mode) {
-  document.body.classList.toggle('revision-only', mode === 'essential');
-  document.body.classList.toggle('practice-only', mode === 'practice');
-  document.title = mode === 'essential' ? _docTitleRev : _docTitleFull;
-  document.getElementById('btnModeFull').classList.toggle('active', mode === 'all');
-  document.getElementById('btnModeRev').classList.toggle('active', mode === 'essential');
-  document.getElementById('btnModePrac').classList.toggle('active', mode === 'practice');
-}
-function setEcoMode(eco) {
-  document.body.classList.toggle('eco-bw', eco);
-  document.getElementById('btnColorMode').classList.toggle('active', !eco);
-  document.getElementById('btnEcoMode').classList.toggle('active', eco);
-}
-function toggleWritingLines() {
-  var next = !document.body.classList.contains('show-writing-lines');
-  document.body.classList.toggle('show-writing-lines', next);
-  document.getElementById('btnLines').classList.toggle('active', next);
-  if (next && !document.body.classList.contains('hide-solutions')) {
-    setSolutions(false);
-  }
+function setRevisionMode(rev) {
+  document.body.classList.toggle('revision-only', rev);
+  document.title = rev ? _docTitleRev : _docTitleFull;
+  document.getElementById('btnModeFull').classList.toggle('active', !rev);
+  document.getElementById('btnModeRev').classList.toggle('active', rev);
 }
 function stepFont(delta) {
   _fontPt = Math.max(8, Math.min(13, Math.round((_fontPt + delta) * 10) / 10));

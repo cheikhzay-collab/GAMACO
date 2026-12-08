@@ -6,7 +6,7 @@
 import { useState, useMemo } from 'react';
 import {
   Printer, Eye, EyeOff, BookOpen, Star, List, CheckCircle2,
-  ChevronDown, ChevronRight, Sparkles, Loader2, Edit3, Minus, Plus, Compass
+  ChevronDown, ChevronRight, Sparkles, Loader2, Edit3, Minus, Plus
 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
 import SmartTableRenderer from './SmartTableRenderer';
@@ -16,40 +16,9 @@ import {
   buildCourseOutline,
 } from '../utils/courseHelpers';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
-import {
-  splitTextByFigureTokens,
-  resolveFigureItem,
-  hasFigureToken,
-  resolveSideFigureWidthPct,
-} from '../utils/figureShortcodes';
 
-function CourseParagraph({ text, isArabic, figureMap = null }) {
+function CourseParagraph({ text, isArabic }) {
   if (!text) return null;
-  if (figureMap && figureMap.size > 0 && hasFigureToken(text)) {
-    const segs = splitTextByFigureTokens(text);
-    return (
-      <div
-        style={{
-          marginBottom: '0.35rem',
-          lineHeight: 1.75,
-          direction: isArabic ? 'rtl' : 'ltr',
-          textAlign: isArabic ? 'right' : 'left',
-          wordBreak: 'break-word',
-        }}
-      >
-        {segs.map((seg, sIdx) => {
-          if (seg.type === 'figure') {
-            const fig = resolveFigureItem(figureMap, seg);
-            if (fig && fig.url) {
-              return <CourseRichItem key={sIdx} item={fig} isArabic={isArabic} />;
-            }
-            return null;
-          }
-          return seg.value ? <span key={sIdx}>{renderWithMath(seg.value)}</span> : null;
-        })}
-      </div>
-    );
-  }
   return (
     <div
       style={{
@@ -180,88 +149,6 @@ function CourseRichItem({ item, isArabic }) {
   return null;
 }
 
-function CourseBodyBlocks({ sec, isArabic, accentColor, renderSide = true }) {
-  const figMap = sec.figureMap;
-  const sideLeft = renderSide ? (sec.sideLeftImages || []) : [];
-  const sideRight = renderSide ? (sec.sideRightImages || []) : [];
-  const hasSide = sideLeft.length > 0 || sideRight.length > 0;
-
-  const blocksNode = (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      {(sec.bodyBlocks || []).map((blk, i) => {
-        if (blk.type === 'table' && blk.table) {
-          return (
-            <div key={i} style={{ margin: '0.75rem 0', width: '100%', overflowX: 'auto' }}>
-              <SmartTableRenderer table={blk.table} title={blk.title || ''} />
-            </div>
-          );
-        }
-        if (blk.type === 'bullet') {
-          return (
-            <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.48rem', marginBottom: '0.3rem' }}>
-              <span style={{ color: accentColor || '#1d4ed8', fontWeight: 900, flexShrink: 0 }}>•</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <CourseParagraph text={blk.text} isArabic={isArabic} figureMap={figMap} />
-              </div>
-            </div>
-          );
-        }
-        if (blk.type === 'highlight_box') {
-          return (
-            <div key={i} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.55rem 0.8rem', margin: '0.45rem 0' }}>
-              <CourseParagraph text={blk.text} isArabic={isArabic} figureMap={figMap} />
-            </div>
-          );
-        }
-        return <CourseParagraph key={i} text={blk.text} isArabic={isArabic} figureMap={figMap} />;
-      })}
-    </div>
-  );
-
-  const renderSideList = (figs, sideKey) =>
-    figs.map((fig, fIdx) => {
-      const wPct = resolveSideFigureWidthPct(fig.width_pct);
-      const isRedundantAlt = !fig.alt || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(fig.alt.trim());
-      return (
-        <figure
-          key={`${sideKey}-${fIdx}`}
-          className="course-side-fig"
-          style={{
-            flex: `0 0 ${wPct}%`,
-            maxWidth: `${wPct}%`,
-            margin: 0,
-            padding: '0.4rem',
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-          }}
-        >
-          <img src={fig.url} alt={fig.alt || 'Figure'} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: '4px', objectFit: 'contain' }} />
-          {!isRedundantAlt && (
-            <figcaption style={{ marginTop: '0.3rem', fontSize: '0.75rem', color: '#64748b', textAlign: 'center', fontStyle: 'italic' }}>
-              {renderWithMath(fig.alt)}
-            </figcaption>
-          )}
-        </figure>
-      );
-    });
-
-  return (
-    <>
-      {(sec.topImages || []).map((img, i) => <CourseRichItem key={`top-img-${i}`} item={img} isArabic={isArabic} />)}
-      {(sec.beforeItems || []).map((it, i) => <CourseRichItem key={`before-${i}`} item={it} isArabic={isArabic} />)}
-      {hasSide ? (
-        <div className="course-side-flex" style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', margin: '0.35rem 0' }}>
-          {renderSideList(sideLeft, 'sl')}
-          {blocksNode}
-          {renderSideList(sideRight, 'sr')}
-        </div>
-      ) : blocksNode}
-      {(sec.afterItems || []).map((it, i) => <CourseRichItem key={`after-${i}`} item={it} isArabic={isArabic} />)}
-    </>
-  );
-}
-
 export default function CourseMasterTemplate({
   lesson = {},
   isAdmin = false,
@@ -269,7 +156,7 @@ export default function CourseMasterTemplate({
   onSolveSection = null,
   solvingSectionId = null,
 }) {
-  const [viewFilter, setViewFilter] = useState('all'); // 'all' | 'essential' | 'practice'
+  const [revisionOnly, setRevisionOnly] = useState(false);
   const [showAllSolutions, setShowAllSolutions] = useState(true);
   const [openSolutions, setOpenSolutions] = useState({});
   const [fontScale, setFontScale] = useState(1.0);
@@ -285,16 +172,9 @@ export default function CourseMasterTemplate({
   const { chapters, stats } = useMemo(() => buildCourseOutline(sections), [sections]);
 
   const visibleSections = useMemo(() => {
-    if (viewFilter === 'essential') {
-      return sections.filter(s => s.meta.isKeyBox || s.kind === 'content');
-    }
-    if (viewFilter === 'practice') {
-      return sections.filter(s => ['activity', 'application', 'exercise', 'example'].includes(s.kind));
-    }
-    return sections;
-  }, [sections, viewFilter]);
-
-  const hasSidebar = chapters.length >= 2;
+    if (!revisionOnly) return sections;
+    return sections.filter(s => s.meta.isKeyBox || s.kind === 'content');
+  }, [sections, revisionOnly]);
 
   const isSolutionOpen = (secId) => {
     if (openSolutions[secId] !== undefined) return openSolutions[secId];
@@ -330,48 +210,12 @@ export default function CourseMasterTemplate({
     <div
       dir={dir}
       style={{
-        maxWidth: hasSidebar ? '1240px' : '980px',
+        maxWidth: '980px',
         margin: '0 auto',
         fontFamily: fontStack,
         color: '#0f172a',
       }}
     >
-      <style>{`
-        .course-layout-grid {
-          display: block;
-        }
-        .course-sticky-sidebar {
-          display: none;
-        }
-        .course-inline-toc {
-          display: block;
-        }
-        @media (min-width: 1080px) {
-          .course-layout-grid.has-sidebar {
-            display: grid;
-            grid-template-columns: 240px minmax(0, 1fr);
-            gap: 1.25rem;
-            align-items: start;
-          }
-          .course-layout-grid.has-sidebar .course-sticky-sidebar {
-            display: block;
-            position: sticky;
-            top: 76px;
-          }
-          .course-layout-grid.has-sidebar .course-inline-toc {
-            display: none;
-          }
-        }
-        @media (max-width: 680px) {
-          .course-side-flex {
-            flex-direction: column !important;
-          }
-          .course-side-fig {
-            flex: 1 1 100% !important;
-            max-width: 100% !important;
-          }
-        }
-      `}</style>
       {/* 1. CLEAN STUDY & PRINT TOOLBAR */}
       <div
         className="no-print"
@@ -390,21 +234,19 @@ export default function CourseMasterTemplate({
           fontFamily: "'Inter', 'Cairo', sans-serif",
         }}
       >
-        {/* Left: Full vs Key Revision vs Practice Filter */}
+        {/* Left: Full vs Key Revision Switch */}
         <div
           style={{
             display: 'inline-flex',
-            flexWrap: 'wrap',
             padding: '3px',
             borderRadius: '9px',
             background: 'rgba(148, 163, 184, 0.12)',
             border: '1px solid var(--border)',
-            gap: '2px',
           }}
         >
           <button
             type="button"
-            onClick={() => setViewFilter('all')}
+            onClick={() => setRevisionOnly(false)}
             style={{
               padding: '0.32rem 0.7rem',
               borderRadius: '7px',
@@ -412,8 +254,8 @@ export default function CourseMasterTemplate({
               fontSize: '0.78rem',
               fontWeight: 800,
               cursor: 'pointer',
-              background: viewFilter === 'all' ? '#0f294a' : 'transparent',
-              color: viewFilter === 'all' ? '#fff' : 'var(--text-muted)',
+              background: !revisionOnly ? '#0f294a' : 'transparent',
+              color: !revisionOnly ? '#fff' : 'var(--text-muted)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.3rem',
@@ -424,7 +266,7 @@ export default function CourseMasterTemplate({
           </button>
           <button
             type="button"
-            onClick={() => setViewFilter('essential')}
+            onClick={() => setRevisionOnly(true)}
             style={{
               padding: '0.32rem 0.7rem',
               borderRadius: '7px',
@@ -432,8 +274,8 @@ export default function CourseMasterTemplate({
               fontSize: '0.78rem',
               fontWeight: 800,
               cursor: 'pointer',
-              background: viewFilter === 'essential' ? '#b45309' : 'transparent',
-              color: viewFilter === 'essential' ? '#fff' : 'var(--text-muted)',
+              background: revisionOnly ? '#b45309' : 'transparent',
+              color: revisionOnly ? '#fff' : 'var(--text-muted)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.3rem',
@@ -441,28 +283,7 @@ export default function CourseMasterTemplate({
             title={isArabic ? 'عرض التعاريف والمبرهنات والخصائص والمنهجيات فقط للمراجعة السريعة' : 'Afficher uniquement Définitions, Théorèmes, Propriétés et Méthodes'}
           >
             <Star size={13} />
-            <span>{isArabic ? 'ملخص القوانين' : 'Essentiel'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewFilter('practice')}
-            style={{
-              padding: '0.32rem 0.7rem',
-              borderRadius: '7px',
-              border: 'none',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              background: viewFilter === 'practice' ? '#0284c7' : 'transparent',
-              color: viewFilter === 'practice' ? '#fff' : 'var(--text-muted)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.3rem',
-            }}
-            title={isArabic ? 'عرض الأمثلة والتطبيقات والتمارين فقط' : 'Afficher uniquement Exemples, Applications et Exercices'}
-          >
-            <Compass size={13} />
-            <span>{isArabic ? 'التطبيقات والتمارين' : 'Applications & Exos'}</span>
+            <span>{isArabic ? 'ملخص القوانين والمبرهنات' : 'Essentiel (Révision)'}</span>
           </button>
         </div>
 
@@ -522,7 +343,7 @@ export default function CourseMasterTemplate({
 
           <button
             type="button"
-            onClick={() => openCoursePrintWindow(lesson, { showSolutions: showAllSolutions, initialFilter: viewFilter })}
+            onClick={() => openCoursePrintWindow(lesson, { showSolutions: showAllSolutions })}
             className="btn"
             style={{
               padding: '0.38rem 0.8rem',
@@ -561,60 +382,7 @@ export default function CourseMasterTemplate({
         </div>
       </div>
 
-      {/* 2. PAPER ACADEMIC DOCUMENT + STICKY CHAPTER OUTLINE */}
-      <div className={`course-layout-grid ${hasSidebar ? 'has-sidebar' : ''}`}>
-        {hasSidebar && (
-          <aside
-            className="course-sticky-sidebar no-print"
-            style={{
-              background: 'var(--bg-card, #ffffff)',
-              border: '1px solid var(--border, #cbd5e1)',
-              borderRadius: '12px',
-              padding: '0.85rem 0.9rem',
-              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
-              fontFamily: "'Inter', 'Cairo', sans-serif",
-            }}
-          >
-            <div style={{ fontSize: '0.76rem', fontWeight: 900, color: '#0f294a', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.55rem', display: 'flex', alignItems: 'center', gap: '0.4rem', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.4rem' }}>
-              <List size={14} /> {isArabic ? 'فهرس محاور الدرس' : 'Plan du cours'}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: '62vh', overflowY: 'auto' }}>
-              {chapters.map(ch => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => scrollToChapter(ch.anchorId)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    padding: '0.28rem 0.35rem',
-                    borderRadius: '6px',
-                    textAlign: isArabic ? 'right' : 'left',
-                    cursor: 'pointer',
-                    color: '#1e293b',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: '0.4rem',
-                    fontFamily: 'inherit',
-                    lineHeight: 1.38,
-                  }}
-                >
-                  <span style={{ color: '#1d4ed8', fontWeight: 900, fontSize: '0.76rem', flexShrink: 0 }}>{ch.index}.</span>
-                  <span>{renderWithMath(ch.title)}</span>
-                </button>
-              ))}
-            </div>
-            <div style={{ marginTop: '0.7rem', paddingTop: '0.55rem', borderTop: '1px solid #e2e8f0', fontSize: '0.72rem', color: '#64748b', display: 'flex', flexWrap: 'wrap', gap: '0.3rem 0.6rem', fontWeight: 700 }}>
-              {stats.definitions > 0 && <span>{stats.definitions} {isArabic ? 'تعريف' : 'Déf.'}</span>}
-              {stats.theoremsAndProps > 0 && <span>{stats.theoremsAndProps} {isArabic ? 'مبرهنة/خاصية' : 'Thm/Prop.'}</span>}
-              {stats.examples > 0 && <span>{stats.examples} {isArabic ? 'مثال' : 'Ex.'}</span>}
-              {stats.activitiesAndExercises > 0 && <span>{stats.activitiesAndExercises} {isArabic ? 'تطبيق/تمرين' : 'Exo.'}</span>}
-            </div>
-          </aside>
-        )}
-
+      {/* 2. PAPER ACADEMIC DOCUMENT CONTAINER */}
       <article
         style={{
           background: '#ffffff',
@@ -625,22 +393,21 @@ export default function CourseMasterTemplate({
           fontSize: `${fontScale}rem`,
         }}
       >
-        {/* ACADEMIC CHAPTER MASTHEAD (Crisp Textbook Style) */}
+        {/* ACADEMIC CHAPTER MASTHEAD */}
         <header
           style={{
-            border: '1px solid #cbd5e1',
-            borderTop: '4px solid #0f294a',
+            border: '1.5px solid #0f294a',
             borderRadius: '10px',
             overflow: 'hidden',
             marginBottom: '1.25rem',
-            background: '#ffffff',
           }}
         >
           <div
             style={{
-              background: 'linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)',
-              padding: '1.05rem 1.35rem 1rem',
-              borderBottom: '2px solid #f59e0b',
+              background: 'linear-gradient(135deg, #0f294a 0%, #1e3a8a 100%)',
+              color: '#ffffff',
+              padding: '1.15rem 1.4rem 1.25rem',
+              borderBottom: '3px solid #f59e0b',
             }}
           >
             <div
@@ -650,9 +417,9 @@ export default function CourseMasterTemplate({
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
                 gap: '0.5rem',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                color: '#1e3a8a',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                color: '#bfdbfe',
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em',
                 marginBottom: '0.45rem',
@@ -665,9 +432,10 @@ export default function CourseMasterTemplate({
               </span>
               <span
                 style={{
-                  background: '#0f294a',
+                  background: 'rgba(251, 191, 36, 0.2)',
+                  border: '1px solid rgba(251, 191, 36, 0.55)',
                   color: '#fde68a',
-                  padding: '2px 11px',
+                  padding: '2px 10px',
                   borderRadius: '99px',
                   fontWeight: 800,
                 }}
@@ -678,7 +446,7 @@ export default function CourseMasterTemplate({
               </span>
             </div>
 
-            <h1 style={{ margin: 0, fontSize: 'clamp(1.35rem, 2.6vw, 1.85rem)', fontWeight: 900, lineHeight: 1.28, color: '#0f294a' }}>
+            <h1 style={{ margin: 0, fontSize: 'clamp(1.35rem, 2.6vw, 1.85rem)', fontWeight: 900, lineHeight: 1.28, color: '#ffffff' }}>
               {renderWithMath(meta.title)}
             </h1>
           </div>
@@ -767,10 +535,9 @@ export default function CourseMasterTemplate({
           </section>
         )}
 
-        {/* INTERACTIVE PLAN DU COURS (MOBILE / NO-SIDEBAR TOC) */}
+        {/* INTERACTIVE PLAN DU COURS (AUTOMATIC TOC) */}
         {chapters.length >= 2 && (
           <nav
-            className="course-inline-toc"
             style={{
               background: '#f8fafc',
               border: '1px solid #cbd5e1',
@@ -836,11 +603,9 @@ export default function CourseMasterTemplate({
         {/* COURSE SECTIONS */}
         {visibleSections.length === 0 ? (
           <div style={{ padding: '2.5rem', textAlign: 'center', color: '#64748b', fontStyle: 'italic' }}>
-            {viewFilter === 'essential'
+            {revisionOnly
               ? (isArabic ? 'لا توجد تعاريف أو مبرهنات مصنّفة في هذا الدرس لعرضها في وضع الملخص.' : 'Aucune définition ou propriété classifiée pour le mode révision.')
-              : viewFilter === 'practice'
-                ? (isArabic ? 'لا توجد أمثلة أو تطبيقات في هذا الدرس.' : "Aucun exemple ou exercice d'application dans ce cours.")
-                : (isArabic ? 'محتوى هذا الدرس فارغ حالياً.' : 'Ce cours ne contient pas encore de contenu.')}
+              : (isArabic ? 'محتوى هذا الدرس فارغ حالياً.' : 'Ce cours ne contient pas encore de contenu.')}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
@@ -861,14 +626,13 @@ export default function CourseMasterTemplate({
               else if (kind === 'methode') { counters.meth++; numTag = `${counters.meth}`; }
               else if (kind === 'example') { counters.ex++; numTag = `${counters.ex}`; }
               else if (kind === 'activity') { counters.act++; numTag = `${counters.act}`; }
-              else if (kind === 'application' || kind === 'exercise') { counters.exo++; numTag = `${counters.exo}`; }
+              else if (kind === 'exercise') { counters.exo++; numTag = `${counters.exo}`; }
 
               const kindLabel = isArabic ? bMeta.labelAr : bMeta.labelFr;
               const fullLabel = numTag ? `${kindLabel} ${numTag}` : kindLabel;
               const solOpen = isSolutionOpen(sec.id);
               const isProofKind = ['theorem', 'property', 'corollary'].includes(kind);
-              const canAiSolve = isAdmin && typeof onSolveSection === 'function' && ['exercise', 'application', 'activity', 'example'].includes(kind);
-              const variant = bMeta.styleVariant || 'tcolorbox';
+              const canAiSolve = isAdmin && typeof onSolveSection === 'function' && ['exercise', 'activity', 'example'].includes(kind);
 
               return (
                 <div key={sec.id} id={`course-anchor-${sec.id}`} style={{ scrollMarginTop: '80px' }}>
@@ -912,8 +676,8 @@ export default function CourseMasterTemplate({
                     </div>
                   )}
 
-                  {/* VARIANT 1: PROOF (DÉMONSTRATION) */}
-                  {variant === 'proof' ? (
+                  {/* DEMONSTRATION BLOCK */}
+                  {kind === 'demonstration' ? (
                     <section
                       style={{
                         borderInlineStart: '3px solid #94a3b8',
@@ -925,11 +689,13 @@ export default function CourseMasterTemplate({
                         <span style={{ textDecoration: 'underline', textUnderlineOffset: '3px' }}>{fullLabel}</span>
                         {sec.title ? <span> — {renderWithMath(sec.title)}</span> : null}
                       </div>
-                      <CourseBodyBlocks sec={sec} isArabic={sec.isArabic} accentColor={bMeta.accent} />
+                      {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
+                      {sec.bodyBlocks.map((blk, i) => <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />)}
+                      {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
                       <div style={{ textAlign: 'end', color: '#334155', fontSize: '1.05rem', lineHeight: 1 }}>□</div>
                     </section>
-                  ) : variant === 'prose' ? (
-                    /* VARIANT 2: PLAIN COURSE PROSE */
+                  ) : kind === 'content' ? (
+                    /* PLAIN COURSE PROSE */
                     <section style={{ padding: '0.2rem 0.1rem' }}>
                       {sec.title && (
                         <h3 style={{ margin: '0 0 0.35rem', fontSize: '1.06rem', fontWeight: 800, color: '#1e3a8a' }}>
@@ -941,98 +707,21 @@ export default function CourseMasterTemplate({
                           {renderWithMath(sec.accentText)}
                         </div>
                       )}
-                      <CourseBodyBlocks sec={sec} isArabic={sec.isArabic} accentColor="#1d4ed8" />
-                    </section>
-                  ) : variant === 'open' ? (
-                    /* VARIANT 3: OPEN EDITORIAL BLOCK FOR EXAMPLES & REMARKS (Eliminates Box Fatigue) */
-                    <section
-                      style={{
-                        borderInlineStart: `3.5px solid ${bMeta.accent}`,
-                        background: sec.bgColor && sec.bgColor !== 'transparent' ? sec.bgColor : bMeta.bgLight,
-                        padding: '0.45rem 0.95rem',
-                        borderRadius: '0 8px 8px 0',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.35rem' }}>
-                        <span
-                          style={{
-                            fontFamily: "'Inter', 'Cairo', sans-serif",
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.03em',
-                            padding: '0.12rem 0.58rem',
-                            borderRadius: '6px',
-                            background: bMeta.badgeBg,
-                            color: bMeta.badgeColor,
-                          }}
-                        >
-                          {fullLabel}
-                        </span>
-                        {sec.title && (
-                          <span style={{ fontWeight: 800, fontSize: '0.96rem', color: '#0f172a' }}>
-                            {renderWithMath(sec.title)}
-                          </span>
-                        )}
-                        {canAiSolve && !sec.solution && (
-                          <button
-                            type="button"
-                            disabled={solvingSectionId === sec.id}
-                            onClick={() => onSolveSection(sec.originalIndex)}
-                            style={{
-                              marginInlineStart: 'auto',
-                              padding: '0.18rem 0.55rem',
-                              borderRadius: '6px',
-                              border: '1px solid rgba(245, 158, 11, 0.45)',
-                              background: 'rgba(254, 243, 199, 0.7)',
-                              color: '#92400e',
-                              fontSize: '0.72rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                              fontFamily: "'Inter', 'Cairo', sans-serif",
-                            }}
-                          >
-                            {solvingSectionId === sec.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                            <span>{isArabic ? 'حل (IA)' : 'Corrigé IA'}</span>
-                          </button>
-                        )}
-                      </div>
-                      {sec.accentText && (
-                        <div style={{ color: '#0f766e', fontStyle: 'italic', fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.35rem' }}>
-                          {renderWithMath(sec.accentText)}
-                        </div>
+                      {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
+                      {sec.bodyBlocks.map((blk, i) =>
+                        blk.type === 'bullet' ? (
+                          <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', marginBottom: '0.3rem' }}>
+                            <span style={{ color: '#1d4ed8', fontWeight: 900 }}>•</span>
+                            <div style={{ flex: 1 }}><CourseParagraph text={blk.text} isArabic={sec.isArabic} /></div>
+                          </div>
+                        ) : (
+                          <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />
+                        )
                       )}
-                      <CourseBodyBlocks sec={sec} isArabic={sec.isArabic} accentColor={bMeta.accent} />
-                      {sec.solution && (
-                        <div style={{ marginTop: '0.55rem', borderRadius: '8px', border: '1px solid #86efac', background: '#f0fdf4', overflow: 'hidden' }}>
-                          <button
-                            type="button"
-                            onClick={() => toggleOneSolution(sec.id)}
-                            style={{
-                              width: '100%', padding: '0.4rem 0.75rem', background: 'none', border: 'none', cursor: 'pointer',
-                              display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800, fontSize: '0.82rem', color: '#15803d',
-                              fontFamily: "'Inter', 'Cairo', sans-serif",
-                            }}
-                          >
-                            {solOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                            <CheckCircle2 size={14} />
-                            <span>{isArabic ? 'الحل النموذجي (Corrigé)' : 'Correction détaillée'}</span>
-                          </button>
-                          {solOpen && (
-                            <div style={{ padding: '0.2rem 0.9rem 0.7rem', borderTop: '1px dashed #86efac', color: '#14532d', fontSize: '0.94em' }}>
-                              {sec.solution.split(/\n/).filter(l => l.trim()).map((line, lIdx) => (
-                                <CourseParagraph key={lIdx} text={line.trim()} isArabic={sec.isArabic} figureMap={sec.figureMap} />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
                     </section>
                   ) : (
-                    /* VARIANT 4: ACADEMIC TCOLORBOX (Law/Def/Thm/Prop/Methode/Retenir) OR PRACTICE CARD (Activity/Application/Exercise) */
+                    /* ACADEMIC TCOLORBOX CARD */
                     <section
                       style={{
                         border: `1px solid ${bMeta.borderLight}`,
@@ -1040,7 +729,7 @@ export default function CourseMasterTemplate({
                         borderRadius: '10px',
                         background: sec.bgColor && sec.bgColor !== 'transparent' ? sec.bgColor : bMeta.bgLight,
                         overflow: 'hidden',
-                        boxShadow: variant === 'tcolorbox' ? '0 3px 12px rgba(15, 23, 42, 0.04)' : '0 2px 6px rgba(15, 23, 42, 0.03)',
+                        boxShadow: bMeta.isKeyBox ? '0 3px 12px rgba(15, 23, 42, 0.04)' : 'none',
                       }}
                     >
                       {/* Box Header */}
@@ -1052,7 +741,7 @@ export default function CourseMasterTemplate({
                           flexWrap: 'wrap',
                           gap: '0.5rem',
                           borderBottom: `1px solid ${bMeta.borderLight}`,
-                          background: variant === 'card' ? '#f8fafc' : 'rgba(255, 255, 255, 0.72)',
+                          background: 'rgba(255, 255, 255, 0.72)',
                         }}
                       >
                         <span
@@ -1077,7 +766,7 @@ export default function CourseMasterTemplate({
                           </span>
                         )}
 
-                        {sec.points && (kind === 'exercise' || kind === 'application') && (
+                        {sec.points && kind === 'exercise' && (
                           <span
                             style={{
                               marginInlineStart: 'auto',
@@ -1129,7 +818,28 @@ export default function CourseMasterTemplate({
                           </div>
                         )}
 
-                        <CourseBodyBlocks sec={sec} isArabic={sec.isArabic} accentColor={bMeta.accent} />
+                        {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
+
+                        {sec.bodyBlocks.map((blk, i) => {
+                          if (blk.type === 'bullet') {
+                            return (
+                              <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', marginBottom: '0.3rem' }}>
+                                <span style={{ color: bMeta.accent, fontWeight: 900 }}>•</span>
+                                <div style={{ flex: 1 }}><CourseParagraph text={blk.text} isArabic={sec.isArabic} /></div>
+                              </div>
+                            );
+                          }
+                          if (blk.type === 'highlight_box') {
+                            return (
+                              <div key={i} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.55rem 0.8rem', margin: '0.45rem 0' }}>
+                                <CourseParagraph text={blk.text} isArabic={sec.isArabic} />
+                              </div>
+                            );
+                          }
+                          return <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />;
+                        })}
+
+                        {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
 
                         {/* COLLAPSIBLE SOLUTION / PROOF BLOCK (works on ALL section types!) */}
                         {sec.solution && (
@@ -1172,7 +882,7 @@ export default function CourseMasterTemplate({
                             {solOpen && (
                               <div style={{ padding: '0.2rem 0.9rem 0.75rem', borderTop: '1px dashed #86efac', color: '#14532d', fontSize: '0.94em' }}>
                                 {sec.solution.split(/\n/).filter(l => l.trim()).map((line, lIdx) => (
-                                  <CourseParagraph key={lIdx} text={line.trim()} isArabic={sec.isArabic} figureMap={sec.figureMap} />
+                                  <CourseParagraph key={lIdx} text={line.trim()} isArabic={sec.isArabic} />
                                 ))}
                                 {isProofKind && (
                                   <div style={{ textAlign: 'end', color: '#15803d', fontSize: '1.05rem', lineHeight: 1 }}>□</div>
@@ -1190,7 +900,6 @@ export default function CourseMasterTemplate({
           </div>
         )}
       </article>
-      </div>
     </div>
   );
 }
