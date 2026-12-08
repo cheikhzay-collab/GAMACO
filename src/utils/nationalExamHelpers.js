@@ -804,6 +804,7 @@ export function parseNationalExamExercise(sec, idx = 0) {
       ...textItemsOnly.map(it => (typeof it === 'string' ? it : `${it?.text || ''} ${it?.question || ''} ${it?.content || ''}`)),
       sec.solution || '',
     ]);
+    const claimedCueBlocks = new Set();
 
     // Insert tables & images in their exact item order
     let tablesInjected = false;
@@ -829,20 +830,25 @@ export function parseNationalExamExercise(sec, idx = 0) {
             align: it.align || 'center',
             position: it.position || '',
           };
-          const hasTextAfter = rawItems.slice(itemIdx + 1).some(nxt => typeof nxt === 'string' || (nxt && nxt.type !== 'image' && nxt.type !== 'table' && nxt.type !== 'grid_items'));
           const prevBlk = blocks[blocks.length - 1];
           const isSide = isSideFigurePosition(imgBlock.position);
-          // When image was appended after text/questions (e.g. at end of sec.items), anchor to its cue paragraph (e.g. "Partie I : Le graphique ci-contre...")
-          if (!hasTextAfter) {
-            const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_RE.test(b.text || ''));
-            if (cueIdx !== -1) {
-              const effSide = isSide || NE_SIDE_CUE_RE.test(blocks[cueIdx].text || '');
-              if (effSide && !isSide) imgBlock.position = 'side_right';
-              blocks.splice(effSide ? cueIdx : cueIdx + 1, 0, imgBlock);
-              return;
-            }
+          // Search unclaimed visual-cue blocks so each figure pairs with its own cue ("Partie I", "4.", etc.)
+          const cueIdx = blocks.findIndex((b, bPos) =>
+            !claimedCueBlocks.has(b) &&
+            blocks[bPos - 1]?.kind !== 'image' &&
+            (b.kind === 'text' || b.kind === 'question') &&
+            NE_CUE_RE.test(b.text || '')
+          );
+          if (cueIdx !== -1) {
+            const cueBlock = blocks[cueIdx];
+            claimedCueBlocks.add(cueBlock);
+            const effSide = isSide || NE_SIDE_CUE_RE.test(cueBlock.text || '');
+            if (effSide && !isSide) imgBlock.position = 'side_right';
+            blocks.splice(effSide ? cueIdx : cueIdx + 1, 0, imgBlock);
+            return;
           }
           if (isSide && prevBlk && (prevBlk.kind === 'text' || prevBlk.kind === 'question')) {
+            claimedCueBlocks.add(prevBlk);
             blocks.splice(blocks.length - 1, 0, imgBlock);
             return;
           }
@@ -923,7 +929,12 @@ export function parseNationalExamExercise(sec, idx = 0) {
       emittedUrls.add(fig.url);
       return;
     }
-    const cueIdx = blocks.findIndex(b => (b.kind === 'text' || b.kind === 'question') && NE_CUE_RE.test(b.text || ''));
+    const cueIdx = blocks.findIndex((b, bPos) =>
+      blocks[bPos - 1]?.kind !== 'image' &&
+      blocks[bPos + 1]?.kind !== 'image' &&
+      (b.kind === 'text' || b.kind === 'question') &&
+      NE_CUE_RE.test(b.text || '')
+    );
     if (cueIdx !== -1) {
       const effSide = isSideFigurePosition(normPos) || (!normPos && NE_SIDE_CUE_RE.test(blocks[cueIdx].text || ''));
       if (effSide && !normPos) imgBlock.position = 'side_right';
