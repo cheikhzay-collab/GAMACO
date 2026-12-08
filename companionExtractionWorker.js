@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 import { parseAiJsonResponse } from './src/utils/safeJsonParser.js';
 import { DEFAULT_LESSON_SYSTEM_PROMPT } from './src/utils/extractionPrompts.js';
 import { buildUnifiedSectionText } from './src/utils/mathEnvHelper.js';
-import { resolveNationalExamMetadata } from './src/utils/nationalExamHelpers.js';
+import { resolveNationalExamMetadata, formatNationalExamExerciseTitle, isNationalExamMetaSection } from './src/utils/nationalExamHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -558,6 +558,12 @@ const validateExtractedDocument = (parsed, { solveSolutions = false, fileName = 
     if (resolvedNat.fiche_title) {
       header.fiche_title = resolvedNat.fiche_title;
     }
+    let natExIdx = 0;
+    normalizedSections.forEach((sec) => {
+      if (sec && typeof sec === 'object' && !isNationalExamMetaSection(sec)) {
+        sec.title = formatNationalExamExerciseTitle(sec, natExIdx++);
+      }
+    });
   }
 
   return {

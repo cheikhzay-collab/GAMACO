@@ -13,14 +13,14 @@ import {
 } from './figureShortcodes.js';
 
 export const NATIONAL_EXAM_DOMAINS = [
-  { id: 'all',          labelAr: 'جميع المجالات',             labelFr: 'Tous les domaines',      icon: '📚', color: '#005086' },
-  { id: 'analysis',     labelAr: 'دراسة الدوال وحساب التكامل', labelFr: 'Analyse & Intégrales',    icon: '📈', color: '#2563eb' },
-  { id: 'suites',       labelAr: 'المتتاليات العددية',         labelFr: 'Suites Numériques',      icon: '🔢', color: '#0891b2' },
-  { id: 'complexes',    labelAr: 'الأعداد العقدية',           labelFr: 'Nombres Complexes',      icon: '🌐', color: '#7c3aed' },
-  { id: 'geometrie',    labelAr: 'الهندسة الفضائية',          labelFr: "Géométrie dans l'Espace",icon: '📐', color: '#d97706' },
-  { id: 'probabilites', labelAr: 'حساب الاحتمالات',          labelFr: 'Calcul des Probabilités',icon: '🎲', color: '#059669' },
-  { id: 'arithmetique', labelAr: 'الحسابيات (علوم رياضية)',    labelFr: 'Arithmétique (SM)',      icon: '➗', color: '#dc2626' },
-  { id: 'structures',   labelAr: 'البنيات الجبرية (علوم رياضية)', labelFr: 'Structures Algébriques', icon: '🏛️', color: '#4f46e5' },
+  { id: 'all', labelAr: 'جميع المجالات', labelFr: 'Tous les domaines', icon: '📚', color: '#005086' },
+  { id: 'analysis', labelAr: 'دراسة الدوال وحساب التكامل', labelFr: 'Analyse & Intégrales', icon: '📈', color: '#2563eb' },
+  { id: 'suites', labelAr: 'المتتاليات العددية', labelFr: 'Suites Numériques', icon: '🔢', color: '#0891b2' },
+  { id: 'complexes', labelAr: 'الأعداد العقدية', labelFr: 'Nombres Complexes', icon: '🌐', color: '#7c3aed' },
+  { id: 'geometrie', labelAr: 'الهندسة الفضائية', labelFr: "Géométrie dans l'Espace", icon: '📐', color: '#d97706' },
+  { id: 'probabilites', labelAr: 'حساب الاحتمالات', labelFr: 'Calcul des Probabilités', icon: '🎲', color: '#059669' },
+  { id: 'arithmetique', labelAr: 'الحسابيات (علوم رياضية)', labelFr: 'Arithmétique (SM)', icon: '➗', color: '#dc2626' },
+  { id: 'structures', labelAr: 'البنيات الجبرية (علوم رياضية)', labelFr: 'Structures Algébriques', icon: '🏛️', color: '#4f46e5' },
 ];
 
 const VALID_DOMAIN_IDS = new Set(NATIONAL_EXAM_DOMAINS.filter(d => d.id !== 'all').map(d => d.id));
@@ -692,14 +692,46 @@ export function splitExerciseTextToBlocks(rawText) {
 }
 
 /**
+ * Ensure a national exam section title always explicitly carries its "Exercice N" / "Problème" / "التمرين N" label.
+ */
+export function formatNationalExamExerciseTitle(sec, idx = 0) {
+  const rawTitle = stripOuterMarkdownBold(sec?.title || sec?.name || '').replace(/:\s*$/, '').trim();
+  const rawHeader = stripOuterMarkdownBold(sec?.section_header || '').replace(/:\s*$/, '').trim();
+  const hasExerciseKeyword = (s) => /\b(?:exercice|exo|probl[èe]me)\b|تمرين|التمرين|مسألة|المسألة/i.test(s || '');
+
+  if (!rawTitle) {
+    return (rawHeader && hasExerciseKeyword(rawHeader)) ? rawHeader : `Exercice ${idx + 1}`;
+  }
+  if (hasExerciseKeyword(rawTitle)) {
+    return rawTitle;
+  }
+  if (rawHeader && hasExerciseKeyword(rawHeader)) {
+    return rawHeader.toLowerCase().includes(rawTitle.toLowerCase())
+      ? rawHeader
+      : `${rawHeader} : ${rawTitle}`;
+  }
+
+  const isAr = /[\u0600-\u06FF]/.test(rawTitle);
+  const prefixWord = isAr ? 'التمرين' : 'Exercice';
+  const numPrefixMatch = rawTitle.match(/^\s*(\d+)\s*[:.)\-–—]\s*(.+)$/);
+  if (numPrefixMatch) {
+    return `${prefixWord} ${numPrefixMatch[1]} : ${numPrefixMatch[2].trim()}`;
+  }
+
+  const explicitNum = sec?.section_number && /^\d+$/.test(String(sec.section_number).trim())
+    ? String(sec.section_number).trim()
+    : String(idx + 1);
+  return `${prefixWord} ${explicitNum} : ${rawTitle}`;
+}
+
+/**
  * Parse a national exam section into clean, non-duplicated ordered blocks:
  *   - { kind: 'text', text }
  *   - { kind: 'question', number, points, text, solution }
  *   - { kind: 'table', cols, grid_items }
  */
 export function parseNationalExamExercise(sec, idx = 0) {
-  const rawTitle = sec.title || sec.name || `Exercice ${idx + 1}`;
-  const cleanTitle = stripOuterMarkdownBold(rawTitle).replace(/:\s*$/, '').trim();
+  const cleanTitle = formatNationalExamExerciseTitle(sec, idx);
   const points = sec.points ? `${sec.points} points` : '';
   const rawContent = cleanNationalExamLatex(sec.content || sec.description || sec.intro || '');
   const rawItems = Array.isArray(sec.items)
@@ -734,8 +766,8 @@ export function parseNationalExamExercise(sec, idx = 0) {
     if (rawContent && !isMeaninglessFragment(rawContent)) {
       const firstItemText = textItemsOnly.length > 0
         ? (typeof textItemsOnly[0] === 'string'
-            ? textItemsOnly[0]
-            : (textItemsOnly[0]?.text || textItemsOnly[0]?.question || textItemsOnly[0]?.content || ''))
+          ? textItemsOnly[0]
+          : (textItemsOnly[0]?.text || textItemsOnly[0]?.question || textItemsOnly[0]?.content || ''))
         : '';
       const normContent = stripOuterMarkdownBold(rawContent).replace(/\s+/g, ' ').toLowerCase();
       const normFirst = stripOuterMarkdownBold(cleanNationalExamLatex(firstItemText)).replace(/\s+/g, ' ').toLowerCase();

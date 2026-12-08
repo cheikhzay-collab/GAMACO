@@ -39,7 +39,7 @@ import { validateExercisePoints, sanitizeMoroccanLatex } from '../utils/scoreBal
 import { getEffectiveLessonPrompt, isAutoSolveOnExtractionEnabled } from '../utils/extractionPrompts';
 import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import { parseAiJsonResponse } from '../utils/safeJsonParser';
-import { resolveNationalExamMetadata } from '../utils/nationalExamHelpers';
+import { resolveNationalExamMetadata, formatNationalExamExerciseTitle, isNationalExamMetaSection } from '../utils/nationalExamHelpers';
 import * as pdfjsLib from 'pdfjs-dist';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).href;
@@ -1544,9 +1544,13 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         setSelectedLevel(normalizeLevel(detectedLvl));
       }
 
-      let mappedSections = rawSections.map(sec => {
+      let natExCounter = 0;
+      let mappedSections = rawSections.map((sec, sIdx) => {
         const rawItemsList = Array.isArray(sec.items) ? sec.items : [];
         let content = typeof sec.content === 'string' ? sec.content : '';
+        const normalizedSecTitle = (isOfficialNational && !isNationalExamMetaSection(sec))
+          ? formatNationalExamExerciseTitle(sec, natExCounter++)
+          : (sec.title || '');
 
         // Normalize and preserve table items
         const items = rawItemsList.map(it => {
@@ -1624,6 +1628,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         const hasAr = /[\u0600-\u06FF]/.test((sec.title || '') + ' ' + content + ' ' + (cleanedSec.solution || '') + ' ' + finalItems.map(it => it.text || '').join(' '));
         return {
           ...cleanedSec,
+          title: normalizedSecTitle || cleanedSec.title,
           content,
           items: finalItems,
           solution: allowAutoSolutions ? (sec.solution || '') : '',
@@ -1842,6 +1847,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
     const detectedLvl = header.detected_level || header.level;
     if (detectedLvl) setSelectedLevel(normalizeLevel(detectedLvl));
 
+    let natExLoadCounter = 0;
     let mappedSections = rawSections.map((sec, idx) => {
       if (typeof sec === 'string') {
         sec = { title: '', content: sec, items: [] };
@@ -1849,7 +1855,10 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         sec = { title: '', content: '', items: [] };
       }
 
-      const title = sec.title || sec.section_title || sec.titre || sec.name || '';
+      const rawTitleCandidate = sec.title || sec.section_title || sec.titre || sec.name || '';
+      const title = (isOfficialNational && !isNationalExamMetaSection({ ...sec, title: rawTitleCandidate }))
+        ? formatNationalExamExerciseTitle({ ...sec, title: rawTitleCandidate }, natExLoadCounter++)
+        : rawTitleCandidate;
       let content = typeof sec.content === 'string' ? sec.content : (
         typeof sec.enonce === 'string' ? sec.enonce : (
           typeof sec.body === 'string' ? sec.body : (
