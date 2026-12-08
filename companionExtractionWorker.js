@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { parseAiJsonResponse } from './src/utils/safeJsonParser.js';
 import { DEFAULT_LESSON_SYSTEM_PROMPT } from './src/utils/extractionPrompts.js';
 import { buildUnifiedSectionText } from './src/utils/mathEnvHelper.js';
+import { resolveNationalExamMetadata } from './src/utils/nationalExamHelpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,10 +67,12 @@ const NO_SOLUTION_ADDENDUM = `
 - Cette consigne est ABSOLUE et PRIORITAIRE sur toutes les autres instructions ou directives du prompt.
 `;
 
-const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true) => {
+const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true, fileName = '') => {
   const pageNote = pageCount && pageCount > 1
     ? `⚠️ CE DOCUMENT COMPORTE EXACTEMENT ${pageCount} PAGES (de la page 1 à la page ${pageCount}).\nTu DOIS IMPÉRATIVEMENT lire, parcourir et extraire l'intégralité de CHAQUE page de la page 1 jusqu'à la dernière page ${pageCount} sans t'arrêter en cours de route et sans sauter aucune section.`
     : `⚠️ Tu DOIS IMPÉRATIVEMENT extraire l'intégralité absolue du document du début à la toute fin sans rien omettre.`;
+
+  const fileHint = fileName ? `\n📎 NOM DU FICHIER SOURCE : "${fileName}" (indice utile si l'en-tête scanné mentionne l'année ou Normale/Rattrapage ; vérifie toujours sur le document).\n` : '';
 
   const visualAnchor = hasVisualDocument
     ? `\n🔬 LECTURE VISUELLE STRICTE : Lis CHAQUE formule, nombre, racine carrée (\\sqrt{...}), valeur absolue (|...|), signe (-/+) et exposant directement sur l'image visuelle de la page, sans jamais modifier un chiffre ni compléter de mémoire.\n`
@@ -80,7 +83,7 @@ const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfTex
     : '';
 
   const commonRules = `
-${pageNote}
+${pageNote}${fileHint}
 ${visualAnchor}${textFusion}
 🎯 EXIGENCES STRICTES D'EXHAUSTIVITÉ TOTALE (AUCUN MANQUE TOLÉRÉ) :
 1. COURS THÉORIQUES (الدروس النظرية) : Extrais L'INTÉGRALITÉ des chapitres, sections, définitions, théorèmes et exemples.
@@ -377,7 +380,7 @@ const waitForQuotaRegeneration = async (seconds, modelName, onProgress) => {
 };
 
 // Strict Document Validation & Normalization: Ensure output is structured and non-empty
-const validateExtractedDocument = (parsed, { solveSolutions = false } = {}) => {
+const validateExtractedDocument = (parsed, { solveSolutions = false, fileName = '', rawSourceText = '' } = {}) => {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error("Format JSON invalide : aucun objet structuré trouvé.");
   }
@@ -536,6 +539,26 @@ const validateExtractedDocument = (parsed, { solveSolutions = false } = {}) => {
   const rootMeta = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
   const nestedHeader = (parsed?.header && typeof parsed.header === 'object' && !Array.isArray(parsed.header)) ? parsed.header : {};
   const header = { ...rootMeta, ...nestedHeader };
+
+  const rawTitleCheck = `${header.fiche_title || header.title || ''} ${fileName || ''}`;
+  const looksNational =
+    header.doc_type === 'national' ||
+    header.is_national_exam === true ||
+    /^(الامتحان الوطني الموحد|examen national)/i.test((header.fiche_title || '').trim()) ||
+    /\bN[SR]\s*\d+/i.test(rawTitleCheck);
+
+  if (looksNational) {
+    const resolvedNat = resolveNationalExamMetadata({
+      header,
+      sections: normalizedSections,
+      docName: fileName,
+      rawText: rawSourceText,
+    });
+    header.national_exam_meta = resolvedNat.national_exam_meta;
+    if (resolvedNat.fiche_title) {
+      header.fiche_title = resolvedNat.fiche_title;
+    }
+  }
 
   return {
     ...parsed,
@@ -896,7 +919,8 @@ export const processQueue = async () => {
       nextTask.pageCount || 1,
       solveSolutions,
       hasVisualDocument ? '' : (nextTask.preExtractedPdfText || ''),
-      hasVisualDocument
+      hasVisualDocument,
+      nextTask.fileName || ''
     );
 
     let extractedResult = null;
@@ -1018,7 +1042,11 @@ export const processQueue = async () => {
         } catch (_) {
           parsed = parseJsonWithResilience(rawText);
         }
-        const validatedDoc = validateExtractedDocument(parsed, { solveSolutions });
+        const validatedDoc = validateExtractedDocument(parsed, {
+          solveSolutions,
+          fileName: nextTask.fileName || '',
+          rawSourceText: nextTask.preExtractedPdfText || '',
+        });
 
         // Document is verified NON-EMPTY with real sections!
         extractedResult = validatedDoc;

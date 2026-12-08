@@ -220,8 +220,14 @@ Ton objectif UNIQUE est de produire un JSON structuré représentant FIDÈLEMENT
    - Extrais "header.points_table": [{"exercise": "Exercice 1", "title": "...", "points": 3.0, "subpoints": [{"question": "1. a.", "points": 0.5}]}].
 
 4. DÉTAILS OFFICIELS DE L'EXAMEN NATIONAL MAROCAIN (UNIQUEMENT SI doc_type === 'national') :
+   - ⚠️ ANNÉE & SESSION RÉELLES OBLIGATOIRES (ZÉRO VALEUR PAR DÉFAUT "2026" OU "NS 22F") :
+     • Lis IMPÉRATIVEMENT l'année EXACTE imprimée sur la page de garde / en-tête / pied de page du sujet (ex: 2008, 2012, 2017, 2019, 2023...). Ne mets JAMAIS "2026" ni l'année actuelle par défaut si le sujet est d'une ancienne année !
+     • Identifie RIGOUREUSEMENT la session :
+       - "الدورة العادية" / "Session Normale" / code commençant par **NS** (ex: NS 22, NS 22F, NS 26F) → "session_type": "normal", "session": "الدورة العادية <année>" (ou "Session Normale <année>" si sujet FR).
+       - "الدورة الاستدراكية" / "Session de Rattrapage" / "Rattrapage" / code commençant par **NR** (ex: NR 22, NR 22F, NR 26F) → "session_type": "rattrapage", "session": "الدورة الاستدراكية <année>" (ou "Session de Rattrapage <année>" si sujet FR).
+     • Inclus OBLIGATOIREMENT l'année exacte ET la session exacte dans "header.fiche_title" (ex: "الامتحان الوطني الموحد للبكالوريا - الدورة الاستدراكية 2018" ou "Examen National 2018 — Session de Rattrapage").
    - Extrais "header.national_exam_meta" avec :
-     "year", "session" (ex: "الدورة العادية 2026"), "subject" (ex: "الرياضيات"), "branch" (ex: "مسلك علوم الحياة والأرض ومسلك العلوم الفيزيائية (خيار فرنسية)"), "code" (ex: "NS 22F" / "NR 22F"), "subject_number" (numéro dans le triangle), "duration" (ex: "3س"), "coefficient" (ex: "7"), "total_pages", "general_instructions" (tableau), "subject_components" (tableau), "notations" (tableau).
+     "year" (année à 4 chiffres exacte du document), "session_type" ("normal" | "rattrapage"), "session" (libellé exact avec année), "subject" (ex: "الرياضيات"), "branch", "code" (code exact imprimé : NS ... ou NR ...), "subject_number" (numéro dans le triangle), "duration" (ex: "3س"), "coefficient" (ex: "7"), "total_pages", "general_instructions" (tableau), "subject_components" (tableau), "notations" (tableau).
    - ⛔ ISOLATION DE LA PAGE DE GARDE : Ne crée JAMAIS de section dans "sections[]" pour "Instructions générales", "Composantes du sujet" ou "Notations". Mets-les UNIQUEMENT dans "header.national_exam_meta". Le tableau "sections[]" ne doit contenir QUE les exercices réels ("Exercice 1", "Exercice 2", ..., "Problème").
 ${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
 
@@ -298,14 +304,15 @@ SCHÉMA JSON OBLIGATOIRE (RAW JSON UNIQUEMENT)
       }
     ],
     "national_exam_meta": {
-      "year": "2026",
-      "session": "الدورة العادية 2026",
+      "year": "<année exacte à 4 chiffres lue sur le sujet, ex: 2018 — NE PAS copier 2026>",
+      "session_type": "'normal' | 'rattrapage'",
+      "session": "<الدورة العادية YYYY ou الدورة الاستدراكية YYYY selon le sujet>",
       "subject": "الرياضيات",
-      "branch": "مسلك علوم الحياة والأرض ومسلك العلوم الفيزيائية (خيار فرنسية)",
-      "code": "NS 22F",
-      "subject_number": "1",
-      "duration": "3س",
-      "coefficient": "7",
+      "branch": "<branche exacte du sujet>",
+      "code": "<code exact imprimé sur le sujet : NS ... (Normale) ou NR ... (Rattrapage)>",
+      "subject_number": "",
+      "duration": "",
+      "coefficient": "",
       "total_pages": 4,
       "general_instructions": [],
       "subject_components": [],

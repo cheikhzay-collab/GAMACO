@@ -195,6 +195,216 @@ export function getExamDomains(exam) {
   return CANONICAL_DOMAIN_ORDER.filter(id => domainSet.has(id));
 }
 
+const VALID_EXAM_YEAR_RE = /(?:^|\D)(199\d|20[0-3]\d)(?=\D|$)/g;
+const RATTRAPAGE_STRICT_RE = /(?:ال?دورة\s*ال?استدراك|استدراكية|الاستدراك|rattrap+age|(?:^|[\s_./-])(?:rattr?|nr)(?=\s*[-_]?\s*\d+[a-zA-Z]?|[\s_./-]|$))/i;
+const NORMAL_META_RE = /(?:ال?دورة\s*ال?عادية|عادية|session\s*normale?|\bnormale?\b|(?:^|[\s_./-])(?:norm|ns)(?=\s*[-_]?\s*\d+[a-zA-Z]?|[\s_./-]|$))/i;
+const NORMAL_COVER_RE = /(?:ال?دورة\s*ال?عادية|session\s*normale?|(?:^|[\s_./-])ns\s*[-_]?\s*\d+[a-zA-Z]?)/i;
+const NR_CODE_RE = /(?:^|[^a-zA-Z0-9])NR\s*[-_]?\s*\d*[a-zA-Z]?/i;
+const NS_CODE_RE = /(?:^|[^a-zA-Z0-9])NS\s*[-_]?\s*\d*[a-zA-Z]?/i;
+
+function extractValidYears(text = '') {
+  if (!text || typeof text !== 'string') return [];
+  const matches = [];
+  let m;
+  VALID_EXAM_YEAR_RE.lastIndex = 0;
+  while ((m = VALID_EXAM_YEAR_RE.exec(text)) !== null) {
+    const num = parseInt(m[1], 10);
+    if (num >= 1995 && num <= 2030) {
+      matches.push(String(num));
+    }
+  }
+  return matches;
+}
+
+function extractContextYearsFromCoverText(text = '') {
+  if (!text || typeof text !== 'string') return [];
+  const snippet = text.slice(0, 3500);
+  const results = [];
+  const nearKeywordPatterns = [
+    /(?:دورة|امتحان|بكالوريا|موضوع|يونيو|يوليوز|session|examen|baccalaur[ée]at|normale?|rattrap+age|juin|juillet|NS|NR)\D{0,35}?(199\d|20[0-3]\d)(?=\D|$)/gi,
+    /(?:^|\D)(199\d|20[0-3]\d)\D{0,35}?(?:دورة|امتحان|بكالوريا|session|examen|normale?|rattrap+age)/gi,
+  ];
+  for (const re of nearKeywordPatterns) {
+    let m;
+    while ((m = re.exec(snippet)) !== null) {
+      const num = parseInt(m[1], 10);
+      if (num >= 1995 && num <= 2030) results.push(String(num));
+    }
+  }
+  if (results.length > 0) return results;
+  return extractValidYears(snippet.slice(0, 600));
+}
+
+function detectExamBranchKey(sourceText = '') {
+  if (/sciences?\s*math|علوم\s*رياضية|2bac_sm|\bsm\b/i.test(sourceText)) return 'sm';
+  if (/techno|ste|stm|علوم\s*وتكنولوجيات/i.test(sourceText)) return 'tech';
+  if (/[ée]co|gestion|اقتصاد/i.test(sourceText)) return 'eco';
+  return 'pc_svt';
+}
+
+function buildCoverTextSnippet({ rawText = '', rawMeta = {}, sections = [] }) {
+  const parts = [];
+  if (rawText) parts.push(rawText.slice(0, 3500));
+  if (Array.isArray(rawMeta.general_instructions)) parts.push(rawMeta.general_instructions.join(' '));
+  if (Array.isArray(sections)) {
+    for (const sec of sections.slice(0, 3)) {
+      if (!sec) continue;
+      if (sec.title) parts.push(sec.title);
+      if (typeof sec.content === 'string') parts.push(sec.content.slice(0, 400));
+    }
+  }
+  return parts.join(' ').trim();
+}
+
+/**
+ * Deterministically resolve exact year, session (Normale vs Rattrapage), and code (NS vs NR)
+ * across AI metadata, exam title, filename, and cover/section text.
+ */
+export function resolveNationalExamMetadata({
+  header = {},
+  sections = [],
+  docName = '',
+  rawText = '',
+  title = '',
+} = {}) {
+  const rawMeta = (header?.national_exam_meta && typeof header.national_exam_meta === 'object')
+    ? header.national_exam_meta
+    : {};
+  const baseTitle = String(title || header?.fiche_title || header?.title || '').trim();
+  const rawSession = String(rawMeta.session || '').trim();
+  const rawSessionType = String(rawMeta.session_type || '').toLowerCase().trim();
+  const rawCode = String(rawMeta.code || '').trim();
+  const coverSnippet = buildCoverTextSnippet({ rawText, rawMeta, sections });
+
+  const currentCalYear = new Date().getFullYear();
+  const suspectYears = new Set(['2026', String(currentCalYear)]);
+
+  const metaYears = extractValidYears(String(rawMeta.year || ''));
+  const sessionYears = extractValidYears(rawSession);
+  const titleYears = extractValidYears(baseTitle);
+  const fileYears = extractValidYears(String(docName || ''));
+  const coverYears = extractContextYearsFromCoverText(coverSnippet);
+
+  const nonDefaultHistoricalYear =
+    fileYears.find(y => !suspectYears.has(y)) ||
+    coverYears.find(y => !suspectYears.has(y)) ||
+    sessionYears.find(y => !suspectYears.has(y)) ||
+    titleYears.find(y => !suspectYears.has(y)) ||
+    '';
+
+  const primaryMetaYear = metaYears[0] || '';
+  const firstCandidate = primaryMetaYear || sessionYears[0] || titleYears[0] || fileYears[0] || coverYears[0] || '';
+  const year = (firstCandidate && suspectYears.has(firstCandidate) && nonDefaultHistoricalYear)
+    ? nonDefaultHistoricalYear
+    : firstCandidate;
+
+  // Determine session: Normal vs Rattrapage
+  const isGenericDefaultSession = !rawSession || /^(?:الدورة العادية|Session Normale)\s*(?:2026)?$/i.test(rawSession);
+  const isGenericDefaultCode = !rawCode || /^NS\s*2[26]F?$/i.test(rawCode);
+
+  const coverHasRat = RATTRAPAGE_STRICT_RE.test(coverSnippet);
+  const coverHasNorm = NORMAL_COVER_RE.test(coverSnippet);
+  const fileHasRat = RATTRAPAGE_STRICT_RE.test(docName || '');
+  const fileHasNorm = NORMAL_META_RE.test(docName || '');
+  const titleHasRat = RATTRAPAGE_STRICT_RE.test(baseTitle);
+  const titleHasNorm = NORMAL_META_RE.test(baseTitle);
+  const metaHasRat = rawSessionType === 'rattrapage' || RATTRAPAGE_STRICT_RE.test(rawSession);
+  const metaHasNorm = rawSessionType === 'normal' || rawSessionType === 'normale' || (!isGenericDefaultSession && NORMAL_META_RE.test(rawSession));
+  const codeHasNR = NR_CODE_RE.test(rawCode);
+  const codeHasExplicitNS = !isGenericDefaultCode && NS_CODE_RE.test(rawCode);
+
+  let isRattrapage = false;
+  if (coverHasRat && !coverHasNorm) {
+    isRattrapage = true;
+  } else if (coverHasNorm && !coverHasRat && !fileHasRat && !codeHasNR && !metaHasRat) {
+    isRattrapage = false;
+  } else if (codeHasNR || fileHasRat || titleHasRat || metaHasRat) {
+    isRattrapage = true;
+  } else if (codeHasExplicitNS || fileHasNorm || titleHasNorm || metaHasNorm) {
+    isRattrapage = false;
+  }
+
+  const branchSource = `${rawMeta.branch || ''} ${header?.detected_level || header?.level || ''} ${baseTitle} ${docName || ''}`;
+  const branchKey = detectExamBranchKey(branchSource);
+  const defaultCodeSuffix = branchKey === 'sm' ? '26F' : '22F';
+
+  let code = rawCode;
+  if (!code) {
+    code = `${isRattrapage ? 'NR' : 'NS'} ${defaultCodeSuffix}`;
+  } else if (isRattrapage && /^NS\b/i.test(code)) {
+    code = code.replace(/^NS/i, 'NR');
+  } else if (!isRattrapage && /^NR\b/i.test(code) && (coverHasNorm || fileHasNorm || metaHasNorm) && !coverHasRat && !fileHasRat) {
+    code = code.replace(/^NR/i, 'NS');
+  }
+
+  const prefersArabic =
+    /[\u0600-\u06FF]/.test(rawSession) ||
+    (!rawSession && /[\u0600-\u06FF]/.test(`${baseTitle} ${rawMeta.subject || ''}`)) ||
+    header?.language === 'ar';
+
+  const sessionAr = isRattrapage
+    ? (year ? `الدورة الاستدراكية ${year}` : 'الدورة الاستدراكية')
+    : (year ? `الدورة العادية ${year}` : 'الدورة العادية');
+  const sessionFr = isRattrapage
+    ? (year ? `Session de Rattrapage ${year}` : 'Session de Rattrapage')
+    : (year ? `Session Normale ${year}` : 'Session Normale');
+  const sessionShortFr = isRattrapage ? 'Rattrapage' : 'Session Normale';
+
+  let session = rawSession;
+  const sessionYearMismatched = year && sessionYears.length > 0 && !sessionYears.includes(year);
+  const sessionTypeMismatched = (isRattrapage && !RATTRAPAGE_STRICT_RE.test(rawSession)) || (!isRattrapage && RATTRAPAGE_STRICT_RE.test(rawSession));
+  if (!session || sessionYearMismatched || sessionTypeMismatched || (year && !sessionYears.length)) {
+    session = prefersArabic ? sessionAr : sessionFr;
+  }
+
+  // Repair hallucinated 2026 or mismatched session wording in fiche_title
+  let resolvedTitle = baseTitle;
+  if (resolvedTitle) {
+    if (year && !suspectYears.has(year)) {
+      resolvedTitle = resolvedTitle.replace(/\b2026\b/g, year);
+    }
+    if (isRattrapage) {
+      resolvedTitle = resolvedTitle
+        .replace(/الدورة\s*العادية/g, 'الدورة الاستدراكية')
+        .replace(/Session\s+Normale/gi, 'Session de Rattrapage');
+    } else if (!isGenericDefaultSession || fileHasNorm || coverHasNorm) {
+      resolvedTitle = resolvedTitle
+        .replace(/الدورة\s*الاستدراكية/g, 'الدورة العادية')
+        .replace(/Session\s+(?:de\s+)?Rattrap+age/gi, 'Session Normale');
+    }
+  }
+
+  const defaultBranchArMap = {
+    sm: 'شعبة العلوم الرياضية (أ) و (ب) خيار فرنسية',
+    tech: 'شعبة العلوم والتكنولوجيات (STE / STM)',
+    eco: 'شعبة العلوم الاقتصادية والتدبير',
+    pc_svt: 'مسلك العلوم الفيزيائية ومسلك علوم الحياة والأرض (خيار فرنسية)',
+  };
+
+  return {
+    year,
+    yearNum: year ? parseInt(year, 10) : null,
+    isRattrapage,
+    session_type: isRattrapage ? 'rattrapage' : 'normal',
+    session,
+    sessionAr,
+    sessionFr,
+    sessionShortFr,
+    code,
+    branchKey,
+    fiche_title: resolvedTitle,
+    national_exam_meta: {
+      ...rawMeta,
+      year,
+      session_type: isRattrapage ? 'rattrapage' : 'normal',
+      session,
+      code,
+      branch: rawMeta.branch || defaultBranchArMap[branchKey],
+      subject: rawMeta.subject || header?.subject || 'الرياضيات',
+    },
+  };
+}
+
 /**
  * Normalize and extract metadata from a national exam document.
  */
@@ -206,45 +416,28 @@ export function normalizeNationalExam(exam) {
   const rawMeta = content.national_exam_meta || header.national_exam_meta || exam.national_exam_meta || {};
 
   const rawTitle = exam.title || header.fiche_title || '';
+  const sections = Array.isArray(content.sections) && content.sections.length > 0
+    ? content.sections
+    : (Array.isArray(exam.sections) ? exam.sections : (Array.isArray(content.exercises) ? content.exercises : []));
 
-  // Extract Year
-  let year = rawMeta.year || '';
-  if (!year) {
-    const yMatch = rawTitle.match(/\b(20[0-2][0-9]|199[0-9])\b/);
-    year = yMatch ? yMatch[1] : (exam.created_at ? new Date(exam.created_at).getFullYear().toString() : '2026');
-  }
+  const resolved = resolveNationalExamMetadata({
+    header: { ...header, national_exam_meta: rawMeta },
+    sections,
+    docName: exam.fileName || header.fileName || '',
+    title: rawTitle,
+  });
 
-  // Extract Session (Normale vs Rattrapage)
-  let session = rawMeta.session || '';
-  const isRattrapage = /rattrapage|استدراك/i.test(rawTitle) || /rattrapage|استدراك/i.test(session);
-  if (!session) {
-    session = isRattrapage ? `الدورة الاستدراكية ${year}` : `الدورة العادية ${year}`;
-  }
-  const sessionFr = isRattrapage ? `Session de Rattrapage ${year}` : `Session Normale ${year}`;
-  const sessionShortFr = isRattrapage ? 'Rattrapage' : 'Session Normale';
-
-  // Extract Branch / Filière
-  const rawBranchSource = `${rawMeta.branch || ''} ${header.level || ''} ${exam.level || ''} ${rawTitle}`;
-  let branchKey = 'pc_svt';
-  if (/sciences?\s*math|علوم\s*رياضية|2bac_sm|\bsm\b/i.test(rawBranchSource)) {
-    branchKey = 'sm';
-  } else if (/techno|ste|stm|علوم\s*وتكنولوجيات/i.test(rawBranchSource)) {
-    branchKey = 'tech';
-  } else if (/[ée]co|gestion|اقتصاد/i.test(rawBranchSource)) {
-    branchKey = 'eco';
-  }
+  const year = resolved.year;
+  const yearNum = resolved.yearNum;
+  const isRattrapage = resolved.isRattrapage;
+  const session = resolved.session;
+  const sessionFr = resolved.sessionFr;
+  const sessionShortFr = resolved.sessionShortFr;
+  const branchKey = resolved.branchKey;
 
   let branch = rawMeta.branch || header.level || exam.level || '';
   if (!branch || branch === '2bac' || branch === 'national' || branch === '2bac_pc_svt' || branch === '2bac_sm') {
-    if (branchKey === 'sm') {
-      branch = 'شعبة العلوم الرياضية (أ) و (ب) خيار فرنسية';
-    } else if (branchKey === 'tech') {
-      branch = 'شعبة العلوم والتكنولوجيات (STE / STM)';
-    } else if (branchKey === 'eco') {
-      branch = 'شعبة العلوم الاقتصادية والتدبير';
-    } else {
-      branch = 'مسلك العلوم الفيزيائية ومسلك علوم الحياة والأرض (خيار فرنسية)';
-    }
+    branch = resolved.national_exam_meta.branch;
   }
 
   const branchFrMap = {
@@ -263,14 +456,12 @@ export function normalizeNationalExam(exam) {
     eco: 'Éco & Gestion',
     pc_svt: 'PC / SVT',
   };
-  const titleHasArabic = /[\u0600-\u06FF]/.test(rawTitle);
-  const titleFr = (!rawTitle || titleHasArabic)
-    ? `Examen National ${year} — ${sessionShortFr} (${shortBranchFrMap[branchKey]})`
-    : rawTitle;
-
-  const sections = Array.isArray(content.sections) && content.sections.length > 0
-    ? content.sections
-    : (Array.isArray(exam.sections) ? exam.sections : (Array.isArray(content.exercises) ? content.exercises : []));
+  const cleanDisplayTitle = resolved.fiche_title || rawTitle;
+  const titleHasArabic = /[\u0600-\u06FF]/.test(cleanDisplayTitle);
+  const yearDisplay = year || '—';
+  const titleFr = (!cleanDisplayTitle || titleHasArabic)
+    ? `Examen National ${yearDisplay} — ${sessionShortFr} (${shortBranchFrMap[branchKey]})`
+    : cleanDisplayTitle;
 
   const domains = getExamDomains({ ...exam, branchKey, branch, sections });
   const exerciseCount = sections.filter(s => !isNationalExamMetaSection(s)).length;
@@ -286,17 +477,18 @@ export function normalizeNationalExam(exam) {
   return {
     ...exam,
     id: exam.id,
-    title: rawTitle || `الامتحان الوطني الموحد — ${session}`,
+    title: cleanDisplayTitle || `الامتحان الوطني الموحد — ${session}`,
     titleFr,
-    year: parseInt(year, 10) || 2026,
+    year: yearNum,
     session,
     sessionFr,
     sessionShortFr,
+    session_type: resolved.session_type,
     isRattrapage,
     branch,
     branchFr,
     branchKey,
-    code: rawMeta.code || (branchKey === 'sm' ? 'NS 26F' : 'NS 22F'),
+    code: resolved.code,
     duration: rawMeta.duration || (branchKey === 'sm' ? '4س' : '3س'),
     durationFr,
     coefficient: rawMeta.coefficient || (branchKey === 'sm' ? '9' : '7'),
@@ -335,15 +527,15 @@ export function sortNationalExams(exams, sortMode = 'year_desc') {
   const sorted = [...exams];
   switch (sortMode) {
     case 'year_desc':
-      return sorted.sort((a, b) => b.year - a.year || (a.isRattrapage ? 1 : -1));
+      return sorted.sort((a, b) => (b.year || 0) - (a.year || 0) || (a.isRattrapage ? 1 : -1));
     case 'year_asc':
-      return sorted.sort((a, b) => a.year - b.year || (a.isRattrapage ? 1 : -1));
+      return sorted.sort((a, b) => (a.year || 0) - (b.year || 0) || (a.isRattrapage ? 1 : -1));
     case 'session':
-      return sorted.sort((a, b) => (a.isRattrapage ? 1 : -1) || b.year - a.year);
+      return sorted.sort((a, b) => (a.isRattrapage ? 1 : -1) || (b.year || 0) - (a.year || 0));
     case 'title':
       return sorted.sort((a, b) => (a.titleFr || a.title || '').localeCompare(b.titleFr || b.title || '', 'fr'));
     default:
-      return sorted.sort((a, b) => b.year - a.year);
+      return sorted.sort((a, b) => (b.year || 0) - (a.year || 0));
   }
 }
 
@@ -694,19 +886,21 @@ export function parseNationalExamExercise(sec, idx = 0) {
  * Extract official Moroccan Baccalaureate metadata cleanly with proper defaults.
  */
 export function extractNationalExamMeta(examData) {
-  const meta = examData?.header?.national_exam_meta || examData?.national_exam_meta || {};
-  const rawTitle = examData?.title || examData?.header?.fiche_title || '';
+  const header = examData?.header || {};
+  const meta = header.national_exam_meta || examData?.national_exam_meta || {};
+  const rawTitle = examData?.title || header.fiche_title || '';
+  const resolved = resolveNationalExamMetadata({
+    header: { ...header, national_exam_meta: meta },
+    sections: examData?.sections || [],
+    docName: examData?.fileName || '',
+    title: rawTitle,
+  });
 
-  let year = meta.year || '';
-  if (!year) {
-    const ym = rawTitle.match(/\b(20[0-2][0-9]|199[0-9])\b/);
-    year = ym ? ym[1] : '2026';
-  }
-
-  const session = meta.session || (/rattrapage|استدراك/i.test(rawTitle) ? `الدورة الاستدراكية ${year}` : `الدورة العادية ${year}`);
-  const subject = meta.subject || examData?.header?.subject || 'الرياضيات';
-  const branch = meta.branch || examData?.header?.level || 'مسلك علوم الحياة والأرض ومسلك العلوم الفيزيائية (خيار فرنسية)';
-  const code = meta.code || (/sciences?\s*math|علوم\s*رياضية/i.test(branch + ' ' + rawTitle) ? 'NS 26F' : 'NS 22F');
+  const year = resolved.year;
+  const session = resolved.session;
+  const subject = resolved.national_exam_meta.subject;
+  const branch = meta.branch || header.level || resolved.national_exam_meta.branch;
+  const code = resolved.code;
 
   let duration = meta.duration || '3 ساعات';
   if (/^\s*(\d+)\s*س\s*$/i.test(duration)) {

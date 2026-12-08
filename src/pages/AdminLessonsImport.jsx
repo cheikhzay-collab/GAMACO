@@ -39,6 +39,7 @@ import { validateExercisePoints, sanitizeMoroccanLatex } from '../utils/scoreBal
 import { getEffectiveLessonPrompt, isAutoSolveOnExtractionEnabled } from '../utils/extractionPrompts';
 import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import { parseAiJsonResponse } from '../utils/safeJsonParser';
+import { resolveNationalExamMetadata } from '../utils/nationalExamHelpers';
 import * as pdfjsLib from 'pdfjs-dist';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).href;
@@ -644,10 +645,15 @@ export default function AdminLessonsImport({ onBack }) {
     }
   };
 
-  const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true) => {
+  const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true, sourceFileName = '') => {
     const pageNote = pageCount && pageCount > 1
       ? `⚠️ CE DOCUMENT COMPORTE EXACTEMENT ${pageCount} PAGES (de la page 1 à la page ${pageCount}).\nTu DOIS IMPÉRATIVEMENT lire, parcourir et extraire l'intégralité de CHAQUE page de la page 1 jusqu'à la dernière page ${pageCount} sans t'arrêter en cours de route et sans sauter aucune section.`
       : `⚠️ Tu DOIS IMPÉRATIVEMENT extraire l'intégralité absolue du document du début à la toute fin sans rien omettre.`;
+
+    const activeSourceName = sourceFileName || fileName || uploadFile?.name || '';
+    const fileHint = activeSourceName
+      ? `\n📎 NOM DU FICHIER SOURCE : "${activeSourceName}" (indice utile pour repérer l'année exacte et Normale/Rattrapage ; vérifie toujours avec le sujet).\n`
+      : '';
 
     const visualAnchor = hasVisualDocument
       ? `\n🔬 LECTURE VISUELLE STRICTE : Lis CHAQUE formule, nombre, racine carrée (\\sqrt{...}), valeur absolue (|...|), signe (-/+) et exposant directement sur l'image visuelle de la page, sans jamais modifier un chiffre ni compléter de mémoire.\n`
@@ -658,7 +664,7 @@ export default function AdminLessonsImport({ onBack }) {
       : '';
 
     const commonRules = `
-${pageNote}
+${pageNote}${fileHint}
 ${visualAnchor}${textFusion}
 🎯 EXIGENCES STRICTES D'EXHAUSTIVITÉ TOTALE (AUCUN MANQUE TOLÉRÉ) :
 1. COURS THÉORIQUES (الدروس النظرية) :
@@ -1341,6 +1347,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
 
     try {
       let pageCount = pdfTotalPages || 1;
+      let pdfCoverText = '';
       const isPdfFile = activeFile.type === 'application/pdf' || activeFile.name?.toLowerCase().endsWith('.pdf');
       if (isPdfFile) {
         try {
@@ -1348,6 +1355,11 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
           const d = await pdfjsLib.getDocument({ data: buf }).promise;
           pageCount = d.numPages;
           setPdfTotalPages(d.numPages);
+          try {
+            const p1 = await d.getPage(1);
+            const tc = await p1.getTextContent();
+            pdfCoverText = tc.items.map(it => it.str).join(' ');
+          } catch (_) {}
         } catch (pageErr) {
           console.warn('[PageCount] Error getting page count:', pageErr);
         }
@@ -1365,6 +1377,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         }
         setProgress(`Extraction du texte du PDF (${pageCount} page(s))...`);
         const pdfText = await extractTextFromPdf(activeFile);
+        if (pdfText) pdfCoverText = pdfText;
         setProgress('Envoi du texte à DeepSeek...');
         rawText = await fetchDeepSeekWithText(pdfText, pageCount);
       } else if (provider === 'openai') {
@@ -1500,10 +1513,23 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         finalDocType = header.doc_type;
       }
 
+      const resolvedNatMeta = isOfficialNational
+        ? resolveNationalExamMetadata({
+            header,
+            sections: rawSections,
+            docName: activeFile?.name || '',
+            rawText: pdfCoverText,
+          })
+        : null;
+
+      if (resolvedNatMeta?.fiche_title) {
+        setFicheTitle(resolvedNatMeta.fiche_title);
+      }
+
       setDocType(finalDocType);
       setIsNationalExam(isOfficialNational);
-      if (isOfficialNational && header.national_exam_meta) {
-        setNationalExamMeta(header.national_exam_meta);
+      if (isOfficialNational) {
+        setNationalExamMeta(resolvedNatMeta?.national_exam_meta || header.national_exam_meta || null);
       }
       setViewNationalTemplate(isOfficialNational);
 
@@ -1790,9 +1816,23 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
     else if (isOfficialNational) finalDocType = 'national';
     else if (isSummary) finalDocType = 'summary';
 
+    const resolvedNatMeta = isOfficialNational
+      ? resolveNationalExamMetadata({
+          header,
+          sections: rawSections,
+          docName,
+        })
+      : null;
+
+    if (resolvedNatMeta?.fiche_title) {
+      setFicheTitle(resolvedNatMeta.fiche_title);
+    }
+
     setDocType(finalDocType);
     setIsNationalExam(isOfficialNational);
-    if (isOfficialNational && header.national_exam_meta) setNationalExamMeta(header.national_exam_meta);
+    if (isOfficialNational) {
+      setNationalExamMeta(resolvedNatMeta?.national_exam_meta || header.national_exam_meta || null);
+    }
     setViewNationalTemplate(isOfficialNational);
 
     setIsSummarySheet(isSummary);
@@ -1985,6 +2025,22 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         if (Array.isArray(parsed.exercises)) parsed.exercises = stripSecSolutions(parsed.exercises);
       }
       const sections = parsed.sections || parsed.items || parsed.exercises || [];
+      const looksNationalTask =
+        header.doc_type === 'national' ||
+        header.is_national_exam === true ||
+        /^(الامتحان الوطني الموحد|examen national)/i.test((header.fiche_title || '').trim()) ||
+        /\bN[SR]\s*\d+/i.test(`${header.fiche_title || ''} ${file.name || ''}`);
+      if (looksNationalTask) {
+        const resolvedTaskMeta = resolveNationalExamMetadata({
+          header,
+          sections,
+          docName: file.name || task?.fileName || '',
+          rawText: preExtractedPdfText || '',
+        });
+        header.national_exam_meta = resolvedTaskMeta.national_exam_meta;
+        if (resolvedTaskMeta.fiche_title) header.fiche_title = resolvedTaskMeta.fiche_title;
+        parsed.header = header;
+      }
       const headerSummary = {
         ficheTitle: header.fiche_title || header.title || file.name,
         subject: header.subject || 'Mathématiques',
@@ -4523,6 +4579,101 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
                       </select>
                     </div>
                   </div>
+
+                  {/* National Exam Year / Session / Code Verification Strip */}
+                  {isNationalExam && (
+                    <div style={{
+                      marginTop: '1rem',
+                      paddingTop: '1rem',
+                      borderTop: '1px dashed rgba(99, 102, 241, 0.25)',
+                      display: 'grid',
+                      gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))',
+                      gap: '0.85rem'
+                    }}>
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--violet)', marginBottom: '0.25rem', display: 'block' }}>
+                          Année de l&apos;examen
+                        </label>
+                        <input
+                          type="text"
+                          className="input-control"
+                          value={nationalExamMeta?.year || ''}
+                          placeholder="Ex : 2018"
+                          onChange={e => {
+                            const nextYear = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+                            setNationalExamMeta(prev => {
+                              const cur = prev || {};
+                              const isRat = cur.session_type === 'rattrapage' || /rattrap+age|استدراك/i.test(cur.session || '');
+                              const usesAr = /[\u0600-\u06FF]/.test(cur.session || ficheTitle || '');
+                              const nextSession = usesAr
+                                ? `${isRat ? 'الدورة الاستدراكية' : 'الدورة العادية'}${nextYear ? ' ' + nextYear : ''}`
+                                : `${isRat ? 'Session de Rattrapage' : 'Session Normale'}${nextYear ? ' ' + nextYear : ''}`;
+                              return { ...cur, year: nextYear, session: nextSession, session_type: isRat ? 'rattrapage' : 'normal' };
+                            });
+                            if (/^\d{4}$/.test(nextYear)) {
+                              setFicheTitle(prevTitle => /\b(199\d|20[0-3]\d)\b/.test(prevTitle)
+                                ? prevTitle.replace(/\b(199\d|20[0-3]\d)\b/, nextYear)
+                                : prevTitle);
+                            }
+                          }}
+                          style={{ width: '100%', fontSize: '0.85rem', fontWeight: 800, padding: '0.5rem 0.75rem', borderRadius: '10px' }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--violet)', marginBottom: '0.25rem', display: 'block' }}>
+                          Session (Normale / Rattrapage)
+                        </label>
+                        <select
+                          className="input-control"
+                          value={(nationalExamMeta?.session_type === 'rattrapage' || /rattrap+age|استدراك/i.test(nationalExamMeta?.session || '')) ? 'rattrapage' : 'normal'}
+                          onChange={e => {
+                            const isRat = e.target.value === 'rattrapage';
+                            setNationalExamMeta(prev => {
+                              const cur = prev || {};
+                              const y = cur.year || '';
+                              const usesAr = /[\u0600-\u06FF]/.test(cur.session || ficheTitle || '');
+                              const nextSession = usesAr
+                                ? `${isRat ? 'الدورة الاستدراكية' : 'الدورة العادية'}${y ? ' ' + y : ''}`
+                                : `${isRat ? 'Session de Rattrapage' : 'Session Normale'}${y ? ' ' + y : ''}`;
+                              const curCode = cur.code || (selectedLevel === '2bac_sm' ? 'NS 26F' : 'NS 22F');
+                              const nextCode = isRat ? curCode.replace(/^NS\b/i, 'NR') : curCode.replace(/^NR\b/i, 'NS');
+                              return { ...cur, session_type: isRat ? 'rattrapage' : 'normal', session: nextSession, code: nextCode };
+                            });
+                            setFicheTitle(prevTitle => {
+                              if (!prevTitle) return prevTitle;
+                              if (isRat) {
+                                return prevTitle
+                                  .replace(/الدورة\s*العادية/g, 'الدورة الاستدراكية')
+                                  .replace(/Session\s+Normale/gi, 'Session de Rattrapage');
+                              }
+                              return prevTitle
+                                .replace(/الدورة\s*الاستدراكية/g, 'الدورة العادية')
+                                .replace(/Session\s+(?:de\s+)?Rattrap+age/gi, 'Session Normale');
+                            });
+                          }}
+                          style={{ width: '100%', fontSize: '0.84rem', fontWeight: 700, padding: '0.5rem 0.65rem', borderRadius: '10px' }}
+                        >
+                          <option value="normal">Session Normale (الدورة العادية)</option>
+                          <option value="rattrapage">Session de Rattrapage (الدورة الاستدراكية)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--violet)', marginBottom: '0.25rem', display: 'block' }}>
+                          Code officiel du sujet (NS / NR)
+                        </label>
+                        <input
+                          type="text"
+                          className="input-control"
+                          value={nationalExamMeta?.code || ''}
+                          placeholder="Ex : NS 22F ou NR 22F"
+                          onChange={e => setNationalExamMeta(prev => ({ ...(prev || {}), code: e.target.value }))}
+                          style={{ width: '100%', fontSize: '0.84rem', fontWeight: 700, padding: '0.5rem 0.75rem', borderRadius: '10px' }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                 </div>
 

@@ -113,7 +113,7 @@ export default function NationalExamsPage() {
         const q = searchQuery.toLowerCase();
         const matchesTitle = (exam.title || '').toLowerCase().includes(q) || (exam.titleFr || '').toLowerCase().includes(q);
         const matchesSession = (exam.session || '').toLowerCase().includes(q) || (exam.sessionFr || '').toLowerCase().includes(q);
-        const matchesYear = String(exam.year).includes(q);
+        const matchesYear = exam.year ? String(exam.year).includes(q) : false;
         const matchesBranch = (exam.branch || '').toLowerCase().includes(q) || (exam.branchFr || '').toLowerCase().includes(q);
         const matchesSections = exam.sections.some(s => (s.title || '').toLowerCase().includes(q) || (s.content || '').toLowerCase().includes(q));
         if (!matchesTitle && !matchesSession && !matchesYear && !matchesBranch && !matchesSections) {
@@ -667,7 +667,7 @@ export default function NationalExamsPage() {
                             fontWeight: 900,
                             fontSize: '0.82rem'
                           }}>
-                            {exam.year}
+                            {exam.year || '—'}
                           </span>
                           <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
                             {exam.code}
@@ -840,7 +840,7 @@ export default function NationalExamsPage() {
                         fontWeight: 900,
                         fontSize: '0.88rem'
                       }}>
-                        {exam.year}
+                        {exam.year || '—'}
                       </span>
                       <span style={{
                         background: exam.isRattrapage ? 'rgba(217, 119, 6, 0.1)' : 'rgba(5, 150, 105, 0.1)',
