@@ -258,6 +258,15 @@ ${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
    - Par défaut, ton rôle est d'EXTRAIRE uniquement l'énoncé sans le résoudre : laisse TOUJOURS \`"solution": ""\` (chaîne vide), SAUF si une section finale explicite \`RÈGLES DE RÉSOLUTION OFFICIELLES\` te demande expressément de rédiger les solutions.
 
 ════════════════════════════════════════════════════════════
+🔬 PROTOCOLE DE FIDÉLITÉ MATHÉMATIQUE ABSOLUE (ZÉRO ERREUR OCR & ZÉRO HALLUCINATION)
+════════════════════════════════════════════════════════════
+1. PRIORITÉ ABSOLUE À L'IMAGE VISUELLE : Pour CHAQUE chiffre, signe, constante, racine, valeur absolue, fraction, exposant ou indice, lis UNIQUEMENT ce qui est imprimé visuellement sur la page du document. Si un flux de texte brut PDF est joint, il ne sert qu'au repérage des titres/pages : il perd souvent les radicaux, les barres de valeur absolue, les signes moins et les exposants — ne lui fais JAMAIS confiance face à l'image visuelle !
+2. ZÉRO AUTO-COMPLÉTION PAR MÉMOIRE : Ne modifie JAMAIS une valeur numérique (ex: $2$ en $3$, $e^{-x}$ en $e^x$, $\\frac{1}{2}$ en $\\frac{1}{4}$) et ne complète JAMAIS un exercice à partir d'un sujet de Bac similaire connu de mémoire. Copie EXACTEMENT les nombres et signes imprimés.
+3. RACINES CARRÉES & RACINES n-IÈMES : Inspecte attentivement chaque radical ($\\sqrt{\\dots}$, $\\sqrt[3]{\\dots}$, $\\sqrt[n]{\\dots}$) ainsi que l'étendue exacte de sa barre supérieure : distingue impérativement $\\sqrt{x^2+1}$ de $\\sqrt{x^2}+1$, et $\\sqrt{x-1}$ de $\\sqrt{x}-1$. N'omets JAMAIS une racine carrée.
+4. VALEURS ABSOLUES, MODULES & NORMES : Inspecte attentivement toutes les barres verticales $|x|$, $|x-1|$, $|f(x)|$, $|\\ln x|$, $|z - z_A|$ et doubles barres $\\|\\overrightarrow{u}\\|$. Ne les supprime JAMAIS et ne les confonds JAMAIS avec des parenthèses \`(...)\`, le chiffre \`1\` ou la lettre \`l\`.
+5. SIGNES, EXPOSANTS, INDICES & BORNES : Vérifie caractère par caractère chaque signe \`-\` devant une fraction ou un exposant ($e^{-x}$, $-\\dfrac{1}{2}$), la distinction $f^{-1}(x)$ vs $f'(x)$ vs $f''(x)$, $u_{n+1}$ vs $u_n + 1$, $\\ln^2(x)$ vs $\\ln(x^2)$, et le sens exact des crochets d'intervalles (\`]0; +\\infty[\` vs \`[0; +\\infty[\`).
+
+════════════════════════════════════════════════════════════
 RÈGLE ABSOLUE DE LANGUE & LATEX
 ════════════════════════════════════════════════════════════
 - Conserve STRICTEMENT la langue originale du document (\`language\`: \`"ar"\` ou \`"fr"\`). Ne traduis JAMAIS un document arabe en français ni l'inverse.

@@ -112,17 +112,18 @@ export function sanitizeLatexInJsonStrings(str) {
         continue;
       }
 
-      // Ambiguous escapes: \n, \r, \t, \b, \f — in LaTeX these start commands like
-      // \neq, \nu, \right, \rho, \to, \tan, \times, \theta, \beta, \begin, \bar, \frac, \forall!
+      // Ambiguous escapes: \n, \r, \t, \b, \f — only double the backslash when followed by a known LaTeX command
+      // (e.g. \frac, \right, \rvert, \times, \to, \text, \bar, \begin, \boxed, \beta, \neq, \notin, \not, \nabla).
+      // That way genuine prose newlines like "\nOn considère" or "\nMontrer" remain real newlines!
       if (next === 'n' || next === 'r' || next === 't' || next === 'b' || next === 'f') {
-        const after = str[i + 2];
-        const followedByLetter = Boolean(after && /[a-zA-Z]/.test(after));
-        if (followedByLetter) {
-          // It's a LaTeX command (e.g. \frac, \to, \neq, \right, \beta) -> double the backslash
+        const tail = str.slice(i + 1);
+        const LATEX_AMBIGUOUS_CMD_RE = /^(?:n(?:eq|e|ot(?:in|eq|subseteq|supseteq|parallel|ni)?|abla|u|atural|eg|i|parallel|subseteq|supseteq|earrow|warrow|ewline|oindent|ormalsize)|r(?:ight(?:arrow|leftharpoons)?|ho|angle|ceil|floor|m|e|vert|brace|brack)|t(?:o|imes|an|heta|au|ext(?:bf|it|rm|tt|sf|color|normal)?|op|riangle(?:left|right|q)?|ilde|frac|herefore|woheadrightarrow)|b(?:egin|ar|eta|ig(?:cup|cap|oplus|otimes|wedge|vee|odot|skip|g?[lrm]?)?|inom|oxed|oldsymbol|ot|lacktriangleright|mod|ullet)|f(?:rac|orall|loor|lat|rown|box))(?![a-zA-Z])/;
+        if (LATEX_AMBIGUOUS_CMD_RE.test(tail)) {
+          // It's a LaTeX command -> double the backslash
           out += '\\\\' + next;
           i += 2;
         } else {
-          // Genuine JSON escape (\n, \t, \r)
+          // Genuine JSON escape (\n, \t, \r, \b, \f)
           out += '\\' + next;
           i += 2;
         }
@@ -590,12 +591,13 @@ export function parseAiJsonResponse(rawText) {
   const noComments = stripJsonComments(extracted);
 
   const candidates = [
-    // 1. Untouched valid JSON first! (Never corrupt already-valid JSON)
-    { name: 'direct', fn: () => extracted },
-    // 2. Strip comments & fix trailing/missing commas
-    { name: 'commas_only', fn: () => fixCommasInJson(noComments) },
-    // 3. Smart LaTeX backslash sanitizer (preserves valid JSON escapes)
+    // 1. Protect unescaped LaTeX backslashes (\frac, \right|, \bar, \times, \neq) BEFORE raw JSON.parse
+    //    so JSON.parse never silently converts \f/\r/\t/\b/\n into control characters!
     { name: 'latex_sanitize', fn: () => sanitizeLatexInJsonStrings(noComments) },
+    // 2. Fallback untouched extracted JSON
+    { name: 'direct', fn: () => extracted },
+    // 3. Strip comments & fix trailing/missing commas
+    { name: 'commas_only', fn: () => fixCommasInJson(noComments) },
     // 4. LaTeX sanitizer + missing/trailing comma repair
     { name: 'latex_plus_commas', fn: () => fixCommasInJson(sanitizeLatexInJsonStrings(noComments)) },
     // 5. LaTeX sanitizer + context-aware inner quote escaper + comma repair

@@ -103,17 +103,18 @@ export const repairMathExpression = (latex) => {
   repaired = repaired.replace(/(?<!\^|\^\{)\*/g, '\\cdot');
   
   // 4. Convert division slashes to textbook fractions (\frac)
+  // Exclude backslashes from bare operands so LaTeX commands like \sqrt{x} or \frac{a}{b} are NEVER torn apart!
   // Case A: number/var / (expr) -> \frac{number/var}{expr}
-  repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
+  repaired = repaired.replace(/(?<![a-zA-Z0-9_\\])([a-zA-Z0-9_]+)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
   
   // Case B: (expr) / (expr) -> \frac{expr}{expr}
   repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
   
   // Case C: (expr) / number/var -> \frac{expr}{number/var}
-  repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
+  repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*([a-zA-Z0-9_]+)(?![a-zA-Z0-9_\\{])/g, '\\frac{$1}{$2}');
   
   // Case D: number/var / number/var -> \frac{number/var}{number/var}
-  repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
+  repaired = repaired.replace(/(?<![a-zA-Z0-9_\\])([a-zA-Z0-9_]+)\s*\/\s*([a-zA-Z0-9_]+)(?![a-zA-Z0-9_\\{])/g, '\\frac{$1}{$2}');
 
   // 4b. Enhance fractions containing square roots to \dfrac for optimal textbook vertical clearance
   repaired = repaired.replace(/\\frac(?=\s*\{(?:[^{}]|\{[^{}]*\})*\\sqrt)/g, '\\dfrac');

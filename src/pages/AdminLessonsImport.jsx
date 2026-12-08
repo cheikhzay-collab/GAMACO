@@ -287,9 +287,13 @@ export default function AdminLessonsImport({ onBack }) {
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('geminiApiKey') || '');
   const [geminiModel, setGeminiModel] = useState(() => {
     const m = (localStorage.getItem('geminiModel') || '').trim();
-    if (!m || ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'].includes(m)) {
-      localStorage.setItem('geminiModel', 'gemini-3.5-flash-lite');
-      return 'gemini-3.5-flash-lite';
+    const deprecatedOrFictional = [
+      'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
+      'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+    ];
+    if (!m || deprecatedOrFictional.includes(m)) {
+      localStorage.setItem('geminiModel', 'gemini-2.5-flash');
+      return 'gemini-2.5-flash';
     }
     return m;
   });
@@ -520,8 +524,12 @@ export default function AdminLessonsImport({ onBack }) {
       setProvider(localStorage.getItem('aiImportProvider') || 'gemini');
       setGeminiKey(localStorage.getItem('geminiApiKey') || '');
       let rawGemini = (localStorage.getItem('geminiModel') || '').trim();
-      if (!rawGemini || ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'].includes(rawGemini)) {
-        rawGemini = 'gemini-3.5-flash-lite';
+      const deprecatedOrFictional = [
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
+        'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+      ];
+      if (!rawGemini || deprecatedOrFictional.includes(rawGemini)) {
+        rawGemini = 'gemini-2.5-flash';
         localStorage.setItem('geminiModel', rawGemini);
       }
       setGeminiModel(rawGemini);
@@ -635,18 +643,22 @@ export default function AdminLessonsImport({ onBack }) {
     }
   };
 
-  const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '') => {
+  const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true) => {
     const pageNote = pageCount && pageCount > 1
       ? `⚠️ CE DOCUMENT COMPORTE EXACTEMENT ${pageCount} PAGES (de la page 1 à la page ${pageCount}).\nTu DOIS IMPÉRATIVEMENT lire, parcourir et extraire l'intégralité de CHAQUE page de la page 1 jusqu'à la dernière page ${pageCount} sans t'arrêter en cours de route et sans sauter aucune section.`
       : `⚠️ Tu DOIS IMPÉRATIVEMENT extraire l'intégralité absolue du document du début à la toute fin sans rien omettre.`;
 
-    const textFusion = preExtractedPdfText && preExtractedPdfText.trim()
-      ? `\n\n📄 TEXTE BRUT DÉTECTÉ DIRECTEMENT DU PDF (Utilise impérativement ce flux textuel pour vérifier que CHAQUE exercice, sous-question et formule est fidèlement extrait) :\n"""\n${preExtractedPdfText.trim()}\n"""\n`
+    const visualAnchor = hasVisualDocument
+      ? `\n🔬 LECTURE VISUELLE STRICTE : Lis CHAQUE formule, nombre, racine carrée (\\sqrt{...}), valeur absolue (|...|), signe (-/+) et exposant directement sur l'image visuelle de la page, sans jamais modifier un chiffre ni compléter de mémoire.\n`
+      : '';
+
+    const textFusion = !hasVisualDocument && preExtractedPdfText && preExtractedPdfText.trim()
+      ? `\n\n📄 TEXTE BRUT DÉTECTÉ DU PDF :\n"""\n${preExtractedPdfText.trim()}\n"""\n`
       : '';
 
     const commonRules = `
 ${pageNote}
-${textFusion}
+${visualAnchor}${textFusion}
 🎯 EXIGENCES STRICTES D'EXHAUSTIVITÉ TOTALE (AUCUN MANQUE TOLÉRÉ) :
 1. COURS THÉORIQUES (الدروس النظرية) :
    - Extrais L'INTÉGRALITÉ des chapitres, sections et sous-sections.
@@ -710,31 +722,25 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
       ? getEffectiveLessonPrompt() + MOROCCAN_SOLVE_ADDENDUM
       : getEffectiveLessonPrompt() + NO_SOLUTION_ADDENDUM;
 
-    let preExtractedPdfText = '';
-    if (isPdf && uploadFile) {
-      try {
-        preExtractedPdfText = await extractTextFromPdf(uploadFile);
-      } catch (err) {
-        console.warn('[PDF Text Pre-extraction Failed, continuing with binary]:', err);
-      }
-    }
+    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, '', true);
 
-    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, preExtractedPdfText);
-
-    // Dynamic model cascade for Gemini with active production models & backend fallback
+    // Dynamic model cascade for Gemini with high-precision OCR models first & backend fallback
     let userPref = (geminiModel || '').trim().replace(/^models\//, '');
-    if (!userPref || ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'].includes(userPref)) {
-      userPref = 'gemini-3.5-flash-lite';
+    const deprecatedOrFictional = [
+      'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
+      'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+    ];
+    if (!userPref || deprecatedOrFictional.includes(userPref)) {
+      userPref = 'gemini-2.5-flash';
     }
     const defaultCascade = [
-      'gemini-3.5-flash-lite',
-      'gemini-3.1-flash-lite',
-      'gemini-flash-lite-latest',
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
       'gemini-3-flash-preview',
-      'gemini-3.5-flash',
-      'gemini-3.8-flash',
       'gemini-flash-latest',
-      'gemini-pro-latest'
+      'gemini-pro-latest',
+      'gemini-2.5-flash-lite',
+      'gemini-flash-lite-latest'
     ];
     const cascade = Array.from(new Set([userPref, ...defaultCascade].filter(Boolean)));
 
@@ -771,7 +777,8 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
             generationConfig: {
               responseMimeType: "application/json",
               maxOutputTokens: 65536,
-              temperature: 0.1
+              temperature: 0,
+              mediaResolution: "MEDIA_RESOLUTION_HIGH"
             }
           })
         });
@@ -814,7 +821,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
         const cleanModelToUse = modelToUse.replace(/^models\//, '');
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModelToUse}:generateContent?key=${geminiKey.trim()}`;
 
-        const payload = {
+        const buildGeminiPayload = (useHighMediaRes) => ({
           contents: [
             {
               parts: [
@@ -836,16 +843,29 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
           generationConfig: {
             responseMimeType: "application/json",
             maxOutputTokens: 65536,
-            temperature: 0.1
+            temperature: 0,
+            ...(useHighMediaRes ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {})
           }
-        };
+        });
 
         try {
-          const res = await fetch(endpoint, {
+          let res = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(buildGeminiPayload(true))
           });
+
+          if (!res.ok && res.status === 400) {
+            const firstErr = await res.clone().json().catch(() => ({}));
+            const firstMsg = firstErr?.error?.message || '';
+            if (/mediaResolution|Unknown name/i.test(firstMsg)) {
+              res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(buildGeminiPayload(false))
+              });
+            }
+          }
 
           if (res.ok) {
             const data = await res.json();
@@ -932,16 +952,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
       ? getEffectiveLessonPrompt() + MOROCCAN_SOLVE_ADDENDUM
       : getEffectiveLessonPrompt() + NO_SOLUTION_ADDENDUM;
 
-    let preExtractedPdfText = '';
-    if (isPdf && uploadFile) {
-      try {
-        preExtractedPdfText = await extractTextFromPdf(uploadFile);
-      } catch (err) {
-        console.warn('[PDF Text Pre-extraction Failed, continuing with binary]:', err);
-      }
-    }
-
-    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, preExtractedPdfText);
+    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, '', true);
     const maxTokens = (claudeModel && (claudeModel.includes('3-7') || claudeModel.includes('opus-4') || claudeModel.includes('sonnet-4'))) ? 16000 : 8192;
 
     const res = await fetch(endpoint, {
@@ -1036,7 +1047,7 @@ Pour chaque exercice, activité ou application résolue dans le champ "solution"
     const userContent = `TEXTE DU DOCUMENT EXTRAIT DU PDF :
 ${pdfText}
 
-${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
+${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
 
     const payload = {
       model: modelToUse,
@@ -1046,7 +1057,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
       ],
       max_tokens: 8192,
       response_format: !modelToUse.includes('reasoner') ? { type: 'json_object' } : undefined,
-      temperature: 0.1
+      temperature: 0
     };
 
     // 1. If deepseekKey is provided locally, prefer direct call or use server proxy with auth
@@ -1157,27 +1168,19 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
     const isPdf = (fileType && fileType.includes('pdf')) || activeFile?.name?.toLowerCase().endsWith('.pdf');
     const safeMime = isPdf ? 'application/pdf' : (fileType && fileType.includes('/') ? fileType : 'image/jpeg');
 
-    let preExtractedPdfText = '';
     let pageImages = [];
 
     if (isPdf && activeFile) {
       try {
-        setProgress('Extraction du texte numérique du PDF...');
-        preExtractedPdfText = await extractTextFromPdf(activeFile);
-      } catch (err) {
-        console.warn('[PDF Text Pre-extraction Failed, continuing]:', err);
-      }
-
-      try {
-        setProgress('Génération des aperçus visuels des pages pour OpenAI Vision...');
-        const snapshots = await buildPageSnapshotsMap(activeFile, 6, 1.4);
+        setProgress('Génération des aperçus visuels haute résolution pour OpenAI Vision...');
+        const snapshots = await buildPageSnapshotsMap(activeFile, Math.min(Math.max(pageCount || 1, 1), 12), 2.2);
         pageImages = Object.values(snapshots).filter(Boolean);
       } catch (err) {
         console.warn('[PDF Snapshot rendering for OpenAI Vision failed]:', err);
       }
     }
 
-    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, preExtractedPdfText);
+    const userText = buildExtractionUserPrompt(pageCount, solveSolutions, '', true);
     const contentParts = [];
 
     if (!isPdf && base64Data) {
@@ -1218,7 +1221,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
         ? { max_completion_tokens: 25000 }
         : {
             max_tokens: 16000,
-            temperature: 0.1,
+            temperature: 0,
             response_format: { type: 'json_object' }
           })
     };
@@ -2068,7 +2071,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
           preExtractedPdfText,
           provider,
           apiKey: provider === 'openai' ? (openaiKey || localStorage.getItem('openaiApiKey') || '') : (provider === 'gemini' ? (geminiKey || localStorage.getItem('geminiApiKey') || '') : (provider === 'claude' ? (claudeKey || localStorage.getItem('claudeApiKey') || '') : (deepseekKey || localStorage.getItem('deepseekApiKey') || ''))),
-          model: provider === 'openai' ? (openaiModel || 'gpt-4o') : (provider === 'gemini' ? (geminiModel || 'gemini-3.5-flash-lite') : (provider === 'claude' ? claudeModel : deepseekModel)),
+          model: provider === 'openai' ? (openaiModel || 'gpt-4o') : (provider === 'gemini' ? (geminiModel || 'gemini-2.5-flash') : (provider === 'claude' ? claudeModel : deepseekModel)),
           proxyUrl,
           deepseekUrl,
           customPrompt: typeof getEffectiveLessonPrompt === 'function' ? getEffectiveLessonPrompt() : (localStorage.getItem('lesson_extraction_prompt') || ''),
@@ -3043,25 +3046,24 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                       <select
                         className="input-control"
-                        value={geminiModel || 'gemini-3.5-flash-lite'}
+                        value={geminiModel || 'gemini-2.5-flash'}
                         onChange={e => { setGeminiModel(e.target.value); localStorage.setItem('geminiModel', e.target.value); }}
                       >
-                        <option value="gemini-3.5-flash-lite">⚡ Gemini 3.5 Flash-Lite (Rapide &amp; efficace - Recommandé)</option>
-                        <option value="gemini-3.1-flash-lite">🚀 Gemini 3.1 Flash-Lite (Rapide et très précis)</option>
-                        <option value="gemini-flash-lite-latest">✨ Gemini Flash-Lite Latest (Dernière version auto)</option>
-                        <option value="gemini-3-flash-preview">⭐ Gemini 3.0 Flash Preview (Stable et haute qualité)</option>
-                        <option value="gemini-3.5-flash">💡 Gemini 3.5 Flash (Intelligence étendue)</option>
-                        <option value="gemini-3.8-flash">🧠 Gemini 3.8 Flash (Raisonnement mathématique avancé)</option>
+                        <option value="gemini-2.5-flash">⭐ Gemini 2.5 Flash (Recommandé — Haute précision OCR)</option>
+                        <option value="gemini-2.5-pro">🧠 Gemini 2.5 Pro (Précision maximale Maths &amp; Racines)</option>
+                        <option value="gemini-3-flash-preview">✨ Gemini 3.0 Flash Preview (Nouvelle génération)</option>
+                        <option value="gemini-flash-latest">🔄 Gemini Flash Latest (Dernière version)</option>
+                        <option value="gemini-2.5-flash-lite">⚡ Gemini 2.5 Flash-Lite (Économique)</option>
                       </select>
                       <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                         {[
-                          { id: 'gemini-3.5-flash-lite', label: '⚡ 3.5 Lite (Rapide)' },
-                          { id: 'gemini-3.1-flash-lite', label: '🚀 3.1 Lite' },
-                          { id: 'gemini-flash-lite-latest', label: '✨ Latest Lite' },
-                          { id: 'gemini-3-flash-preview', label: '⭐ 3.0 Preview' },
-                          { id: 'gemini-3.8-flash', label: '🧠 3.8 Flash' }
+                          { id: 'gemini-2.5-flash', label: '⭐ 2.5 Flash (Précis)' },
+                          { id: 'gemini-2.5-pro', label: '🧠 2.5 Pro (Maths++)' },
+                          { id: 'gemini-3-flash-preview', label: '✨ 3.0 Preview' },
+                          { id: 'gemini-flash-latest', label: '🔄 Flash Latest' },
+                          { id: 'gemini-2.5-flash-lite', label: '⚡ 2.5 Lite' }
                         ].map(m => {
-                          const isSel = (geminiModel === m.id) || (!['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.8-flash'].includes(geminiModel) && m.id === 'gemini-3.5-flash-lite');
+                          const isSel = (geminiModel === m.id) || (!['gemini-2.5-pro', 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash-lite'].includes(geminiModel) && m.id === 'gemini-2.5-flash');
                           return (
                             <button
                               key={m.id}

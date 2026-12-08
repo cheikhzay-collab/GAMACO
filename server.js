@@ -1851,7 +1851,7 @@ export const handleApiRequest = async (req, res, next) => {
         const exams = readDataFile('exams.json', []).filter(e => e.id !== id);
         writeDataFile('exams.json', exams);
         flushPendingWritesSync();
-  invalidateApiCache();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, id });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2211,7 +2211,7 @@ export const handleApiRequest = async (req, res, next) => {
         const lessons = readDataFile('lessons.json', []).filter(l => l.id !== id);
         writeDataFile('lessons.json', lessons);
         flushPendingWritesSync();
-  invalidateApiCache();
+        invalidateApiCache();
 
         return sendJSON(res, 200, { success: true, id, deletedRows, deletedFromDb: isMySqlActive });
       } catch (err) {
@@ -2290,7 +2290,7 @@ export const handleApiRequest = async (req, res, next) => {
         const classes = readDataFile('classes.json', []).filter(c => c.id !== id);
         writeDataFile('classes.json', classes);
         flushPendingWritesSync();
-  invalidateApiCache();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, id });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2416,7 +2416,7 @@ export const handleApiRequest = async (req, res, next) => {
         const fileEntries = readDataFile('logbook.json', []).filter(e => e.id !== id);
         writeDataFile('logbook.json', fileEntries);
         flushPendingWritesSync();
-  invalidateApiCache();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, id });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2747,7 +2747,7 @@ export const handleApiRequest = async (req, res, next) => {
 
         writeDataFile('config.json', mergedOut);
         flushPendingWritesSync();
-  invalidateApiCache();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, config: mergedOut });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -3338,21 +3338,24 @@ export const handleApiRequest = async (req, res, next) => {
         return sendJSON(res, 400, { error: 'Aucune clé API Gemini valide configurée sur le serveur ou fournie par le client.' });
       }
 
-      let requestedModel = (payload?.model || 'gemini-3.5-flash-lite').trim().replace(/^models\//, '');
-      if (!requestedModel || ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'].includes(requestedModel)) {
-        requestedModel = 'gemini-3.5-flash-lite';
+      let requestedModel = (payload?.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
+      const deprecatedOrFictionalGemini = [
+        'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
+        'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+      ];
+      if (!requestedModel || deprecatedOrFictionalGemini.includes(requestedModel)) {
+        requestedModel = 'gemini-2.5-flash';
       }
 
       const cascade = Array.from(new Set([
         requestedModel,
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-flash-lite-latest',
+        'gemini-2.5-flash',
+        'gemini-2.5-pro',
         'gemini-3-flash-preview',
-        'gemini-3.5-flash',
-        'gemini-3.8-flash',
         'gemini-flash-latest',
-        'gemini-pro-latest'
+        'gemini-pro-latest',
+        'gemini-2.5-flash-lite',
+        'gemini-flash-lite-latest'
       ].filter(Boolean)));
 
       let lastError = null;
@@ -3361,24 +3364,46 @@ export const handleApiRequest = async (req, res, next) => {
         for (const apiVer of ['v1beta', 'v1']) {
           try {
             const endpoint = `https://generativelanguage.googleapis.com/${apiVer}/models/${cleanModel}:generateContent?key=${effectiveKey}`;
-            const bodyPayload = {
-              contents: payload.contents,
-              systemInstruction: payload.systemInstruction,
-              generationConfig: payload.generationConfig || {
-                responseMimeType: "application/json",
-                maxOutputTokens: 65536,
-                temperature: 0.1
+            const rawGenCfg = payload.generationConfig || {
+              responseMimeType: "application/json",
+              maxOutputTokens: 65536,
+              temperature: 0
+            };
+            const buildServerGeminiPayload = (allowMediaRes) => {
+              const cfg = { ...rawGenCfg };
+              if (!allowMediaRes || apiVer !== 'v1beta') {
+                delete cfg.mediaResolution;
               }
+              return {
+                contents: payload.contents,
+                systemInstruction: payload.systemInstruction,
+                generationConfig: cfg
+              };
             };
 
-            const apiRes = await fetch(endpoint, {
+            let apiRes = await fetch(endpoint, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': effectiveKey
               },
-              body: JSON.stringify(bodyPayload)
+              body: JSON.stringify(buildServerGeminiPayload(true))
             });
+
+            if (!apiRes.ok && apiRes.status === 400 && apiVer === 'v1beta' && rawGenCfg.mediaResolution) {
+              const firstErrData = await apiRes.clone().json().catch(() => ({}));
+              const firstMsg = firstErrData?.error?.message || '';
+              if (/mediaResolution|Unknown name/i.test(firstMsg)) {
+                apiRes = await fetch(endpoint, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': effectiveKey
+                  },
+                  body: JSON.stringify(buildServerGeminiPayload(false))
+                });
+              }
+            }
 
             if (!apiRes.ok) {
               const errData = await apiRes.json().catch(() => ({}));

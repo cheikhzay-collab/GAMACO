@@ -65,18 +65,22 @@ const NO_SOLUTION_ADDENDUM = `
 - Cette consigne est ABSOLUE et PRIORITAIRE sur toutes les autres instructions ou directives du prompt.
 `;
 
-const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '') => {
+const buildExtractionUserPrompt = (pageCount, solveSolutions, preExtractedPdfText = '', hasVisualDocument = true) => {
   const pageNote = pageCount && pageCount > 1
     ? `⚠️ CE DOCUMENT COMPORTE EXACTEMENT ${pageCount} PAGES (de la page 1 à la page ${pageCount}).\nTu DOIS IMPÉRATIVEMENT lire, parcourir et extraire l'intégralité de CHAQUE page de la page 1 jusqu'à la dernière page ${pageCount} sans t'arrêter en cours de route et sans sauter aucune section.`
     : `⚠️ Tu DOIS IMPÉRATIVEMENT extraire l'intégralité absolue du document du début à la toute fin sans rien omettre.`;
 
-  const textFusion = preExtractedPdfText && preExtractedPdfText.trim()
-    ? `\n\n📄 TEXTE BRUT DÉTECTÉ DIRECTEMENT DU PDF :\n"""\n${preExtractedPdfText.trim()}\n"""\n`
+  const visualAnchor = hasVisualDocument
+    ? `\n🔬 LECTURE VISUELLE STRICTE : Lis CHAQUE formule, nombre, racine carrée (\\sqrt{...}), valeur absolue (|...|), signe (-/+) et exposant directement sur l'image visuelle de la page, sans jamais modifier un chiffre ni compléter de mémoire.\n`
+    : '';
+
+  const textFusion = !hasVisualDocument && preExtractedPdfText && preExtractedPdfText.trim()
+    ? `\n\n📄 TEXTE BRUT DÉTECTÉ DU PDF :\n"""\n${preExtractedPdfText.trim()}\n"""\n`
     : '';
 
   const commonRules = `
 ${pageNote}
-${textFusion}
+${visualAnchor}${textFusion}
 🎯 EXIGENCES STRICTES D'EXHAUSTIVITÉ TOTALE (AUCUN MANQUE TOLÉRÉ) :
 1. COURS THÉORIQUES (الدروس النظرية) : Extrais L'INTÉGRALITÉ des chapitres, sections, définitions, théorèmes et exemples.
 2. SÉRIES D'EXERCICES (سلاسل التمارين) : Extrais TOUS les exercices du premier au dernier avec toutes les sous-questions.
@@ -306,14 +310,13 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 // Verified high-performing models per provider
 const FALLBACK_MODELS = {
   gemini: [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-flash-lite-latest',
+    'gemini-2.5-flash',
+    'gemini-2.5-pro',
     'gemini-3-flash-preview',
-    'gemini-3.5-flash',
-    'gemini-3.8-flash',
     'gemini-flash-latest',
-    'gemini-pro-latest'
+    'gemini-pro-latest',
+    'gemini-2.5-flash-lite',
+    'gemini-flash-lite-latest'
   ],
   claude: [
     'claude-3-7-sonnet-20250219',
@@ -337,10 +340,14 @@ const resolveModelCascade = (provider, userPreferredModel) => {
   const defaults = FALLBACK_MODELS[provider] || FALLBACK_MODELS.gemini;
   let cleanUser = (userPreferredModel || '').trim().replace(/^models\//, '');
 
-  // Normalize aliases and deprecated models
+  // Normalize aliases and fictional/deprecated models ONLY (preserve gemini-2.5-flash & gemini-2.5-pro)
   if (provider === 'gemini') {
-    if (!cleanUser || ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'].includes(cleanUser)) {
-      cleanUser = 'gemini-3.5-flash-lite';
+    const deprecatedOrFictional = [
+      'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
+      'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+    ];
+    if (!cleanUser || deprecatedOrFictional.includes(cleanUser)) {
+      cleanUser = 'gemini-2.5-flash';
     }
   }
 
@@ -552,7 +559,7 @@ const callGeminiSingleAttempt = async ({ model, base64Data, safeMime, userText, 
   for (const apiVersion of versions) {
     const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${cleanModel}:generateContent?key=${effectiveKey}`;
 
-    const payload = {
+    const buildPayload = (useHighMediaRes) => ({
       contents: [
         {
           parts: [
@@ -572,19 +579,35 @@ const callGeminiSingleAttempt = async ({ model, base64Data, safeMime, userText, 
       generationConfig: {
         responseMimeType: "application/json",
         maxOutputTokens: 65536,
-        temperature: 0.1
+        temperature: 0,
+        ...(apiVersion === 'v1beta' && useHighMediaRes ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {})
       }
-    };
+    });
 
     try {
-      const res = await fetch(endpoint, {
+      let res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': effectiveKey
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(buildPayload(true))
       });
+
+      if (!res.ok && res.status === 400 && apiVersion === 'v1beta') {
+        const firstErr = await res.clone().json().catch(() => ({}));
+        const firstMsg = firstErr?.error?.message || '';
+        if (/mediaResolution|Unknown name/i.test(firstMsg)) {
+          res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': effectiveKey
+            },
+            body: JSON.stringify(buildPayload(false))
+          });
+        }
+      }
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
@@ -683,11 +706,11 @@ const callClaudeSingleAttempt = async ({ model, base64Data, safeMime, userText, 
   return text;
 };
 
-const callDeepSeekSingleAttempt = async ({ model, preExtractedPdfText, pageCount, systemContent, apiKey, deepseekUrl }) => {
+const callDeepSeekSingleAttempt = async ({ model, preExtractedPdfText, pageCount, solveSolutions = false, systemContent, apiKey, deepseekUrl }) => {
   const cleanUrl = (deepseekUrl || 'https://api.deepseek.com').trim().replace(/\/$/, '');
   const endpoint = `${cleanUrl}/v1/chat/completions`;
 
-  const userContent = `TEXTE DU DOCUMENT EXTRAIT DU PDF :\n${preExtractedPdfText || ''}\n\n${buildExtractionUserPrompt(pageCount, solveSolutions)}`;
+  const userContent = `TEXTE DU DOCUMENT EXTRAIT DU PDF :\n${preExtractedPdfText || ''}\n\n${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
 
   const payload = {
     model,
@@ -697,7 +720,7 @@ const callDeepSeekSingleAttempt = async ({ model, preExtractedPdfText, pageCount
     ],
     max_tokens: 8192,
     response_format: !model.includes('reasoner') ? { type: 'json_object' } : undefined,
-    temperature: 0.1
+    temperature: 0
   };
 
   const headers = {
@@ -762,7 +785,7 @@ const callOpenAISingleAttempt = async ({ model, base64Data, safeMime, preExtract
       ? { max_completion_tokens: 25000 }
       : {
           max_tokens: 16000,
-          temperature: 0.1,
+          temperature: 0,
           response_format: { type: 'json_object' }
         })
   };
@@ -865,7 +888,13 @@ export const processQueue = async () => {
     }
     systemContent += solveSolutions ? MOROCCAN_SOLVE_ADDENDUM : NO_SOLUTION_ADDENDUM;
 
-    const userText = buildExtractionUserPrompt(nextTask.pageCount || 1, solveSolutions, nextTask.preExtractedPdfText);
+    const hasVisualDocument = provider !== 'deepseek';
+    const userText = buildExtractionUserPrompt(
+      nextTask.pageCount || 1,
+      solveSolutions,
+      hasVisualDocument ? '' : (nextTask.preExtractedPdfText || ''),
+      hasVisualDocument
+    );
 
     let extractedResult = null;
     let usedModel = null;
@@ -903,6 +932,7 @@ export const processQueue = async () => {
               model: currentModel,
               preExtractedPdfText: nextTask.preExtractedPdfText || '',
               pageCount: nextTask.pageCount || 1,
+              solveSolutions,
               systemContent, apiKey: nextTask.apiKey, deepseekUrl: nextTask.deepseekUrl
             });
           } else if (provider === 'openai') {
