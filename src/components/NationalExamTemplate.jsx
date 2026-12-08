@@ -12,11 +12,12 @@ import {
   stripFigureTokens,
   getImageItemUrl,
   normalizeFigurePosition,
+  isSideFigurePosition,
   resolveSideFigureWidthPct,
   partitionTextAndFiguresByPosition,
 } from '../utils/figureShortcodes';
 
-const renderNeFigure = (fig, key) => {
+const renderNeFigure = (fig, key, asRowSide = false) => {
   const url = getImageItemUrl(fig);
   if (!url) return null;
   const pos = normalizeFigurePosition(fig.position);
@@ -30,11 +31,11 @@ const renderNeFigure = (fig, key) => {
   const isRedundant = !rawCap || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(rawCap);
 
   const figEl = (
-    <figure style={{ margin: 0, width: isSide ? '100%' : `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
+    <figure style={{ margin: 0, width: (isSide || asRowSide) ? '100%' : `${widthPct}%`, maxWidth: '100%', textAlign: 'center' }}>
       <img
         src={url}
         alt={rawCap || 'Figure'}
-        style={{ width: isSide ? '100%' : 'auto', maxWidth: '100%', maxHeight: '300px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '4px' }}
+        style={{ width: (isSide || asRowSide) ? '100%' : 'auto', maxWidth: '100%', maxHeight: (isSide || asRowSide) ? '240px' : '300px', objectFit: 'contain', display: 'block', margin: '0 auto', borderRadius: '4px' }}
       />
       {!isRedundant && (
         <figcaption style={{ marginTop: '4px', fontSize: '9pt', color: '#475569', fontStyle: 'italic' }}>
@@ -43,6 +44,22 @@ const renderNeFigure = (fig, key) => {
       )}
     </figure>
   );
+
+  if (asRowSide) {
+    return (
+      <div
+        key={key}
+        style={{
+          width: `${widthPct}%`,
+          maxWidth: '46%',
+          flexShrink: 0,
+          textAlign: 'center',
+        }}
+      >
+        {figEl}
+      </div>
+    );
+  }
 
   if (isSide) {
     return (
@@ -70,6 +87,29 @@ const renderNeFigure = (fig, key) => {
   );
 };
 
+const renderNeSideRow = (sideFigs, mainContent, key) => {
+  const leftFigs = sideFigs.filter(f => normalizeFigurePosition(f.position) === 'side_left');
+  const rightFigs = sideFigs.filter(f => normalizeFigurePosition(f.position) !== 'side_left');
+  return (
+    <div
+      key={key}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '16px',
+        margin: '6px 0 10px 0',
+        width: '100%',
+      }}
+    >
+      {leftFigs.map((f, idx) => renderNeFigure(f, `${key}-sl-${idx}`, true))}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {mainContent}
+      </div>
+      {rightFigs.map((f, idx) => renderNeFigure(f, `${key}-sr-${idx}`, true))}
+    </div>
+  );
+};
+
 const renderNeRichText = (txt, figMap, wrapBlockSide = true) => {
   if (txt === null || txt === undefined) return null;
   const str = String(txt);
@@ -92,13 +132,13 @@ const renderNeRichText = (txt, figMap, wrapBlockSide = true) => {
   });
 
   if (!hasTop && !hasSide) return inner;
+  const sideFigs = [...part.sideLeftFigs, ...part.sideRightFigs];
   return (
     <div style={{ display: 'block' }}>
       {part.topFigs.map((f, idx) => renderNeFigure(f, `ne-top-fig-${idx}`))}
-      {wrapBlockSide && part.sideRightFigs.map((f, idx) => renderNeFigure(f, `ne-sr-fig-${idx}`))}
-      {wrapBlockSide && part.sideLeftFigs.map((f, idx) => renderNeFigure(f, `ne-sl-fig-${idx}`))}
-      {inner}
-      {wrapBlockSide && hasSide && <div style={{ clear: 'both' }} />}
+      {wrapBlockSide && hasSide
+        ? renderNeSideRow(sideFigs, inner, 'ne-inline-side-row')
+        : inner}
     </div>
   );
 };
@@ -440,75 +480,136 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                   </div>
 
                   {(() => {
-                    let hasExSideFloat = false;
-                    return (
-                      <>
-                        {blocks.map((blk, bIdx) => {
-                          if (blk.kind === 'table') {
-                            return renderGridTable(blk, bIdx);
-                          }
-
-                          if (blk.kind === 'image') {
-                            const norm = normalizeFigurePosition(blk.position);
-                            if (norm === 'side_right' || norm === 'side_left') hasExSideFloat = true;
-                            return renderNeFigure(blk, `blk-img-${eIdx}-${bIdx}`);
-                          }
-
-                          if (blk.kind === 'text') {
-                            const part = hasFigureToken(blk.text) ? partitionTextAndFiguresByPosition(blk.text, figMap) : null;
-                            const blkSide = part ? [...part.sideRightFigs, ...part.sideLeftFigs] : [];
-                            if (blkSide.length > 0) hasExSideFloat = true;
-                            return (
-                              <React.Fragment key={bIdx}>
-                                {part && part.topFigs.map((f, i) => renderNeFigure(f, `blk-top-${eIdx}-${bIdx}-${i}`))}
-                                {blkSide.map((f, i) => renderNeFigure(f, `blk-side-${eIdx}-${bIdx}-${i}`))}
-                                <div
-                                  style={{ fontSize: '10.8pt', lineHeight: 1.62, margin: '5px 0 8px 0', color: '#111827', textAlign: 'justify' }}
-                                  dir={isArabicStr(blk.text) ? 'rtl' : 'ltr'}
-                                >
-                                  {renderNeRichText(part ? part.cleanedText : blk.text, figMap, false)}
-                                </div>
-                              </React.Fragment>
-                            );
-                          }
-
-                          const qPart = (figMap.size > 0 && hasFigureToken(blk.text))
-                            ? partitionTextAndFiguresByPosition(blk.text, figMap)
-                            : null;
-                          const qSide = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
-                          if (qSide.length > 0) hasExSideFloat = true;
-                          const qDisplayText = qPart ? qPart.cleanedText : blk.text;
-                          const qrUrl = qrCodeUrls[`ex${eIdx}_b${bIdx}`] || '';
-                          return (
-                            <React.Fragment key={bIdx}>
-                              {qPart && qPart.topFigs.map((f, i) => renderNeFigure(f, `q-top-${eIdx}-${bIdx}-${i}`))}
-                              {qSide.map((f, i) => renderNeFigure(f, `q-side-${eIdx}-${bIdx}-${i}`))}
-                              <div className="ne-q-box">
-                                <div className="ne-q-points">
-                                  {blk.points || '—'}
-                                </div>
-                                <div className="ne-q-content" dir={isArabicStr(qDisplayText) ? 'rtl' : 'ltr'}>
-                                  <div>
-                                    {blk.number && <strong style={{ marginRight: '6px' }}>{blk.number}</strong>}
-                                    {renderNeRichText(qDisplayText, figMap, false)}
-                                  </div>
-                                </div>
-                                <div className="ne-q-qr">
-                                  {qrUrl && <img src={qrUrl} alt="QR" />}
-                                </div>
+                    const renderedNodes = [];
+                    const renderTextDiv = (textVal, nodeKey) => (
+                      <div
+                        key={nodeKey}
+                        style={{ fontSize: '10.8pt', lineHeight: 1.62, margin: '5px 0 8px 0', color: '#111827', textAlign: 'justify' }}
+                        dir={isArabicStr(textVal) ? 'rtl' : 'ltr'}
+                      >
+                        {renderNeRichText(textVal, figMap, false)}
+                      </div>
+                    );
+                    const renderQuestionBox = (qBlk, qIdx, textOverride = null) => {
+                      const qDisplayText = textOverride !== null ? textOverride : qBlk.text;
+                      const qrUrl = qrCodeUrls[`ex${eIdx}_b${qIdx}`] || '';
+                      return (
+                        <React.Fragment key={`q-${qIdx}`}>
+                          <div className="ne-q-box">
+                            <div className="ne-q-points">
+                              {qBlk.points || '—'}
+                            </div>
+                            <div className="ne-q-content" dir={isArabicStr(qDisplayText) ? 'rtl' : 'ltr'}>
+                              <div>
+                                {qBlk.number && <strong style={{ marginRight: '6px' }}>{qBlk.number}</strong>}
+                                {renderNeRichText(qDisplayText, figMap, false)}
                               </div>
-                              {solutionMode && blk.solution && (
-                                <div className="ne-sol-box" dir={isArabicStr(blk.solution) ? 'rtl' : 'ltr'}>
-                                  <strong>Corrigé : </strong>
-                                  {renderNeRichText(blk.solution, figMap)}
-                                </div>
-                              )}
+                            </div>
+                            <div className="ne-q-qr">
+                              {qrUrl && <img src={qrUrl} alt="QR" />}
+                            </div>
+                          </div>
+                          {solutionMode && qBlk.solution && (
+                            <div className="ne-sol-box" dir={isArabicStr(qBlk.solution) ? 'rtl' : 'ltr'}>
+                              <strong>Corrigé : </strong>
+                              {renderNeRichText(qBlk.solution, figMap)}
+                            </div>
+                          )}
+                        </React.Fragment>
+                      );
+                    };
+
+                    for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
+                      const blk = blocks[bIdx];
+                      if (blk.kind === 'table') {
+                        renderedNodes.push(renderGridTable(blk, `tbl-${bIdx}`));
+                        continue;
+                      }
+
+                      if (blk.kind === 'image') {
+                        // Pair side-positioned image strictly with its matching text intro lines OR that single question,
+                        // leaving all following question boxes full-width and undeformed.
+                        if (isSideFigurePosition(blk.position) && bIdx + 1 < blocks.length) {
+                          const nextBlk = blocks[bIdx + 1];
+                          if (nextBlk.kind === 'text') {
+                            const textNodes = [renderTextDiv(nextBlk.text, `txt-${bIdx + 1}`)];
+                            let endIdx = bIdx + 1;
+                            while (
+                              endIdx + 1 < blocks.length &&
+                              blocks[endIdx + 1].kind === 'text' &&
+                              !hasFigureToken(blocks[endIdx + 1].text)
+                            ) {
+                              endIdx += 1;
+                              textNodes.push(renderTextDiv(blocks[endIdx].text, `txt-${endIdx}`));
+                            }
+                            renderedNodes.push(renderNeSideRow([blk], textNodes, `side-img-${eIdx}-${bIdx}`));
+                            bIdx = endIdx;
+                            continue;
+                          }
+                          if (nextBlk.kind === 'question') {
+                            renderedNodes.push(
+                              renderNeSideRow([blk], renderQuestionBox(nextBlk, bIdx + 1), `side-imgq-${eIdx}-${bIdx}`)
+                            );
+                            bIdx += 1;
+                            continue;
+                          }
+                        }
+                        renderedNodes.push(renderNeFigure(blk, `blk-img-${eIdx}-${bIdx}`));
+                        continue;
+                      }
+
+                      if (blk.kind === 'text') {
+                        const part = (figMap.size > 0 && hasFigureToken(blk.text))
+                          ? partitionTextAndFiguresByPosition(blk.text, figMap)
+                          : null;
+                        const blkSide = part ? [...part.sideRightFigs, ...part.sideLeftFigs] : [];
+                        if (blkSide.length > 0) {
+                          const textNodes = [renderTextDiv(part.cleanedText, `txt-${bIdx}`)];
+                          let endIdx = bIdx;
+                          while (
+                            endIdx + 1 < blocks.length &&
+                            blocks[endIdx + 1].kind === 'text' &&
+                            !hasFigureToken(blocks[endIdx + 1].text)
+                          ) {
+                            endIdx += 1;
+                            textNodes.push(renderTextDiv(blocks[endIdx].text, `txt-${endIdx}`));
+                          }
+                          renderedNodes.push(
+                            <React.Fragment key={`txt-side-${eIdx}-${bIdx}`}>
+                              {part.topFigs.map((f, i) => renderNeFigure(f, `blk-top-${eIdx}-${bIdx}-${i}`))}
+                              {renderNeSideRow(blkSide, textNodes, `blk-siderow-${eIdx}-${bIdx}`)}
                             </React.Fragment>
                           );
-                        })}
-                        {hasExSideFloat && <div style={{ clear: 'both' }} />}
-                      </>
-                    );
+                          bIdx = endIdx;
+                          continue;
+                        }
+                        renderedNodes.push(
+                          <React.Fragment key={`txt-${bIdx}`}>
+                            {part && part.topFigs.map((f, i) => renderNeFigure(f, `blk-top-${eIdx}-${bIdx}-${i}`))}
+                            {renderTextDiv(part ? part.cleanedText : blk.text, `txt-inner-${bIdx}`)}
+                          </React.Fragment>
+                        );
+                        continue;
+                      }
+
+                      const qPart = (figMap.size > 0 && hasFigureToken(blk.text))
+                        ? partitionTextAndFiguresByPosition(blk.text, figMap)
+                        : null;
+                      const qSide = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
+                      if (qSide.length > 0) {
+                        renderedNodes.push(
+                          <React.Fragment key={`q-sidewrap-${eIdx}-${bIdx}`}>
+                            {qPart.topFigs.map((f, i) => renderNeFigure(f, `q-top-${eIdx}-${bIdx}-${i}`))}
+                            {renderNeSideRow(qSide, renderQuestionBox(blk, bIdx, qPart.cleanedText), `q-siderow-${eIdx}-${bIdx}`)}
+                          </React.Fragment>
+                        );
+                        continue;
+                      }
+
+                      renderedNodes.push(renderQuestionBox(blk, bIdx, qPart ? qPart.cleanedText : blk.text));
+                    }
+
+                    return renderedNodes;
                   })()}
 
                   {solutionMode && ex.solution && (

@@ -327,16 +327,39 @@ const parseExerciseTitle = (title, fallbackIdx, isArabicMode = false, sectionNum
 };
 
 
-const renderInlineFigureNode = (imgItem, key) => {
+const renderInlineFigureNode = (imgItem, key, asRowSide = false) => {
   if (!imgItem) return null;
   const rawUrl = (imgItem.url || imgItem.src || '').trim();
   if (!rawUrl) return null;
   const pos = normalizeFigurePosition(imgItem.position);
   const isSide = pos === 'side_right' || pos === 'side_left';
   const align = imgItem.align || 'center';
-  const widthPct = isSide ? resolveSideFigureWidthPct(imgItem.width_pct) : (imgItem.width_pct || 80);
+  const widthPct = (isSide || asRowSide) ? resolveSideFigureWidthPct(imgItem.width_pct) : (imgItem.width_pct || 80);
   const justifyMap = { left: 'flex-start', center: 'center', right: 'flex-end' };
   const altText = imgItem.alt || imgItem.description || '';
+
+  if (asRowSide) {
+    return (
+      <div
+        key={key}
+        style={{
+          width: `${widthPct}%`,
+          maxWidth: '46%',
+          minWidth: '180px',
+          flexShrink: 0,
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border)',
+          borderRadius: '12px',
+          padding: '0.45rem',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.04)',
+          textAlign: 'center',
+        }}
+      >
+        <img src={rawUrl} alt={altText || 'Figure'} style={{ width: '100%', maxHeight: '280px', borderRadius: '8px', objectFit: 'contain', display: 'block' }} />
+        {altText && <div style={{ marginTop: '0.35rem', fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center' }}>{renderWithMath(altText)}</div>}
+      </div>
+    );
+  }
 
   if (isSide) {
     return (
@@ -401,13 +424,23 @@ const renderMathWithSectionFigures = (text, section) => {
 
   if (!hasTop && !hasSide) return body;
 
+  if (hasSide) {
+    return (
+      <div style={{ display: 'block' }}>
+        {part.topFigs.map((f, idx) => renderInlineFigureNode(f, `inline-top-fig-${idx}`))}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', margin: '0.35rem 0', width: '100%' }}>
+          {part.sideLeftFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sl-fig-${idx}`, true))}
+          <div style={{ flex: 1, minWidth: '220px' }}>{body}</div>
+          {part.sideRightFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sr-fig-${idx}`, true))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'block' }}>
       {part.topFigs.map((f, idx) => renderInlineFigureNode(f, `inline-top-fig-${idx}`))}
-      {part.sideRightFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sr-fig-${idx}`))}
-      {part.sideLeftFigs.map((f, idx) => renderInlineFigureNode(f, `inline-sl-fig-${idx}`))}
       {body}
-      {hasSide && <div style={{ clear: 'both' }} />}
     </div>
   );
 };
@@ -4920,20 +4953,27 @@ export default function LessonViewerPage() {
                                     || (contentPart && (contentPart.sideRightFigs.length > 0 || contentPart.sideLeftFigs.length > 0));
 
                                   const textItems = (sec.items || []).filter(it => it && it.type !== 'image' && it.type !== 'table');
-                                  const hasItemSide = textItems.some(it => {
-                                    const t = it?.text || (typeof it === 'string' ? it : '');
-                                    if (!t || exImageMap.size === 0 || !hasFigureToken(t)) return false;
-                                    const p = partitionTextAndFiguresByPosition(t, exImageMap);
-                                    return p.sideRightFigs.length > 0 || p.sideLeftFigs.length > 0;
-                                  });
+                                  const contentLeft = contentPart ? contentPart.sideLeftFigs : [];
+                                  const contentRight = contentPart ? contentPart.sideRightFigs : [];
+                                  const unplacedLeft = unplacedSideItems.filter(({ item }) => normalizeFigurePosition(item.position) === 'side_left').map(({ item }) => item);
+                                  const unplacedRight = unplacedSideItems.filter(({ item }) => normalizeFigurePosition(item.position) !== 'side_left').map(({ item }) => item);
+                                  const attachUnplacedToContent = Boolean(showContent && sec.content?.trim());
+                                  const outerLeftSide = attachUnplacedToContent ? [...contentLeft, ...unplacedLeft] : contentLeft;
+                                  const outerRightSide = attachUnplacedToContent ? [...contentRight, ...unplacedRight] : contentRight;
+                                  const contentNode = showContent
+                                    ? renderMathWithSectionFigures(contentPart ? contentPart.cleanedText : sec.content, sec)
+                                    : null;
 
                                   return (
                                     <div style={{ display: 'block' }}>
                                       {contentPart && contentPart.topFigs.map((f, i) => renderInlineFigureNode(f, `ex-top-sc-${i}`))}
-                                      {contentPart && contentPart.sideRightFigs.map((f, i) => renderInlineFigureNode(f, `ex-sr-sc-${i}`))}
-                                      {contentPart && contentPart.sideLeftFigs.map((f, i) => renderInlineFigureNode(f, `ex-sl-sc-${i}`))}
-                                      {unplacedSideItems.map(({ item, origIdx }) => renderInlineFigureNode(item, `ex-side-${origIdx}`))}
-                                      {showContent ? renderMathWithSectionFigures(contentPart ? contentPart.cleanedText : sec.content, sec) : null}
+                                      {(outerLeftSide.length > 0 || outerRightSide.length > 0) ? (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', margin: '0.35rem 0 0.65rem', width: '100%' }}>
+                                          {outerLeftSide.map((f, i) => renderInlineFigureNode(f, `ex-sl-sc-${i}`, true))}
+                                          <div style={{ flex: 1, minWidth: '220px' }}>{contentNode}</div>
+                                          {outerRightSide.map((f, i) => renderInlineFigureNode(f, `ex-sr-sc-${i}`, true))}
+                                        </div>
+                                      ) : contentNode}
                                       {showItems && (
                                         <div style={{ display: 'block', marginTop: showContent ? '0.65rem' : '0' }}>
                                           {textItems.map((it, itIdx) => {
@@ -4942,28 +4982,35 @@ export default function LessonViewerPage() {
                                             const itPart = (exImageMap.size > 0 && hasFigureToken(itText))
                                               ? partitionTextAndFiguresByPosition(itText, exImageMap)
                                               : null;
-                                            const itSide = itPart ? [...itPart.sideRightFigs, ...itPart.sideLeftFigs] : [];
+                                            const attachHere = !attachUnplacedToContent && itIdx === 0;
+                                            const itLeft = [...(itPart ? itPart.sideLeftFigs : []), ...(attachHere ? unplacedLeft : [])];
+                                            const itRight = [...(itPart ? itPart.sideRightFigs : []), ...(attachHere ? unplacedRight : [])];
                                             const displayItText = itPart ? itPart.cleanedText : itText;
+                                            const rowBody = it.type === 'bullet' ? (
+                                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', marginBottom: '0.45rem' }}>
+                                                <span style={{ color: 'var(--violet)', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1.5 }}>•</span>
+                                                <span style={{ flex: 1 }}>{renderMathWithSectionFigures(displayItText, sec)}</span>
+                                              </div>
+                                            ) : (
+                                              <div style={{ marginBottom: '0.45rem' }}>
+                                                {renderMathWithSectionFigures(displayItText, sec)}
+                                              </div>
+                                            );
                                             return (
                                               <React.Fragment key={itIdx}>
                                                 {itPart && itPart.topFigs.map((f, fIdx) => renderInlineFigureNode(f, `ex-it-top-${itIdx}-${fIdx}`))}
-                                                {itSide.map((f, fIdx) => renderInlineFigureNode(f, `ex-it-side-${itIdx}-${fIdx}`))}
-                                                {it.type === 'bullet' ? (
-                                                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', marginBottom: '0.45rem' }}>
-                                                    <span style={{ color: 'var(--violet)', fontWeight: 900, fontSize: '0.9rem', lineHeight: 1.5 }}>•</span>
-                                                    <span style={{ flex: 1 }}>{renderMathWithSectionFigures(displayItText, sec)}</span>
+                                                {(itLeft.length > 0 || itRight.length > 0) ? (
+                                                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', margin: '0.35rem 0 0.55rem', width: '100%' }}>
+                                                    {itLeft.map((f, fIdx) => renderInlineFigureNode(f, `ex-it-sl-${itIdx}-${fIdx}`, true))}
+                                                    <div style={{ flex: 1, minWidth: '220px' }}>{rowBody}</div>
+                                                    {itRight.map((f, fIdx) => renderInlineFigureNode(f, `ex-it-sr-${itIdx}-${fIdx}`, true))}
                                                   </div>
-                                                ) : (
-                                                  <div style={{ marginBottom: '0.45rem' }}>
-                                                    {renderMathWithSectionFigures(displayItText, sec)}
-                                                  </div>
-                                                )}
+                                                ) : rowBody}
                                               </React.Fragment>
                                             );
                                           })}
                                         </div>
                                       )}
-                                      {(hasOuterSide || hasItemSide) && <div style={{ clear: 'both' }} />}
                                     </div>
                                   );
                                 })()}
