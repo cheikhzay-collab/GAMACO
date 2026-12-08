@@ -254,7 +254,14 @@ ${NATIONAL_EXAM_CLASSIFICATION_PROMPT}
    - Pour les sections de type \`"exercise"\` (notamment \`national\`, \`homework\`, \`exercises\`) : écris L'ÉNONCÉ INTÉGRAL avec TOUTES les questions/sous-questions ligne par ligne dans \`"content"\`, et mets dans \`"items"\` UNIQUEMENT les figures (\`"type": "image"\`) et tableaux (\`"type": "table"\`) afin d'éviter la duplication de texte et garantir l'extraction complète jusqu'à la dernière question du Problème !
    - Pour les cours (\`"course"\`, \`"definition"\`, \`"property"\`, \`"theorem"\`, \`"activity"\`) : place le corps dans \`"content"\` ou \`"items"\` (\`highlight_box\`, \`text\`, \`bullet\`, \`image\`, \`table\`) sans aucune section vide et sans \`**\` dans \`"title"\` ou \`"fiche_title"\`.
 
-9. CHAMP "solution" DES EXERCICES (PAR DÉFAUT VIDE — EXTRACTION SANS RÉSOLUTION) :
+9. ARCHITECTURE PÉDAGOGIQUE POUR LES COURS (UNIQUEMENT SI doc_type === 'course') :
+   - Extrais les objectifs et prérequis si présents dans le document dans \`"header.capacites_attendues"\`, \`"header.contenus"\`, \`"header.prerequisites"\`, \`"header.le_contenu"\`.
+   - Regroupe les sections sous de grands chapitres cohérents via \`"section_header"\` (ex: \`"I. Limite d'une suite"\`, \`"II. Suites convergentes"\`) afin que le Plan du cours automatique soit structuré.
+   - Classe chaque bloc avec son \`"type"\` exact parmi : \`"activity"\`, \`"definition"\`, \`"theorem"\`, \`"property"\`, \`"corollary"\`, \`"demonstration"\`, \`"methode"\`, \`"example"\`, \`"remark"\`, \`"application"\`, \`"exercise"\`, \`"retenir"\`, \`"content"\`.
+   - Ne répète JAMAIS le mot-clé du type dans \`"title"\` (ex: pour \`"type": "definition"\`, écris \`"title": "Fonction dérivable en un point"\` et NON \`"**Définition :**"\`).
+   - Place \`[[FIG:1]]\` avec \`"position": "side_right"\` lorsqu'une courbe ou figure accompagne un paragraphe de cours.
+
+10. CHAMP "solution" DES EXERCICES (PAR DÉFAUT VIDE — EXTRACTION SANS RÉSOLUTION) :
    - Par défaut, ton rôle est d'EXTRAIRE uniquement l'énoncé sans le résoudre : laisse TOUJOURS \`"solution": ""\` (chaîne vide), SAUF si une section finale explicite \`RÈGLES DE RÉSOLUTION OFFICIELLES\` te demande expressément de rédiger les solutions.
 
 ════════════════════════════════════════════════════════════

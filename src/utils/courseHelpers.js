@@ -5,6 +5,59 @@
 import { autoRepairMathText } from './mathRenderer';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
 import { getLevelDisplayName } from './levelHelpers';
+import {
+  buildFigureMapFromList,
+  normalizeFigurePosition,
+  isSideFigurePosition,
+  splitTextByFigureTokens,
+  resolveFigureItem,
+  hasFigureToken,
+} from './figureShortcodes';
+
+/**
+ * Pure-JS Markdown table parser for course narrative content & PDF export.
+ */
+export function parseCourseMarkdownTable(text) {
+  if (!text || typeof text !== 'string') return null;
+  const lines = text.trim().split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  if (!lines.every(l => l.startsWith('|') && l.endsWith('|'))) return null;
+
+  const splitRow = (rowStr) =>
+    rowStr.slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim());
+
+  const headers = splitRow(lines[0]);
+  if (headers.length === 0) return null;
+
+  let startIndex = 1;
+  let alignment = headers.map(() => 'center');
+  if (/^\|(?:\s*:?-+:?\s*\|)+$/.test(lines[1])) {
+    alignment = splitRow(lines[1]).map(part => {
+      const left = part.startsWith(':');
+      const right = part.endsWith(':');
+      if (left && right) return 'center';
+      if (right) return 'right';
+      return 'left';
+    });
+    startIndex = 2;
+  }
+
+  const rows = [];
+  for (let i = startIndex; i < lines.length; i++) {
+    const cells = splitRow(lines[i]);
+    if (cells.length > 0) {
+      while (cells.length < headers.length) cells.push('');
+      rows.push(cells.slice(0, headers.length));
+    }
+  }
+  if (rows.length === 0 && startIndex === 1) return null;
+
+  const isVariationTable =
+    headers.some(h => /\bf['"]?\s*\(x\)|\bsigne\b|\bvariation|جدول|إشارة|تغيرات/i.test(h)) ||
+    rows.some(r => r.some(c => /\\nearrow|\\searrow|↗|↘|\|\|/.test(c)));
+
+  return { headers, alignment, rows, isVariationTable };
+}
 
 export const COURSE_BLOCK_META = {
   definition: {
@@ -12,11 +65,12 @@ export const COURSE_BLOCK_META = {
     labelFr: 'Définition',
     labelAr: 'تعريف',
     accent: '#4338ca',
-    bgLight: '#f5f7ff',
+    bgLight: '#f6f8ff',
     borderLight: '#c7d2fe',
     badgeBg: '#e0e7ff',
     badgeColor: '#312e81',
     isKeyBox: true,
+    styleVariant: 'tcolorbox',
   },
   theorem: {
     id: 'theorem',
@@ -28,17 +82,19 @@ export const COURSE_BLOCK_META = {
     badgeBg: '#fee2e2',
     badgeColor: '#991b1b',
     isKeyBox: true,
+    styleVariant: 'tcolorbox',
   },
   property: {
     id: 'property',
     labelFr: 'Propriété',
     labelAr: 'خاصية',
     accent: '#0369a1',
-    bgLight: '#f0f9ff',
+    bgLight: '#f2f9ff',
     borderLight: '#bae6fd',
     badgeBg: '#e0f2fe',
     badgeColor: '#075985',
     isKeyBox: true,
+    styleVariant: 'tcolorbox',
   },
   corollary: {
     id: 'corollary',
@@ -50,6 +106,7 @@ export const COURSE_BLOCK_META = {
     badgeBg: '#ccfbf1',
     badgeColor: '#115e59',
     isKeyBox: true,
+    styleVariant: 'tcolorbox',
   },
   methode: {
     id: 'methode',
@@ -61,61 +118,91 @@ export const COURSE_BLOCK_META = {
     badgeBg: '#fef3c7',
     badgeColor: '#92400e',
     isKeyBox: true,
+    styleVariant: 'tcolorbox',
+  },
+  retenir: {
+    id: 'retenir',
+    labelFr: 'À retenir',
+    labelAr: 'خلاصة للحفظ',
+    accent: '#6d28d9',
+    bgLight: '#f6f3ff',
+    borderLight: '#ddd6fe',
+    badgeBg: '#ede9fe',
+    badgeColor: '#5b21b6',
+    isKeyBox: true,
+    styleVariant: 'tcolorbox',
   },
   demonstration: {
     id: 'demonstration',
     labelFr: 'Démonstration',
     labelAr: 'برهان',
     accent: '#475569',
-    bgLight: '#f8fafc',
+    bgLight: 'transparent',
     borderLight: '#cbd5e1',
     badgeBg: '#f1f5f9',
     badgeColor: '#334155',
     isKeyBox: false,
+    styleVariant: 'proof',
   },
   example: {
     id: 'example',
     labelFr: 'Exemple',
     labelAr: 'مثال تطبيقي',
     accent: '#047857',
-    bgLight: '#f8fafc',
-    borderLight: '#cbd5e1',
+    bgLight: 'transparent',
+    borderLight: '#a7f3d0',
     badgeBg: '#d1fae5',
     badgeColor: '#065f46',
     isKeyBox: false,
+    styleVariant: 'open',
   },
   remark: {
     id: 'remark',
     labelFr: 'Remarque',
     labelAr: 'ملاحظة هامة',
     accent: '#d97706',
-    bgLight: '#fffdf5',
+    bgLight: 'rgba(255, 251, 235, 0.55)',
     borderLight: '#fde68a',
     badgeBg: '#fef3c7',
     badgeColor: '#92400e',
     isKeyBox: false,
+    styleVariant: 'open',
   },
   activity: {
     id: 'activity',
     labelFr: 'Activité',
     labelAr: 'نشاط تمهيدي',
     accent: '#0d9488',
-    bgLight: '#f0fdfa',
+    bgLight: '#ffffff',
     borderLight: '#99f6e4',
     badgeBg: '#ccfbf1',
     badgeColor: '#115e59',
     isKeyBox: false,
+    styleVariant: 'card',
+  },
+  application: {
+    id: 'application',
+    labelFr: 'Application',
+    labelAr: 'تطبيق مباشر',
+    accent: '#0284c7',
+    bgLight: '#ffffff',
+    borderLight: '#bae6fd',
+    badgeBg: '#e0f2fe',
+    badgeColor: '#0369a1',
+    isKeyBox: false,
+    styleVariant: 'card',
   },
   exercise: {
     id: 'exercise',
     labelFr: "Exercice d'application",
     labelAr: 'تمرين تطبيقي',
     accent: '#1d4ed8',
-    bgLight: '#f8fafc',
+    bgLight: '#ffffff',
     borderLight: '#bfdbfe',
     badgeBg: '#dbeafe',
     badgeColor: '#1e40af',
     isKeyBox: false,
+    styleVariant: 'card',
   },
   content: {
     id: 'content',
@@ -127,6 +214,7 @@ export const COURSE_BLOCK_META = {
     badgeBg: '#eff6ff',
     badgeColor: '#1e40af',
     isKeyBox: false,
+    styleVariant: 'prose',
   },
 };
 
@@ -227,9 +315,9 @@ export function getCourseMeta(lesson = {}, settings = {}) {
   const nowYear = new Date().getFullYear();
   const defaultYear = new Date().getMonth() >= 8 ? `${nowYear} / ${nowYear + 1}` : `${nowYear - 1} / ${nowYear}`;
 
-  const rawTeacher = header.teacher || lesson.teacher || settings.teacher || lsProf || '';
+  const rawTeacher = settings.teacher || lsProf || header.teacher || lesson.teacher || '';
   const cleanTeacher = rawTeacher
-    .replace(/^(prof\.?|pr\.?|pro\.?|أستاذ)\s*[:.]?\s*/i, '')
+    .replace(/^(?:prof\.?|pr\.?|pro\.?|أستاذ|الأستاذ)\s*[:.]?\s*/i, '')
     .trim();
 
   const schools = Array.isArray(header.schools) && header.schools.length
@@ -287,46 +375,65 @@ export function cleanMarkdownStars(str) {
  */
 export function classifyCourseSection(sec) {
   const rawType = String(sec?.type || '').toLowerCase().trim();
-  const titleLower = cleanMarkdownStars(sec?.title || '').toLowerCase();
+  const titleClean = cleanMarkdownStars(sec?.title || '')
+    .replace(/^[\s📌🔍💡✨⚖️🎯🚀🛠️📖•\-\d.)①-⑩]+/gu, '')
+    .trim()
+    .toLowerCase();
 
+  if (rawType === 'application' || ((rawType === 'exercise' || rawType === 'activity' || !rawType) && /^(?:application|تطبيق\s*مباشر|تطبيق)\b/i.test(titleClean))) {
+    return 'application';
+  }
+  if (rawType === 'retenir' || rawType === 'summary_box' || /^(?:à\s*retenir|l['’]essentiel|synth[èe]se|خلاصة|للحفظ|تذكر)\b/i.test(titleClean)) {
+    return 'retenir';
+  }
   if (rawType === 'exercise') return 'exercise';
-  if (rawType === 'demonstration' || rawType === 'proof' || /^(d[ée]monstration|preuve|برهان)\b/i.test(titleLower)) return 'demonstration';
-  if (rawType === 'methode' || rawType === 'technique' || /^(m[ée]thode|savoir[\s-]faire|technique|منهجية|طريقة)\b/i.test(titleLower)) return 'methode';
-  if (rawType === 'corollary' || /^(corollaire|cons[ée]quence|نتيجة)\b/i.test(titleLower)) return 'corollary';
-  if (rawType === 'theorem' || /^(th[ée]or[èe]me|مبرهنة)\b/i.test(titleLower)) return 'theorem';
-  if (rawType === 'definition' || /^(d[ée]finition|تعريف)\b/i.test(titleLower)) return 'definition';
-  if (rawType === 'property' || /^(propri[ée]t[ée]|خاصية|خصائص)\b/i.test(titleLower)) return 'property';
-  if (rawType === 'example' || /^(exemple|مثال|أمثلة)\b/i.test(titleLower)) return 'example';
-  if (rawType === 'remark' || /^(remarque|attention|pi[èe]ge|ملاحظة|انتبه)\b/i.test(titleLower)) return 'remark';
-  if (rawType === 'activity' || /^(activit[ée]|application|نشاط|تطبيق)\b/i.test(titleLower)) return 'activity';
+  if (rawType === 'demonstration' || rawType === 'proof' || /^(d[ée]monstration|preuve|برهان)\b/i.test(titleClean)) return 'demonstration';
+  if (rawType === 'methode' || rawType === 'technique' || /^(m[ée]thode|savoir[\s-]faire|technique|منهجية|طريقة)\b/i.test(titleClean)) return 'methode';
+  if (rawType === 'corollary' || /^(corollaire|cons[ée]quence|نتيجة)\b/i.test(titleClean)) return 'corollary';
+  if (rawType === 'theorem' || /^(th[ée]or[èe]me|مبرهنة)\b/i.test(titleClean)) return 'theorem';
+  if (rawType === 'definition' || /^(d[ée]finition|تعريف)\b/i.test(titleClean)) return 'definition';
+  if (rawType === 'property' || /^(propri[ée]t[ée]|خاصية|خصائص)\b/i.test(titleClean)) return 'property';
+  if (rawType === 'example' || /^(exemple|مثال|أمثلة)\b/i.test(titleClean)) return 'example';
+  if (rawType === 'remark' || /^(remarque|attention|pi[èe]ge|ملاحظة|انتبه)\b/i.test(titleClean)) return 'remark';
+  if (rawType === 'activity' || /^(activit[ée]|نشاط)\b/i.test(titleClean)) return 'activity';
 
   return 'content';
 }
 
 /**
- * Removes redundant keyword prefix from section titles so we never display "Définition : Définition :".
+ * Removes redundant keyword prefix & orphan numbering from section titles
+ * so we never display "Définition 1 — Définition :" or "Exercice d'application 1 — تمرين 1".
  */
 export function stripKeywordFromTitle(rawTitle, kind) {
   let clean = cleanMarkdownStars(rawTitle);
   // Strip leading emoji or decorative bullets
   clean = clean.replace(/^[\s📌🔍💡✨⚖️🎯🚀🛠️📖•\-]+/gu, '').trim();
+  // Strip leading numeric list prefix like "1. تعريف :" or "2) "
+  clean = clean.replace(/^\d+\s*[.)]\s*/, '').trim();
 
   const regexMap = {
-    definition: /^(d[ée]finitions?|تعريف)\s*\d*\s*[:\-—]*\s*/i,
-    theorem: /^(th[ée]or[èe]mes?|مبرهنة)\s*\d*\s*[:\-—]*\s*/i,
-    property: /^(propri[ée]t[ée]s?|خاصية|خصائص)\s*\d*\s*[:\-—]*\s*/i,
-    corollary: /^(corollaires?|cons[ée]quences?|نتيجة)\s*\d*\s*[:\-—]*\s*/i,
-    methode: /^(m[ée]thodes?|savoir[\s-]faire|techniques?|منهجية|طريقة)\s*\d*\s*[:\-—]*\s*/i,
-    demonstration: /^(d[ée]monstrations?|preuves?|برهان)\s*\d*\s*[:\-—]*\s*/i,
-    example: /^(exemples?|مثال|أمثلة)\s*\d*\s*[:\-—]*\s*/i,
-    remark: /^(remarques?|attention|ملاحظة|ملاحظات|انتبه)\s*\d*\s*[:\-—]*\s*/i,
-    activity: /^(activit[ée]s?|applications?|نشاط|تطبيق)\s*\d*\s*[:\-—]*\s*/i,
+    definition: /^(?:d[ée]finitions?|تعريف)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    theorem: /^(?:th[ée]or[èe]mes?|مبرهنة)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    property: /^(?:propri[ée]t[ée]s?|خاصية|خصائص)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    corollary: /^(?:corollaires?|cons[ée]quences?|نتيجة)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    methode: /^(?:m[ée]thodes?|savoir[\s-]faire|techniques?|منهجية|طريقة)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    retenir: /^(?:à\s*retenir|l['’]essentiel|synth[èe]se|خلاصة(?:\s*للحفظ)?|تذكر)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    demonstration: /^(?:d[ée]monstrations?|preuves?|برهان)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    example: /^(?:exemples?|مثال(?:\s*تطبيقي)?|أمثلة)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    remark: /^(?:remarques?|attention|pi[èe]ge|ملاحظة(?:\s*هامة)?|ملاحظات|انتبه)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    activity: /^(?:activit[ée]s?|نشاط(?:\s*تمهيدي)?)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    application: /^(?:applications?|تطبيق(?:\s*مباشر)?)\s*(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
+    exercise: /^(?:exercices?(?:\s+d['’]application)?|applications?|تمارين|تمرين(?:\s*تطبيقي)?|تطبيق(?:\s*مباشر)?)\s*(?:n°\s*)?(?:\d+|[①-⑩])?\s*[:\-—]*\s*/i,
   };
 
   if (regexMap[kind]) {
     clean = clean.replace(regexMap[kind], '').trim();
   }
   clean = clean.replace(/^[:\-—\s]+|[:\-—\s]+$/g, '').trim();
+  // Strip leftover standalone circled digits or bare index numbers (e.g. "①", "1", "2.")
+  if (/^(?:\d+\.?|[①-⑩]|[IVX]+\.?)$/.test(clean)) {
+    return '';
+  }
   return clean;
 }
 
@@ -335,7 +442,11 @@ export function stripKeywordFromTitle(rawTitle, kind) {
  */
 export function sanitizeCourseMath(text) {
   if (!text) return '';
-  let s = String(text).replace(/\\n/g, '\n');
+  // Never corrupt LaTeX commands like \nearrow, \nwarrow, \neq, \notin, \not, \nabla, \nu, \neg!
+  let s = String(text).replace(
+    /\\n(?!(?:eq|e|ot(?:in|eq|subseteq|supseteq|parallel|ni)?|abla|u|atural|eg|i|parallel|subseteq|supseteq|earrow|warrow|ewline|oindent|ormalsize)\b)/g,
+    '\n'
+  );
   s = autoRepairMathText(s);
   s = ensureMathDelimiters(s);
   return s.trim();
@@ -361,8 +472,10 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
     const sectionHeader = cleanMarkdownStars(sec.section_header || '');
 
     const rawItems = Array.isArray(sec.items) ? sec.items : [];
+    const imageItems = [];
     const richItems = []; // images, tables, notation_grid, grid_items
     const legacyTextBlocks = [];
+    let imgCounter = 0;
 
     rawItems.forEach((it) => {
       if (!it) return;
@@ -371,14 +484,22 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
         const alt = String(it.alt || it.description || '').trim();
         const isInvalid = !url || url.length < 5 || /placeholder|example\.com/i.test(url) || ['none', 'url', 'image'].includes(url.toLowerCase());
         if (!isInvalid || /tableau de signe|sign_table/i.test(alt + url)) {
-          richItems.push({
+          imgCounter++;
+          const figId = it.figId !== undefined && it.figId !== null && String(it.figId).trim() !== ''
+            ? String(it.figId).trim()
+            : String(imgCounter);
+          const normPos = normalizeFigurePosition(it.position);
+          const imgObj = {
             type: 'image',
+            figId,
             url,
             alt,
-            width_pct: it.width_pct || 75,
+            width_pct: Number(it.width_pct) || (isSideFigurePosition(normPos) ? 42 : 75),
             align: it.align || 'center',
-            position: it.position || 'after',
-          });
+            position: normPos,
+          };
+          imageItems.push(imgObj);
+          richItems.push(imgObj);
         }
       } else if (it.type === 'table') {
         const tbl = it.table_data || it.table || it.data || (Array.isArray(it.headers) ? it : null);
@@ -403,6 +524,40 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
       }
     });
 
+    const figureMap = buildFigureMapFromList(imageItems);
+
+    // Helper: split text into paragraphs, bullets, and inline Markdown tables
+    const appendFormattedLines = (rawStr, outArr, defaultBlockType = 'text') => {
+      const lines = String(rawStr || '').split(/\n/);
+      let i = 0;
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        if (!t) { i++; continue; }
+
+        // Detect contiguous Markdown table block (| col1 | col2 |)
+        if (t.startsWith('|') && t.endsWith('|')) {
+          const tblLines = [t];
+          let j = i + 1;
+          while (j < lines.length && lines[j].trim().startsWith('|') && lines[j].trim().endsWith('|')) {
+            tblLines.push(lines[j].trim());
+            j++;
+          }
+          const parsedTbl = parseCourseMarkdownTable(tblLines.join('\n'));
+          if (parsedTbl) {
+            outArr.push({ type: 'table', table: parsedTbl, title: '' });
+            i = j;
+            continue;
+          }
+        }
+
+        const isBullet = defaultBlockType === 'bullet' || /^(?:[-•▪▸]|\$\\bullet\$|\*)\s+/.test(t);
+        const stripped = t.replace(/^(?:[-•▪▸]|\$\\bullet\$|\*)\s+/, '').trim();
+        const effectiveType = defaultBlockType === 'highlight_box' ? 'highlight_box' : (isBullet ? 'bullet' : 'text');
+        outArr.push({ type: effectiveType, text: stripped });
+        i++;
+      }
+    };
+
     // UNIFIED CONTENT RESOLUTION:
     // Priority: `sec.content` (if non-empty, reflects latest edits in AdminLessonEdit)
     // Fallback: `legacyTextBlocks` from `sec.items` (for legacy extracted courses)
@@ -410,39 +565,103 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
     const bodyBlocks = [];
 
     if (cleanContent) {
-      // Split into clean paragraphs / bullet lines
-      const lines = cleanContent.split(/\n/);
-      lines.forEach((line) => {
-        const t = line.trim();
-        if (!t) return;
-        const isBullet = /^(?:[-•▪▸]|\$\\bullet\$|\*)\s+/.test(t);
-        const stripped = isBullet ? t.replace(/^(?:[-•▪▸]|\$\\bullet\$|\*)\s+/, '').trim() : t;
-        bodyBlocks.push({ type: isBullet ? 'bullet' : 'text', text: stripped });
-      });
+      appendFormattedLines(cleanContent, bodyBlocks, 'text');
     } else if (legacyTextBlocks.length > 0) {
       legacyTextBlocks.forEach((blk) => {
-        const lines = blk.text.split(/\n/);
-        lines.forEach((line) => {
-          const t = line.trim();
-          if (!t) return;
-          const isBullet = blk.type === 'bullet' || /^(?:[-•▪▸]|\$\\bullet\$)\s+/.test(t);
-          const stripped = t.replace(/^(?:[-•▪▸]|\$\\bullet\$)\s+/, '').trim();
-          // Note: highlight_box inside an already-boxed section (definition/theorem/property/corollary/methode)
-          // becomes normal text/bullet to eliminate ugly Double-Boxing!
-          const effectiveType =
-            blk.type === 'highlight_box' && !meta.isKeyBox
-              ? 'highlight_box'
-              : (isBullet ? 'bullet' : 'text');
-          bodyBlocks.push({ type: effectiveType, text: stripped });
-        });
+        const effectiveBlockType =
+          blk.type === 'highlight_box' && !meta.isKeyBox
+            ? 'highlight_box'
+            : (blk.type === 'bullet' ? 'bullet' : 'text');
+        appendFormattedLines(blk.text, bodyBlocks, effectiveBlockType);
       });
     }
+
+    // Partition figures into top / side_right / side_left / inline-bottom / unplaced-bottom
+    const topImages = [];
+    const sideRightImages = [];
+    const sideLeftImages = [];
+    const inlinePlacedUrls = new Set();
+    const liftedUrls = new Set();
+
+    bodyBlocks.forEach((blk) => {
+      if (blk.type === 'table' || !blk.text || !hasFigureToken(blk.text) || figureMap.size === 0) return;
+      const segs = splitTextByFigureTokens(blk.text);
+      const rebuilt = [];
+      for (const seg of segs) {
+        if (seg.type !== 'figure') {
+          rebuilt.push(seg.value);
+          continue;
+        }
+        const resolved = resolveFigureItem(figureMap, seg);
+        if (!resolved || !resolved.url) {
+          rebuilt.push(seg.rawToken);
+          continue;
+        }
+        const pos = normalizeFigurePosition(resolved.position);
+        if (pos === 'side_right') {
+          if (!liftedUrls.has(resolved.url)) {
+            liftedUrls.add(resolved.url);
+            sideRightImages.push(resolved);
+          }
+        } else if (pos === 'side_left') {
+          if (!liftedUrls.has(resolved.url)) {
+            liftedUrls.add(resolved.url);
+            sideLeftImages.push(resolved);
+          }
+        } else if (pos === 'top') {
+          if (!liftedUrls.has(resolved.url)) {
+            liftedUrls.add(resolved.url);
+            topImages.push(resolved);
+          }
+        } else {
+          inlinePlacedUrls.add(resolved.url);
+          rebuilt.push(seg.rawToken);
+        }
+      }
+      blk.text = rebuilt.join('').replace(/ {2,}/g, ' ').trim();
+    });
+
+    // Clean empty text blocks left after lifting standalone [[FIG:N]] tokens
+    const filteredBodyBlocks = bodyBlocks.filter(blk => blk.type === 'table' || Boolean(blk.text));
+
+    // Also inspect unreferenced images in richItems for top / side_right / side_left / before / bottom
+    const beforeItems = [];
+    const afterItems = [];
+    richItems.forEach((it) => {
+      if (it.type !== 'image') {
+        if (it.position === 'before') beforeItems.push(it);
+        else afterItems.push(it);
+        return;
+      }
+      if (liftedUrls.has(it.url) || inlinePlacedUrls.has(it.url)) return;
+      const pos = normalizeFigurePosition(it.position);
+      if (pos === 'side_right') {
+        liftedUrls.add(it.url);
+        sideRightImages.push(it);
+      } else if (pos === 'side_left') {
+        liftedUrls.add(it.url);
+        sideLeftImages.push(it);
+      } else if (pos === 'top') {
+        liftedUrls.add(it.url);
+        topImages.push(it);
+      } else {
+        afterItems.push(it);
+      }
+    });
 
     const cleanSolution = sanitizeCourseMath(sec.solution || '');
     const cleanAccent = sanitizeCourseMath(sec.accent_text || '');
 
-    // Skip completely empty orphan sections (fixes Bug #8)
-    const hasAnyContent = bodyBlocks.length > 0 || richItems.length > 0 || Boolean(cleanSolution) || Boolean(cleanAccent);
+    // Skip completely empty orphan sections
+    const hasAnyContent =
+      filteredBodyBlocks.length > 0 ||
+      topImages.length > 0 ||
+      sideRightImages.length > 0 ||
+      sideLeftImages.length > 0 ||
+      beforeItems.length > 0 ||
+      afterItems.length > 0 ||
+      Boolean(cleanSolution) ||
+      Boolean(cleanAccent);
     if (!hasAnyContent) return;
 
     normalized.push({
@@ -456,9 +675,13 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
       sectionNumber: String(sec.section_number || '').trim(),
       points: sec.points ? String(sec.points).trim() : '',
       accentText: cleanAccent,
-      bodyBlocks,
-      beforeItems: richItems.filter(it => it.position === 'before'),
-      afterItems: richItems.filter(it => it.position !== 'before'),
+      bodyBlocks: filteredBodyBlocks,
+      figureMap,
+      topImages,
+      sideRightImages,
+      sideLeftImages,
+      beforeItems,
+      afterItems,
       solution: cleanSolution,
       bgColor: sec.bgColor || sec.bg_color || '',
       fontSize: sec.fontSize || sec.font_size || '',
@@ -494,10 +717,10 @@ export function buildCourseOutline(normalizedSections = []) {
     total: normalizedSections.length,
     chapters: chapters.length,
     definitions: normalizedSections.filter(s => s.kind === 'definition').length,
-    theoremsAndProps: normalizedSections.filter(s => ['theorem', 'property', 'corollary'].includes(s.kind)).length,
+    theoremsAndProps: normalizedSections.filter(s => ['theorem', 'property', 'corollary', 'retenir'].includes(s.kind)).length,
     methods: normalizedSections.filter(s => s.kind === 'methode').length,
     examples: normalizedSections.filter(s => s.kind === 'example').length,
-    activitiesAndExercises: normalizedSections.filter(s => ['activity', 'exercise'].includes(s.kind)).length,
+    activitiesAndExercises: normalizedSections.filter(s => ['activity', 'application', 'exercise'].includes(s.kind)).length,
     solvedCount: normalizedSections.filter(s => Boolean(s.solution)).length,
   };
 
