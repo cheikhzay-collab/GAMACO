@@ -1,7 +1,7 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
-import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
+import { normalizeMathEnvironments, resolveSectionContentVsItems, buildUnifiedSectionText } from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
 import {
@@ -901,15 +901,18 @@ const parseExerciseTitle = (title, fallbackIdx, isArabicMode = false, sectionNum
   }
 
   // Original French parsing (e.g. "Exercice 1", "Exercice (1)", "Exercice N°2 : Trigonométrie")
-  const prefixMatch = clean.match(/^Exercice\s*(?:N?°|N)?\s*\(?([0-9a-zA-Z]+)\)?\s*[:\-–—\s]*(.*)$/i);
+  const prefixMatch = clean.match(/^Exercice\s*(?:N?°|N)?\s*(?:\(?([0-9]+)\)?|([a-zA-Z])(?=\s*[:.)\-–—]|\s|$))\s*[:\-–—\s]*(.*)$/i);
   if (prefixMatch) {
-    return { number: prefixMatch[1] || sectionNumber || String(fallbackIdx + 1), label: (prefixMatch[2] || '').trim() };
+    return { number: (prefixMatch[1] || prefixMatch[2] || sectionNumber || String(fallbackIdx + 1)).trim(), label: (prefixMatch[3] || '').trim() };
   }
 
-  // Number with parentheses or standalone, e.g. "(1) : ...", "1 : ...", "1. ..."
-  const match = clean.match(/^\(?([0-9]+|[a-zA-Z])\)?\s*[:.\-–—\s]+(.*)$/);
+  // Strip bare "Exercice " word if title was "Exercice Calcul de primitives"
+  clean = clean.replace(/^Exercice\s+/i, '').trim();
+
+  // Number with parentheses or standalone, e.g. "(1) : ...", "1 : ...", "1. ...", "A : ..."
+  const match = clean.match(/^(?:\(([0-9]+|[a-zA-Z])\)|([0-9]+)|([a-zA-Z])(?=\s*[:.)\-–—]|\s))\s*[:.\-–—\s]+(.*)$/);
   if (match) {
-    return { number: match[1].trim(), label: match[2].trim() };
+    return { number: (match[1] || match[2] || match[3]).trim(), label: match[4].trim() };
   }
 
   // If clean does not have leading number, treat the whole clean text as label with sectionNumber fallback
@@ -1735,11 +1738,12 @@ export const generateLessonHTML = (lesson, settings = {}) => {
       }
 
       if (isHomeworkSec) {
+        const hwFullText = buildUnifiedSectionText(sec);
         const totalPointsFallback = `${sec.points ? `(${sec.points} pts) ` : ''}${sec.title || ''} ${sec.section_header || ''}`.trim();
         sectionsHtml += `
           <div class="homework-table" ${isArabic ? `style="font-family:${arabicFontFamily}"` : ''}>
             <div class="homework-header-row">
-              <div class="homework-bareme-header">${calculateTotalPoints(sec.content, isArabic, totalPointsFallback)}</div>
+              <div class="homework-bareme-header">${calculateTotalPoints(hwFullText, isArabic, totalPointsFallback)}</div>
               <div class="homework-content-header">
                 ${isArabic ? 'تمرين' : 'Exercice'} ${esc(exeNumber)} ${exeLabel ? ` : ${esc(exeLabel)}` : ''}
               </div>
@@ -1749,7 +1753,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
               <div class="homework-bareme-cell"></div>
               <div class="homework-content-cell homework-media-cell">${exerciseBeforeHtml}</div>
             </div>` : ''}
-            ${renderHomeworkBody(sec.content, isArabic, secImageMap, renderItemHtml)}
+            ${renderHomeworkBody(hwFullText, isArabic, secImageMap, renderItemHtml)}
             ${(exerciseSideHtml || exerciseAfterHtml) ? `
             <div class="homework-row homework-media-row">
               <div class="homework-bareme-cell"></div>

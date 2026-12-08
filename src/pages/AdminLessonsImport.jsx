@@ -37,6 +37,7 @@ import { loadPdfDocument, renderPdfPageToCanvas, cropPdfRegion } from '../utils/
 import { buildPageSnapshotsMap, attachImagesToSections } from '../utils/pdfImageExtractor';
 import { validateExercisePoints, sanitizeMoroccanLatex } from '../utils/scoreBalancingValidator';
 import { getEffectiveLessonPrompt, isAutoSolveOnExtractionEnabled } from '../utils/extractionPrompts';
+import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import { parseAiJsonResponse } from '../utils/safeJsonParser';
 import * as pdfjsLib from 'pdfjs-dist';
 
@@ -1569,10 +1570,8 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
           return it;
         });
 
-        // If items exist but content is missing or very short, build content from items
-        if (items.length > 0 && (!content || content.trim().length < 30)) {
-          content = items.map(it => typeof it === 'string' ? it : (it.text || '')).filter(Boolean).join('\n');
-        }
+        // Unify content and non-media text items whenever items hold questions missing from content (e.g. preamble + items)
+        content = buildUnifiedSectionText({ content, items });
 
         // If content exists and items has no text/bullet/highlight_box entries (e.g. only figures/tables or empty),
         // prepend the content lines so Phase 2 always shows the full extracted text alongside figures/tables
@@ -1862,9 +1861,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
         return it;
       });
 
-      if (items.length > 0 && (!content || content.trim().length < 20)) {
-        content = items.map(it => typeof it === 'string' ? it : (it.text || '')).filter(Boolean).join('\n');
-      }
+      content = buildUnifiedSectionText({ content, items });
       let finalItems = items;
       const hasTextualItems = finalItems.some(it => it && ['text', 'bullet', 'highlight_box', 'notation_grid'].includes(it.type) && (it.text || '').trim().length > 0);
       if (!hasTextualItems && content.trim()) {

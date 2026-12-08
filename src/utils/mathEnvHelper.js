@@ -201,3 +201,26 @@ export function resolveSectionContentVsItems(sec) {
 
   return { showContent: true, showItems: true };
 }
+
+/**
+ * Unifies `sec.content` and non-media text items from `sec.items` without duplication.
+ * Prevents homework preambles in `sec.content` from hiding numbered questions stored in `sec.items`.
+ */
+export function buildUnifiedSectionText(sec) {
+  if (!sec || typeof sec !== 'object') return '';
+  const { showContent, showItems } = resolveSectionContentVsItems(sec);
+  const parts = [];
+  if (showContent && sec.content) {
+    parts.push(String(sec.content).trim());
+  }
+  if (showItems && Array.isArray(sec.items)) {
+    const itemText = sec.items
+      .filter(it => it && it.type !== 'image' && it.type !== 'table' && it.type !== 'notation_grid')
+      .map(it => (typeof it === 'string' ? it : (it.text || it.content || '')))
+      .map(t => String(t).trim())
+      .filter(Boolean)
+      .join('\n');
+    if (itemText) parts.push(itemText);
+  }
+  return parts.join('\n');
+}

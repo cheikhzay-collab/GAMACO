@@ -7,6 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseAiJsonResponse } from './src/utils/safeJsonParser.js';
 import { DEFAULT_LESSON_SYSTEM_PROMPT } from './src/utils/extractionPrompts.js';
+import { buildUnifiedSectionText } from './src/utils/mathEnvHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -469,9 +470,11 @@ const validateExtractedDocument = (parsed, { solveSolutions = false } = {}) => {
       return { type: 'text', text: String(it || '') };
     });
 
-    if (items.length > 0 && (!content || content.trim().length < 20)) {
-      content = items.map(it => it.text || (typeof it === 'string' ? it : '')).filter(Boolean).join('\n');
-    } else if (items.length === 0 && content.trim()) {
+    const mergedText = buildUnifiedSectionText({ content, items });
+    if (mergedText) {
+      content = mergedText;
+    }
+    if (items.length === 0 && content.trim()) {
       const lines = content.split('\n').map(l => l.trim()).filter(Boolean);
       items.push(...lines.map(line => {
         const isBullet = /^(\d+|[a-zA-Z])[.)]|\*\*(\d+|[a-zA-Z])/.test(line);

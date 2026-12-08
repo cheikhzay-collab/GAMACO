@@ -13,7 +13,7 @@ import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService'
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
-import { resolveSectionContentVsItems } from '../utils/mathEnvHelper';
+import { resolveSectionContentVsItems, buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import SmartTableRenderer from '../components/SmartTableRenderer';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import NationalExamTemplate from '../components/NationalExamTemplate';
@@ -293,11 +293,18 @@ const parseExerciseTitle = (title, fallbackIdx, isArabicMode = false, sectionNum
     clean = clean.substring(prefixMatch[0].length).trim();
   }
   
-  // Match number with optional parentheses or standalone (e.g. "(1)", "1", "2.a")
-  const parenMatch = clean.match(/^\(?([0-9]+|[a-zA-Z])\)?\s*[:.\-–—\s]*(.*)$/);
+  // Standalone number without label (e.g. "68" or "(2)")
+  const standaloneNum = clean.match(/^\(?([0-9]+)\)?$/);
+  if (standaloneNum) {
+    return { number: standaloneNum[1].trim(), label: '' };
+  }
+
+  // Match number or single-letter label ONLY when followed by punctuation or whitespace delimiter
+  // (Prevents slicing "Calcul de primitives" into number="C", label="alcul de primitives"!)
+  const parenMatch = clean.match(/^(?:\(([0-9]+|[a-zA-Z])\)|([0-9]+)|([a-zA-Z])(?=\s*[:.)\-–—]|\s))\s*(?:[:.\-–—]\s*|\s+)(.*)$/);
   if (parenMatch) {
-    const number = parenMatch[1].trim();
-    let label = parenMatch[2].replace(/^[:\-–—\s]+/, '').replace(/\*\*$/, '').trim();
+    const number = (parenMatch[1] || parenMatch[2] || parenMatch[3] || '').trim();
+    const label = (parenMatch[4] || '').replace(/^[:\-–—\s]+/, '').replace(/\*\*$/, '').trim();
     return {
       number: number || sectionNumber || String(fallbackIdx + 1),
       label: label
@@ -1050,7 +1057,7 @@ export default function LessonViewerPage() {
       const updatedSections = prev.content.sections.map(sec => {
         if (sec.id !== secId) return sec;
 
-        let rawText = String(sec.content);
+        let rawText = buildUnifiedSectionText(sec);
         const parts = rawText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
         const processedParts = parts.map((part, idx) => {
           if (idx % 2 === 1) return part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n');
@@ -1109,7 +1116,8 @@ export default function LessonViewerPage() {
 
         return {
           ...sec,
-          content: lines.join('\n')
+          content: lines.join('\n'),
+          items: Array.isArray(sec.items) ? sec.items.filter(it => it && (it.type === 'image' || it.type === 'table' || it.type === 'notation_grid')) : sec.items
         };
       });
 
@@ -1284,7 +1292,7 @@ export default function LessonViewerPage() {
       const updatedSections = prev.content.sections.map(sec => {
         if (sec.id !== secId) return sec;
 
-        let rawText = String(sec.content);
+        let rawText = buildUnifiedSectionText(sec);
         
         // Split by math blocks to safely replace literal \n outside math without corrupting LaTeX commands like \neq
         const parts = rawText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
@@ -1364,7 +1372,8 @@ export default function LessonViewerPage() {
 
         return {
           ...sec,
-          content: lines.join('\n')
+          content: lines.join('\n'),
+          items: Array.isArray(sec.items) ? sec.items.filter(it => it && (it.type === 'image' || it.type === 'table' || it.type === 'notation_grid')) : sec.items
         };
       });
 
@@ -4459,19 +4468,20 @@ export default function LessonViewerPage() {
                 })() : (
                     (() => {
                       if (isHomework) {
+                        const hwFullText = buildUnifiedSectionText(sec);
                         const hwRefFigs = getReferencedFigIds(sec);
                         const hwEntriesByIdx = new Map(getSectionImageEntries(sec).map(e => [e.itemIdx, e.figId.toLowerCase()]));
                         const hwUnplacedBefore = (sec.items || [])
                           .map((it, itIdx) => ({ it, itIdx }))
-                          .filter(({ it, itIdx }) => it?.type === 'image' && it.position === 'before' && !hwRefFigs.has(hwEntriesByIdx.get(itIdx)));
+                          .filter(({ it, itIdx }) => (it?.type === 'image' || it?.type === 'table') && (normalizeFigurePosition(it.position) === 'top' || it.position === 'before') && !(it.type === 'image' && hwRefFigs.has(hwEntriesByIdx.get(itIdx))));
                         const hwUnplacedAfter = (sec.items || [])
                           .map((it, itIdx) => ({ it, itIdx }))
-                          .filter(({ it, itIdx }) => it?.type === 'image' && it.position !== 'before' && !hwRefFigs.has(hwEntriesByIdx.get(itIdx)));
+                          .filter(({ it, itIdx }) => (it?.type === 'image' || it?.type === 'table') && normalizeFigurePosition(it.position) !== 'top' && it.position !== 'before' && !(it.type === 'image' && hwRefFigs.has(hwEntriesByIdx.get(itIdx))));
 
                         return (
                           <div className="homework-table" style={isArabic ? { fontFamily: arabicFont } : {}}>
                             <div className="homework-header-row">
-                              <div className="homework-bareme-header">{calculateTotalPoints(sec.content, isArabic, `${sec.points ? `(${sec.points} pts) ` : ''}${sec.title || ''} ${sec.section_header || ''}`.trim())}</div>
+                              <div className="homework-bareme-header">{calculateTotalPoints(hwFullText, isArabic, `${sec.points ? `(${sec.points} pts) ` : ''}${sec.title || ''} ${sec.section_header || ''}`.trim())}</div>
                               <div className="homework-content-header">
                                 {isArabic ? 'تمرين' : 'Exercice'} {exeNumber} {exeLabel ? ` : ${exeLabel}` : ''}
                               </div>
@@ -4481,18 +4491,22 @@ export default function LessonViewerPage() {
                               <div className="homework-row homework-media-row">
                                 <div className="homework-bareme-cell" />
                                 <div className="homework-content-cell homework-media-cell">
-                                  {hwUnplacedBefore.map(({ it, itIdx }) => renderInlineFigureNode(it, `hw-before-${itIdx}`))}
+                                  {hwUnplacedBefore.map(({ it, itIdx }) => it.type === 'table'
+                                    ? <div key={`hw-tbl-before-${itIdx}`} style={{ margin: '0.6rem 0', width: '100%' }}><SmartTableRenderer table={it.table_data || it.table || it.data || it.text || it} title={it.title} /></div>
+                                    : renderInlineFigureNode(it, `hw-before-${itIdx}`))}
                                 </div>
                               </div>
                             )}
                             
-                            {renderHomeworkBody(sec.content, isArabic, arabicFont, renderWithMath, sec.id, handlePointsChange, isDirectEdit, handleContentChange, sec)}
+                            {renderHomeworkBody(hwFullText, isArabic, arabicFont, renderWithMath, sec.id, handlePointsChange, isDirectEdit, handleContentChange, sec)}
 
                             {hwUnplacedAfter.length > 0 && (
                               <div className="homework-row homework-media-row">
                                 <div className="homework-bareme-cell" />
                                 <div className="homework-content-cell homework-media-cell">
-                                  {hwUnplacedAfter.map(({ it, itIdx }) => renderInlineFigureNode(it, `hw-after-${itIdx}`))}
+                                  {hwUnplacedAfter.map(({ it, itIdx }) => it.type === 'table'
+                                    ? <div key={`hw-tbl-after-${itIdx}`} style={{ margin: '0.6rem 0', width: '100%' }}><SmartTableRenderer table={it.table_data || it.table || it.data || it.text || it} title={it.title} /></div>
+                                    : renderInlineFigureNode(it, `hw-after-${itIdx}`))}
                                 </div>
                               </div>
                             )}
