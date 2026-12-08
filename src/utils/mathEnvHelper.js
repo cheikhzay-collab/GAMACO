@@ -224,3 +224,42 @@ export function buildUnifiedSectionText(sec) {
   }
   return parts.join('\n');
 }
+
+export const HOMEWORK_POINTS_REGEX = /\(\s*([\d.,]+)\s*(?:pts?|points?|\u0646|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)/i;
+export const HOMEWORK_CORRUPT_POINTS_REGEX = /\(\s*[a-zA-Z\u00C0-\u00FF.,]+\s+(?:pts?|points?|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)|\(\s*(?:[a-zA-Z]*ints|pts?|points?|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)/gi;
+
+/**
+ * Strips any corrupted empty/text-only point remnants like `(ints pts)` or `(pts)` from a line.
+ */
+export function stripCorruptHomeworkPoints(line = '') {
+  return String(line || '')
+    .replace(HOMEWORK_CORRUPT_POINTS_REGEX, '')
+    .replace(/\s+\*\*$/g, '**')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Extracts a clean numeric points token from user input (e.g. "0.5 pt", "(1,25 pts)", "ints" -> "").
+ */
+export function extractCleanPointsInput(rawInput = '') {
+  const cleaned = String(rawInput || '')
+    .replace(/[()]/g, ' ')
+    .replace(/\b(?:pts?|points?|\u0646|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\b/gi, ' ')
+    .trim();
+  const match = cleaned.match(/[\d]+(?:[.,]\d+)?/);
+  return match ? match[0] : '';
+}
+
+/**
+ * Returns true if a trimmed homework line begins a new standalone block (question, sub-question, or Partie heading),
+ * ensuring clearing points from a Partie heading or numbered question NEVER merges it into the previous question.
+ */
+export function isHomeworkBlockStartLine(line = '') {
+  const s = String(line || '').trim();
+  if (!s) return false;
+  if (/^\s*(?:[*_#>-]+\s*)?(?:Partie\s+(?:[IVXLCDM]+|\d+|[A-Z])\b|Part\s+(?:[IVXLCDM]+|\d+|[A-Z])\b|الجزء\s+\S+)/i.test(s)) {
+    return true;
+  }
+  return /^\s*(?:\*\*)?(?:\(\s*(?:\d+|[a-zA-Z\u0623-\u064A])\s*\)|(?:\d+\s*[.)]\s*)?[a-zA-Z\u0623-\u064A]\s*[.)]|\d+\s*[.)]|I{1,3}V?\s*[.\-])(?:\*\*)?(?:\s|$)/.test(s);
+}

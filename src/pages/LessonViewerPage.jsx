@@ -13,7 +13,14 @@ import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService'
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
-import { resolveSectionContentVsItems, buildUnifiedSectionText } from '../utils/mathEnvHelper';
+import {
+  resolveSectionContentVsItems,
+  buildUnifiedSectionText,
+  HOMEWORK_POINTS_REGEX,
+  stripCorruptHomeworkPoints,
+  extractCleanPointsInput,
+  isHomeworkBlockStartLine,
+} from '../utils/mathEnvHelper';
 import SmartTableRenderer from '../components/SmartTableRenderer';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import NationalExamTemplate from '../components/NationalExamTemplate';
@@ -400,6 +407,56 @@ const renderMathWithSectionFigures = (text, section) => {
   );
 };
 
+/* ── Debounced / Blur-committed Homework Points Input (prevents mid-keystroke merging or "(ints pts)" corruption) ── */
+const HomeworkPointsInput = ({ value, onCommit }) => {
+  const [draft, setDraft] = useState(value || '');
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(value || '');
+  }, [value, focused]);
+
+  const commitIfChanged = (valToCommit) => {
+    const cleanNext = extractCleanPointsInput(valToCommit);
+    const cleanPrev = extractCleanPointsInput(value || '');
+    if (cleanNext !== cleanPrev || (!cleanNext && (value || '').trim() !== '')) {
+      onCommit(cleanNext);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      className="homework-bareme-input no-print"
+      value={focused ? draft : (value || '')}
+      onFocus={() => {
+        setDraft(extractCleanPointsInput(value || '') || (value || ''));
+        setFocused(true);
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        setFocused(false);
+        commitIfChanged(draft);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(value || '');
+          setFocused(false);
+          e.currentTarget.blur();
+        }
+      }}
+      placeholder="..."
+      style={{
+        width: '100%', border: 'none', background: 'transparent', textAlign: 'center',
+        fontWeight: 700, fontSize: '0.9rem', color: '#005086', outline: 'none', padding: '0.15rem'
+      }}
+    />
+  );
+};
+
 /* ── Render Devoir Surveillé homework body with barème ── */
 const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secId, onPointsChange, isDirectEdit = false, onContentChange = null, section = null) => {
   if (text === null || text === undefined) return null;
@@ -445,13 +502,12 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
     mergedLines.push(lines[i]);
   }
 
-  const pointsRegex = /\(\s*([\d.,]+)\s*(?:pts?|points?|\u0646|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)/i;
+  const pointsRegex = HOMEWORK_POINTS_REGEX;
   const parenthesizedNumRegex = /^(\s*(?:\d+|[a-zA-Z])[.)]\s*)\(([\d.,]+)\)/;
-  const isQuestionRegex = /^(\s*(?:\*\*)?(?:\d+\s*[.)]\s*[a-zA-Z]|\d+|[a-zA-Z])[.)]\s*(?:\*\*)?)/;
 
   const parsedItems = [];
   mergedLines.forEach((line, idx) => {
-    let cleanLine = line.trim();
+    let cleanLine = stripCorruptHomeworkPoints(line.trim());
     if (!cleanLine) return;
 
     let pointsStr = '';
@@ -491,7 +547,7 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
       displayPoints = displayPoints.slice(1, -1);
     }
 
-    const isSubQ = isQuestionRegex.test(cleanLine);
+    const isSubQ = isHomeworkBlockStartLine(cleanLine);
     parsedItems.push({
       idx,
       cleanLine,
@@ -629,16 +685,9 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
         <div className="homework-bareme-cell" style={{ position: 'relative' }}>
           {b.headerItem && (
             <>
-              <input
-                type="text"
-                className="homework-bareme-input no-print"
+              <HomeworkPointsInput
                 value={displayPts}
-                onChange={(e) => onPointsChange(secId, hIdx, e.target.value)}
-                placeholder="..."
-                style={{
-                  width: '100%', border: 'none', background: 'transparent', textAlign: 'center',
-                  fontWeight: 700, fontSize: '0.9rem', color: '#005086', outline: 'none', padding: '0.15rem'
-                }}
+                onCommit={(val) => onPointsChange(secId, hIdx, val)}
               />
               <span className="print-only" style={{ fontWeight: 700, fontSize: '0.9rem' }}>{ptsStr}</span>
             </>
@@ -1336,31 +1385,31 @@ export default function LessonViewerPage() {
         if (!mapEntry) return sec;
 
         const targetOriginalLineIdx = mapEntry.start;
-        let originalLine = lines[targetOriginalLineIdx];
+        let originalLine = stripCorruptHomeworkPoints(lines[targetOriginalLineIdx]);
 
-        const pointsRegex = /\(\s*([\d.,]+)\s*(?:pts?|points?|\u0646|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)/i;
-        const parenthesizedNumRegex = /^(\s*(?:\d+|[a-zA-Z])[.)]\s*)\(([\d.,]+)\)/;
-
-        let pointsToInsert = newPoints.trim();
-        if (pointsToInsert && !pointsToInsert.startsWith('(')) {
-          const ptsWord = isArabicMode ? 'ن' : 'pts';
-          pointsToInsert = `(${pointsToInsert} ${ptsWord})`;
+        const pointsRegex = HOMEWORK_POINTS_REGEX;
+        const cleanVal = extractCleanPointsInput(newPoints);
+        let pointsToInsert = '';
+        if (cleanVal) {
+          const numVal = parseFloat(cleanVal.replace(',', '.'));
+          const ptsWord = isArabicMode ? 'ن' : (numVal > 1 ? 'pts' : 'pt');
+          pointsToInsert = `(${cleanVal} ${ptsWord})`;
         }
 
         if (originalLine.match(pointsRegex)) {
           if (pointsToInsert) {
             originalLine = originalLine.replace(pointsRegex, pointsToInsert);
           } else {
-            originalLine = originalLine.replace(pointsRegex, '').trim();
+            originalLine = originalLine.replace(pointsRegex, '').replace(/\s{2,}/g, ' ').trim();
           }
         } else {
-          const listPrefixRegex = /^(\s*(?:\d+|[a-zA-Z])[.)]\s*)/;
+          const listPrefixRegex = /^(\s*(?:\*\*)?(?:\d+\s*[.)]\s*[a-zA-Z\u0623-\u064A]|\d+|[a-zA-Z\u0623-\u064A])[.)]\s*(?:\*\*)?)/;
           const prefixMatch = originalLine.match(listPrefixRegex);
           if (prefixMatch && pointsToInsert) {
             const prefix = prefixMatch[1];
             originalLine = originalLine.replace(listPrefixRegex, `${prefix}${pointsToInsert} `);
           } else if (pointsToInsert) {
-            originalLine = `${pointsToInsert} ${originalLine}`;
+            originalLine = `${originalLine} ${pointsToInsert}`.trim();
           }
         }
 

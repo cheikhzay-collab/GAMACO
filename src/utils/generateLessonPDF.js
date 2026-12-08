@@ -1,7 +1,14 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
-import { normalizeMathEnvironments, resolveSectionContentVsItems, buildUnifiedSectionText } from './mathEnvHelper.js';
+import {
+  normalizeMathEnvironments,
+  resolveSectionContentVsItems,
+  buildUnifiedSectionText,
+  HOMEWORK_POINTS_REGEX,
+  stripCorruptHomeworkPoints,
+  isHomeworkBlockStartLine,
+} from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
 import {
@@ -988,13 +995,12 @@ const renderHomeworkBody = (text, isArabicMode, imageMap = null, renderFigureFn 
     mergedLines.push(lines[i]);
   }
 
-  const pointsRegex = /\(\s*([\d.,]+)\s*(?:pts?|points?|\u0646|\u0646\u0642\u0637\u0629?|\u0646\u0642\u0637)\s*\)/i;
+  const pointsRegex = HOMEWORK_POINTS_REGEX;
   const parenthesizedNumRegex = /^(\s*(?:\d+|[a-zA-Z])[.)]\s*)\(([\d.,]+)\)/;
-  const isQuestionRegex = /^(\s*(?:\*\*)?(?:\d+\s*[.)]\s*[a-zA-Z]|\d+|[a-zA-Z])[.)]\s*(?:\*\*)?)/;
 
   const parsedItems = [];
   mergedLines.forEach(line => {
-    let cleanLine = line.trim();
+    let cleanLine = stripCorruptHomeworkPoints(line.trim());
     if (!cleanLine) return;
 
     let pointsStr = '';
@@ -1031,7 +1037,7 @@ const renderHomeworkBody = (text, isArabicMode, imageMap = null, renderFigureFn 
       return;
     }
 
-    const isSubQ = isQuestionRegex.test(cleanLine);
+    const isSubQ = isHomeworkBlockStartLine(cleanLine);
     parsedItems.push({
       cleanLine,
       pointsStr,
