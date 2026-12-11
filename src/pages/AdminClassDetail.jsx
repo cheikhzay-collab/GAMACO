@@ -23,6 +23,7 @@ const SYSTEM_LEVELS = [
   { id: 'common_core_sci', label: 'Tronc Commun Scientifique' },
   { id: 'common_core_arts', label: 'Tronc Commun Littéraire' },
   { id: '1bac_sci', label: '1ère Bac Sciences Expérimentales' },
+  { id: '1bac_sm', label: '1ère Bac Sciences Mathématiques' },
   { id: '1bac_arts', label: '1ère Bac Littéraire' },
   { id: '2bac_sm', label: '2ème Bac Sciences Mathématiques' },
   { id: '2bac_pc_svt', label: '2ème Bac Sciences Expérimentales (PC/SVT)' },
@@ -30,6 +31,13 @@ const SYSTEM_LEVELS = [
 ];
 
 import { normalizeLevel } from '../utils/levelHelpers';
+import {
+  matchesClassLevel,
+  classifyDocumentKind,
+  getProgramItemBadge,
+  formatPlainSelectTitle,
+  computeProgramItemStatus,
+} from '../utils/programHelpers';
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
@@ -466,7 +474,7 @@ export default function AdminClassDetail() {
         id: `exam_${ex.id}`,
         title: ex.name || ex.title || 'Examen',
         subject: ex.subject || 'Mathématiques',
-        level: ex.level || 'common_core_sci',
+        level: ex.level || '',
         docType: 'homework',
         isExam: true,
         content: {
@@ -502,34 +510,23 @@ export default function AdminClassDetail() {
     try {
       let newItem = null;
       if (selectedProgramLessonId) {
+        const alreadyPlanned = (classObj?.program || []).some(p => p.lessonId && String(p.lessonId) === String(selectedProgramLessonId));
+        if (alreadyPlanned) {
+          setError("Ce document est déjà présent dans le programme de cette classe.");
+          setTimeout(() => setError(''), 4000);
+          return;
+        }
         const found = lessons.find(l => l.id === selectedProgramLessonId);
         if (found) {
-          const isPrime = found.docType === 'devoir_prime' || 
-                          found.doc_type === 'devoir_prime' ||
-                          found.isDevoirPrime || 
-                          found.content?.doc_type === 'devoir_prime' ||
-                          found.content?.devoir_prime_meta ||
-                          (found.title && found.title.toUpperCase().includes('DEVOIR PRIME'));
-
-          const isEx = !isPrime && (
-            found.docType === 'exercises' || 
-            found.docType === 'series' || 
-            found.doc_type === 'exercises' || 
-            found.doc_type === 'series' || 
-            found.content?.doc_type === 'exercises' || 
-            found.content?.doc_type === 'series' ||
-            (found.title && /s[ée]rie|تمر|exercices?|fiches? td/i.test(found.title))
-          );
-
-          const resolvedType = isPrime ? 'homework' : (isEx ? 'exercises' : (found.docType || 'course'));
-          const resolvedDocType = isPrime ? 'devoir_prime' : (isEx ? 'exercises' : (found.docType || 'course'));
+          const kind = classifyDocumentKind(found);
+          const resolvedType = kind === 'devoir_prime' ? 'homework' : kind;
 
           newItem = {
             id: 'prog_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
             type: resolvedType,
-            title: isPrime ? (found.title.toUpperCase().includes('PRIME') ? found.title : `⭐ DEVOIR PRIME : ${found.title}`) : found.title,
+            title: kind === 'devoir_prime' ? (found.title.toUpperCase().includes('PRIME') ? found.title : `⭐ DEVOIR PRIME : ${found.title}`) : found.title,
             lessonId: found.id,
-            docType: resolvedDocType
+            docType: kind
           };
         }
       } else {
@@ -607,62 +604,12 @@ export default function AdminClassDetail() {
 
   // Calculate status of program item relative to logbook entries
   const getProgramItemStatus = (item) => {
-    // Collect all covered section titles across all logbook entries
-    const coveredSections = new Set();
-    logbookEntries.forEach(entry => {
-      if (entry.selectedSections && Array.isArray(entry.selectedSections)) {
-        entry.selectedSections.forEach(s => coveredSections.add(s));
-      }
+    return computeProgramItemStatus(item, {
+      lessons,
+      entries: logbookEntries,
+      classId: id,
+      isArMode: false,
     });
-
-    if (item.type === 'custom') {
-      // Check if custom text is present in logbook entries
-      const isLogged = logbookEntries.some(e => 
-        (e.customContent && e.customContent.includes(item.title)) ||
-        (e.component === 'Contrôle' && item.title.toUpperCase().includes('CONTRÔLE'))
-      );
-      return isLogged 
-        ? { label: 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)' } 
-        : { label: 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)' };
-    }
-
-    if (item.lessonId) {
-      const lesson = lessons.find(l => l.id === item.lessonId);
-      if (!lesson) return { label: 'N/A', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)' };
-      
-      let sections = lesson.content?.sections || [];
-      if (sections.length === 0) {
-        const dpExs = lesson.content?.devoir_prime_exercises || lesson.devoir_prime_exercises || [];
-        if (Array.isArray(dpExs) && dpExs.length > 0) {
-          sections = dpExs.map((ex, idx) => ({
-            id: ex.id || `dp_ex_${idx}`,
-            title: ex.title ? (ex.title.startsWith('**') ? ex.title : `**${ex.title}**`) : `**Exercice ${idx + 1}**`
-          }));
-        }
-      }
-
-      if (sections.length === 0) {
-        const isLogged = logbookEntries.some(e => 
-          (e.selectedProgramItemId && e.selectedProgramItemId === item.id) ||
-          e.lessonId === item.lessonId ||
-          (e.customContent && e.customContent.includes(item.title))
-        );
-        return isLogged
-          ? { label: 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)' }
-          : { label: 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)' };
-      }
-
-      const completedCount = sections.filter(sec => coveredSections.has(sec.title)).length;
-      if (completedCount === sections.length) {
-        return { label: 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)' };
-      } else if (completedCount > 0) {
-        return { label: `En cours (${completedCount}/${sections.length})`, color: 'var(--violet)', bg: 'var(--violet-soft)' };
-      } else {
-        return { label: 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)' };
-      }
-    }
-
-    return { label: 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)' };
   };
 
 
@@ -2233,7 +2180,7 @@ export default function AdminClassDetail() {
             const programItems = classObj.program || [];
             const completedCount = programItems.filter(item => {
               const status = getProgramItemStatus(item);
-              return status.label === 'Terminé';
+              return status.isDone;
             }).length;
             const progressPct = programItems.length > 0 ? Math.round((completedCount / programItems.length) * 100) : 0;
             
@@ -2296,18 +2243,24 @@ export default function AdminClassDetail() {
                           
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
                             <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.title}
+                              {formatPlainSelectTitle(item.title)}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                               {/* Type Badge */}
-                              <span style={{
-                                fontSize: '0.68rem', fontWeight: 800,
-                                background: (item.docType === 'devoir_prime' || item.type === 'devoir_prime' || (item.title && item.title.includes('PRIME'))) ? 'rgba(245, 158, 11, 0.14)' : item.type === 'homework' ? 'rgba(239, 68, 68, 0.08)' : item.type === 'exercises' ? 'rgba(245, 158, 11, 0.08)' : item.type === 'course' ? 'rgba(99, 102, 241, 0.08)' : item.type === 'concours' ? 'rgba(16, 185, 129, 0.08)' : item.type === 'ebook' ? 'rgba(2, 132, 199, 0.12)' : 'rgba(255, 255, 255, 0.05)',
-                                color: (item.docType === 'devoir_prime' || item.type === 'devoir_prime' || (item.title && item.title.includes('PRIME'))) ? '#d97706' : item.type === 'homework' ? 'var(--danger)' : item.type === 'exercises' ? 'var(--warning)' : item.type === 'course' ? 'var(--violet)' : item.type === 'concours' ? 'var(--emerald)' : item.type === 'ebook' ? '#0284c7' : 'var(--text-muted)',
-                                padding: '0.15rem 0.45rem', borderRadius: '4px', textTransform: 'uppercase'
-                              }}>
-                                {(item.docType === 'devoir_prime' || item.type === 'devoir_prime' || (item.title && item.title.includes('PRIME'))) ? '⭐ DEVOIR PRIME' : item.type === 'homework' ? 'devoir' : item.type === 'exercises' ? 'série' : item.type === 'course' ? 'cours' : item.type === 'concours' ? 'concours' : item.type === 'ebook' ? 'e-book' : 'perso'}
-                              </span>
+                              {(() => {
+                                const linkedLesson = item.lessonId ? lessons.find(l => l.id === item.lessonId) : null;
+                                const badge = getProgramItemBadge(item, linkedLesson, false);
+                                return (
+                                  <span style={{
+                                    fontSize: '0.68rem', fontWeight: 800,
+                                    background: badge.bg,
+                                    color: badge.color,
+                                    padding: '0.15rem 0.45rem', borderRadius: '4px', textTransform: 'uppercase'
+                                  }}>
+                                    {badge.label}
+                                  </span>
+                                );
+                              })()}
                               
                               {/* Status Badge */}
                               <span style={{
@@ -2387,112 +2340,65 @@ export default function AdminClassDetail() {
                   >
                     <option value="">-- Choisir un document (Cours, Série ou Devoir) --</option>
                     {(() => {
-                      const levelMatchedDocs = lessons.filter(l => {
-                        const targetLevel = normalizeLevel(classObj?.level);
-                        const lessonLevel = normalizeLevel(l.level || l.content?.level || l.content?.header?.level);
+                      const levelMatchedDocs = lessons.filter(l => matchesClassLevel(l, classObj));
+                      const plannedLessonIds = new Set((classObj?.program || []).map(p => p.lessonId).filter(Boolean).map(String));
+
+                      const devoirPrimes = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'devoir_prime');
+                      const courses = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'course');
+                      const summaries = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'summary');
+                      const series = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'exercises');
+                      const homeworks = levelMatchedDocs.filter(l => ['homework', 'national', 'concours'].includes(classifyDocumentKind(l)));
+                      const ebooks = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'ebook');
+
+                      const renderOption = (l, icon) => {
+                        const alreadyAdded = plannedLessonIds.has(String(l.id));
+                        const cleanTitle = formatPlainSelectTitle(l.title);
                         return (
-                          lessonLevel === targetLevel ||
-                          lessonLevel === 'all' ||
-                          l.level === classObj?.level ||
-                          (Array.isArray(classObj?.assignedLessons) && classObj.assignedLessons.includes(l.id))
+                          <option key={l.id} value={l.id} disabled={alreadyAdded}>
+                            {icon} {cleanTitle}{l.subject ? ` (${l.subject})` : ''}{alreadyAdded ? ' ✓ (Déjà ajouté)' : ''}
+                          </option>
                         );
-                      });
+                      };
 
-                      const isDocPrime = (l) => (
-                        l.docType === 'devoir_prime' ||
-                        l.doc_type === 'devoir_prime' ||
-                        l.isDevoirPrime ||
-                        l.content?.doc_type === 'devoir_prime' ||
-                        l.content?.devoir_prime_meta ||
-                        (l.title && l.title.toUpperCase().includes('DEVOIR PRIME'))
-                      );
-
-                      const isSeries = (l) => (
-                        !isDocPrime(l) && (
-                          l.docType === 'exercises' || 
-                          l.docType === 'series' || 
-                          l.doc_type === 'exercises' || 
-                          l.doc_type === 'series' || 
-                          l.content?.doc_type === 'exercises' || 
-                          l.content?.doc_type === 'series' ||
-                          (l.title && /s[ée]rie|تمر|exercices?|fiches? td/i.test(l.title))
-                        )
-                      );
-
-                      const isExamDoc = (l) => (
-                        !isDocPrime(l) && !isSeries(l) && (
-                          l.docType === 'homework' || 
-                          l.docType === 'exam' || 
-                          l.docType === 'control' || 
-                          l.doc_type === 'homework' || 
-                          l.doc_type === 'exam' || 
-                          l.doc_type === 'control' || 
-                          l.isExam || 
-                          l.docType === 'national' || 
-                          l.docType === 'concours' ||
-                          (l.title && /devoir|contr[ôo]le|examen|فرض|امتحان|qcm/i.test(l.title))
-                        )
-                      );
-
-                      const devoirPrimes = levelMatchedDocs.filter(l => isDocPrime(l));
-                      const otherDevoirPrimes = lessons.filter(l => isDocPrime(l) && !devoirPrimes.some(dp => dp.id === l.id));
-                      
-                      const series = levelMatchedDocs.filter(l => isSeries(l));
-                      const otherSeries = lessons.filter(l => isSeries(l) && !series.some(s => s.id === l.id));
-
-                      const ebooks = levelMatchedDocs.filter(l => !isDocPrime(l) && !isSeries(l) && (l.docType === 'ebook' || l.doc_type === 'ebook'));
-                      const homeworks = levelMatchedDocs.filter(l => isExamDoc(l));
-                      const courses = levelMatchedDocs.filter(l => !isDocPrime(l) && !isSeries(l) && !isExamDoc(l) && l.docType !== 'ebook' && l.doc_type !== 'ebook');
+                      if (levelMatchedDocs.length === 0) {
+                        const lvlLabel = SYSTEM_LEVELS.find(lvl => lvl.id === normalizeLevel(classObj?.level))?.label || classObj?.level || '';
+                        return (
+                          <option value="" disabled>
+                            Aucun document assigné au niveau {lvlLabel}
+                          </option>
+                        );
+                      }
 
                       return (
                         <>
                           {devoirPrimes.length > 0 && (
                             <optgroup label="⭐ DEVOIR PRIME (Devoirs corrigés & modèles)">
-                              {devoirPrimes.map(l => (
-                                <option key={l.id} value={l.id}>⭐ {l.title} {l.subject ? `(${l.subject})` : ''}</option>
-                              ))}
+                              {devoirPrimes.map(l => renderOption(l, '⭐'))}
                             </optgroup>
                           )}
                           {courses.length > 0 && (
                             <optgroup label="📖 Cours & Chapitres du programme">
-                              {courses.map(l => (
-                                <option key={l.id} value={l.id}>📖 {l.title} {l.subject ? `(${l.subject})` : ''}</option>
-                              ))}
+                              {courses.map(l => renderOption(l, '📖'))}
+                            </optgroup>
+                          )}
+                          {summaries.length > 0 && (
+                            <optgroup label="📋 Résumés de cours">
+                              {summaries.map(l => renderOption(l, '📋'))}
                             </optgroup>
                           )}
                           {series.length > 0 && (
                             <optgroup label="📝 Séries d'exercices & Fiches TD">
-                              {series.map(l => (
-                                <option key={l.id} value={l.id}>📝 {l.title} {l.subject ? `(${l.subject})` : ''}</option>
-                              ))}
+                              {series.map(l => renderOption(l, '📝'))}
                             </optgroup>
                           )}
                           {homeworks.length > 0 && (
-                            <optgroup label="📑 Devoirs surveillés & Contrôles">
-                              {homeworks.map(l => (
-                                <option key={l.id} value={l.id}>📑 {l.title} {l.subject ? `(${l.subject})` : ''}</option>
-                              ))}
+                            <optgroup label="📑 Devoirs surveillés, Nationaux & Concours">
+                              {homeworks.map(l => renderOption(l, '📑'))}
                             </optgroup>
                           )}
                           {ebooks.length > 0 && (
                             <optgroup label="📚 E-Books">
-                              {ebooks.map(l => (
-                                <option key={l.id} value={l.id}>📚 {l.title} {l.subject ? `(${l.subject})` : ''}</option>
-                              ))}
-                            </optgroup>
-                          )}
-                          {otherSeries.length > 0 && (
-                            <optgroup label="📝 Autres Séries d'exercices (Autres niveaux)">
-                              {otherSeries.map(l => (
-                                <option key={l.id} value={l.id}>📝 {l.title} {l.level ? `[${l.level}]` : ''}</option>
-                              ))}
-                            </optgroup>
-                          )}
-                          {otherDevoirPrimes.length > 0 && (
-                            <optgroup label="⭐ Autres DEVOIR PRIME (Autres niveaux)">
-                              {otherDevoirPrimes.map(l => (
-                                <option key={l.id} value={l.id}>⭐ {l.title} {l.level ? `[${l.level}]` : ''}</option>
-                              ))}
+                              {ebooks.map(l => renderOption(l, '📚'))}
                             </optgroup>
                           )}
                         </>

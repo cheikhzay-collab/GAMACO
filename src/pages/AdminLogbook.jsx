@@ -28,6 +28,17 @@ import { renderWithMath } from '../utils/mathRenderer';
 import { openLogbookPrintWindow } from '../utils/generateLogbookPDF';
 import { openMasterLogbookBookPrintWindow } from '../utils/generateMasterLogbookBookPDF';
 import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
+import {
+  matchesClassLevel,
+  classifyDocumentKind,
+  getProgramItemComponent,
+  getProgramItemBadge,
+  formatPlainSelectTitle,
+  getSectionKey,
+  getNormalizedLessonSections,
+  computeLessonCoverage,
+  computeProgramItemStatus,
+} from '../utils/programHelpers';
 import { 
   getMergedDaySessions, 
   mergeConsecutiveEntries, 
@@ -74,6 +85,25 @@ const STANDARD_CURRICULA = {
     { id: 'prog_1bs_08', type: 'course', title: 'الجداء السلمي وتطبيقاته والحساب المثلثي', matchKeywords: ['produit scalaire', 'trigonométrie'] },
     { id: 'prog_1bs_09', type: 'homework', title: 'الفرض المحروس رقم 3 (الدورة الأولى)', matchKeywords: ['devoir 3', 'فرض 3'] }
   ],
+  '1bac_sm': [
+    { id: 'prog_1bsm_01', type: 'course', title: 'مبادئ في المنطق الرياضي', matchKeywords: ['logique', 'منطق'] },
+    { id: 'prog_1bsm_02', type: 'course', title: 'المجموعات والتطبيقات', matchKeywords: ['ensembles', 'applications', 'مجموعات'] },
+    { id: 'prog_1bsm_03', type: 'course', title: 'عموميات حول الدوال العددية', matchKeywords: ['généralités', 'fonctions', 'دوال'] },
+    { id: 'prog_1bsm_04', type: 'homework', title: 'الفرض المحروس رقم 1 (الدورة الأولى)', matchKeywords: ['devoir 1', 'فرض 1'] },
+    { id: 'prog_1bsm_05', type: 'course', title: 'المرجح في المستوى والجداء السلمي', matchKeywords: ['barycentre', 'produit scalaire', 'مرجح'] },
+    { id: 'prog_1bsm_06', type: 'course', title: 'الحساب المثلثي والمتتاليات العددية', matchKeywords: ['trigonométrie', 'suites', 'متتاليات'] },
+    { id: 'prog_1bsm_07', type: 'homework', title: 'الفرض المحروس رقم 2 (الدورة الأولى)', matchKeywords: ['devoir 2', 'فرض 2'] },
+    { id: 'prog_1bsm_08', type: 'course', title: 'النهايات والاشتقاق والحسابيات في Z', matchKeywords: ['limites', 'dérivation', 'arithmétique'] },
+    { id: 'prog_1bsm_09', type: 'homework', title: 'الفرض المحروس رقم 3 (الدورة الأولى)', matchKeywords: ['devoir 3', 'فرض 3'] }
+  ],
+  '1bac_arts': [
+    { id: 'prog_1ba_01', type: 'course', title: 'مبادئ في المنطق والحساب العددي', matchKeywords: ['logique', 'calcul', 'منطق'] },
+    { id: 'prog_1ba_02', type: 'course', title: 'التعداد والمعادلات والمتراجحات', matchKeywords: ['dénombrement', 'équations', 'تعداد'] },
+    { id: 'prog_1ba_03', type: 'homework', title: 'الفرض المحروس رقم 1 (الدورة الأولى)', matchKeywords: ['devoir 1', 'فرض 1'] },
+    { id: 'prog_1ba_04', type: 'course', title: 'المتتاليات العددية', matchKeywords: ['suites', 'متتاليات'] },
+    { id: 'prog_1ba_05', type: 'course', title: 'عموميات حول الدوال والنهايات', matchKeywords: ['fonctions', 'limites', 'دوال'] },
+    { id: 'prog_1ba_06', type: 'homework', title: 'الفرض المحروس رقم 2 (الدورة الأولى)', matchKeywords: ['devoir 2', 'فرض 2'] }
+  ],
   '2bac_pc_svt': [
     { id: 'prog_2b_01', type: 'course', title: 'التقويم التشخيصي والتذكير بالمكتسبات', matchKeywords: ['diagnostique', 'révision', 'mise à niveau'] },
     { id: 'prog_2b_02', type: 'course', title: 'الاتصال والنهايات', matchKeywords: ['continuité', 'limites', 'اتصال', 'نهايات'] },
@@ -97,6 +127,14 @@ const STANDARD_CURRICULA = {
     { id: 'prog_2bsm_07', type: 'homework', title: 'الفرض المحروس رقم 2', matchKeywords: ['devoir 2', 'فرض 2'] },
     { id: 'prog_2bsm_08', type: 'course', title: 'الحسابيات في Z', matchKeywords: ['arithmétique', 'حسابيات'] },
     { id: 'prog_2bsm_09', type: 'homework', title: 'الفرض المحروس رقم 3', matchKeywords: ['devoir 3', 'فرض 3'] }
+  ],
+  '2bac_arts': [
+    { id: 'prog_2ba_01', type: 'course', title: 'المتتاليات العددية', matchKeywords: ['suites', 'متتاليات'] },
+    { id: 'prog_2ba_02', type: 'course', title: 'نهاية دالة عددية والاستمرارية', matchKeywords: ['limites', 'continuité', 'نهايات'] },
+    { id: 'prog_2ba_03', type: 'homework', title: 'الفرض المحروس رقم 1 (الدورة الأولى)', matchKeywords: ['devoir 1', 'فرض 1'] },
+    { id: 'prog_2ba_04', type: 'course', title: 'الاشتقاق ودراسة الدوال واللوغاريتم', matchKeywords: ['dérivation', 'logarithme', 'اشتقاق'] },
+    { id: 'prog_2ba_05', type: 'course', title: 'الدوال الأسية والتعداد والاحتمالات', matchKeywords: ['exponentielle', 'probabilités', 'احتمالات'] },
+    { id: 'prog_2ba_06', type: 'homework', title: 'الفرض المحروس رقم 2 (الدورة الأولى)', matchKeywords: ['devoir 2', 'فرض 2'] }
   ]
 };
 
@@ -116,9 +154,11 @@ const SYSTEM_LEVELS = [
   { id: 'common_core_sci', label: 'Tronc Commun Scientifique' },
   { id: 'common_core_arts', label: 'Tronc Commun Lettres' },
   { id: '1bac_sci', label: '1ère Année Bac Sciences' },
+  { id: '1bac_sm', label: '1ère Année Bac Sciences Mathématiques' },
   { id: '1bac_arts', label: '1ère Année Bac Lettres' },
   { id: '2bac_pc_svt', label: '2ème Année Bac PC / SVT' },
-  { id: '2bac_sm', label: '2ème Année Bac Sciences Math' }
+  { id: '2bac_sm', label: '2ème Année Bac Sciences Math' },
+  { id: '2bac_arts', label: '2ème Année Bac Lettres' }
 ];
 
 const WEEKDAYS_MAP = {
@@ -660,67 +700,14 @@ export default function AdminLogbook() {
   const [programDrawerOpen, setProgramDrawerOpen] = useState(false);
   const [previewSections, setPreviewSections] = useState({});
 
-  const getSectionKey = (s, idx) => (s?.id ? String(s.id) : `sec_idx_${idx}`);
-
-  // Normalizes sections for regular courses, series, homeworks, exams, and DEVOIR PRIME
-  const getNormalizedLessonSections = (lesson) => {
-    if (!lesson) return [];
-    if (Array.isArray(lesson.content?.sections) && lesson.content.sections.length > 0) {
-      return lesson.content.sections;
-    }
-    const dpExs = lesson.content?.devoir_prime_exercises || lesson.devoir_prime_exercises || [];
-    if (Array.isArray(dpExs) && dpExs.length > 0) {
-      return dpExs.map((ex, idx) => ({
-        id: ex.id || `dp_ex_${idx}`,
-        title: ex.title ? (ex.title.startsWith('**') ? ex.title : `**${ex.title}**`) : `**Exercice ${idx + 1}**`,
-        content: ex.preamble || '',
-        type: 'exercise'
-      }));
-    }
-    return [];
-  };
-
-  const getLessonCoverage = (targetLessonId, excludeEntryId = null) => {
-    const coveredIds = new Set();
-    const coveredTitlesLegacy = new Set();
-    const coveredHeaders = new Set();
-
-    entries.forEach(e => {
-      if (!e || e.isHoliday || e.isAbsence) return;
-      if (excludeEntryId && e.id === excludeEntryId) return;
-      if (selectedClass && e.classId && String(e.classId) !== String(selectedClass.id)) return;
-      // Strictly require an exact lessonId match so sections from another lesson/série (e.g. "Exercice 05" in Série 1 vs Série 2) NEVER bleed across lessons
-      if (!targetLessonId || !e.lessonId || String(e.lessonId) !== String(targetLessonId)) return;
-
-      const hasIds = Array.isArray(e.selectedSectionIds) && e.selectedSectionIds.length > 0;
-      if (hasIds) {
-        e.selectedSectionIds.forEach(id => coveredIds.add(String(id)));
-      }
-      if (Array.isArray(e.selectedSections)) {
-        e.selectedSections.forEach(title => {
-          coveredHeaders.add(title);
-          if (!hasIds) {
-            coveredTitlesLegacy.add(title);
-          }
-        });
-      }
+  const getLessonCoverage = (targetLessonId, excludeEntryId = null, targetProgramItemId = null, customEntries = null) => {
+    return computeLessonCoverage({
+      entries: customEntries || entries,
+      classId: selectedClass?.id || null,
+      lessonId: targetLessonId,
+      programItemId: targetProgramItemId,
+      excludeEntryId,
     });
-
-    return {
-      coveredIds,
-      coveredTitlesLegacy,
-      coveredHeaders,
-      isSectionCovered: (sec, idx) => {
-        const key = getSectionKey(sec, idx);
-        if (coveredIds.has(key)) return true;
-        if (sec?.title && coveredTitlesLegacy.has(sec.title)) return true;
-        return false;
-      },
-      isHeaderCovered: (headerTitle) => {
-        if (!headerTitle) return false;
-        return coveredIds.has(`axe::${headerTitle}`) || coveredHeaders.has(headerTitle);
-      }
-    };
   };
 
   const toggleSectionPreview = (sectionId) => {
@@ -888,14 +875,14 @@ export default function AdminLogbook() {
         setClasses(cls || []);
         setAllLogbookEntries(allEntries || []);
         
-        const lsns = await getAllLessons();
+        const lsns = await getAllLessons({ forceRefresh: true });
         const examsList = await getAllExams().catch(() => []);
         
         const mappedExams = (examsList || []).map(ex => ({
           id: `exam_${ex.id}`,
           title: ex.name || ex.title || 'Examen',
           subject: ex.subject || 'Mathématiques',
-          level: ex.level || 'common_core_sci',
+          level: ex.level || '',
           docType: 'homework',
           isExam: true,
           content: {
@@ -1205,18 +1192,7 @@ export default function AdminLogbook() {
       };
       loadEntries();
       
-      const targetLevel = normalizeLevel(selectedClass.level);
-      const filtered = lessons.filter(l => {
-        const lessonLevel = normalizeLevel(l.level || l.content?.level || l.content?.header?.level);
-        return (
-          lessonLevel === targetLevel ||
-          lessonLevel === 'all' ||
-          l.level === selectedClass.level ||
-          (Array.isArray(selectedClass.assignedLessons) && selectedClass.assignedLessons.includes(l.id)) ||
-          (Array.isArray(l.classes) && l.classes.includes(selectedClass.id)) ||
-          (Array.isArray(l.schools) && l.schools.includes(selectedClass.name))
-        );
-      });
+      const filtered = lessons.filter(l => matchesClassLevel(l, selectedClass));
       setLevelLessons(filtered);
     } else {
       setEntries([]);
@@ -1230,37 +1206,36 @@ export default function AdminLogbook() {
       const itemId = val.replace('prog_item_', '').replace('custom_prog_', '');
       const progItem = selectedClass?.program?.find(item => item.id === itemId);
       if (progItem) {
-        let comp = 'Cours';
-        if (progItem.type === 'exercises') comp = 'Exercices';
-        if (progItem.type === 'homework' || progItem.type === 'exam' || progItem.type === 'devoir_prime' || progItem.docType === 'devoir_prime' || progItem.title.includes('فرض') || progItem.title.toUpperCase().includes('CONTRÔLE') || progItem.title.toUpperCase().includes('PRIME')) comp = 'Contrôle';
+        const lesson = progItem.lessonId ? lessons.find(l => String(l.id) === String(progItem.lessonId)) : null;
+        const comp = getProgramItemComponent(progItem, lesson);
 
         let customContent = '';
         let isHeader = false;
         let suggestedSections = [];
         let suggestedSectionIds = [];
 
-        if (progItem.lessonId) {
-          const lesson = lessons.find(l => l.id === progItem.lessonId);
-          const coverage = getLessonCoverage(progItem.lessonId, editingEntry?.id || null);
+        if (progItem.lessonId && lesson) {
+          const coverage = getLessonCoverage(progItem.lessonId, editingEntry?.id || null, progItem.id);
           const allSections = getNormalizedLessonSections(lesson);
           const uncovered = allSections
             .map((s, idx) => ({ ...s, _origIdx: idx, _secKey: getSectionKey(s, idx) }))
             .filter(s => !coverage.isSectionCovered(s, s._origIdx));
           if (uncovered.length > 0) {
+            const cleanSec = String(uncovered[0].title || '').replace(/\*\*/g, '').trim();
             suggestedSections = [uncovered[0].title];
             suggestedSectionIds = [uncovered[0]._secKey];
-            customContent = `• ${uncovered[0].title}`;
+            customContent = `• ${cleanSec}`;
             if (uncovered.length === allSections.length) {
               isHeader = true;
-              customContent = `=== ${lesson.title.toUpperCase()} ===\n` + customContent;
+              customContent = `=== ${formatPlainSelectTitle(lesson.title).toUpperCase()} ===\n` + customContent;
             }
           } else {
             isHeader = true;
-            customContent = `=== ${lesson?.title?.toUpperCase() || progItem.title} ===\n`;
+            customContent = `=== ${formatPlainSelectTitle(lesson?.title || progItem.title).toUpperCase()} ===\n`;
           }
         } else {
           isHeader = true;
-          customContent = `=== ${progItem.title.toUpperCase()} ===\n`;
+          customContent = `=== ${formatPlainSelectTitle(progItem.title).toUpperCase()} ===\n`;
         }
 
         setFormData(prev => ({
@@ -1275,12 +1250,18 @@ export default function AdminLogbook() {
         }));
       }
     } else {
+      const fallbackLesson = val ? lessons.find(l => String(l.id) === String(val)) : null;
+      const fallbackKind = fallbackLesson ? classifyDocumentKind(fallbackLesson) : 'course';
+      const fallbackComp = (fallbackKind === 'devoir_prime' || fallbackKind === 'homework' || fallbackKind === 'national' || fallbackKind === 'concours')
+        ? 'Contrôle'
+        : (fallbackKind === 'exercises' ? 'Exercices' : 'Cours');
       setFormData(prev => ({
         ...prev,
         lessonId: val,
         selectedProgramItemId: '',
         selectedSections: [],
-        selectedSectionIds: []
+        selectedSectionIds: [],
+        component: val ? fallbackComp : prev.component
       }));
     }
   };
@@ -1587,47 +1568,12 @@ export default function AdminLogbook() {
 
   // Get status details of a specific program item
   const getProgramItemStatus = (item) => {
-    if (!item) return { label: 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)', isDone: false, pct: 0 };
-
-    if (item.type === 'custom' || !item.lessonId) {
-      const isLogged = entries.some(e => 
-        (e.selectedProgramItemId && e.selectedProgramItemId === item.id) ||
-        (e.customContent && e.customContent.includes(item.title)) ||
-        (e.component === 'Contrôle' && item.title.toUpperCase().includes('CONTRÔLE')) ||
-        (e.component === 'Contrôle' && item.title.includes('فرض')) ||
-        (e.component === 'Contrôle' && item.title.toUpperCase().includes('PRIME'))
-      );
-      return isLogged 
-        ? { label: isArMode ? 'مكتمل' : 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)', isDone: true, pct: 100 } 
-        : { label: isArMode ? 'لم يبدأ' : 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)', isDone: false, pct: 0 };
-    }
-
-    const lesson = lessons.find(l => l.id === item.lessonId);
-    if (!lesson) {
-      const isLogged = entries.some(e => e.selectedProgramItemId === item.id || e.lessonId === item.lessonId);
-      return isLogged
-        ? { label: isArMode ? 'مكتمل' : 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)', isDone: true, pct: 100 }
-        : { label: isArMode ? 'لم يبدأ' : 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)', isDone: false, pct: 0 };
-    }
-
-    const sections = getNormalizedLessonSections(lesson);
-    if (sections.length === 0) {
-      const isLogged = entries.some(e => e.selectedProgramItemId === item.id || e.lessonId === item.lessonId);
-      return isLogged
-        ? { label: isArMode ? 'مكتمل' : 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)', isDone: true, pct: 100 }
-        : { label: isArMode ? 'لم يبدأ' : 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)', isDone: false, pct: 0 };
-    }
-
-    const coverage = getLessonCoverage(item.lessonId);
-    const completedCount = sections.filter((sec, idx) => coverage.isSectionCovered(sec, idx)).length;
-    const pct = Math.round((completedCount / sections.length) * 100);
-    if (completedCount === sections.length) {
-      return { label: isArMode ? 'مكتمل' : 'Terminé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.08)', isDone: true, count: completedCount, total: sections.length, pct: 100 };
-    } else if (completedCount > 0) {
-      return { label: isArMode ? `قيد الإنجاز (${completedCount}/${sections.length})` : `En cours (${completedCount}/${sections.length})`, color: 'var(--violet)', bg: 'rgba(99, 102, 241, 0.1)', isDone: false, count: completedCount, total: sections.length, pct };
-    } else {
-      return { label: isArMode ? 'لم يبدأ' : 'Non commencé', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.03)', isDone: false, count: 0, total: sections.length, pct: 0 };
-    }
+    return computeProgramItemStatus(item, {
+      lessons,
+      entries,
+      classId: selectedClass?.id || null,
+      isArMode,
+    });
   };
 
   // Auto-generate standard Moroccan curriculum program for the selected class
@@ -1636,15 +1582,23 @@ export default function AdminLogbook() {
     const normLevel = normalizeLevel(selectedClass.level);
     const template = STANDARD_CURRICULA[normLevel] || STANDARD_CURRICULA['common_core_arts'];
     
-    // Match each item with available levelLessons if found
+    // Match each item strictly with available levelLessons, preferring matching document kind
     const generated = template.map(t => {
-      const foundLesson = levelLessons.find(l => {
+      const keywordMatches = levelLessons.filter(l => {
         const title = (l.title || '').toLowerCase();
         return t.matchKeywords.some(kw => title.includes(kw.toLowerCase()));
       });
+      const exactKindMatch = keywordMatches.find(l => {
+        const kind = classifyDocumentKind(l);
+        if (t.type === 'homework') return kind === 'homework' || kind === 'devoir_prime';
+        return kind === t.type;
+      });
+      const foundLesson = exactKindMatch || keywordMatches[0] || null;
+      const foundKind = foundLesson ? classifyDocumentKind(foundLesson) : t.type;
       return {
         id: t.id + '_' + Date.now().toString(36),
-        type: t.type,
+        type: foundKind === 'devoir_prime' ? 'homework' : foundKind,
+        docType: foundKind,
         title: isArMode ? t.title : (foundLesson?.title || t.title),
         lessonId: foundLesson ? foundLesson.id : null
       };
@@ -1667,40 +1621,24 @@ export default function AdminLogbook() {
   // Get the first uncompleted planned item in the program
   const getNextPlannedItem = () => {
     if (!selectedClass || !selectedClass.program || selectedClass.program.length === 0) return null;
-    
-    // Get all completed program item ids from logbook entries
-    const completedProgItemIds = new Set();
-    entries.forEach(e => {
-      if (e.selectedProgramItemId) {
-        completedProgItemIds.add(e.selectedProgramItemId);
-      }
-    });
 
     for (const item of selectedClass.program) {
-      if (item.type === 'custom' || !item.lessonId) {
-        const isLogged = completedProgItemIds.has(item.id) || entries.some(e => 
-          (e.customContent && e.customContent.includes(item.title)) || 
-          (e.component === 'Contrôle' && item.title.toUpperCase().includes('CONTRÔLE')) ||
-          (e.component === 'Contrôle' && item.title.includes('فرض'))
-        );
-        if (!isLogged) return item;
-      } else if (item.lessonId) {
-        const lesson = lessons.find(l => l.id === item.lessonId);
-        if (!lesson) {
-          if (!completedProgItemIds.has(item.id)) return item;
-          continue;
-        }
+      const status = getProgramItemStatus(item);
+      if (status.isDone) continue;
+
+      if (item.lessonId) {
+        const lesson = lessons.find(l => String(l.id) === String(item.lessonId)) || null;
+        if (!lesson) return item;
         const sections = getNormalizedLessonSections(lesson);
-        const coverage = getLessonCoverage(item.lessonId);
+        const coverage = getLessonCoverage(item.lessonId, null, item.id);
         const uncoveredSections = sections.filter((sec, idx) => !coverage.isSectionCovered(sec, idx));
-        if (uncoveredSections.length > 0) {
-          return {
-            ...item,
-            lesson,
-            uncoveredSections
-          };
-        }
+        return {
+          ...item,
+          lesson,
+          uncoveredSections,
+        };
       }
+      return item;
     }
     return null; // All completed
   };
@@ -1723,21 +1661,27 @@ export default function AdminLogbook() {
       if (!firstProgItem) return null;
 
       let firstSec = null;
+      let firstLesson = null;
       if (firstProgItem.lessonId) {
-        const lsn = lessons.find(l => l.id === firstProgItem.lessonId);
-        firstSec = getNormalizedLessonSections(lsn)[0];
+        firstLesson = lessons.find(l => String(l.id) === String(firstProgItem.lessonId));
+        firstSec = getNormalizedLessonSections(firstLesson)[0];
       }
+
+      const todayFirst = formatLocalDate();
+      const firstSlots = getScheduledSlotsForDate(todayFirst, selectedClass.id);
+      const firstSuggestedTime = firstSlots.length > 0 ? firstSlots[0].displayTime : '08:00 - 10:00';
 
       return {
         type: 'first',
         isContinuation: false,
         lastEntry: null,
         progItem: firstProgItem,
-        suggestedDate: formatLocalDate(),
-        suggestedComponent: firstProgItem.type === 'exercises' ? 'Exercices' : (firstProgItem.type === 'homework' || firstProgItem.type === 'exam' || firstProgItem.type === 'devoir_prime' || firstProgItem.docType === 'devoir_prime' || firstProgItem.title.includes('فرض') || firstProgItem.title.toUpperCase().includes('CONTRÔLE') || firstProgItem.title.toUpperCase().includes('PRIME') ? 'Contrôle' : 'Cours'),
+        suggestedDate: todayFirst,
+        suggestedTime: firstSuggestedTime,
+        suggestedComponent: getProgramItemComponent(firstProgItem, firstLesson),
         suggestedSections: firstSec ? [firstSec.title] : [],
         suggestedSectionIds: firstSec ? [getSectionKey(firstSec, 0)] : [],
-        suggestedContent: `=== ${firstProgItem.title.toUpperCase()} ===\n` + (firstSec ? `• ${firstSec.title.replace(/\*\*/g, '').trim()}` : ''),
+        suggestedContent: `=== ${formatPlainSelectTitle(firstProgItem.title).toUpperCase()} ===\n` + (firstSec ? `• ${firstSec.title.replace(/\*\*/g, '').trim()}` : ''),
         isHeaderSéance: true,
         reasonAr: 'أول عنصر في البرنامج الدراسي المقرر لهذا القسم',
         reasonFr: 'Premier élément du programme officiel de la classe'
@@ -1769,9 +1713,9 @@ export default function AdminLogbook() {
     let uncoveredCount = 0;
 
     if (lastProgItem.lessonId) {
-      const lesson = lessons.find(l => l.id === lastProgItem.lessonId);
+      const lesson = lessons.find(l => String(l.id) === String(lastProgItem.lessonId));
       const allSections = getNormalizedLessonSections(lesson);
-      const coverage = getLessonCoverage(lastProgItem.lessonId);
+      const coverage = getLessonCoverage(lastProgItem.lessonId, null, lastProgItem.id);
       const uncovered = allSections
         .map((s, idx) => ({ ...s, _origIdx: idx, _secKey: getSectionKey(s, idx) }))
         .filter(s => !coverage.isSectionCovered(s, s._origIdx));
@@ -1792,6 +1736,7 @@ export default function AdminLogbook() {
 
     if (isStillInProgress) {
       // Continuation of the same lesson/series!
+      const lastLesson = lastProgItem.lessonId ? lessons.find(l => String(l.id) === String(lastProgItem.lessonId)) : null;
       const secTitleClean = nextUncoveredSection ? nextUncoveredSection.title.replace(/\*\*/g, '').trim() : '';
       return {
         type: 'continuation',
@@ -1800,7 +1745,7 @@ export default function AdminLogbook() {
         progItem: lastProgItem,
         suggestedDate,
         suggestedTime,
-        suggestedComponent: lastEntry.component || (lastProgItem.type === 'exercises' ? 'Exercices' : (lastProgItem.type === 'homework' || lastProgItem.type === 'devoir_prime' || lastProgItem.docType === 'devoir_prime' || lastProgItem.title.includes('PRIME') ? 'Contrôle' : 'Cours')),
+        suggestedComponent: getProgramItemComponent(lastProgItem, lastLesson) || lastEntry.component,
         suggestedSections: nextUncoveredSection ? [nextUncoveredSection.title] : [],
         suggestedSectionIds: nextUncoveredSection ? [nextUncoveredSection._secKey] : [],
         suggestedContent: secTitleClean ? `• ${secTitleClean}` : '',
@@ -1810,25 +1755,33 @@ export default function AdminLogbook() {
         reasonFr: `Suite de la séance précédente (${lastEntry.date}) : ${uncoveredCount} élément(s) restant(s)`
       };
     } else {
-      // Last item was fully completed, advance to next program item in order!
+      // Last item was fully completed, advance to the next UNCOMPLETED program item in order!
       const curIdx = selectedClass.program.findIndex(p => p.id === lastProgItem.id);
       let nextProgItem = null;
-      if (curIdx !== -1 && curIdx + 1 < selectedClass.program.length) {
-        nextProgItem = selectedClass.program[curIdx + 1];
-      } else {
-        nextProgItem = getNextPlannedItem() || lastProgItem;
+      if (curIdx !== -1) {
+        for (let i = curIdx + 1; i < selectedClass.program.length; i++) {
+          const cand = selectedClass.program[i];
+          if (!getProgramItemStatus(cand).isDone) {
+            nextProgItem = cand;
+            break;
+          }
+        }
       }
+      if (!nextProgItem) {
+        nextProgItem = getNextPlannedItem() || null;
+      }
+      if (!nextProgItem) return null;
 
       let firstSec = null;
+      let nextLsn = null;
       if (nextProgItem.lessonId) {
-        const lsn = lessons.find(l => l.id === nextProgItem.lessonId);
-        firstSec = getNormalizedLessonSections(lsn)[0];
+        nextLsn = lessons.find(l => String(l.id) === String(nextProgItem.lessonId));
+        const cov = getLessonCoverage(nextProgItem.lessonId, null, nextProgItem.id);
+        const uncoveredList = getNormalizedLessonSections(nextLsn).filter((s, idx) => !cov.isSectionCovered(s, idx));
+        firstSec = uncoveredList[0] || getNormalizedLessonSections(nextLsn)[0];
       }
 
-      let comp = 'Cours';
-      if (nextProgItem.type === 'exercises') comp = 'Exercices';
-      if (nextProgItem.type === 'homework' || nextProgItem.type === 'exam' || nextProgItem.type === 'devoir_prime' || nextProgItem.docType === 'devoir_prime' || nextProgItem.title.includes('فرض') || nextProgItem.title.toUpperCase().includes('CONTRÔLE') || nextProgItem.title.toUpperCase().includes('PRIME')) comp = 'Contrôle';
-
+      const comp = getProgramItemComponent(nextProgItem, nextLsn);
       const secTitleClean = firstSec ? firstSec.title.replace(/\*\*/g, '').trim() : '';
       return {
         type: 'next_item',
@@ -1840,7 +1793,7 @@ export default function AdminLogbook() {
         suggestedComponent: comp,
         suggestedSections: firstSec ? [firstSec.title] : [],
         suggestedSectionIds: firstSec ? [getSectionKey(firstSec, 0)] : [],
-        suggestedContent: `=== ${nextProgItem.title.toUpperCase()} ===\n` + (secTitleClean ? `• ${secTitleClean}` : ''),
+        suggestedContent: `=== ${formatPlainSelectTitle(nextProgItem.title).toUpperCase()} ===\n` + (secTitleClean ? `• ${secTitleClean}` : ''),
         isHeaderSéance: true,
         reasonAr: `المقرر الموالي بعد اكتمال الحصة السابقة (${lastEntry.date})`,
         reasonFr: `Élément suivant après complétion de la séance précédente (${lastEntry.date})`
@@ -1857,45 +1810,51 @@ export default function AdminLogbook() {
     setIsProgramOnlyMode(isProgramOnly);
     setModalEditorTab('edit');
     setEditingEntry(null);
-    let docTypeComponent = 'Cours';
-    if (item.type === 'exercises') docTypeComponent = 'Exercices';
-    if (item.type === 'homework' || item.type === 'exam' || item.type === 'devoir_prime' || item.docType === 'devoir_prime' || item.title.includes('فرض') || item.title.toUpperCase().includes('CONTRÔLE') || item.title.toUpperCase().includes('PRIME')) docTypeComponent = 'Contrôle';
+    const lesson = item.lessonId ? lessons.find(l => String(l.id) === String(item.lessonId)) : null;
+    const docTypeComponent = getProgramItemComponent(item, lesson);
 
     let suggestedSections = [];
     let suggestedSectionIds = [];
     let customContent = '';
     let isHeaderSéance = false;
 
-    if (item.lessonId) {
-      const lesson = lessons.find(l => l.id === item.lessonId);
-      const coverage = getLessonCoverage(item.lessonId);
+    if (item.lessonId && lesson) {
+      const coverage = getLessonCoverage(item.lessonId, null, item.id);
       const allSections = getNormalizedLessonSections(lesson);
       const uncovered = allSections
         .map((s, idx) => ({ ...s, _origIdx: idx, _secKey: getSectionKey(s, idx) }))
         .filter(s => !coverage.isSectionCovered(s, s._origIdx));
       if (uncovered.length > 0) {
+        const cleanSec = String(uncovered[0].title || '').replace(/\*\*/g, '').trim();
         suggestedSections = [uncovered[0].title];
         suggestedSectionIds = [uncovered[0]._secKey];
-        customContent = `• ${uncovered[0].title}`;
+        customContent = `• ${cleanSec}`;
         if (uncovered.length === allSections.length) {
           isHeaderSéance = true;
-          customContent = `=== ${lesson.title.toUpperCase()} ===\n` + customContent;
+          customContent = `=== ${formatPlainSelectTitle(lesson.title).toUpperCase()} ===\n` + customContent;
         }
       } else {
-        customContent = `=== ${lesson?.title?.toUpperCase() || item.title} ===\n`;
+        customContent = `=== ${formatPlainSelectTitle(lesson?.title || item.title).toUpperCase()} ===\n`;
         isHeaderSéance = true;
       }
     } else {
-      customContent = item.title;
-      if (item.title.toUpperCase().includes('CONTRÔLE') || item.title.includes('فرض')) {
-        isHeaderSéance = true;
-        customContent = `=== ${item.title.toUpperCase()} ===\n`;
-      }
+      isHeaderSéance = true;
+      customContent = `=== ${formatPlainSelectTitle(item.title).toUpperCase()} ===\n`;
     }
 
+    const actualEntries = (entries || [])
+      .filter(e => !e.isHolidayEntry && !e.isAbsenceEntry && e.date)
+      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+    const lastEntry = actualEntries.length > 0 ? actualEntries[actualEntries.length - 1] : null;
+    const todayStr = formatLocalDate();
+    const candidateDate = lastEntry ? getNextSessionDate(lastEntry.date) : todayStr;
+    const targetDate = candidateDate >= todayStr ? candidateDate : todayStr;
+    const slotsForDate = selectedClass ? getScheduledSlotsForDate(targetDate, selectedClass.id) : [];
+    const targetTime = slotsForDate.length > 0 ? slotsForDate[0].displayTime : (lastEntry?.time || '08:00 - 10:00');
+
     setFormData({
-      date: formatLocalDate(),
-      time: '08:00 - 10:00',
+      date: targetDate,
+      time: targetTime,
       component: docTypeComponent,
       subject: 'Mathématiques',
       lessonId: item.lessonId || '',
@@ -2006,13 +1965,19 @@ export default function AdminLogbook() {
       initialSectionIds = Array.from(new Set(initialSectionIds));
     }
 
+    const resolvedProgItemId = entry.selectedProgramItemId || (
+      entry.lessonId && Array.isArray(selectedClass?.program)
+        ? (selectedClass.program.find(p => p.lessonId && String(p.lessonId) === String(entry.lessonId))?.id || '')
+        : ''
+    );
+
     setFormData({
       date: entry.date,
       time: entry.time,
       component: entry.component || 'Cours',
       subject: entry.subject || 'Mathématiques',
       lessonId: entry.lessonId || '',
-      selectedProgramItemId: entry.selectedProgramItemId || '',
+      selectedProgramItemId: resolvedProgItemId,
       selectedSections: entry.selectedSections || [],
       selectedSectionIds: initialSectionIds,
       customContent: entry.customContent || entry.activities?.join('\n') || '',
@@ -2105,16 +2070,15 @@ export default function AdminLogbook() {
         if (formData.selectedProgramItemId && selectedClass.program) {
           const curProgItem = selectedClass.program.find(p => p.id === formData.selectedProgramItemId);
           if (curProgItem && curProgItem.lessonId) {
-            const lesson = lessons.find(l => l.id === curProgItem.lessonId);
+            const lesson = lessons.find(l => String(l.id) === String(curProgItem.lessonId));
             const allSections = getNormalizedLessonSections(lesson);
             
-            // Recompute coverage including the newly saved session
-            const currentSelectedIds = new Set(formData.selectedSectionIds || []);
-            const coverage = getLessonCoverage(curProgItem.lessonId);
+            // Recompute coverage strictly against freshly fetched MySQL entries
+            const coverage = getLessonCoverage(curProgItem.lessonId, null, curProgItem.id, data);
             
             nextUncovered = allSections
               .map((s, idx) => ({ ...s, _origIdx: idx, _secKey: getSectionKey(s, idx) }))
-              .filter(s => !coverage.isSectionCovered(s, s._origIdx) && !currentSelectedIds.has(s._secKey));
+              .filter(s => !coverage.isSectionCovered(s, s._origIdx));
 
             if (nextUncovered.length > 0) {
               nextProgItem = curProgItem;
@@ -2123,14 +2087,27 @@ export default function AdminLogbook() {
           }
         }
 
-        // If the current item is complete or has no more sections, advance to the next program item in order
+        // If the current item is complete or has no more sections, advance to the next UNCOMPLETED program item in order
         if (!nextProgItem && selectedClass.program && selectedClass.program.length > 0) {
           const curIdx = selectedClass.program.findIndex(p => p.id === formData.selectedProgramItemId);
-          const nextIdx = (curIdx !== -1 && curIdx + 1 < selectedClass.program.length) ? curIdx + 1 : -1;
-          if (nextIdx !== -1) {
-            nextProgItem = selectedClass.program[nextIdx];
-            isContinuation = false;
+          const checkPending = (cand) => !computeProgramItemStatus(cand, {
+            lessons,
+            entries: data,
+            classId: selectedClass.id,
+            isArMode,
+          }).isDone;
+          if (curIdx !== -1) {
+            for (let i = curIdx + 1; i < selectedClass.program.length; i++) {
+              if (checkPending(selectedClass.program[i])) {
+                nextProgItem = selectedClass.program[i];
+                break;
+              }
+            }
           }
+          if (!nextProgItem) {
+            nextProgItem = selectedClass.program.find(checkPending) || null;
+          }
+          isContinuation = false;
         }
 
         let nextProgId = nextProgItem?.id || '';
@@ -2142,9 +2119,10 @@ export default function AdminLogbook() {
         let nextSectionIds = [];
 
         if (nextProgItem) {
+          const nextLsn = nextProgItem.lessonId ? lessons.find(l => String(l.id) === String(nextProgItem.lessonId)) : null;
           if (isContinuation) {
             // Continuation of same item
-            nextComp = formData.component;
+            nextComp = getProgramItemComponent(nextProgItem, nextLsn) || formData.component;
             nextIsHeader = false;
             if (nextUncovered.length > 0) {
               const cleanSec = nextUncovered[0].title.replace(/\*\*/g, '').trim();
@@ -2155,13 +2133,12 @@ export default function AdminLogbook() {
           } else {
             // New item in program
             nextIsHeader = true;
-            nextContent = `=== ${nextProgItem.title.toUpperCase()} ===\n`;
-            if (nextProgItem.type === 'exercises') nextComp = 'Exercices';
-            if (nextProgItem.type === 'homework' || nextProgItem.type === 'exam' || nextProgItem.type === 'devoir_prime' || nextProgItem.docType === 'devoir_prime' || nextProgItem.title.includes('فرض') || nextProgItem.title.toUpperCase().includes('CONTRÔLE') || nextProgItem.title.toUpperCase().includes('PRIME')) nextComp = 'Contrôle';
+            nextContent = `=== ${formatPlainSelectTitle(nextProgItem.title).toUpperCase()} ===\n`;
+            nextComp = getProgramItemComponent(nextProgItem, nextLsn);
             
-            if (nextProgItem.lessonId) {
-              const lsn = lessons.find(l => l.id === nextProgItem.lessonId);
-              const firstSec = getNormalizedLessonSections(lsn)[0];
+            if (nextLsn) {
+              const cov = getLessonCoverage(nextProgItem.lessonId, null, nextProgItem.id, data);
+              const firstSec = getNormalizedLessonSections(nextLsn).find((s, idx) => !cov.isSectionCovered(s, idx)) || getNormalizedLessonSections(nextLsn)[0];
               if (firstSec) {
                 const cleanSec = firstSec.title.replace(/\*\*/g, '').trim();
                 nextContent += `• ${cleanSec}`;
@@ -4151,6 +4128,8 @@ export default function AdminLogbook() {
               ) : (
                 selectedClass.program.map((item, pIdx) => {
                   const status = getProgramItemStatus(item);
+                  const linkedLesson = item.lessonId ? lessons.find(l => String(l.id) === String(item.lessonId)) : null;
+                  const badge = getProgramItemBadge(item, linkedLesson, isArMode);
                   return (
                     <div 
                       key={item.id} 
@@ -4172,7 +4151,7 @@ export default function AdminLogbook() {
                             {pIdx + 1}
                           </span>
                           <span style={{ fontWeight: 800, fontSize: '0.85rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {item.title}
+                            {formatPlainSelectTitle(item.title)}
                           </span>
                         </div>
                         <span style={{
@@ -4187,10 +4166,10 @@ export default function AdminLogbook() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '0.4rem' }}>
                         <span style={{
                           fontSize: '0.65rem', fontWeight: 700,
-                          color: (item.docType === 'devoir_prime' || item.type === 'devoir_prime' || (item.title && item.title.includes('PRIME'))) ? '#d97706' : item.type === 'homework' ? 'var(--danger)' : item.type === 'exercises' ? 'var(--warning)' : 'var(--violet)',
+                          color: badge.color,
                           textTransform: 'uppercase'
                         }}>
-                          {(item.docType === 'devoir_prime' || item.type === 'devoir_prime' || (item.title && item.title.includes('PRIME'))) ? (isArMode ? '⭐ فرض PRIME' : '⭐ devoir prime') : item.type === 'homework' ? (isArMode ? 'فرض محروس' : 'devoir') : item.type === 'exercises' ? (isArMode ? 'تمارين' : 'série') : (isArMode ? 'درس' : 'cours')}
+                          {badge.icon} {badge.label}
                         </span>
                         {!status.isDone ? (
                           <button
@@ -4646,16 +4625,27 @@ export default function AdminLogbook() {
                     <option value="">{isArMode ? '-- اختر عنصراً من البرنامج الدراسي للقسم --' : '-- Sélectionner un élément du programme --'}</option>
                     {selectedClass.program.map((item, pIdx) => {
                       const status = getProgramItemStatus(item);
+                      const linkedLesson = item.lessonId ? lessons.find(l => String(l.id) === String(item.lessonId)) : null;
+                      const badgeMeta = getProgramItemBadge(item, linkedLesson, isArMode);
                       const isSuggested = continuationSuggestion?.progItem?.id === item.id;
-                      const badge = isSuggested
+                      const statusTag = isSuggested
                         ? (isArMode ? ' ⭐ [مقترح للاستكمال تلقائياً]' : ' ⭐ [Suggéré automatiquement]')
                         : (status.isDone ? (isArMode ? ' ✓ (منجز)' : ' ✓ (Terminé)') : (status.pct > 0 ? ` (${status.pct}%)` : ''));
                       return (
                         <option key={`prog_${item.id}`} value={`prog_item_${item.id}`}>
-                          {pIdx + 1}. {item.title}{badge}
+                          {pIdx + 1}. {badgeMeta.icon} [{badgeMeta.label}] {formatPlainSelectTitle(item.title)}{statusTag}
                         </option>
                       );
                     })}
+                    {formData.lessonId && !formData.selectedProgramItemId && (() => {
+                      const legacyLsn = lessons.find(l => String(l.id) === String(formData.lessonId));
+                      if (!legacyLsn) return null;
+                      return (
+                        <option value={formData.lessonId}>
+                          📖 {formatPlainSelectTitle(legacyLsn.title)}
+                        </option>
+                      );
+                    })()}
                   </select>
                 ) : (
                   <div style={{
