@@ -1,11 +1,11 @@
 // src/pages/AdminLogbook.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
   Plus, Trash2, Edit, Printer, Calendar, BookOpen, Clock, Tag, AlertCircle,
   User, ArrowLeft, FileText, CheckCircle2, ClipboardList, X, Check, Save, Sparkles,
-  Eye, EyeOff, Settings, ListOrdered, RefreshCw
+  Eye, EyeOff, Settings, ListOrdered, RefreshCw, Search, Download, ArrowUpDown
 } from 'lucide-react';
 import { getAllClasses, updateClass, syncLocalClassProgramsToCloud } from '../services/classService';
 import { getAllLessons } from '../services/lessonService';
@@ -47,6 +47,13 @@ import {
   parseTimeRange,
   findNextScheduledDate
 } from '../utils/scheduleHelpers';
+import {
+  computeNextSmartCounter,
+  extractLastSessionHomework,
+  computeLogbookStats,
+  filterAndSortLogbookEntries,
+  buildLogbookCsvContent,
+} from '../utils/logbookAnalytics';
 
 // Standard Curriculum Templates for Moroccan High School levels
 const STANDARD_CURRICULA = {
@@ -732,22 +739,57 @@ export default function AdminLogbook() {
     return '';
   };
 
+  const insertAtCursor = (rawSnippet, { asNewLine = false } = {}) => {
+    const snippet = String(rawSnippet || '');
+    if (!snippet) return;
+    const el = contentTextareaRef.current;
+
+    if (el && typeof el.selectionStart === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd ?? start;
+      setFormData(prev => {
+        const cur = prev.customContent || '';
+        let toInsert = snippet;
+        if (asNewLine && start > 0 && cur[start - 1] !== '\n') {
+          toInsert = `\n${snippet}`;
+        }
+        const before = cur.slice(0, start);
+        const after = cur.slice(end);
+        const spacer = (!asNewLine && after && !after.startsWith(' ') && !after.startsWith('\n') && !toInsert.endsWith(' ')) ? ' ' : '';
+        const needsLeadingSpace = (!asNewLine && before && !before.endsWith(' ') && !before.endsWith('\n') && !toInsert.startsWith(' ')) ? ' ' : '';
+        const fullInsert = `${needsLeadingSpace}${toInsert}${spacer}`;
+        const nextVal = `${before}${fullInsert}${after}`;
+        const nextCaret = before.length + fullInsert.length;
+
+        requestAnimationFrame(() => {
+          if (contentTextareaRef.current) {
+            contentTextareaRef.current.focus();
+            contentTextareaRef.current.setSelectionRange(nextCaret, nextCaret);
+          }
+        });
+        return { ...prev, customContent: nextVal };
+      });
+      setHasManualContentEdit(true);
+      return;
+    }
+
+    setFormData(prev => {
+      const cur = prev.customContent || '';
+      if (asNewLine) {
+        const nextVal = cur.trim() === '' ? snippet : (cur.endsWith('\n') ? `${cur}${snippet}` : `${cur}\n${snippet}`);
+        return { ...prev, customContent: nextVal };
+      }
+      const nextVal = (cur === '' || cur.endsWith(' ') || cur.endsWith('\n')) ? `${cur}${snippet} ` : `${cur} ${snippet} `;
+      return { ...prev, customContent: nextVal };
+    });
+    setHasManualContentEdit(true);
+  };
+
   const insertTextToContent = (text, asBullet = false) => {
     if (!text || !text.trim()) return;
     const cleanText = text.replace(/\*\*/g, '').trim();
     const formatted = asBullet ? `• ${cleanText}` : cleanText;
-    
-    setFormData(prev => {
-      let currentContent = prev.customContent || '';
-      if (currentContent.trim() === '') {
-        currentContent = formatted;
-      } else {
-        currentContent = currentContent.endsWith('\n')
-          ? `${currentContent}${formatted}`
-          : `${currentContent}\n${formatted}`;
-      }
-      return { ...prev, customContent: currentContent };
-    });
+    insertAtCursor(formatted, { asNewLine: true });
   };
 
   const insertSectionContent = (s, mode = 'full', secKey = null) => {
@@ -802,10 +844,14 @@ export default function AdminLogbook() {
   };
   
   // Form modal state
+  const contentTextareaRef = useRef(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalEditorTab, setModalEditorTab] = useState('edit'); // 'edit' | 'preview'
   const [isProgramOnlyMode, setIsProgramOnlyMode] = useState(true);
   const [editingEntry, setEditingEntry] = useState(null); // null for new entry
+  const [modalError, setModalError] = useState('');
+  const [hasManualContentEdit, setHasManualContentEdit] = useState(false);
+  const [showCoveredSections, setShowCoveredSections] = useState(false);
   const [formData, setFormData] = useState({
     date: formatLocalDate(),
     time: '08:00 - 10:00',
@@ -817,9 +863,128 @@ export default function AdminLogbook() {
     customContent: '',
     isHeaderSéance: false
   });
+
+  // Table search, filters, and sort state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [periodFilter, setPeriodFilter] = useState('all'); // 'all' | 'S1' | 'S2' | 'YYYY-MM'
+  const [componentFilter, setComponentFilter] = useState('all'); // 'all' | 'Cours' | 'Exercices' | 'Contrôle'
+  const [sortOrder, setSortOrder] = useState('asc'); // 'asc' | 'desc'
   
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+
+  const handleCloseModal = () => {
+    if (hasManualContentEdit && (formData.customContent || '').trim().length > 0) {
+      const msg = isArMode
+        ? 'لديك تعديلات غير محفوظة في محتوى الحصة. هل تريد الإغلاق وتجاهل التغييرات؟'
+        : 'Vous avez des modifications non enregistrées. Voulez-vous fermer sans enregistrer ?';
+      if (!window.confirm(msg)) return;
+    }
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
+    setModalOpen(false);
+  };
+
+  const logbookStats = useMemo(() => {
+    return computeLogbookStats({ entries, classObj: selectedClass, lessons, isArMode });
+  }, [entries, selectedClass, lessons, isArMode]);
+
+  const displayedEntries = useMemo(() => {
+    return filterAndSortLogbookEntries(entries, {
+      searchQuery,
+      periodFilter,
+      componentFilter,
+      sortOrder,
+    });
+  }, [entries, searchQuery, periodFilter, componentFilter, sortOrder]);
+
+  const liveOverlapWarning = useMemo(() => {
+    if (!modalOpen || !selectedClass || !formData.date || !formData.time) return false;
+    const allList = Array.isArray(allLogbookEntries) ? allLogbookEntries : [];
+    const editedIds = new Set(
+      editingEntry
+        ? (Array.isArray(editingEntry.originalEntryIds) && editingEntry.originalEntryIds.length > 0
+            ? editingEntry.originalEntryIds
+            : [editingEntry.id])
+        : []
+    );
+    return allList.some(entry => {
+      if (!entry || entry.classId !== selectedClass.id || entry.date !== formData.date) return false;
+      if (editedIds.has(entry.id)) return false;
+      return checkTimeOverlap(entry.time, formData.time);
+    });
+  }, [modalOpen, selectedClass, formData.date, formData.time, allLogbookEntries, editingEntry]);
+
+  const lastSessionHomework = useMemo(() => {
+    if (!modalOpen || !selectedClass || editingEntry) return null;
+    return extractLastSessionHomework({
+      entries,
+      classId: selectedClass.id,
+      excludeEntryId: editingEntry?.id || null,
+    });
+  }, [modalOpen, selectedClass, entries, editingEntry]);
+
+  const handleExportCsv = () => {
+    if (!selectedClass) return;
+    const csv = buildLogbookCsvContent(entries, selectedClass.name, isArMode);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cahier-textes-${selectedClass.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleMarkMissingSessionExcused = async (session) => {
+    if (!session?.class) return;
+    const cls = classes.find(c => c.id === session.class.id) || session.class;
+    const clsIsAr = Boolean(cls.language === 'ar' || cls.isArabic || (cls.level && cls.level.includes('arts')));
+    const defaultReason = clsIsAr ? 'حصة ملغاة / غياب التلاميذ' : 'Séance non assurée (absence élèves / activité)';
+    const reason = window.prompt(
+      clsIsAr
+        ? `توثيق سبب عدم إنجاز حصة ${cls.name} (${session.date} • ${session.time}):`
+        : `Motif de non-tenue de la séance ${cls.name} (${session.date} • ${session.time}) :`,
+      defaultReason
+    );
+    if (reason === null) return;
+
+    const cleanReason = reason.trim() || defaultReason;
+    const payload = {
+      classId: cls.id,
+      date: session.date,
+      time: session.time,
+      component: 'Activité',
+      subject: cls.subject || (clsIsAr ? 'الرياضيات' : 'Mathématiques'),
+      lessonId: '',
+      selectedProgramItemId: null,
+      selectedSections: [],
+      selectedSectionIds: [],
+      customContent: clsIsAr
+        ? `=== حصة غير منجزة ===\n• السبب : ${cleanReason}`
+        : `=== SÉANCE NON ASSURÉE ===\n• Motif : ${cleanReason}`,
+      isHeaderSéance: true,
+      activities: [cleanReason],
+    };
+
+    try {
+      await addLogbookEntry(payload);
+      const freshAll = await getLogbookEntries();
+      setAllLogbookEntries(freshAll || []);
+      if (selectedClass?.id === cls.id) {
+        const data = (freshAll || []).filter(e => e.classId === cls.id);
+        setEntries(buildCombinedEntries(data, holidays, absences, cls));
+      }
+      setSuccess(isArMode ? 'تم توثيق الحصة وإزالتها من قائمة التأخر.' : 'Séance justifiée et retirée des retards.');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError(err?.message || (isArMode ? 'تعذر حفظ المبرر.' : 'Erreur lors de l\'enregistrement.'));
+      setTimeout(() => setError(''), 4000);
+    }
+  };
 
   // Manual / Initial full MySQL sync for both Logbook and Class Programs
   const handleManualCloudSync = async (silent = false) => {
@@ -1206,6 +1371,20 @@ export default function AdminLogbook() {
 
   // Handle lesson select in form: load sections for checkbox selection
   const handleLessonChange = (val) => {
+    if (
+      hasManualContentEdit &&
+      formData.customContent &&
+      formData.customContent.trim().length > 0 &&
+      val !== (formData.selectedProgramItemId ? `prog_item_${formData.selectedProgramItemId}` : formData.lessonId)
+    ) {
+      const confirmMsg = isArMode
+        ? 'لقد عدّلت نص الحصة يدوياً. هل تريد استبداله بمحتوى العنصر الجديد؟'
+        : 'Vous avez modifié manuellement le contenu. Remplacer par le nouvel élément du programme ?';
+      if (!window.confirm(confirmMsg)) return;
+    }
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
+
     if (val.startsWith('prog_item_') || val.startsWith('custom_prog_')) {
       const itemId = val.replace('prog_item_', '').replace('custom_prog_', '');
       const progItem = selectedClass?.program?.find(item => item.id === itemId);
@@ -1425,100 +1604,54 @@ export default function AdminLogbook() {
     });
   };
 
-  // Smart tag insertion with auto-counting
+  // Smart tag insertion with continuous auto-counting across sessions and cursor insertion
   const handleSmartTagInsert = (tagType) => {
-    setFormData(prev => {
-      let content = prev.customContent || '';
-      let insertStr = '';
+    const baseOpts = {
+      entries,
+      classId: selectedClass?.id || null,
+      lessonId: formData.lessonId || null,
+      selectedProgramItemId: formData.selectedProgramItemId || null,
+      currentContent: formData.customContent || '',
+    };
 
-      if (tagType === 'exercise') {
-        const matches = content.match(/(?:Exercice|تمرين)\s*(\d+)/gi);
-        let maxNum = 0;
-        if (matches) {
-          matches.forEach(m => {
-            const numMatch = m.match(/\d+/);
-            if (numMatch) {
-              const val = parseInt(numMatch[0], 10);
-              if (val > maxNum) maxNum = val;
-            }
-          });
-        }
-        const nextNum = String(maxNum + 1).padStart(2, '0');
-        insertStr = isArMode ? `• تمرين ${nextNum} : ` : `• Exercice ${nextNum} : `;
-      } else if (tagType === 'application') {
-        const matches = content.match(/(?:Application|تطبيق)\s*(\d+)/gi);
-        let maxNum = 0;
-        if (matches) {
-          matches.forEach(m => {
-            const numMatch = m.match(/\d+/);
-            if (numMatch) {
-              const val = parseInt(numMatch[0], 10);
-              if (val > maxNum) maxNum = val;
-            }
-          });
-        }
-        const nextNum = String(maxNum + 1).padStart(2, '0');
-        insertStr = isArMode ? `• تطبيق ${nextNum} : ` : `• Application ${nextNum} : `;
-      } else if (tagType === 'activity') {
-        const matches = content.match(/(?:Activité|نشاط)\s*(\d+)/gi);
-        let maxNum = 0;
-        if (matches) {
-          matches.forEach(m => {
-            const numMatch = m.match(/\d+/);
-            if (numMatch) {
-              const val = parseInt(numMatch[0], 10);
-              if (val > maxNum) maxNum = val;
-            }
-          });
-        }
-        const nextNum = String(maxNum + 1).padStart(2, '0');
-        insertStr = isArMode ? `• نشاط ${nextNum} : ` : `• Activité ${nextNum} : `;
-      } else if (tagType === 'homework') {
-        insertStr = isArMode ? `• **واجب منزلي :** تمرين ... ص ...` : `• **Travail à faire :** Exercice ... page ...`;
-      } else if (tagType === 'definition') {
-        insertStr = isArMode ? `• **تعريف :** ` : `• **Définition :** `;
-      } else if (tagType === 'property') {
-        insertStr = isArMode ? `• **خاصية :** ` : `• **Propriété :** `;
-      } else if (tagType === 'theorem') {
-        insertStr = isArMode ? `• **مبرهنة :** ` : `• **Théorème :** `;
-      } else if (tagType === 'remark') {
-        insertStr = isArMode ? `• **ملاحظة :** ` : `• **Remarque :** `;
-      } else if (tagType === 'example') {
-        insertStr = isArMode ? `• **مثال :** ` : `• **Exemple :** `;
-      } else if (tagType === 'correction') {
-        insertStr = isArMode ? `• **تصحيح :** ` : `• **Correction :** `;
-      } else if (tagType === 'synthesis') {
-        insertStr = isArMode ? `• **خلاصة :** ` : `• **Synthèse :** `;
-      } else if (tagType === 'title') {
-        insertStr = isArMode ? `• عنوان : ` : `• Titre : `;
-      } else if (tagType === 'axe') {
-        insertStr = isArMode ? `• محور : ` : `• Axe : `;
-      }
+    let insertStr = '';
+    if (tagType === 'exercise') {
+      const nextNum = computeNextSmartCounter({ ...baseOpts, tagType: 'exercise' });
+      insertStr = isArMode ? `• تمرين ${nextNum} : ` : `• Exercice ${nextNum} : `;
+    } else if (tagType === 'application') {
+      const nextNum = computeNextSmartCounter({ ...baseOpts, tagType: 'application' });
+      insertStr = isArMode ? `• تطبيق ${nextNum} : ` : `• Application ${nextNum} : `;
+    } else if (tagType === 'activity') {
+      const nextNum = computeNextSmartCounter({ ...baseOpts, tagType: 'activity' });
+      insertStr = isArMode ? `• نشاط ${nextNum} : ` : `• Activité ${nextNum} : `;
+    } else if (tagType === 'homework') {
+      insertStr = isArMode ? `• **واجب منزلي :** تمرين ... ص ...` : `• **Travail à faire :** Exercice ... page ...`;
+    } else if (tagType === 'definition') {
+      insertStr = isArMode ? `• **تعريف :** ` : `• **Définition :** `;
+    } else if (tagType === 'property') {
+      insertStr = isArMode ? `• **خاصية :** ` : `• **Propriété :** `;
+    } else if (tagType === 'theorem') {
+      insertStr = isArMode ? `• **مبرهنة :** ` : `• **Théorème :** `;
+    } else if (tagType === 'remark') {
+      insertStr = isArMode ? `• **ملاحظة :** ` : `• **Remarque :** `;
+    } else if (tagType === 'example') {
+      insertStr = isArMode ? `• **مثال :** ` : `• **Exemple :** `;
+    } else if (tagType === 'correction') {
+      insertStr = isArMode ? `• **تصحيح :** ` : `• **Correction :** `;
+    } else if (tagType === 'synthesis') {
+      insertStr = isArMode ? `• **خلاصة :** ` : `• **Synthèse :** `;
+    } else if (tagType === 'title') {
+      insertStr = isArMode ? `• عنوان : ` : `• Titre : `;
+    } else if (tagType === 'axe') {
+      insertStr = isArMode ? `• محور : ` : `• Axe : `;
+    }
 
-      let nextContent = content.trim();
-      if (nextContent === '') {
-        nextContent = insertStr;
-      } else if (content.endsWith('\n')) {
-        nextContent = `${content}${insertStr}`;
-      } else {
-        nextContent = `${content}\n${insertStr}`;
-      }
-
-      return { ...prev, customContent: nextContent };
-    });
+    insertAtCursor(insertStr, { asNewLine: true });
   };
 
-  // Math shortcuts inserter
+  // Math shortcuts inserter (at textarea cursor position)
   const handleInsertMathSnippet = (snippet) => {
-    setFormData(prev => {
-      let content = prev.customContent || '';
-      if (content.endsWith(' ') || content.endsWith('\n') || content === '') {
-        content += snippet + ' ';
-      } else {
-        content += ' ' + snippet + ' ';
-      }
-      return { ...prev, customContent: content };
-    });
+    insertAtCursor(snippet, { asNewLine: false });
   };
 
   // Quick session templates
@@ -1910,6 +2043,9 @@ export default function AdminLogbook() {
       customContent: customContent,
       isHeaderSéance: isHeaderSéance
     });
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
     setProgramDrawerOpen(false);
     setModalOpen(true);
   };
@@ -1919,6 +2055,9 @@ export default function AdminLogbook() {
     setIsProgramOnlyMode(true);
     setModalEditorTab('edit');
     setEditingEntry(null);
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
 
     const suggestion = continuationSuggestion || getContinuationSuggestion();
     if (suggestion && suggestion.progItem) {
@@ -1967,6 +2106,9 @@ export default function AdminLogbook() {
     setIsProgramOnlyMode(true);
     setModalEditorTab('edit');
     setEditingEntry(null);
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
 
     if (suggestion && suggestion.progItem) {
       setFormData({
@@ -2003,6 +2145,9 @@ export default function AdminLogbook() {
     setIsProgramOnlyMode(true);
     setModalEditorTab('edit');
     setEditingEntry(null);
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
 
     const suggestion = continuationSuggestion || getContinuationSuggestion();
 
@@ -2046,6 +2191,9 @@ export default function AdminLogbook() {
     setIsProgramOnlyMode(true);
     setModalEditorTab('edit');
     setEditingEntry(entry);
+    setModalError('');
+    setHasManualContentEdit(false);
+    setShowCoveredSections(false);
 
     // Hydrate selectedSectionIds cleanly for both new and legacy entries
     let initialSectionIds = Array.isArray(entry.selectedSectionIds) ? [...entry.selectedSectionIds] : [];
@@ -2086,6 +2234,7 @@ export default function AdminLogbook() {
   const handleSubmit = async (e, continueNext = false) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!selectedClass) return;
+    setModalError('');
 
     // Validation: Check for duplicate/overlapping session against live MySQL entries
     const allEntries = Array.isArray(allLogbookEntries) ? allLogbookEntries : [];
@@ -2110,11 +2259,10 @@ export default function AdminLogbook() {
     });
 
     if (overlapExists) {
-      setError(selectedClass.language === 'ar'
+      setModalError(isArMode
         ? "تنبيه: توجد بالفعل حصة مسجلة في هذا التاريخ وهذا التوقيت!" 
         : "Erreur : Une séance est déjà enregistrée pour cette date et cet horaire !"
       );
-      setTimeout(() => setError(''), 5000);
       return; // Stop form submission
     }
 
@@ -2266,6 +2414,8 @@ export default function AdminLogbook() {
         }
 
         setEditingEntry(null);
+        setHasManualContentEdit(false);
+        setShowCoveredSections(false);
         setFormData({
           date: nextDate,
           time: nextTime,
@@ -2285,12 +2435,13 @@ export default function AdminLogbook() {
         );
         setTimeout(() => setSuccess(''), 3500);
       } else {
+        setHasManualContentEdit(false);
+        setShowCoveredSections(false);
         setModalOpen(false);
         setTimeout(() => setSuccess(''), 3000);
       }
     } catch (err) {
-      setError(err?.message || (isArMode ? "تعذر حفظ الحصة في قاعدة البيانات." : "Impossible d'enregistrer la séance dans la base de données."));
-      setTimeout(() => setError(''), 5000);
+      setModalError(err?.message || (isArMode ? "تعذر حفظ الحصة في قاعدة البيانات." : "Impossible d'enregistrer la séance dans la base de données."));
     }
   };
 
@@ -3298,26 +3449,46 @@ export default function AdminLogbook() {
                     </span>
                   </div>
                   
-                  <button
-                    onClick={() => openAddModalForScheduledSlot(session.class, session.date, session.time)}
-                    className="btn"
-                    style={{ 
-                      fontSize: '0.75rem', 
-                      padding: '0.35rem 0.75rem', 
-                      borderRadius: '6px',
-                      background: 'var(--warning)',
-                      color: '#fff',
-                      border: 'none',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.2rem',
-                      fontWeight: 750,
-                      boxShadow: '0 2px 6px rgba(217, 119, 6, 0.2)'
-                    }}
-                  >
-                    {isArMode ? 'تعبئة' : 'Saisir'}
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => openAddModalForScheduledSlot(session.class, session.date, session.time)}
+                      className="btn"
+                      style={{ 
+                        fontSize: '0.75rem', 
+                        padding: '0.35rem 0.75rem', 
+                        borderRadius: '6px',
+                        background: 'var(--warning)',
+                        color: '#fff',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.2rem',
+                        fontWeight: 750,
+                        boxShadow: '0 2px 6px rgba(217, 119, 6, 0.2)'
+                      }}
+                    >
+                      {isArMode ? 'تعبئة' : 'Saisir'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMarkMissingSessionExcused(session)}
+                      title={isArMode ? 'توثيق كحصة ملغاة أو غياب تلاميذ أو نشاط مؤسساتي' : 'Justifier comme séance annulée / absence élèves'}
+                      style={{
+                        fontSize: '0.72rem',
+                        padding: '0.35rem 0.6rem',
+                        borderRadius: '6px',
+                        background: 'rgba(100, 116, 139, 0.14)',
+                        color: 'var(--text-muted)',
+                        border: '1px solid var(--border)',
+                        cursor: 'pointer',
+                        fontWeight: 700
+                      }}
+                    >
+                      {isArMode ? 'ظرف / ملغاة' : 'Excuser'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -3775,23 +3946,188 @@ export default function AdminLogbook() {
 
           </div>
 
+          {/* ── KPI Summary Strip (Screen Only) ── */}
+          <div
+            className="no-print"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+              gap: '0.85rem',
+              marginBottom: '1.25rem',
+              direction: isArMode ? 'rtl' : 'ltr'
+            }}
+          >
+            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+                {isArMode ? 'الحصص والساعات المنجزة' : 'Séances & Volume horaire'}
+              </div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '0.2rem' }}>
+                {logbookStats.sessionsCount} {isArMode ? 'حصة' : 'séances'} • <span style={{ color: 'var(--violet)' }}>{logbookStats.totalHours}h</span>
+              </div>
+            </div>
+
+            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+                {isArMode ? 'نسبة تقدم البرنامج' : 'Progression du programme'}
+              </div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', marginTop: '0.2rem' }}>
+                {logbookStats.programPct}% <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>({logbookStats.programDoneCount}/{logbookStats.programTotalCount})</span>
+              </div>
+            </div>
+
+            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+                {isArMode ? 'توزيع الحصص (درس / تمارين)' : 'Répartition Cours / Exos'}
+              </div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 850, color: 'var(--text-main)', marginTop: '0.3rem' }}>
+                <span style={{ color: 'var(--violet)' }}>{logbookStats.coursHours}h</span> {isArMode ? 'درس' : 'Cours'} • <span style={{ color: '#d97706' }}>{logbookStats.exercicesHours}h</span> {isArMode ? 'تمارين' : 'Exos'}
+              </div>
+            </div>
+
+            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+                {isArMode ? 'الفروض والتقويمات المنجزة' : 'Contrôles réalisés'}
+              </div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--emerald)', marginTop: '0.2rem' }}>
+                {logbookStats.examsCount} <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>({logbookStats.controleHours}h)</span>
+              </div>
+            </div>
+          </div>
+
           {/* ── Timetable Logbook entries table ── */}
           <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '24px', overflowX: 'auto', border: '1px solid var(--border)' }}>
-            {/* Column visibility toggle bar (Horaire & Composant) */}
+            {/* Search, Filter, Sort & Column visibility bar */}
             <div className="no-print" style={{
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '0.6rem',
-              marginBottom: '0.85rem',
-              paddingBottom: '0.7rem',
+              flexDirection: 'column',
+              gap: '0.75rem',
+              marginBottom: '0.95rem',
+              paddingBottom: '0.85rem',
               borderBottom: '1px dashed var(--border)',
               direction: isArMode ? 'rtl' : 'ltr'
             }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)' }}>
-                {isArMode ? 'إظهار / إخفاء أعمدة الجدول (تُطبق أيضاً على الطباعة PDF):' : 'Colonnes optionnelles (appliquées aussi au PDF) :'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+                {/* Search + Period + Component + Sort */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', flex: 1 }}>
+                  <div style={{ position: 'relative', minWidth: '190px', flex: '1 1 200px', maxWidth: '280px' }}>
+                    <Search size={14} style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', [isArMode ? 'right' : 'left']: '0.65rem', color: 'var(--text-subtle)' }} />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder={isArMode ? 'بحث في الأنشطة أو الدروس...' : 'Rechercher une séance ou notion...'}
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        padding: isArMode ? '0.42rem 2rem 0.42rem 0.7rem' : '0.42rem 0.7rem 0.42rem 2rem',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        background: 'rgba(255, 255, 255, 0.03)',
+                        color: 'var(--text-main)',
+                        fontSize: '0.78rem',
+                        outline: 'none'
+                      }}
+                    />
+                  </div>
+
+                  <select
+                    value={periodFilter}
+                    onChange={e => setPeriodFilter(e.target.value)}
+                    style={{
+                      padding: '0.42rem 0.65rem',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-base)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="all">{isArMode ? 'كل السنة الدراسية' : 'Toute l\'année'}</option>
+                    <option value="S1">{isArMode ? 'الأسدس الأول (S1)' : '1er Semestre (S1)'}</option>
+                    <option value="S2">{isArMode ? 'الأسدس الثاني (S2)' : '2ème Semestre (S2)'}</option>
+                    {getAcademicYearMonths().map(m => (
+                      <option key={m.value} value={m.value}>
+                        {isArMode ? m.labelAr : m.labelFr}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={componentFilter}
+                    onChange={e => setComponentFilter(e.target.value)}
+                    style={{
+                      padding: '0.42rem 0.65rem',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-base)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="all">{isArMode ? 'جميع المكونات' : 'Tous composants'}</option>
+                    <option value="Cours">{isArMode ? 'درس' : 'Cours'}</option>
+                    <option value="Exercices">{isArMode ? 'تمارين' : 'Exercices'}</option>
+                    <option value="Contrôle">{isArMode ? 'فرض' : 'Contrôle'}</option>
+                    <option value="Activité">{isArMode ? 'نشاط' : 'Activité'}</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => setSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'))}
+                    style={{
+                      padding: '0.42rem 0.75rem',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: sortOrder === 'desc' ? 'rgba(99, 102, 241, 0.14)' : 'rgba(255, 255, 255, 0.03)',
+                      color: sortOrder === 'desc' ? 'var(--violet)' : 'var(--text-main)',
+                      fontSize: '0.76rem',
+                      fontWeight: 750,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem'
+                    }}
+                    title={isArMode ? 'ترتيب عرض الحصص في الجدول' : 'Inverser l\'ordre chronologique à l\'écran'}
+                  >
+                    <ArrowUpDown size={13} />
+                    <span>{sortOrder === 'desc' ? (isArMode ? 'الأحدث أولاً' : 'Plus récentes') : (isArMode ? 'الأقدم أولاً' : 'Chronologique')}</span>
+                  </button>
+                </div>
+
+                {/* CSV Export */}
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  style={{
+                    padding: '0.42rem 0.85rem',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    color: '#059669',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem'
+                  }}
+                  title={isArMode ? 'تصدير سجل القسم بصيغة CSV متوافقة مع Excel' : 'Exporter le cahier en CSV (Excel)'}
+                >
+                  <Download size={13} />
+                  <span>{isArMode ? 'تصدير Excel (CSV)' : 'Exporter CSV'}</span>
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+                  {isArMode
+                    ? `عرض ${displayedEntries.length} من أصل ${entries.length} سجل • إظهار/إخفاء الأعمدة (تُطبق على PDF):`
+                    : `${displayedEntries.length} / ${entries.length} ligne(s) affichée(s) • Colonnes optionnelles (PDF inclus) :`}
+                </span>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
@@ -3835,6 +4171,7 @@ export default function AdminLogbook() {
                   <span>{showComposantCol ? '✓' : '✕'}</span>
                   <span>{isArMode ? 'عمود المكون (Composant)' : 'Composant'}</span>
                 </button>
+              </div>
               </div>
             </div>
             
@@ -3880,7 +4217,7 @@ export default function AdminLogbook() {
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map(e => (
+                  {displayedEntries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
                       <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
                         {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
@@ -3966,10 +4303,22 @@ export default function AdminLogbook() {
                       </td>
                     </tr>
                   ))}
-                  {entries.length === 0 && (
+                  {displayedEntries.length === 0 && (
                     <tr>
                       <td colSpan={visibleLogbookColCount} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                        لا توجد حصص مسجلة في دفتر النصوص حالياً. اضغط على "إضافة حصة" لبدء التعبئة.
+                        {entries.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
+                            <span>لا توجد حصص تطابق معايير البحث أو التصفية المحددة.</span>
+                            <button
+                              type="button"
+                              onClick={() => { setSearchQuery(''); setPeriodFilter('all'); setComponentFilter('all'); }}
+                              className="btn-outline"
+                              style={{ fontSize: '0.78rem', padding: '0.35rem 0.9rem', borderRadius: '8px' }}
+                            >
+                              إعادة ضبط التصفية
+                            </button>
+                          </div>
+                        ) : 'لا توجد حصص مسجلة في دفتر النصوص حالياً. اضغط على "إضافة حصة" لبدء التعبئة.'}
                       </td>
                     </tr>
                   )}
@@ -4017,7 +4366,7 @@ export default function AdminLogbook() {
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.map(e => (
+                  {displayedEntries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
                       <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
                         {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
@@ -4103,10 +4452,22 @@ export default function AdminLogbook() {
                       </td>
                     </tr>
                   ))}
-                  {entries.length === 0 && (
+                  {displayedEntries.length === 0 && (
                     <tr>
                       <td colSpan={visibleLogbookColCount} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                        Aucune séance enregistrée pour le moment. Cliquez sur "Ajouter une séance" pour commencer.
+                        {entries.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem' }}>
+                            <span>Aucune séance ne correspond aux filtres actifs.</span>
+                            <button
+                              type="button"
+                              onClick={() => { setSearchQuery(''); setPeriodFilter('all'); setComponentFilter('all'); }}
+                              className="btn-outline"
+                              style={{ fontSize: '0.78rem', padding: '0.35rem 0.9rem', borderRadius: '8px' }}
+                            >
+                              Réinitialiser les filtres
+                            </button>
+                          </div>
+                        ) : 'Aucune séance enregistrée pour le moment. Cliquez sur "Ajouter une séance" pour commencer.'}
                       </td>
                     </tr>
                   )}
@@ -4452,6 +4813,7 @@ export default function AdminLogbook() {
             border: '1px solid rgba(255, 255, 255, 0.08)',
             boxShadow: '0 20px 50px rgba(0, 0, 0, 0.4)',
             background: 'var(--bg-card)',
+            direction: isArMode ? 'rtl' : 'ltr',
             animation: 'modalScaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
           }}>
             
@@ -4468,14 +4830,15 @@ export default function AdminLogbook() {
                 </p>
               </div>
               <button 
-                onClick={() => setModalOpen(false)}
+                type="button"
+                onClick={handleCloseModal}
                 className="modal-close-btn"
               >
                 <X size={18} />
               </button>
             </div>
 
-            {error && (
+            {modalError && (
               <div className="animate-fade-in" style={{ 
                 background: 'rgba(239, 68, 68, 0.1)', 
                 border: '1px solid var(--danger)', 
@@ -4489,7 +4852,75 @@ export default function AdminLogbook() {
                 fontSize: '0.85rem' 
               }}>
                 <AlertCircle size={18} />
-                <p style={{ margin: 0, fontWeight: 700 }}>{error}</p>
+                <p style={{ margin: 0, fontWeight: 700 }}>{modalError}</p>
+              </div>
+            )}
+
+            {liveOverlapWarning && !modalError && (
+              <div className="animate-fade-in" style={{ 
+                background: 'rgba(245, 158, 11, 0.12)', 
+                border: '1px solid rgba(245, 158, 11, 0.45)', 
+                borderRadius: '12px', 
+                padding: '0.75rem 1.1rem', 
+                color: '#d97706', 
+                marginBottom: '1rem', 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: '0.6rem', 
+                fontSize: '0.82rem',
+                fontWeight: 750
+              }}>
+                <AlertCircle size={16} />
+                <span>
+                  {isArMode
+                    ? 'تنبيه فوري: توجد حصة أخرى مسجلة في نفس التاريخ وهذا التوقيت لهذا القسم.'
+                    : 'Attention : Une autre séance existe déjà pour cette classe à cette date et cet horaire.'}
+                </span>
+              </div>
+            )}
+
+            {lastSessionHomework && (
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.08) 0%, rgba(168, 85, 247, 0.06) 100%)',
+                border: '1px solid rgba(236, 72, 153, 0.3)',
+                borderRadius: '12px',
+                padding: '0.7rem 1rem',
+                marginBottom: '1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ flex: 1, minWidth: '200px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#ec4899' }}>
+                    {isArMode ? `🏠 تذكير بواجب الحصة السابقة (${lastSessionHomework.entryDate}) :` : `🏠 Rappel devoir séance précédente (${lastSessionHomework.entryDate}) :`}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-main)', marginTop: '0.15rem', fontWeight: 600 }}>
+                    {lastSessionHomework.summaryText}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => insertTextToContent(
+                    isArMode
+                      ? `**تصحيح الواجب المنزلي :** (${lastSessionHomework.homeworkLines[0]})`
+                      : `**Correction du travail à faire :** (${lastSessionHomework.homeworkLines[0]})`,
+                    true
+                  )}
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    padding: '0.32rem 0.7rem',
+                    borderRadius: '8px',
+                    background: 'rgba(236, 72, 153, 0.14)',
+                    border: '1px solid rgba(236, 72, 153, 0.35)',
+                    color: '#ec4899',
+                    cursor: 'pointer'
+                  }}
+                >
+                  + {isArMode ? 'إدراج تصحيح الواجب' : 'Insérer correction'}
+                </button>
               </div>
             )}
 
@@ -4839,7 +5270,7 @@ export default function AdminLogbook() {
                       if (prev.lessonId) {
                         const selectedLesson = lessons.find(l => l.id === prev.lessonId);
                         if (selectedLesson) {
-                          customContent = `=== ${selectedLesson.title.toUpperCase()} ===\n` + prev.customContent;
+                          customContent = `=== ${formatPlainSelectTitle(selectedLesson.title).toUpperCase()} ===\n` + prev.customContent;
                         }
                       } else if (prev.component === 'Contrôle') {
                         customContent = `=== CONTRÔLE N°1 ===\n` + prev.customContent;
@@ -4865,7 +5296,7 @@ export default function AdminLogbook() {
                         if (prev.lessonId) {
                           const selectedLesson = lessons.find(l => l.id === prev.lessonId);
                           if (selectedLesson) {
-                            customContent = `=== ${selectedLesson.title.toUpperCase()} ===\n` + prev.customContent;
+                            customContent = `=== ${formatPlainSelectTitle(selectedLesson.title).toUpperCase()} ===\n` + prev.customContent;
                           }
                         } else if (prev.component === 'Contrôle') {
                           customContent = `=== CONTRÔLE N°1 ===\n` + prev.customContent;
@@ -4909,9 +5340,11 @@ export default function AdminLogbook() {
                     const annotatedSections = sections.map((s, idx) => ({
                       ...s,
                       _origIdx: idx,
-                      _secKey: getSectionKey(s, idx)
+                      _secKey: getSectionKey(s, idx),
+                      _isCoveredPrev: coverage.isSectionCovered(s, idx),
                     }));
-                    const remainingSections = annotatedSections.filter(s => !coverage.isSectionCovered(s, s._origIdx));
+                    const remainingSections = annotatedSections.filter(s => !s._isCoveredPrev);
+                    const visibleSections = showCoveredSections ? annotatedSections : remainingSections;
 
                     const totalCount = sections.length;
                     const remainingCount = remainingSections.length;
@@ -4955,7 +5388,7 @@ export default function AdminLogbook() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                             <button
                               type="button"
-                              onClick={() => insertTextToContent(`=== ${selectedLesson.title.toUpperCase()} ===\n`)}
+                              onClick={() => insertTextToContent(`=== ${formatPlainSelectTitle(selectedLesson.title).toUpperCase()} ===\n`)}
                               style={{ 
                                 fontSize: '0.68rem', 
                                 fontWeight: 700, 
@@ -5013,25 +5446,33 @@ export default function AdminLogbook() {
                               {isArMode ? `العناصر المتبقية (${remainingCount} / ${totalCount})` : `Éléments restants (${remainingCount} / ${totalCount})`}
                             </span>
                             {coveredCount > 0 && (
-                              <span style={{
-                                fontSize: '0.68rem',
-                                fontWeight: 700,
-                                padding: '0.2rem 0.55rem',
-                                borderRadius: '7px',
-                                background: 'rgba(16, 185, 129, 0.1)',
-                                border: '1px solid rgba(16, 185, 129, 0.25)',
-                                color: '#059669'
-                              }}>
-                                {isArMode ? `✓ ${coveredCount} منجزة ومخفية` : `✓ ${coveredCount} déjà abordé${coveredCount > 1 ? 's' : ''}`}
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowCoveredSections(prev => !prev)}
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  padding: '0.2rem 0.55rem',
+                                  borderRadius: '7px',
+                                  background: showCoveredSections ? 'rgba(99, 102, 241, 0.14)' : 'rgba(16, 185, 129, 0.1)',
+                                  border: showCoveredSections ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid rgba(16, 185, 129, 0.25)',
+                                  color: showCoveredSections ? 'var(--violet)' : '#059669',
+                                  cursor: 'pointer'
+                                }}
+                                title={isArMode ? 'تبديل عرض العناصر المنجزة سابقاً' : 'Afficher / masquer les éléments déjà abordés'}
+                              >
+                                {showCoveredSections
+                                  ? (isArMode ? `👁️ إخفاء المنجزة (${coveredCount})` : `👁️ Masquer déjà abordés (${coveredCount})`)
+                                  : (isArMode ? `✓ ${coveredCount} منجزة (اضغط لعرضها)` : `✓ ${coveredCount} abordé${coveredCount > 1 ? 's' : ''} (afficher)`)}
+                              </button>
                             )}
                           </div>
 
-                          {remainingSections.length > 0 && (
+                          {visibleSections.length > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                               <button
                                 type="button"
-                                onClick={() => handleSelectAllVisibleSections(remainingSections)}
+                                onClick={() => handleSelectAllVisibleSections(visibleSections)}
                                 style={{
                                   fontSize: '0.68rem',
                                   fontWeight: 700,
@@ -5047,7 +5488,7 @@ export default function AdminLogbook() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDeselectAllVisibleSections(remainingSections)}
+                                onClick={() => handleDeselectAllVisibleSections(visibleSections)}
                                 style={{
                                   fontSize: '0.68rem',
                                   fontWeight: 600,
@@ -5065,8 +5506,8 @@ export default function AdminLogbook() {
                           )}
                         </div>
 
-                        {/* List of Remaining (Uncovered) Sections Only */}
-                        {remainingSections.length === 0 ? (
+                        {/* List of Visible Sections */}
+                        {visibleSections.length === 0 ? (
                           <div style={{
                             padding: '1rem',
                             textAlign: 'center',
@@ -5083,7 +5524,7 @@ export default function AdminLogbook() {
                           </div>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '280px', overflowY: 'auto', paddingRight: '0.25rem' }}>
-                            {remainingSections.map(s => {
+                            {visibleSections.map(s => {
                               const secKey = s._secKey;
                               const selectedIds = formData.selectedSectionIds || [];
                               const isChecked = selectedIds.includes(secKey) || (selectedIds.length === 0 && formData.selectedSections.includes(s.title));
@@ -5091,7 +5532,7 @@ export default function AdminLogbook() {
                               const blockType = getBlockType(s);
                               const isNewHeader = Boolean(s.section_header && s.section_header !== lastHeader);
                               if (isNewHeader) lastHeader = s.section_header;
-                              const showHeader = isNewHeader && !coverage.isHeaderCovered(s.section_header);
+                              const showHeader = isNewHeader && (showCoveredSections || !coverage.isHeaderCovered(s.section_header));
 
                               return (
                                 <div key={secKey} style={{ marginBottom: '0.35rem' }}>
@@ -5669,12 +6110,16 @@ export default function AdminLogbook() {
                     </div>
 
                     <textarea
+                      ref={contentTextareaRef}
                       required
                       rows={6}
                       placeholder={isArMode ? "اكتب أو أدرج أنشطة الحصة هنا... يدعم KaTeX مثل $f(x)=2x+1$" : "Écrivez les activités réalisées... Compatible LaTeX/KaTeX comme $f(x)=2x+1$"}
                       className="modal-input"
                       value={formData.customContent}
-                      onChange={e => setFormData(prev => ({ ...prev, customContent: e.target.value }))}
+                      onChange={e => {
+                        setHasManualContentEdit(true);
+                        setFormData(prev => ({ ...prev, customContent: e.target.value }));
+                      }}
                       style={{ fontFamily: 'inherit', resize: 'vertical', fontSize: '0.92rem', lineHeight: 1.5 }}
                     />
                   </div>
@@ -5747,7 +6192,7 @@ export default function AdminLogbook() {
               <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.75rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={handleCloseModal}
                   className="btn-outline"
                   style={{ padding: '0.65rem 1.5rem', borderRadius: '12px', background: 'transparent', fontSize: '0.86rem' }}
                 >
