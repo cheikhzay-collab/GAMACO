@@ -31,6 +31,10 @@ export const getLevelDisplayName = (levelKey, isArabic) => {
       fr: '1ère Bac Sciences',
       ar: 'أولى باك علوم'
     },
+    '1bac_sm': {
+      fr: '1ère Bac Sciences Maths',
+      ar: 'أولى باك علوم رياضية'
+    },
     '1bac_arts': {
       fr: '1ère Bac Lettres',
       ar: 'أولى باك آداب'

@@ -40,10 +40,12 @@ import {
   computeProgramItemStatus,
 } from '../utils/programHelpers';
 import { 
+  ORDERED_TIME_SLOTS,
   getMergedDaySessions, 
   mergeConsecutiveEntries, 
   checkTimeOverlap as checkScheduleOverlap,
-  parseTimeRange 
+  parseTimeRange,
+  findNextScheduledDate
 } from '../utils/scheduleHelpers';
 
 // Standard Curriculum Templates for Moroccan High School levels
@@ -194,9 +196,11 @@ const getShortLevelLabel = (levelId) => {
   if (levelId === 'common_core_sci') return 'TCS';
   if (levelId === 'common_core_arts') return 'TCL';
   if (levelId === '1bac_sci') return '1Bac';
+  if (levelId === '1bac_sm') return '1Bac SM';
   if (levelId === '1bac_arts') return '1Bac Lettres';
   if (levelId === '2bac_pc_svt') return '2Bac';
   if (levelId === '2bac_sm') return '2Bac SM';
+  if (levelId === '2bac_arts') return '2Bac Lettres';
   return levelId || '';
 };
 
@@ -351,8 +355,8 @@ const buildCombinedEntries = (rawEntries = [], holidaysList = [], absencesList =
   // 1. Filter manual entries to current academic year
   const actualFiltered = (rawEntries || []).filter(e => {
     if (!e || !e.date) return false;
-    const d = new Date(e.date);
-    return d >= yearDates.startDate && d <= yearDates.endDate;
+    const d = parseLocalDate(e.date);
+    return !isNaN(d.getTime()) && d >= yearDates.startDate && d <= yearDates.endDate;
   });
 
   // Automatically merge any two consecutive sessions on the same day for the same class into a unified 2-hour session
@@ -375,8 +379,8 @@ const buildCombinedEntries = (rawEntries = [], holidaysList = [], absencesList =
     if (!h || !h.startDate || !h.endDate) return null;
     const isSingleDay = h.startDate === h.endDate;
 
-    const hStart = new Date(h.startDate);
-    const hEnd = new Date(h.endDate);
+    const hStart = parseLocalDate(h.startDate);
+    const hEnd = parseLocalDate(h.endDate, true);
     if (hEnd < yearDates.startDate || hStart > yearDates.endDate) return null;
 
     // Do not insert future holidays until their date has actually arrived/passed
@@ -410,8 +414,8 @@ const buildCombinedEntries = (rawEntries = [], holidaysList = [], absencesList =
   const absenceEntries = (absencesList || []).map(a => {
     if (!a || !a.startDate || !a.endDate) return null;
     const isSingleDay = a.startDate === a.endDate;
-    const aStart = new Date(a.startDate);
-    const aEnd = new Date(a.endDate);
+    const aStart = parseLocalDate(a.startDate);
+    const aEnd = parseLocalDate(a.endDate, true);
     if (aEnd < yearDates.startDate || aStart > yearDates.endDate) return null;
 
     // Do not insert future absences until their date has actually arrived/passed
@@ -687,7 +691,7 @@ export default function AdminLogbook() {
       thirtyDaysAgo.setHours(0, 0, 0, 0);
       
       filtered = filtered.filter(s => {
-        const sessionDate = new Date(s.date);
+        const sessionDate = parseLocalDate(s.date);
         return sessionDate >= thirtyDaysAgo && sessionDate <= today;
       });
     } else {
@@ -1171,7 +1175,7 @@ export default function AdminLogbook() {
       }
     }
 
-    list.sort((a, b) => new Date(a.date) - new Date(b.date));
+    list.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
     setMissingSessions(list);
   };
 
@@ -1391,8 +1395,10 @@ export default function AdminLogbook() {
   };
 
   // Get scheduled slots for a given date from timetable
-  const getScheduledSlotsForDate = (dateStr, clsId) => {
-    if (!dateStr || !clsId || !schedule) return [];
+  const getScheduledSlotsForDate = (dateStr, clsOrId) => {
+    const clsId = typeof clsOrId === 'object' ? clsOrId?.id : clsOrId;
+    const clsName = typeof clsOrId === 'object' ? clsOrId?.name : (classes.find(c => c.id === clsId)?.name || selectedClass?.name);
+    if (!dateStr || (!clsId && !clsName) || !schedule) return [];
     const parts = dateStr.split('-');
     if (parts.length !== 3) return [];
     const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
@@ -1400,26 +1406,23 @@ export default function AdminLogbook() {
     const dayName = WEEKDAYS_MAP[dayNum];
     if (!dayName) return [];
     const daySessions = getMergedDaySessions(dayName, schedule, classes);
-    return daySessions.filter(s => s.class?.id === clsId || s.class?.name === selectedClass?.name);
+    return daySessions.filter(s => (clsId && s.class?.id === clsId) || (clsName && s.class?.name === clsName));
   };
 
   const scheduledSlotsForDate = useMemo(() => {
-    return getScheduledSlotsForDate(formData.date, selectedClass?.id);
-  }, [formData.date, selectedClass?.id, selectedClass?.name, schedule, classes]);
+    return getScheduledSlotsForDate(formData.date, selectedClass);
+  }, [formData.date, selectedClass, schedule, classes]);
 
-  // Advance to next session date (adds 2 days, skips Sunday to Monday)
-  const getNextSessionDate = (currentDateStr) => {
-    if (!currentDateStr) return formatLocalDate();
-    const [y, m, d] = currentDateStr.split('-').map(Number);
-    const cur = new Date(y, m - 1, d);
-    cur.setDate(cur.getDate() + 2);
-    if (cur.getDay() === 0) {
-      cur.setDate(cur.getDate() + 1);
-    }
-    const nextY = cur.getFullYear();
-    const nextM = String(cur.getMonth() + 1).padStart(2, '0');
-    const nextD = String(cur.getDate()).padStart(2, '0');
-    return `${nextY}-${nextM}-${nextD}`;
+  // Advance to next scheduled teaching session date (respects weekly timetable, holidays, and absences)
+  const getNextSessionDate = (currentDateStr, classObj = selectedClass) => {
+    return findNextScheduledDate({
+      fromDateStr: currentDateStr,
+      classObj,
+      schedule,
+      classes,
+      holidays,
+      absences
+    });
   };
 
   // Smart tag insertion with auto-counting
@@ -1619,18 +1622,28 @@ export default function AdminLogbook() {
   };
 
   // Get the first uncompleted planned item in the program
-  const getNextPlannedItem = () => {
-    if (!selectedClass || !selectedClass.program || selectedClass.program.length === 0) return null;
+  const getNextPlannedItem = (clsOverride = selectedClass, entriesOverride = entries) => {
+    if (!clsOverride || !clsOverride.program || clsOverride.program.length === 0) return null;
 
-    for (const item of selectedClass.program) {
-      const status = getProgramItemStatus(item);
+    for (const item of clsOverride.program) {
+      const status = computeProgramItemStatus(item, {
+        lessons,
+        entries: entriesOverride,
+        classId: clsOverride.id || null,
+        isArMode,
+      });
       if (status.isDone) continue;
 
       if (item.lessonId) {
         const lesson = lessons.find(l => String(l.id) === String(item.lessonId)) || null;
         if (!lesson) return item;
         const sections = getNormalizedLessonSections(lesson);
-        const coverage = getLessonCoverage(item.lessonId, null, item.id);
+        const coverage = computeLessonCoverage({
+          entries: entriesOverride,
+          classId: clsOverride.id || null,
+          lessonId: item.lessonId,
+          programItemId: item.id,
+        });
         const uncoveredSections = sections.filter((sec, idx) => !coverage.isSectionCovered(sec, idx));
         return {
           ...item,
@@ -1644,11 +1657,11 @@ export default function AdminLogbook() {
   };
 
   // Intelligently compute the suggested continuation item based on the previous recorded session
-  const getContinuationSuggestion = () => {
-    if (!selectedClass || !selectedClass.program || selectedClass.program.length === 0) return null;
+  const getContinuationSuggestion = (clsOverride = selectedClass, entriesOverride = entries) => {
+    if (!clsOverride || !clsOverride.program || clsOverride.program.length === 0) return null;
 
     // 1. Find the last recorded session for this class
-    const actualEntries = (entries || [])
+    const actualEntries = (entriesOverride || [])
       .filter(e => !e.isHolidayEntry && !e.isAbsenceEntry && e.date)
       .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
 
@@ -1656,8 +1669,8 @@ export default function AdminLogbook() {
 
     if (!lastEntry) {
       // First session ever: suggest the first planned item in the program
-      const firstPlanned = getNextPlannedItem();
-      const firstProgItem = firstPlanned || selectedClass.program[0];
+      const firstPlanned = getNextPlannedItem(clsOverride, entriesOverride);
+      const firstProgItem = firstPlanned || clsOverride.program[0];
       if (!firstProgItem) return null;
 
       let firstSec = null;
@@ -1668,7 +1681,7 @@ export default function AdminLogbook() {
       }
 
       const todayFirst = formatLocalDate();
-      const firstSlots = getScheduledSlotsForDate(todayFirst, selectedClass.id);
+      const firstSlots = getScheduledSlotsForDate(todayFirst, clsOverride);
       const firstSuggestedTime = firstSlots.length > 0 ? firstSlots[0].displayTime : '08:00 - 10:00';
 
       return {
@@ -1691,18 +1704,18 @@ export default function AdminLogbook() {
     // 2. Identify the program item of the last recorded session
     let lastProgItem = null;
     if (lastEntry.selectedProgramItemId) {
-      lastProgItem = selectedClass.program.find(p => p.id === lastEntry.selectedProgramItemId);
+      lastProgItem = clsOverride.program.find(p => p.id === lastEntry.selectedProgramItemId);
     }
     if (!lastProgItem && lastEntry.lessonId) {
-      lastProgItem = selectedClass.program.find(p => p.lessonId === lastEntry.lessonId);
+      lastProgItem = clsOverride.program.find(p => p.lessonId === lastEntry.lessonId);
     }
     if (!lastProgItem && lastEntry.customContent) {
-      lastProgItem = selectedClass.program.find(p => lastEntry.customContent.includes(p.title));
+      lastProgItem = clsOverride.program.find(p => lastEntry.customContent.includes(p.title));
     }
 
     // Fallback: If not found, use getNextPlannedItem
     if (!lastProgItem) {
-      const planned = getNextPlannedItem();
+      const planned = getNextPlannedItem(clsOverride, entriesOverride);
       if (!planned) return null;
       lastProgItem = planned;
     }
@@ -1715,7 +1728,12 @@ export default function AdminLogbook() {
     if (lastProgItem.lessonId) {
       const lesson = lessons.find(l => String(l.id) === String(lastProgItem.lessonId));
       const allSections = getNormalizedLessonSections(lesson);
-      const coverage = getLessonCoverage(lastProgItem.lessonId, null, lastProgItem.id);
+      const coverage = computeLessonCoverage({
+        entries: entriesOverride,
+        classId: clsOverride.id || null,
+        lessonId: lastProgItem.lessonId,
+        programItemId: lastProgItem.id,
+      });
       const uncovered = allSections
         .map((s, idx) => ({ ...s, _origIdx: idx, _secKey: getSectionKey(s, idx) }))
         .filter(s => !coverage.isSectionCovered(s, s._origIdx));
@@ -1727,11 +1745,17 @@ export default function AdminLogbook() {
       }
     }
 
-    // Compute suggested date and time based on previous session date
-    const nextDate = getNextSessionDate(lastEntry.date);
+    // Compute suggested date and time based on previous session date & class schedule
+    const nextDate = getNextSessionDate(lastEntry.date, clsOverride);
     const today = formatLocalDate();
-    const suggestedDate = nextDate >= today ? nextDate : today;
-    const dateSlots = getScheduledSlotsForDate(suggestedDate, selectedClass.id);
+    let suggestedDate = nextDate;
+    if (nextDate < today) {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      suggestedDate = getNextSessionDate(formatLocalDate(yesterday), clsOverride);
+      if (suggestedDate < today) suggestedDate = today;
+    }
+    const dateSlots = getScheduledSlotsForDate(suggestedDate, clsOverride);
     const suggestedTime = dateSlots.length > 0 ? dateSlots[0].displayTime : (lastEntry.time || '08:00 - 10:00');
 
     if (isStillInProgress) {
@@ -1756,19 +1780,25 @@ export default function AdminLogbook() {
       };
     } else {
       // Last item was fully completed, advance to the next UNCOMPLETED program item in order!
-      const curIdx = selectedClass.program.findIndex(p => p.id === lastProgItem.id);
+      const curIdx = clsOverride.program.findIndex(p => p.id === lastProgItem.id);
       let nextProgItem = null;
       if (curIdx !== -1) {
-        for (let i = curIdx + 1; i < selectedClass.program.length; i++) {
-          const cand = selectedClass.program[i];
-          if (!getProgramItemStatus(cand).isDone) {
+        for (let i = curIdx + 1; i < clsOverride.program.length; i++) {
+          const cand = clsOverride.program[i];
+          const candStatus = computeProgramItemStatus(cand, {
+            lessons,
+            entries: entriesOverride,
+            classId: clsOverride.id || null,
+            isArMode,
+          });
+          if (!candStatus.isDone) {
             nextProgItem = cand;
             break;
           }
         }
       }
       if (!nextProgItem) {
-        nextProgItem = getNextPlannedItem() || null;
+        nextProgItem = getNextPlannedItem(clsOverride, entriesOverride) || null;
       }
       if (!nextProgItem) return null;
 
@@ -1776,9 +1806,19 @@ export default function AdminLogbook() {
       let nextLsn = null;
       if (nextProgItem.lessonId) {
         nextLsn = lessons.find(l => String(l.id) === String(nextProgItem.lessonId));
-        const cov = getLessonCoverage(nextProgItem.lessonId, null, nextProgItem.id);
-        const uncoveredList = getNormalizedLessonSections(nextLsn).filter((s, idx) => !cov.isSectionCovered(s, idx));
-        firstSec = uncoveredList[0] || getNormalizedLessonSections(nextLsn)[0];
+        const cov = computeLessonCoverage({
+          entries: entriesOverride,
+          classId: clsOverride.id || null,
+          lessonId: nextProgItem.lessonId,
+          programItemId: nextProgItem.id,
+        });
+        const annotated = getNormalizedLessonSections(nextLsn).map((s, idx) => ({
+          ...s,
+          _origIdx: idx,
+          _secKey: getSectionKey(s, idx),
+        }));
+        const uncoveredList = annotated.filter(s => !cov.isSectionCovered(s, s._origIdx));
+        firstSec = uncoveredList[0] || annotated[0] || null;
       }
 
       const comp = getProgramItemComponent(nextProgItem, nextLsn);
@@ -1792,7 +1832,7 @@ export default function AdminLogbook() {
         suggestedTime,
         suggestedComponent: comp,
         suggestedSections: firstSec ? [firstSec.title] : [],
-        suggestedSectionIds: firstSec ? [getSectionKey(firstSec, 0)] : [],
+        suggestedSectionIds: firstSec ? [firstSec._secKey] : [],
         suggestedContent: `=== ${formatPlainSelectTitle(nextProgItem.title).toUpperCase()} ===\n` + (secTitleClean ? `• ${secTitleClean}` : ''),
         isHeaderSéance: true,
         reasonAr: `المقرر الموالي بعد اكتمال الحصة السابقة (${lastEntry.date})`,
@@ -1847,9 +1887,15 @@ export default function AdminLogbook() {
       .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
     const lastEntry = actualEntries.length > 0 ? actualEntries[actualEntries.length - 1] : null;
     const todayStr = formatLocalDate();
-    const candidateDate = lastEntry ? getNextSessionDate(lastEntry.date) : todayStr;
-    const targetDate = candidateDate >= todayStr ? candidateDate : todayStr;
-    const slotsForDate = selectedClass ? getScheduledSlotsForDate(targetDate, selectedClass.id) : [];
+    const candidateDate = lastEntry ? getNextSessionDate(lastEntry.date, selectedClass) : todayStr;
+    let targetDate = candidateDate;
+    if (candidateDate < todayStr) {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      targetDate = getNextSessionDate(formatLocalDate(yesterday), selectedClass);
+      if (targetDate < todayStr) targetDate = todayStr;
+    }
+    const slotsForDate = selectedClass ? getScheduledSlotsForDate(targetDate, selectedClass) : [];
     const targetTime = slotsForDate.length > 0 ? slotsForDate[0].displayTime : (lastEntry?.time || '08:00 - 10:00');
 
     setFormData({
@@ -1899,6 +1945,57 @@ export default function AdminLogbook() {
       return;
     }
     handleOpenAddSpecificProgramItem(nextItem, true);
+  };
+
+  // Open modal for a specific scheduled slot (active session banner or missing session card) with smart programme pre-fill
+  const openAddModalForScheduledSlot = (targetClass, targetDate, targetTime) => {
+    if (!targetClass) return;
+    const cls = classes.find(c => c.id === targetClass.id) || targetClass;
+    const clsEntries = (selectedClass?.id === cls.id)
+      ? entries
+      : (allLogbookEntries || []).filter(e => e.classId === cls.id);
+
+    const clsIsAr = Boolean(
+      cls.language === 'ar' ||
+      cls.isArabic ||
+      (cls.name && cls.name.includes('عرب')) ||
+      (cls.level && cls.level.includes('arts'))
+    );
+    const suggestion = getContinuationSuggestion(cls, clsEntries);
+
+    setSelectedClass(cls);
+    setIsProgramOnlyMode(true);
+    setModalEditorTab('edit');
+    setEditingEntry(null);
+
+    if (suggestion && suggestion.progItem) {
+      setFormData({
+        date: targetDate || suggestion.suggestedDate || formatLocalDate(),
+        time: targetTime || suggestion.suggestedTime || '08:00 - 10:00',
+        component: suggestion.suggestedComponent || 'Cours',
+        subject: cls.subject || (clsIsAr ? 'الرياضيات' : 'Mathématiques'),
+        lessonId: suggestion.progItem.lessonId || '',
+        selectedProgramItemId: suggestion.progItem.id,
+        selectedSections: suggestion.suggestedSections || [],
+        selectedSectionIds: suggestion.suggestedSectionIds || [],
+        customContent: suggestion.suggestedContent || '',
+        isHeaderSéance: suggestion.isHeaderSéance || false
+      });
+    } else {
+      setFormData({
+        date: targetDate || formatLocalDate(),
+        time: targetTime || '08:00 - 10:00',
+        component: 'Cours',
+        subject: cls.subject || (clsIsAr ? 'الرياضيات' : 'Mathématiques'),
+        lessonId: '',
+        selectedProgramItemId: '',
+        selectedSections: [],
+        selectedSectionIds: [],
+        customContent: '',
+        isHeaderSéance: false
+      });
+    }
+    setModalOpen(true);
   };
 
   // Primary Add Séance handler (strictly focused on class curriculum with automatic continuation suggestion)
@@ -1953,8 +2050,8 @@ export default function AdminLogbook() {
     // Hydrate selectedSectionIds cleanly for both new and legacy entries
     let initialSectionIds = Array.isArray(entry.selectedSectionIds) ? [...entry.selectedSectionIds] : [];
     if (initialSectionIds.length === 0 && entry.lessonId && Array.isArray(entry.selectedSections) && entry.selectedSections.length > 0) {
-      const lesson = lessons.find(l => l.id === entry.lessonId);
-      const secs = lesson?.content?.sections || [];
+      const lesson = lessons.find(l => String(l.id) === String(entry.lessonId));
+      const secs = getNormalizedLessonSections(lesson);
       const titleSet = new Set(entry.selectedSections);
       secs.forEach((sec, idx) => {
         if (titleSet.has(sec.title)) initialSectionIds.push(getSectionKey(sec, idx));
@@ -1992,15 +2089,22 @@ export default function AdminLogbook() {
 
     // Validation: Check for duplicate/overlapping session against live MySQL entries
     const allEntries = Array.isArray(allLogbookEntries) ? allLogbookEntries : [];
-    
+    const editedIds = new Set(
+      editingEntry
+        ? (Array.isArray(editingEntry.originalEntryIds) && editingEntry.originalEntryIds.length > 0
+            ? editingEntry.originalEntryIds
+            : [editingEntry.id])
+        : []
+    );
+
     const overlapExists = allEntries.some(entry => {
       // Must be same class and same date
       if (entry.classId !== selectedClass.id) return false;
       if (entry.date !== formData.date) return false;
-      
-      // If editing, ignore the entry currently being edited
-      if (editingEntry && entry.id === editingEntry.id) return false;
-      
+
+      // If editing (including a merged 2-hour session), ignore all original record(s) being updated
+      if (editedIds.has(entry.id)) return false;
+
       // Check if times overlap
       return checkTimeOverlap(entry.time, formData.time);
     });
@@ -2045,6 +2149,13 @@ export default function AdminLogbook() {
     try {
       if (editingEntry) {
         await updateLogbookEntry(editingEntry.id, entryPayload);
+        // If this was a merged 2-hour session, remove the secondary split record(s) so MySQL stays unified
+        if (editingEntry.isMergedDoubleSession && Array.isArray(editingEntry.originalEntryIds)) {
+          const extraMergedIds = editingEntry.originalEntryIds.filter(id => id && id !== editingEntry.id);
+          if (extraMergedIds.length > 0) {
+            await Promise.all(extraMergedIds.map(id => deleteLogbookEntry(id)));
+          }
+        }
         setSuccess(isArMode ? "تم تعديل الحصة بنجاح في قاعدة البيانات." : "Séance modifiée avec succès.");
       } else {
         await addLogbookEntry(entryPayload);
@@ -2058,8 +2169,8 @@ export default function AdminLogbook() {
       setEntries(buildCombinedEntries(data, holidays, absences, selectedClass));
       
       if (continueNext) {
-        const nextDate = getNextSessionDate(formData.date);
-        const nextSlots = getScheduledSlotsForDate(nextDate, selectedClass.id);
+        const nextDate = getNextSessionDate(formData.date, selectedClass);
+        const nextSlots = getScheduledSlotsForDate(nextDate, selectedClass);
         const nextTime = nextSlots.length > 0 ? nextSlots[0].displayTime : formData.time;
 
         // Check if the current program item still has uncovered sections after this session
@@ -2138,12 +2249,17 @@ export default function AdminLogbook() {
             
             if (nextLsn) {
               const cov = getLessonCoverage(nextProgItem.lessonId, null, nextProgItem.id, data);
-              const firstSec = getNormalizedLessonSections(nextLsn).find((s, idx) => !cov.isSectionCovered(s, idx)) || getNormalizedLessonSections(nextLsn)[0];
+              const annotated = getNormalizedLessonSections(nextLsn).map((s, idx) => ({
+                ...s,
+                _origIdx: idx,
+                _secKey: getSectionKey(s, idx),
+              }));
+              const firstSec = annotated.find(s => !cov.isSectionCovered(s, s._origIdx)) || annotated[0];
               if (firstSec) {
                 const cleanSec = firstSec.title.replace(/\*\*/g, '').trim();
                 nextContent += `• ${cleanSec}`;
                 nextSections = [firstSec.title];
-                nextSectionIds = [getSectionKey(firstSec, 0)];
+                nextSectionIds = [firstSec._secKey];
               }
             }
           }
@@ -2859,7 +2975,9 @@ export default function AdminLogbook() {
             <div style={{ width: 40, height: 40, borderRadius: '12px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ClipboardList size={22} color="#fff" />
             </div>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>Cahier de Textes</h1>
+            <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
+              {isArMode ? 'دفتر النصوص' : 'Cahier de Textes'}
+            </h1>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', margin: 0 }}>
             {isArMode 
@@ -2868,8 +2986,30 @@ export default function AdminLogbook() {
           </p>
         </div>
 
-        {/* Class Selection Dropdown + MySQL Sync Button */}
+        {/* Class Selection Dropdown + MySQL Sync + Settings Button */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            title={isArMode ? 'إعدادات استعمال الزمن، العطل، الغيابات، والخطوط' : 'Paramètres : Emploi du temps, Vacances, Absences & Style'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.52rem 0.85rem',
+              borderRadius: '10px',
+              border: '1px solid var(--border)',
+              background: 'rgba(99, 102, 241, 0.08)',
+              color: 'var(--violet)',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Settings size={14} />
+            <span>{isArMode ? 'الإعدادات' : 'Paramètres'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleManualCloudSync(false)}
@@ -2917,7 +3057,9 @@ export default function AdminLogbook() {
             <span>{isArMode ? '📚 دفتر النصوص الشامل (جميع الأقسام)' : '📚 Livre Complet (Toutes Classes)'}</span>
           </button>
 
-          <label style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-muted)' }}>Classe :</label>
+          <label style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+            {isArMode ? 'القسم :' : 'Classe :'}
+          </label>
           <select
             className="input-control"
             value={selectedClass ? selectedClass.id : ''}
@@ -2927,12 +3069,12 @@ export default function AdminLogbook() {
             }}
             style={{ width: 'min(220px, 100%)', flex: '1 1 180px', fontWeight: 700 }}
           >
-            <option value="">-- Choisir une classe --</option>
+            <option value="">{isArMode ? '-- اختر قسماً --' : '-- Choisir une classe --'}</option>
             {classes.map(c => {
               const isArClass = c.language === 'ar' || c.level?.includes('arts');
               return (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({isArClass ? 'Arabe' : 'Français'})
+                  {c.name} ({isArClass ? (isArMode ? 'عربي' : 'Arabe') : (isArMode ? 'فرنسي' : 'Français')})
                 </option>
               );
             })}
@@ -2986,23 +3128,11 @@ export default function AdminLogbook() {
           </div>
           
           <button
-            onClick={() => {
-              setSelectedClass(activeSessionSuggestion.class);
-              setEditingEntry(null);
-              setFormData({
-                date: formatLocalDate(),
-                // Use the exact displayTime (e.g. "10:00 - 12:00") for merged 2-hour sessions
-                time: activeSessionSuggestion.displayTime || activeSessionSuggestion.rawSlot,
-                component: 'Cours',
-                subject: 'Mathématiques',
-                lessonId: '',
-                selectedSections: [],
-                selectedSectionIds: [],
-                customContent: '',
-                isHeaderSéance: false
-              });
-              setModalOpen(true);
-            }}
+            onClick={() => openAddModalForScheduledSlot(
+              activeSessionSuggestion.class,
+              formatLocalDate(),
+              activeSessionSuggestion.displayTime || activeSessionSuggestion.rawSlot
+            )}
             className="btn"
             style={{ 
               fontSize: '0.82rem', 
@@ -3161,31 +3291,15 @@ export default function AdminLogbook() {
                       {session.class.name}
                     </h5>
                     <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      {new Date(session.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} • {session.time}{session.isDoubleHour ? ' (2h)' : ''}
+                      {parseLocalDate(session.date).toLocaleDateString(isArMode ? 'ar-MA' : 'fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} • {session.time}{session.isDoubleHour ? ' (2h)' : ''}
                     </p>
                     <span style={{ fontSize: '0.65rem', color: 'var(--text-subtle)' }}>
-                      Salle : {session.room}
+                      {isArMode ? `القاعة : ${session.room}` : `Salle : ${session.room}`}
                     </span>
                   </div>
                   
                   <button
-                    onClick={() => {
-                      setSelectedClass(session.class);
-                      setEditingEntry(null);
-                      setFormData({
-                        date: session.date,
-                        // session.time already has the correct format: "10:00 - 12:00" (no replace needed)
-                        time: session.time,
-                        component: 'Cours',
-                        subject: 'Mathématiques',
-                        lessonId: '',
-                        selectedSections: [],
-                        selectedSectionIds: [],
-                        customContent: '',
-                        isHeaderSéance: false
-                      });
-                      setModalOpen(true);
-                    }}
+                    onClick={() => openAddModalForScheduledSlot(session.class, session.date, session.time)}
                     className="btn"
                     style={{ 
                       fontSize: '0.75rem', 
@@ -3215,9 +3329,13 @@ export default function AdminLogbook() {
       {!selectedClass ? (
         <div className="glass-panel no-print" style={{ padding: '3.5rem 2rem', textAlign: 'center', borderRadius: '24px' }}>
           <ClipboardList size={48} style={{ color: 'var(--text-subtle)', marginBottom: '1.25rem', opacity: 0.4 }} />
-          <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.5rem' }}>Aucune classe sélectionnée</h3>
+          <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.5rem' }}>
+            {isArMode ? 'لم يتم اختيار أي قسم' : 'Aucune classe sélectionnée'}
+          </h3>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', maxWidth: '420px', margin: '0 auto' }}>
-            Veuillez sélectionner une classe dans le menu déroulant en haut à droite pour afficher et gérer son cahier de textes.
+            {isArMode
+              ? 'يرجى اختيار قسم من القائمة المنسدلة أعلاه لعرض وتدبير دفتر النصوص الخاص به.'
+              : 'Veuillez sélectionner une classe dans le menu déroulant en haut à droite pour afficher et gérer son cahier de textes.'}
           </p>
         </div>
       ) : (
@@ -3454,7 +3572,11 @@ export default function AdminLogbook() {
                   <h2 style={{ fontSize: '1.5rem', fontWeight: 900, margin: 0, color: 'var(--text-main)' }}>{selectedClass.name}</h2>
                 </div>
                 <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '0.9rem', lineHeight: 1.5 }}>
-                  Niveau : <strong>{selectedClassLevelLabel}</strong> • Année Scolaire : <strong>{getAcademicYearDates().label}</strong> • Enseignant : <strong>{profName || 'Professeur'}</strong>
+                  {isArMode ? (
+                    <>المستوى : <strong>{selectedClassLevelLabel}</strong> • السنة الدراسية : <strong>{getAcademicYearDates().label}</strong> • الأستاذ : <strong>{profName || 'الأستاذ'}</strong></>
+                  ) : (
+                    <>Niveau : <strong>{selectedClassLevelLabel}</strong> • Année Scolaire : <strong>{getAcademicYearDates().label}</strong> • Enseignant : <strong>{profName || 'Professeur'}</strong></>
+                  )}
                 </p>
               </div>
 
@@ -3761,7 +3883,7 @@ export default function AdminLogbook() {
                   {entries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
                       <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
-                        {e.displayDate ? e.displayDate : new Date(e.date).toLocaleDateString('fr-FR')}
+                        {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
                       </td>
                       {showHoraireCol && (
                         <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 600, color: 'var(--text-muted)' }}>
@@ -3898,7 +4020,7 @@ export default function AdminLogbook() {
                   {entries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
                       <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
-                        {e.displayDate ? e.displayDate : new Date(e.date).toLocaleDateString('fr-FR')}
+                        {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
                       </td>
                       {showHoraireCol && (
                         <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 600, color: 'var(--text-muted)' }}>
@@ -4377,7 +4499,9 @@ export default function AdminLogbook() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
                 {/* Date */}
                 <div className="input-group">
-                  <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.45rem' }}>Date</label>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.45rem' }}>
+                    {isArMode ? 'التاريخ' : 'Date'}
+                  </label>
                   <input
                     type="date"
                     required
@@ -4482,7 +4606,7 @@ export default function AdminLogbook() {
               {/* Component Pills Selection */}
               <div className="input-group">
                 <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.45rem' }}>
-                  Composant(s)
+                  {isArMode ? 'المكون (ات)' : 'Composant(s)'}
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
                   {[
@@ -4760,7 +4884,9 @@ export default function AdminLogbook() {
                   htmlFor="isHeaderSéance" 
                   style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer', userSelect: 'none', lineHeight: 1.35 }}
                 >
-                  Début de chapitre ou contrôle (Afficher un grand titre centré et élégant)
+                  {isArMode
+                    ? 'بداية فصل جديد أو فرض (إظهار عنوان كبير وواضح في الدفتر)'
+                    : 'Début de chapitre ou contrôle (Afficher un grand titre centré et élégant)'}
                 </label>
               </div>
 
@@ -4771,7 +4897,11 @@ export default function AdminLogbook() {
                     const selectedLesson = lessons.find(l => l.id === formData.lessonId);
                     const sections = getNormalizedLessonSections(selectedLesson);
                     if (sections.length === 0) {
-                      return <span style={{ fontSize: '0.8rem', color: 'var(--text-subtle)' }}>Aucune section dans cette fiche.</span>;
+                      return (
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-subtle)' }}>
+                          {isArMode ? 'لا توجد فقرات محددة في هذه الوثيقة.' : 'Aucune section dans cette fiche.'}
+                        </span>
+                      );
                     }
 
                     // Hide all sections & Axes already selected in previous sessions for this class & lesson
@@ -5221,7 +5351,7 @@ export default function AdminLogbook() {
                                           </span>
                                           <button
                                             type="button"
-                                            onClick={() => insertSectionContent(s, 'full')}
+                                            onClick={() => insertSectionContent(s, 'full', secKey)}
                                             style={{
                                               fontSize: '0.65rem',
                                               fontWeight: 700,
@@ -5664,6 +5794,322 @@ export default function AdminLogbook() {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Settings Modal (Timetable, Holidays, Absences, Typography & Colors) ── */}
+      {settingsModalOpen && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(9, 9, 11, 0.72)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10010,
+            padding: '1rem'
+          }}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              maxWidth: '920px',
+              width: '96%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '1.75rem',
+              borderRadius: '24px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+              direction: isArMode ? 'rtl' : 'ltr'
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', gap: '1rem' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Settings size={20} color="var(--violet)" />
+                  {isArMode ? 'إعدادات دفتر النصوص واستعمال الزمن' : 'Paramètres du Cahier de Textes & Emploi du temps'}
+                </h3>
+                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {isArMode
+                    ? 'ضبط جدول الحصص الأسبوعي، العطل الرسمية، الغيابات، ومظهر الشبكة والخطوط.'
+                    : 'Configurez votre emploi du temps, vacances scolaires, absences et style du cahier.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsModalOpen(false)}
+                className="modal-close-btn"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.25rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem' }}>
+              {[
+                { id: 'timetable', labelAr: '📅 استعمال الزمن', labelFr: '📅 Emploi du temps' },
+                { id: 'holidays', labelAr: '🌴 العطل المدرسية', labelFr: '🌴 Vacances scolaires' },
+                { id: 'absences', labelAr: '🩺 الغيابات والرخص', labelFr: '🩺 Absences / Congés' },
+                { id: 'style', labelAr: '🎨 الخطوط والألوان', labelFr: '🎨 Police & Couleurs' }
+              ].map(tab => {
+                const active = settingsTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSettingsTab(tab.id)}
+                    style={{
+                      padding: '0.45rem 0.9rem',
+                      borderRadius: '10px',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      border: active ? 'none' : '1px solid var(--border)',
+                      background: active ? 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)' : 'rgba(255, 255, 255, 0.03)',
+                      color: active ? '#ffffff' : 'var(--text-muted)'
+                    }}
+                  >
+                    {isArMode ? tab.labelAr : tab.labelFr}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tab 1: Timetable */}
+            {settingsTab === 'timetable' && (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ padding: '0.5rem', border: '1px solid var(--border)', background: 'rgba(99, 102, 241, 0.08)', textAlign: 'center' }}>
+                        {isArMode ? 'اليوم / الحصة' : 'Jour / Horaire'}
+                      </th>
+                      {ORDERED_TIME_SLOTS.map(slotId => (
+                        <th key={slotId} style={{ padding: '0.5rem', border: '1px solid var(--border)', background: 'rgba(99, 102, 241, 0.08)', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          {slotId.replace('-', ':00 - ')}:00
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(WEEKDAYS_MAP).map(([dayNum, dayName]) => (
+                      <tr key={dayNum}>
+                        <td style={{ padding: '0.5rem', border: '1px solid var(--border)', fontWeight: 800, textAlign: 'center', background: 'rgba(255, 255, 255, 0.02)' }}>
+                          {dayName}
+                        </td>
+                        {ORDERED_TIME_SLOTS.map(slotId => {
+                          const slotKey = `${dayName}-${slotId}`;
+                          const cell = tempSchedule[slotKey] || {};
+                          const matchedCls = classes.find(c => c.id === cell.classId || c.name === cell.classId);
+                          return (
+                            <td key={slotId} style={{ padding: '0.35rem', border: '1px solid var(--border)', minWidth: '105px' }}>
+                              <select
+                                value={matchedCls ? matchedCls.id : (cell.classId || '')}
+                                onChange={e => handleTempScheduleChange(slotKey, 'classId', e.target.value)}
+                                style={{ width: '100%', padding: '0.25rem', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg-base)', color: 'var(--text-main)', fontSize: '0.72rem', marginBottom: '0.25rem' }}
+                              >
+                                <option value="">—</option>
+                                {classes.map(c => (
+                                  <option key={c.id} value={c.id}>{c.name}</option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                placeholder={isArMode ? 'القاعة' : 'Salle'}
+                                value={cell.room || ''}
+                                onChange={e => handleTempScheduleChange(slotKey, 'room', e.target.value)}
+                                style={{ width: '100%', padding: '0.2rem 0.3rem', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg-base)', color: 'var(--text-muted)', fontSize: '0.7rem', boxSizing: 'border-box' }}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Tab 2: Holidays */}
+            {settingsTab === 'holidays' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    {isArMode ? `العطل المبرمجة (${tempHolidays.length})` : `Vacances configurées (${tempHolidays.length})`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const official = getOfficialMoroccanHolidays(getAcademicYearDates().label);
+                      const existingIds = new Set(tempHolidays.map(h => h.id));
+                      const merged = [...tempHolidays, ...official.filter(h => !existingIds.has(h.id))];
+                      setTempHolidays(merged);
+                    }}
+                    style={{ padding: '0.4rem 0.85rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#059669', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}
+                  >
+                    🌴 {isArMode ? 'استيراد العطل الرسمية المغربية' : 'Importer les vacances officielles (Maroc)'}
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    placeholder={isArMode ? 'اسم العطلة...' : 'Libellé des vacances...'}
+                    className="modal-input"
+                    value={holidayLabel}
+                    onChange={e => setHolidayLabel(e.target.value)}
+                  />
+                  <input type="date" className="modal-input" value={holidayStart} onChange={e => setHolidayStart(e.target.value)} />
+                  <input type="date" className="modal-input" value={holidayEnd} onChange={e => setHolidayEnd(e.target.value)} />
+                  <button type="button" onClick={handleAddHoliday} className="btn" style={{ padding: '0.65rem 1rem', borderRadius: '10px' }}>
+                    <Plus size={16} />
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '260px', overflowY: 'auto' }}>
+                  {tempHolidays.map(h => (
+                    <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.55rem 0.85rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'rgba(255, 255, 255, 0.02)' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{h.label}</strong>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginInlineStart: '0.75rem' }}>
+                          {h.startDate} → {h.endDate}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTempHolidays(prev => prev.filter(item => item.id !== h.id))}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', padding: '0.25rem' }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: Absences */}
+            {settingsTab === 'absences' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'center' }}>
+                  <select className="modal-input" value={absenceType} onChange={e => setAbsenceType(e.target.value)}>
+                    <option value="Maladie">{isArMode ? 'رخصة مرضية' : 'Maladie'}</option>
+                    <option value="Formation">{isArMode ? 'تكوين / لقاء تربوي' : 'Formation'}</option>
+                    <option value="Autorisation">{isArMode ? 'إذن بالغياب' : 'Autorisation'}</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder={isArMode ? 'السبب (اختياري)...' : 'Motif (optionnel)...'}
+                    className="modal-input"
+                    value={absenceReason}
+                    onChange={e => setAbsenceReason(e.target.value)}
+                  />
+                  <input type="date" className="modal-input" value={absenceStart} onChange={e => setAbsenceStart(e.target.value)} />
+                  <input type="date" className="modal-input" value={absenceEnd} onChange={e => setAbsenceEnd(e.target.value)} />
+                  <button type="button" onClick={handleAddAbsence} className="btn" style={{ padding: '0.65rem 1rem', borderRadius: '10px' }}>
+                    <Plus size={16} />
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '260px', overflowY: 'auto' }}>
+                  {tempAbsences.map(a => (
+                    <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.55rem 0.85rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'rgba(255, 255, 255, 0.02)' }}>
+                      <div>
+                        <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{a.type}</strong>
+                        {a.reason && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginInlineStart: '0.5rem' }}>({a.reason})</span>}
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginInlineStart: '0.75rem' }}>
+                          {a.startDate} → {a.endDate}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTempAbsences(prev => prev.filter(item => item.id !== a.id))}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', padding: '0.25rem' }}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 4: Typography & Colors */}
+            {settingsTab === 'style' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                    {isArMode ? 'الخط العربي' : 'Police Arabe'}
+                  </label>
+                  <input type="text" className="modal-input" value={tempArFont} onChange={e => setTempArFont(e.target.value)} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                    {isArMode ? 'الخط الفرنسي' : 'Police Française'}
+                  </label>
+                  <input type="text" className="modal-input" value={tempFrFont} onChange={e => setTempFrFont(e.target.value)} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                    {isArMode ? 'حجم الخط (CSS)' : 'Taille de police (CSS)'}
+                  </label>
+                  <input type="text" className="modal-input" value={tempBaseFontSize} onChange={e => setTempBaseFontSize(e.target.value)} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                    {isArMode ? 'ارتفاع السطر / الشبكة (px)' : 'Hauteur ligne / grille (px)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={14}
+                    max={36}
+                    className="modal-input"
+                    value={tempGridLineHeight}
+                    onChange={e => setTempGridLineHeight(parseInt(e.target.value || '20', 10))}
+                  />
+                </div>
+                {[
+                  { label: isArMode ? 'لون الحبر الأساسي' : 'Couleur du texte', val: tempColorInk, set: setTempColorInk },
+                  { label: isArMode ? 'لون عنوان الفصل' : 'Couleur Chapitre', val: tempColorChapter, set: setTempColorChapter },
+                  { label: isArMode ? 'لون المحاور' : 'Couleur Axe', val: tempColorAxis, set: setTempColorAxis },
+                  { label: isArMode ? 'لون التمارين' : 'Couleur Exercice', val: tempColorExercise, set: setTempColorExercise }
+                ].map(c => (
+                  <div key={c.label}>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                      {c.label}
+                    </label>
+                    <input type="color" value={c.val} onChange={e => c.set(e.target.value)} style={{ width: '100%', height: '40px', borderRadius: '10px', border: '1px solid var(--border)', background: 'transparent', cursor: 'pointer' }} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Footer */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
+              <button
+                type="button"
+                onClick={() => setSettingsModalOpen(false)}
+                className="btn-outline"
+                style={{ padding: '0.6rem 1.25rem', borderRadius: '10px' }}
+              >
+                {isArMode ? 'إغلاق' : 'Fermer'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveSettings}
+                className="btn modal-save-btn"
+                style={{ padding: '0.6rem 1.5rem', borderRadius: '10px', fontWeight: 800 }}
+              >
+                <Save size={15} /> {isArMode ? 'حفظ الإعدادات' : 'Enregistrer les paramètres'}
+              </button>
+            </div>
           </div>
         </div>
       )}

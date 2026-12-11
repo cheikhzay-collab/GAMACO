@@ -193,6 +193,8 @@ export const mergeTwoEntries = (e1, e2) => {
 
   return {
     ...e1,
+    lessonId: e1.lessonId || e2.lessonId || '',
+    selectedProgramItemId: e1.selectedProgramItemId || e2.selectedProgramItemId || null,
     time: mergedTime,
     component: mergedComp,
     customContent: mergedContent,
@@ -200,9 +202,111 @@ export const mergeTwoEntries = (e1, e2) => {
       ...(e1.selectedSections || []),
       ...(e2.selectedSections || [])
     ])),
+    selectedSectionIds: Array.from(new Set([
+      ...(e1.selectedSectionIds || []),
+      ...(e2.selectedSectionIds || [])
+    ])),
     isMergedDoubleSession: true,
-    originalEntryIds: [e1.id, e2.id]
+    originalEntryIds: Array.from(new Set([
+      ...(Array.isArray(e1.originalEntryIds) ? e1.originalEntryIds : [e1.id]),
+      ...(Array.isArray(e2.originalEntryIds) ? e2.originalEntryIds : [e2.id])
+    ])).filter(Boolean)
   };
+};
+
+const WEEKDAY_NAMES_FR = {
+  1: 'Lundi',
+  2: 'Mardi',
+  3: 'Mercredi',
+  4: 'Jeudi',
+  5: 'Vendredi',
+  6: 'Samedi'
+};
+
+const toLocalYMD = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const isBlockedDate = (dateStr, holidays = [], absences = []) => {
+  const inHoliday = (holidays || []).some(h =>
+    h && h.startDate && h.endDate && dateStr >= h.startDate && dateStr <= h.endDate
+  );
+  if (inHoliday) return true;
+  return (absences || []).some(a =>
+    a && a.startDate && a.endDate && dateStr >= a.startDate && dateStr <= a.endDate
+  );
+};
+
+/**
+ * Finds the next valid teaching date for a class starting after `fromDateStr`,
+ * honoring the teacher's weekly timetable, Sundays, school holidays, and teacher absences.
+ */
+export const findNextScheduledDate = ({
+  fromDateStr,
+  classObj = null,
+  schedule = {},
+  classes = [],
+  holidays = [],
+  absences = [],
+  maxLookaheadDays = 60
+} = {}) => {
+  const now = new Date();
+  let cur;
+  if (fromDateStr && /^\d{4}-\d{2}-\d{2}$/.test(fromDateStr)) {
+    const [y, m, d] = fromDateStr.split('-').map(Number);
+    cur = new Date(y, m - 1, d);
+  } else {
+    cur = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  const classId = classObj?.id;
+  const className = classObj?.name;
+
+  // Determine whether this class has any scheduled slots configured in the weekly timetable
+  let hasScheduleForClass = false;
+  if (classObj && schedule && typeof schedule === 'object') {
+    for (const dayName of Object.values(WEEKDAY_NAMES_FR)) {
+      const daySlots = getMergedDaySessions(dayName, schedule, classes);
+      if (daySlots.some(s => (classId && s.class?.id === classId) || (className && s.class?.name === className))) {
+        hasScheduleForClass = true;
+        break;
+      }
+    }
+  }
+
+  if (hasScheduleForClass) {
+    for (let offset = 1; offset <= maxLookaheadDays; offset++) {
+      const cand = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + offset);
+      const dayNum = cand.getDay();
+      if (dayNum === 0) continue;
+      const dayName = WEEKDAY_NAMES_FR[dayNum];
+      if (!dayName) continue;
+      const dateStr = toLocalYMD(cand);
+      if (isBlockedDate(dateStr, holidays, absences)) continue;
+
+      const daySlots = getMergedDaySessions(dayName, schedule, classes);
+      const matchesClass = daySlots.some(s =>
+        (classId && s.class?.id === classId) || (className && s.class?.name === className)
+      );
+      if (matchesClass) return dateStr;
+    }
+  }
+
+  // Fallback when no timetable is configured for the class: advance +2 days, skipping Sundays, holidays, absences
+  const fallback = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 2);
+  for (let extra = 0; extra < maxLookaheadDays; extra++) {
+    const cand = new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate() + extra);
+    if (cand.getDay() === 0) continue;
+    const dateStr = toLocalYMD(cand);
+    if (!isBlockedDate(dateStr, holidays, absences)) {
+      return dateStr;
+    }
+  }
+
+  return toLocalYMD(fallback);
 };
 
 /**
