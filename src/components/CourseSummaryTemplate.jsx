@@ -394,7 +394,11 @@ export default function CourseSummaryTemplate({ data, printable = false }) {
     (rawSections && rawSections.some(s => hasArabic(s.title) || hasArabic(s.content) || (s.items && s.items.some(it => hasArabic(typeof it === 'string' ? it : it.text)))))
   );
 
-  const rawProf = meta.prof || header.teacher || (isArabic ? 'فيصل البطخيلي' : 'Fayssal el boutkhili');
+  const rawProf =
+    (header.teacher && String(header.teacher).trim()) ||
+    (data?.teacher && String(data.teacher).trim()) ||
+    (meta.prof && String(meta.prof).trim()) ||
+    (isArabic ? 'فيصل البطخيلي' : 'Fayssal el boutkhili');
   const profClean = rawProf.replace(/^(Prof\s*:|الأستاذ\s*:|ذ\.\s*:?)\s*/i, '').trim() || rawProf;
   const globalAcademicYear = (typeof window !== 'undefined' && window.localStorage)
     ? (localStorage.getItem('profAcademicYear') || localStorage.getItem('academicYear') || '')

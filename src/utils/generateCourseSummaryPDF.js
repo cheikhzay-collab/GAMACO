@@ -11,8 +11,8 @@ import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathE
  */
 const splitLevelTitle = (rawLevel, isArabic = false) => {
   if (!rawLevel) {
-    return isArabic 
-      ? { line1: 'الجذع المشترك', line2: 'العلمي' } 
+    return isArabic
+      ? { line1: 'الجذع المشترك', line2: 'العلمي' }
       : { line1: 'Tronc Commun', line2: 'Scientifique' };
   }
   const s = String(rawLevel).trim();
@@ -76,11 +76,11 @@ const LATEX_COMMAND_RE = /\\(?:boxed|lim|frac|dfrac|left|right|cdot|sqrt|sum|int
 function autoWrapLatex(text) {
   if (!text) return '';
   if (text.includes('$') || text.includes('\\(') || text.includes('\\[') || text.includes('$$')) return text;
-  
+
   if (/^\s*[\*\-+]\s+/.test(text) || text.includes('**') || /(?<!\*)\*[^*]+\*/.test(text)) {
     return text;
   }
-  
+
   if (/[\u0600-\u06FF]/.test(text)) {
     return text;
   }
@@ -104,17 +104,17 @@ function autoWrapLatex(text) {
   }
 
   const mathWords = /\b(?:sqrt|pi|theta|infty|sin|cos|tan|ln|log|exp|lim)\b/i;
-  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) || 
-                      /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
-                      /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
-                      /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
+  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) ||
+    /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
+    /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
+    /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
 
-  if (/[\\^_{}]/.test(candidate) || 
-      LATEX_COMMAND_RE.test(candidate) || 
-      mathWords.test(candidate) || 
-      candidate.includes('*') || 
-      hasDivision ||
-      /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
+  if (/[\\^_{}]/.test(candidate) ||
+    LATEX_COMMAND_RE.test(candidate) ||
+    mathWords.test(candidate) ||
+    candidate.includes('*') ||
+    hasDivision ||
+    /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
       return `${prefix}$${candidate}$`;
     }
@@ -294,8 +294,8 @@ const escapeHtml = (unsafe) => {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
-      // Note: do NOT escape apostrophes (') — they're safe in HTML content
-      // and escaping them breaks LaTeX like \iff when passed through renderLatexToHtml
+    // Note: do NOT escape apostrophes (') — they're safe in HTML content
+    // and escaping them breaks LaTeX like \iff when passed through renderLatexToHtml
   }).join('');
 };
 
@@ -355,23 +355,23 @@ const getSectionTheme = (title = '', type = '') => {
   const ty = (type || '').toLowerCase();
 
   if (ty === 'definition' || t.includes('définition') || t.includes('definition') || t.includes('notation') || t.includes('ensemble') || t.includes('vocabulaire') ||
-      t.includes('تعريف') || t.includes('تعاريف') || t.includes('اصطلاح') || t.includes('مفهوم')) {
+    t.includes('تعريف') || t.includes('تعاريف') || t.includes('اصطلاح') || t.includes('مفهوم')) {
     return { bg: '#e0f2fe', border: '#005086', text: '#005086', icon: '📘' };
   }
   if (ty === 'property' || ty === 'theorem' || ty === 'corollary' || t.includes('propriété') || t.includes('propriete') || t.includes('théorème') || t.includes('theoreme') || t.includes('corollaire') || t.includes('règle') || t.includes('regle') || t.includes('critère') ||
-      t.includes('خاصية') || t.includes('خاصيات') || t.includes('مبرهنة') || t.includes('مبرهنات') || t.includes('قاعدة') || t.includes('قواعد')) {
+    t.includes('خاصية') || t.includes('خاصيات') || t.includes('مبرهنة') || t.includes('مبرهنات') || t.includes('قاعدة') || t.includes('قواعد')) {
     return { bg: '#dcfce7', border: '#16a34a', text: '#15803d', icon: '📗' };
   }
   if (ty === 'example' || ty === 'exercise' || t.includes('exemple') || t.includes('application') || t.includes('exercice') || t.includes('activité') ||
-      t.includes('مثال') || t.includes('أمثلة') || t.includes('تطبيق') || t.includes('تطبيقات') || t.includes('تمرين') || t.includes('تمارين') || t.includes('نشاط')) {
+    t.includes('مثال') || t.includes('أمثلة') || t.includes('تطبيق') || t.includes('تطبيقات') || t.includes('تمرين') || t.includes('تمارين') || t.includes('نشاط')) {
     return { bg: '#fef3c7', border: '#d97706', text: '#92400e', icon: '📙' };
   }
   if (ty === 'method' || t.includes('méthode') || t.includes('methode') || t.includes('comment savoir') || t.includes('démarche') ||
-      t.includes('طريقة') || t.includes('طرائق') || t.includes('منهجية') || t.includes('كيفية')) {
+    t.includes('طريقة') || t.includes('طرائق') || t.includes('منهجية') || t.includes('كيفية')) {
     return { bg: '#ede9fe', border: '#7c3aed', text: '#6d28d9', icon: '💡' };
   }
   if (ty === 'remark' || t.includes('remarque') || t.includes('attention') || t.includes('note') ||
-      t.includes('ملاحظة') || t.includes('ملاحظات') || t.includes('تنبيه') || t.includes('انتباه')) {
+    t.includes('ملاحظة') || t.includes('ملاحظات') || t.includes('تنبيه') || t.includes('انتباه')) {
     return { bg: '#ffedd5', border: '#ea580c', text: '#c2410c', icon: '⚠️' };
   }
   return { bg: '#f1f5f9', border: '#005086', text: '#0f172a', icon: '🔷' };
@@ -400,7 +400,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
     (rawSections && rawSections.some(s => hasArabic(s.title) || hasArabic(s.content) || (s.items && s.items.some(it => hasArabic(typeof it === 'string' ? it : it.text)))))
   );
 
-  const rawProf = meta.prof || header.teacher || (isArabic ? 'فيصل البطخيلي' : 'Fayssal el boutkhili');
+  const rawProf =
+    (header.teacher && String(header.teacher).trim()) ||
+    (data?.teacher && String(data.teacher).trim()) ||
+    (meta.prof && String(meta.prof).trim()) ||
+    (isArabic ? 'فيصل البطخيلي' : 'Fayssal el boutkhili');
   const profClean = rawProf.replace(/^(Prof\s*:|الأستاذ\s*:|ذ\.\s*:?)\s*/i, '').trim() || rawProf;
   const globalAcademicYear = (typeof window !== 'undefined' && window.localStorage)
     ? (localStorage.getItem('profAcademicYear') || localStorage.getItem('academicYear') || '')
@@ -740,9 +744,9 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: ${isArabic 
-        ? "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif" 
-        : "'STIX Two Text', 'Computer Modern Serif', 'Latin Modern Roman', 'Cambria', 'Times New Roman', serif"};
+      font-family: ${isArabic
+      ? "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif"
+      : "'STIX Two Text', 'Computer Modern Serif', 'Latin Modern Roman', 'Cambria', 'Times New Roman', serif"};
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
     }
@@ -1260,7 +1264,7 @@ export const openCourseSummaryPrintWindow = async (data) => {
           settingsPhone = waParsed.phoneNumber || '';
           customWaMessage = waParsed.message || '';
         }
-      } catch (_) {}
+      } catch (_) { }
       if (!settingsPhone) {
         settingsPhone = localStorage.getItem('profPhone') || '';
       }

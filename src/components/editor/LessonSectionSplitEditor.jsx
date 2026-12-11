@@ -5,10 +5,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 import {
-  ChevronUp, ChevronDown, MoreHorizontal, Copy, Trash2,
+  ChevronUp, ChevronDown, MoreHorizontal, Copy, Trash2, Plus,
   Sparkles, Wand2, Loader2, CheckCircle2, ChevronRight,
   Image as ImageIcon, Crop, Upload, Sigma, AlertTriangle,
-  AlignLeft, AlignCenter, AlignRight, Heading
+  AlignLeft, AlignCenter, AlignRight, Heading, Table as TableIcon
 } from 'lucide-react';
 import { renderWithMath, autoRepairMathText, repairMathExpression, wrapStandaloneLatexCommands } from '../../utils/mathRenderer';
 import { ensureMathDelimiters } from '../../utils/devoirPrimeHelpers';
@@ -23,7 +23,46 @@ import {
   resolveSideFigureWidthPct,
   partitionTextAndFiguresByPosition,
 } from '../../utils/figureShortcodes';
-import SmartTableRenderer from '../SmartTableRenderer';
+import SmartTableRenderer, { parseMarkdownTable } from '../SmartTableRenderer';
+
+const normalizeEditableTable = (item) => {
+  if (!item || typeof item !== 'object') return null;
+  const candidate = item.table_data || item.table || item.data || item;
+  if (typeof candidate === 'string') {
+    const parsed = parseMarkdownTable(candidate);
+    if (parsed && Array.isArray(parsed.headers) && parsed.headers.length > 0) {
+      return {
+        headers: parsed.headers.map(h => String(h ?? '')),
+        rows: (parsed.rows || []).map(r => r.map(c => String(c ?? ''))),
+        alignment: parsed.alignment || parsed.headers.map(() => 'center'),
+      };
+    }
+    return null;
+  }
+  if (candidate && Array.isArray(candidate.headers) && Array.isArray(candidate.rows)) {
+    const cols = Math.max(1, candidate.headers.length);
+    return {
+      headers: candidate.headers.map(h => String(h ?? '')),
+      rows: candidate.rows.map(r => {
+        const arr = Array.isArray(r) ? r.map(c => String(c ?? '')) : [];
+        while (arr.length < cols) arr.push('');
+        return arr.slice(0, cols);
+      }),
+      alignment: Array.isArray(candidate.alignment) ? candidate.alignment : candidate.headers.map(() => 'center'),
+    };
+  }
+  if (typeof item.text === 'string' && item.text.includes('|')) {
+    const parsed = parseMarkdownTable(item.text);
+    if (parsed && Array.isArray(parsed.headers) && parsed.headers.length > 0) {
+      return {
+        headers: parsed.headers.map(h => String(h ?? '')),
+        rows: (parsed.rows || []).map(r => r.map(c => String(c ?? ''))),
+        alignment: parsed.alignment || parsed.headers.map(() => 'center'),
+      };
+    }
+  }
+  return null;
+};
 
 const SECTION_TYPES = [
   { id: 'content', label: 'Paragraphe', labelFr: 'Paragraphe', color: '#2563eb', bg: 'rgba(37, 99, 235, 0.1)' },
@@ -216,6 +255,7 @@ export default function LessonSectionSplitEditor({
   onUpdateSection,
   onUpdateItem,
   onAddImageFile,
+  onAddTableItem,
   onRemoveItem,
   onMoveSection,
   onDuplicateSection,
@@ -272,8 +312,25 @@ export default function LessonSectionSplitEditor({
   const referencedFigIds = getReferencedFigIds(section);
 
   const tableItems = (section.items || [])
-    .map((item, idx) => ({ item, idx }))
-    .filter(({ item }) => item?.type === 'table' && item.table_data);
+    .map((item, idx) => {
+      const isTableLike = Boolean(
+        item &&
+        typeof item === 'object' &&
+        (item.type === 'table' || item.table_data || item.table || (Array.isArray(item.headers) && Array.isArray(item.rows)))
+      );
+      if (!isTableLike) return null;
+      const parsedTable = normalizeEditableTable(item);
+      if (!parsedTable) return null;
+      return { item, idx, parsedTable };
+    })
+    .filter(Boolean);
+
+  const commitTableUpdate = (itemIdx, nextTable) => {
+    onUpdateItem?.(secIdx, itemIdx, 'table_data', nextTable);
+    onUpdateItem?.(secIdx, itemIdx, 'headers', nextTable.headers);
+    onUpdateItem?.(secIdx, itemIdx, 'rows', nextTable.rows);
+    onUpdateItem?.(secIdx, itemIdx, 'table', undefined);
+  };
 
   const handleCopyFigureToken = async (item, itemIdx, figId, token) => {
     if (!item.figId) {
@@ -1338,6 +1395,222 @@ export default function LessonSectionSplitEditor({
                 </div>
               )}
             </div>
+
+            {/* Interactive Table Editor (Tableau de variation / signes) */}
+            <div
+              style={{
+                padding: '0.55rem 0.7rem',
+                borderRadius: '10px',
+                border: '1px dashed var(--border)',
+                background: 'rgba(14, 165, 233, 0.03)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.55rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <TableIcon size={13} /> Tableaux ({tableItems.length})
+                </span>
+                {onAddTableItem && (
+                  <button
+                    type="button"
+                    onClick={() => onAddTableItem(secIdx)}
+                    className="btn-outline"
+                    style={{ padding: '0.25rem 0.55rem', fontSize: '0.73rem', fontWeight: 700, borderRadius: '7px', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                  >
+                    <Plus size={12} /> Ajouter un tableau
+                  </button>
+                )}
+              </div>
+
+              {tableItems.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  {tableItems.map(({ item, idx, parsedTable }) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: '0.55rem',
+                        borderRadius: '8px',
+                        background: 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          value={item.title || ''}
+                          onChange={e => onUpdateItem?.(secIdx, idx, 'title', e.target.value)}
+                          placeholder="Titre du tableau (ex: Tableau de variation / signes)"
+                          style={{
+                            flex: 1,
+                            minWidth: '150px',
+                            padding: '0.26rem 0.5rem',
+                            borderRadius: '6px',
+                            border: '1px solid var(--border)',
+                            background: 'var(--bg-main)',
+                            color: 'var(--text-main)',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                          }}
+                        />
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextHeaders = [...parsedTable.headers, ''];
+                              const nextRows = parsedTable.rows.map(r => [...r, '']);
+                              commitTableUpdate(idx, {
+                                headers: nextHeaders,
+                                rows: nextRows,
+                                alignment: nextHeaders.map(() => 'center'),
+                              });
+                            }}
+                            className="btn-outline"
+                            style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem', fontWeight: 700, borderRadius: '6px' }}
+                          >
+                            + Col
+                          </button>
+                          <button
+                            type="button"
+                            disabled={parsedTable.headers.length <= 2}
+                            onClick={() => {
+                              if (parsedTable.headers.length <= 2) return;
+                              const nextHeaders = parsedTable.headers.slice(0, -1);
+                              const nextRows = parsedTable.rows.map(r => r.slice(0, -1));
+                              commitTableUpdate(idx, {
+                                headers: nextHeaders,
+                                rows: nextRows,
+                                alignment: nextHeaders.map(() => 'center'),
+                              });
+                            }}
+                            className="btn-outline"
+                            style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem', fontWeight: 700, borderRadius: '6px', opacity: parsedTable.headers.length <= 2 ? 0.4 : 1 }}
+                          >
+                            - Col
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const emptyRow = parsedTable.headers.map(() => '');
+                              commitTableUpdate(idx, {
+                                ...parsedTable,
+                                rows: [...parsedTable.rows, emptyRow],
+                              });
+                            }}
+                            className="btn-outline"
+                            style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem', fontWeight: 700, borderRadius: '6px' }}
+                          >
+                            + Ligne
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveItem?.(secIdx, idx)}
+                            title="Supprimer le tableau"
+                            style={{
+                              padding: '0.25rem',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              background: 'rgba(239, 68, 68, 0.08)',
+                              color: '#ef4444',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
+                          <thead>
+                            <tr>
+                              {parsedTable.headers.map((hVal, cIdx) => (
+                                <th key={cIdx} style={{ padding: '2px', border: '1px solid var(--border)', background: 'rgba(0,80,134,0.06)' }}>
+                                  <input
+                                    type="text"
+                                    value={hVal}
+                                    onChange={e => {
+                                      const nextHeaders = parsedTable.headers.map((v, i) => (i === cIdx ? e.target.value : v));
+                                      commitTableUpdate(idx, { ...parsedTable, headers: nextHeaders });
+                                    }}
+                                    placeholder={cIdx === 0 ? 'x' : `Val ${cIdx}`}
+                                    style={{
+                                      width: '100%',
+                                      minWidth: '52px',
+                                      padding: '0.22rem 0.35rem',
+                                      border: 'none',
+                                      background: 'transparent',
+                                      color: 'var(--text-main)',
+                                      fontWeight: 800,
+                                      textAlign: 'center',
+                                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                                      fontSize: '0.75rem',
+                                    }}
+                                  />
+                                </th>
+                              ))}
+                              <th style={{ width: '24px' }} />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {parsedTable.rows.map((row, rIdx) => (
+                              <tr key={rIdx}>
+                                {row.map((cellVal, cIdx) => (
+                                  <td key={cIdx} style={{ padding: '2px', border: '1px solid var(--border)' }}>
+                                    <input
+                                      type="text"
+                                      value={cellVal}
+                                      onChange={e => {
+                                        const nextRows = parsedTable.rows.map((r, ri) =>
+                                          ri === rIdx ? r.map((v, ci) => (ci === cIdx ? e.target.value : v)) : r
+                                        );
+                                        commitTableUpdate(idx, { ...parsedTable, rows: nextRows });
+                                      }}
+                                      placeholder={cIdx === 0 ? 'f(x)' : '|| / + / -'}
+                                      style={{
+                                        width: '100%',
+                                        minWidth: '52px',
+                                        padding: '0.22rem 0.35rem',
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: 'var(--text-main)',
+                                        fontWeight: cIdx === 0 ? 700 : 500,
+                                        textAlign: 'center',
+                                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                                        fontSize: '0.75rem',
+                                      }}
+                                    />
+                                  </td>
+                                ))}
+                                <td style={{ textAlign: 'center', padding: '0 2px' }}>
+                                  {parsedTable.rows.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextRows = parsedTable.rows.filter((_, ri) => ri !== rIdx);
+                                        commitTableUpdate(idx, { ...parsedTable, rows: nextRows });
+                                      }}
+                                      title="Supprimer cette ligne"
+                                      style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '2px' }}
+                                    >
+                                      <Trash2 size={11} />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1430,9 +1703,9 @@ export default function LessonSectionSplitEditor({
               )}
 
               {/* Tables (if any) */}
-              {tableItems.map(({ item, idx }) => (
+              {tableItems.map(({ item, idx, parsedTable }) => (
                 <div key={idx} style={{ margin: '0.7rem 0' }}>
-                  <SmartTableRenderer table={item.table_data} />
+                  <SmartTableRenderer table={parsedTable} title={item.title} />
                 </div>
               ))}
 

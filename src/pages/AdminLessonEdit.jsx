@@ -222,7 +222,7 @@ export default function AdminLessonEdit() {
           const initTitle = data.title || header.fiche_title || '';
           const initSubject = data.subject || header.subject || 'Mathématiques';
           const initChapter = data.chapterNumber || header.chapter_number || '';
-          const initTeacher = data.teacher || header.teacher || '';
+          const initTeacher = data.teacher || header.teacher || header.summary_meta?.prof || data.content?.summary_meta?.prof || '';
           const initPhone = data.phone || header.phone || '';
           const initSchools = Array.isArray(data.schools) ? data.schools : (header.schools || []);
           const initActive = data.isActive !== undefined ? data.isActive : (data.is_active !== undefined ? data.is_active : true);
@@ -309,7 +309,7 @@ export default function AdminLessonEdit() {
       const cleanedContent = autoRepairMathText(sec.content || '');
       // Keep rich non-text items (images, tables, notation_grid, grid_items); drop stale legacy text items when content is present
       const cleanedItems = cleanedContent.trim()
-        ? (sec.items || []).filter(it => ['image', 'table', 'notation_grid', 'grid_items'].includes(it?.type))
+        ? (sec.items || []).filter(it => it && (['image', 'table', 'notation_grid', 'grid_items'].includes(it.type) || it.table_data || it.table))
         : (sec.items || []);
       return {
         ...sec,
@@ -328,6 +328,24 @@ export default function AdminLessonEdit() {
 
     const pointsTable = extractPointsTableFromSections(cleanedSections);
 
+    const hasSummaryMeta = Boolean(
+      docType === 'summary' ||
+      lesson?.is_summary ||
+      lesson?.content?.is_summary ||
+      lesson?.content?.summary_meta ||
+      lesson?.content?.header?.summary_meta
+    );
+    const nextSummaryMeta = hasSummaryMeta
+      ? {
+          ...(lesson?.content?.summary_meta || {}),
+          ...(lesson?.content?.header?.summary_meta || {}),
+          prof: teacher,
+          title: ficheTitle || 'Sans titre',
+          level_name: selectedLevel,
+          ...(phone ? { website: phone } : {}),
+        }
+      : lesson?.content?.header?.summary_meta;
+
     return {
       cleanedSections,
       pointsTable,
@@ -342,11 +360,13 @@ export default function AdminLessonEdit() {
         docType,
         columnsCount: Number(columnsCount),
         isActive: isActiveStatus,
+        ...(hasSummaryMeta ? { is_summary: true, summary_meta: nextSummaryMeta } : {}),
         content: {
           ...(lesson?.content || {}),
           level: selectedLevel,
           doc_type: docType,
           columns_count: Number(columnsCount),
+          ...(hasSummaryMeta ? { is_summary: true, summary_meta: nextSummaryMeta } : {}),
           metadata: {
             ...(lesson?.content?.metadata || {}),
             language: docLanguage,
@@ -364,6 +384,7 @@ export default function AdminLessonEdit() {
             contenus,
             le_contenu: leContenu,
             leContenu,
+            ...(hasSummaryMeta ? { is_summary: true, summary_meta: nextSummaryMeta } : {}),
           },
           sections: cleanedSections,
           ...(pointsTable.length > 0 ? { points_table: pointsTable } : {}),
@@ -696,6 +717,27 @@ export default function AdminLessonEdit() {
     setSections(prev => prev.map((sec, i) => {
       if (i !== secIdx) return sec;
       return { ...sec, items: (sec.items || []).filter((_, j) => j !== itemIdx) };
+    }));
+  };
+
+  const handleAddTableItem = (secIdx) => {
+    pushUndoSnapshot(sections);
+    setSections(prev => prev.map((sec, i) => {
+      if (i !== secIdx) return sec;
+      const items = Array.isArray(sec.items) ? [...sec.items] : [];
+      const defaultTable = {
+        headers: ['x', '0', '1', '+\\infty'],
+        rows: [['f(x)', '||', '-', '0', '+'].slice(0, 4)],
+        alignment: ['center', 'center', 'center', 'center'],
+      };
+      items.push({
+        type: 'table',
+        title: 'Tableau de variation / signes',
+        table_data: defaultTable,
+        headers: defaultTable.headers,
+        rows: defaultTable.rows,
+      });
+      return { ...sec, items };
     }));
   };
 
@@ -1431,6 +1473,7 @@ export default function AdminLessonEdit() {
                     onUpdateSection={handleUpdateSection}
                     onUpdateItem={handleUpdateItem}
                     onAddImageFile={handleAddImageFile}
+                    onAddTableItem={handleAddTableItem}
                     onRemoveItem={handleRemoveItem}
                     onMoveSection={handleMoveSection}
                     onDuplicateSection={handleDuplicateSection}

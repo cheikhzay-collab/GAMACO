@@ -492,6 +492,65 @@ function renderTextWithBold(text) {
   });
 }
 
+function renderTokensWithBold(tokens) {
+  let totalBoldMarkers = 0;
+  for (const t of tokens) {
+    if (t.type === 'text' && t.content.includes('**')) {
+      const m = t.content.match(/\*\*/g);
+      if (m) totalBoldMarkers += m.length;
+    }
+  }
+  const usableBoldMarkers = totalBoldMarkers - (totalBoldMarkers % 2);
+  let seenBoldMarkers = 0;
+  let inBold = false;
+  const out = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'block') {
+      out.push(<SafeBlockMath key={`b-${i}`} math={tok.content} />);
+    } else if (tok.type === 'inline') {
+      const mathEl = <SafeInlineMath key={`m-${i}`} math={tok.content} />;
+      out.push(
+        inBold
+          ? <strong key={`mb-${i}`} style={{ fontWeight: 700 }}>{mathEl}</strong>
+          : mathEl
+      );
+    } else {
+      const rawText = tok.content || '';
+      if (!rawText.includes('**')) {
+        if (rawText) {
+          out.push(
+            inBold
+              ? <strong key={`tb-${i}`} style={{ fontWeight: 700, fontSize: '1.08em' }}>{rawText}</strong>
+              : <span key={`t-${i}`}>{rawText}</span>
+          );
+        }
+      } else {
+        const parts = rawText.split('**');
+        for (let p = 0; p < parts.length; p++) {
+          const seg = parts[p];
+          if (seg) {
+            out.push(
+              inBold
+                ? <strong key={`tb-${i}-${p}`} style={{ fontWeight: 700, fontSize: '1.08em' }}>{seg}</strong>
+                : <span key={`t-${i}-${p}`}>{seg}</span>
+            );
+          }
+          if (p < parts.length - 1) {
+            if (seenBoldMarkers < usableBoldMarkers) {
+              inBold = !inBold;
+            }
+            seenBoldMarkers++;
+          }
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
 /**
  * Global master math text auto-repairer.
  * Guarantees that all math environments (array, cases, aligned, matrix, etc.)
@@ -636,11 +695,7 @@ const renderTableSegment = (segment, key) => {
     if (tokens.length === 1 && tokens[0].type === 'text') {
       return renderTextWithBold(tokens[0].content);
     }
-    return tokens.map((tok, i) => {
-      if (tok.type === 'block')  return <SafeBlockMath  key={i} math={tok.content} />;
-      if (tok.type === 'inline') return <SafeInlineMath key={i} math={tok.content} />;
-      return <span key={i}>{renderTextWithBold(tok.content)}</span>;
-    });
+    return renderTokensWithBold(tokens);
   };
   
   return (
@@ -839,11 +894,7 @@ function renderWithMathInternal(text) {
     if (tokens.length === 1 && tokens[0].type === 'text') {
       return <span>{renderTextWithBold(tokens[0].content)}</span>;
     }
-    return tokens.map((tok, i) => {
-      if (tok.type === 'block')  return <SafeBlockMath  key={i} math={tok.content} />;
-      if (tok.type === 'inline') return <SafeInlineMath key={i} math={tok.content} />;
-      return <span key={i}>{renderTextWithBold(tok.content)}</span>;
-    });
+    return renderTokensWithBold(tokens);
   }
 
   const renderLineContent = (text) => {
@@ -852,11 +903,7 @@ function renderWithMathInternal(text) {
     if (tokens.length === 1 && tokens[0].type === 'text') {
       return renderTextWithBold(tokens[0].content);
     }
-    return tokens.map((tok, i) => {
-      if (tok.type === 'block')  return <SafeBlockMath  key={i} math={tok.content} />;
-      if (tok.type === 'inline') return <SafeInlineMath key={i} math={tok.content} />;
-      return <span key={i}>{renderTextWithBold(tok.content)}</span>;
-    });
+    return renderTokensWithBold(tokens);
   };
 
   // ── Multi-line path: render each line, group by paragraphs ──

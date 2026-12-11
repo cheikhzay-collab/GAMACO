@@ -367,6 +367,26 @@ const renderLineContent = (text) => {
   const autoWrapped = autoWrapLatex(repaired);
   const prepared = wrapStandaloneLatexCommands(autoWrapped);
   const tokens = tokenizeMath(prepared);
+
+  // Count ** markers across all text tokens so bold spans like **$(I_1)$ :** work seamlessly across math
+  let totalBoldMarkers = 0;
+  for (const t of tokens) {
+    if (t.type === 'text' && t.content.includes('**')) {
+      const m = t.content.match(/\*\*/g);
+      if (m) totalBoldMarkers += m.length;
+    }
+  }
+  const usableBoldMarkers = totalBoldMarkers - (totalBoldMarkers % 2);
+  let seenBoldMarkers = 0;
+  let inBold = false;
+
+  const renderTextSeg = (seg) => {
+    if (!seg) return '';
+    let h = esc(seg);
+    h = h.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+    return inBold ? `<strong>${h}</strong>` : h;
+  };
+
   let html = '';
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
@@ -374,6 +394,7 @@ const renderLineContent = (text) => {
       html += renderBlockKatex(tok.content);
     } else if (tok.type === 'inline') {
       const rendered = renderInlineKatex(tok.content);
+      let chunk = rendered;
       // If immediately followed by punctuation (e.g. '.', ',', ';', ':', '?', '!'), glue them together
       if (i + 1 < tokens.length && tokens[i + 1].type === 'text') {
         const nextContent = tokens[i + 1].content;
@@ -381,14 +402,26 @@ const renderLineContent = (text) => {
         if (punctMatch) {
           const punct = punctMatch[1];
           tokens[i + 1].content = punctMatch[2];
-          html += `<span class="math-punct-wrapper" style="white-space:nowrap;display:inline-block">${rendered}${esc(punct)}</span>`;
-          continue;
+          chunk = `<span class="math-punct-wrapper" style="white-space:nowrap;display:inline-block">${rendered}${esc(punct)}</span>`;
         }
       }
-      html += rendered;
+      html += inBold ? `<strong>${chunk}</strong>` : chunk;
     } else {
-      // Apply markdown bold/italic ONLY on plain text segments, never on KaTeX HTML (<annotation>...*)
-      html += renderTextWithBold(tok.content);
+      const rawText = tok.content || '';
+      if (!rawText.includes('**')) {
+        html += renderTextSeg(rawText);
+      } else {
+        const parts = rawText.split('**');
+        for (let p = 0; p < parts.length; p++) {
+          if (parts[p]) html += renderTextSeg(parts[p]);
+          if (p < parts.length - 1) {
+            if (seenBoldMarkers < usableBoldMarkers) {
+              inBold = !inBold;
+            }
+            seenBoldMarkers++;
+          }
+        }
+      }
     }
   }
   return html;
