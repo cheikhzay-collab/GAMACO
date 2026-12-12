@@ -105,212 +105,309 @@ const MOROCCAN_MAP_SVG = `
 
 // Top-Left 3D Faceted Triangles + 'طبعة جديدة' Badge Vector (Matches Official Inspection Notebook)
 const COVER_TOP_LEFT_SVG = `
-<svg viewBox="0 0 290 270" width="290" height="270" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+<svg viewBox="0 0 300 280" width="285" height="266" xmlns="http://www.w3.org/2000/svg" style="display:block;">
   <defs>
-    <!-- Facet Gradients for Top-Left 3D Cluster -->
-    <linearGradient id="tlSlateDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#181f23"/>
-      <stop offset="100%" stop-color="#2c353b"/>
+    <!-- Royal Navy & Sapphire Facets -->
+    <linearGradient id="ctNavyDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B2239"/>
+      <stop offset="100%" stop-color="#143658"/>
     </linearGradient>
-    <linearGradient id="tlSlateMid" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#47555e"/>
-      <stop offset="100%" stop-color="#333e45"/>
+    <linearGradient id="ctNavyMid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1D4B73"/>
+      <stop offset="100%" stop-color="#123456"/>
     </linearGradient>
-    <linearGradient id="tlSlateLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#647480"/>
-      <stop offset="100%" stop-color="#45535c"/>
+    <linearGradient id="ctNavyLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2B6494"/>
+      <stop offset="100%" stop-color="#1B466C"/>
     </linearGradient>
-    <linearGradient id="tlRedBright" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#c0392b"/>
-      <stop offset="100%" stop-color="#962d22"/>
+    <!-- Moroccan Crimson / Burgundy Facets -->
+    <linearGradient id="ctCrimsonBright" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#991B1B"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
     </linearGradient>
-    <linearGradient id="tlRedDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#80241a"/>
-      <stop offset="100%" stop-color="#561811"/>
+    <linearGradient id="ctCrimsonDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6B1414"/>
+      <stop offset="100%" stop-color="#450A0A"/>
     </linearGradient>
-    <filter id="badgeShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.28"/>
+    <!-- Burnished Gold Accent Facet -->
+    <linearGradient id="ctGoldAccent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D4A853"/>
+      <stop offset="100%" stop-color="#9A6B22"/>
+    </linearGradient>
+    <filter id="ctBadgeShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0B2239" flood-opacity="0.26"/>
     </filter>
   </defs>
 
-  <!-- 3D Low-Poly Charcoal & Slate Facets -->
-  <polygon points="0,0 150,0 90,90" fill="url(#tlSlateDark)"/>
-  <polygon points="150,0 215,40 90,90" fill="url(#tlSlateMid)"/>
-  <polygon points="215,40 245,110 145,120 90,90" fill="url(#tlSlateLight)"/>
-  <polygon points="0,0 90,90 0,110" fill="#141a1d"/>
-  
-  <!-- 3D Low-Poly Terracotta / Brick Red Facets -->
-  <polygon points="0,110 90,90 48,160 0,175" fill="url(#tlRedBright)"/>
-  <polygon points="90,90 145,120 100,180 48,160" fill="url(#tlRedDark)"/>
-  <polygon points="145,120 205,145 100,180" fill="#6d1f16"/>
-  <polygon points="0,175 48,160 24,235 0,250" fill="#2d373c"/>
-  <polygon points="48,160 100,180 72,240 24,235" fill="#3f4d54"/>
+  <!-- 3D Low-Poly Royal Navy Facets -->
+  <polygon points="0,0 162,0 92,94" fill="url(#ctNavyDark)"/>
+  <polygon points="162,0 228,42 92,94" fill="url(#ctNavyMid)"/>
+  <polygon points="228,42 256,112 148,122 92,94" fill="url(#ctNavyLight)"/>
+  <polygon points="0,0 92,94 0,114" fill="#071829"/>
 
-  <!-- Crisp 3D Wireframe Ridge Highlights -->
-  <line x1="90" y1="90" x2="150" y2="0" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
-  <line x1="90" y1="90" x2="215" y2="40" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
-  <line x1="90" y1="90" x2="48" y2="160" stroke="rgba(255,255,255,0.3)" stroke-width="1.4"/>
-  <line x1="48" y1="160" x2="100" y2="180" stroke="rgba(0,0,0,0.35)" stroke-width="1.2"/>
+  <!-- 3D Low-Poly Moroccan Crimson & Gold Accent Facets -->
+  <polygon points="0,114 92,94 48,166 0,180" fill="url(#ctCrimsonBright)"/>
+  <polygon points="92,94 148,122 102,184 48,166" fill="url(#ctCrimsonDark)"/>
+  <polygon points="148,122 208,146 102,184" fill="#5C1212"/>
+  <polygon points="208,146 256,112 224,158" fill="url(#ctGoldAccent)" opacity="0.92"/>
+  <polygon points="0,180 48,166 24,238 0,255" fill="#123456"/>
+  <polygon points="48,166 102,184 72,242 24,238" fill="#1B466C"/>
 
-  <!-- Official 'طبعة جديدة' Badge (Authentic Moroccan Inspection Notebook Seal) -->
-  <g transform="translate(100, 95) rotate(-6)">
-    <!-- Badge Base with Drop Shadow -->
-    <ellipse cx="0" cy="0" rx="44" ry="38" fill="#ffffff" stroke="#0f172a" stroke-width="2.6" filter="url(#badgeShadow)"/>
-    <ellipse cx="0" cy="0" rx="38" ry="32" fill="none" stroke="#0f172a" stroke-width="1.2"/>
-    
-    <!-- Curved Ribbon Wings and Tail Lines -->
-    <path d="M -35 25 Q 0 45 35 25" stroke="#0f172a" stroke-width="2.2" fill="none"/>
-    <path d="M -28 32 Q 0 49 28 32" stroke="#0f172a" stroke-width="1.2" fill="none"/>
-    <path d="M -40 18 Q -48 29 -36 34" stroke="#0f172a" stroke-width="1.6" fill="none"/>
-    <path d="M 40 18 Q 48 29 36 34" stroke="#0f172a" stroke-width="1.6" fill="none"/>
-    
-    <!-- Text: طبعة جديدة -->
-    <text x="0" y="-5" font-family="'Cairo', 'Amiri', sans-serif" font-weight="900" font-size="16.5" fill="#0f172a" text-anchor="middle" letter-spacing="0.5">طَبْعَة</text>
-    <text x="0" y="18" font-family="'Cairo', 'Amiri', sans-serif" font-weight="900" font-size="16.5" fill="#0f172a" text-anchor="middle" letter-spacing="0.5">جَدِيدَة</text>
+  <!-- Crisp 3D Wireframe Gold & Ivory Ridge Highlights -->
+  <line x1="92" y1="94" x2="162" y2="0" stroke="rgba(212,168,83,0.45)" stroke-width="1.2"/>
+  <line x1="92" y1="94" x2="228" y2="42" stroke="rgba(255,255,255,0.22)" stroke-width="1.1"/>
+  <line x1="92" y1="94" x2="48" y2="166" stroke="rgba(243,226,179,0.55)" stroke-width="1.4"/>
+  <line x1="48" y1="166" x2="102" y2="184" stroke="rgba(0,0,0,0.32)" stroke-width="1.2"/>
+  <line x1="148" y1="122" x2="208" y2="146" stroke="rgba(212,168,83,0.5)" stroke-width="1.1"/>
+
+  <!-- Official 'طبعة جديدة' Moroccan Heritage Seal -->
+  <g transform="translate(98, 94) rotate(-6)">
+    <ellipse cx="0" cy="0" rx="45" ry="39" fill="#FDFCF9" stroke="#0B2239" stroke-width="2.6" filter="url(#ctBadgeShadow)"/>
+    <ellipse cx="0" cy="0" rx="39" ry="33" fill="none" stroke="#B8862D" stroke-width="1.5"/>
+    <ellipse cx="0" cy="0" rx="35" ry="29" fill="none" stroke="#0B2239" stroke-width="0.6" stroke-dasharray="2.5 2"/>
+
+    <!-- Curved Ribbon Wings -->
+    <path d="M -34 25 Q 0 46 34 25" stroke="#0B2239" stroke-width="2" fill="none"/>
+    <path d="M -27 32 Q 0 49 27 32" stroke="#B8862D" stroke-width="1.3" fill="none"/>
+    <path d="M -39 18 Q -48 29 -36 34" stroke="#0B2239" stroke-width="1.5" fill="none"/>
+    <path d="M 39 18 Q 48 29 36 34" stroke="#0B2239" stroke-width="1.5" fill="none"/>
+
+    <text x="0" y="-4" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#7F1D1D" text-anchor="middle">طَبْعَة</text>
+    <text x="0" y="18" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#0B2239" text-anchor="middle">جَدِيدَة</text>
   </g>
 </svg>
 `;
 
-// Bottom-Right 3D Low-Poly Faceted Pyramids & Floating Crystals Vector
+// Bottom-Right 3D Low-Poly Faceted Pyramids & Floating Crystals (Harmonized Royal Moroccan Palette)
 const COVER_BOTTOM_RIGHT_SVG = `
-<svg viewBox="0 0 390 450" width="390" height="450" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+<svg viewBox="0 0 390 430" width="375" height="414" xmlns="http://www.w3.org/2000/svg" style="display:block;">
   <defs>
-    <!-- Facet Gradients for Bottom-Right Polyhedrons -->
-    <linearGradient id="brRedApexLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ef4444"/>
-      <stop offset="40%" stop-color="#dc2626"/>
-      <stop offset="100%" stop-color="#b91c1c"/>
+    <!-- Moroccan Crimson Pyramid Gradients -->
+    <linearGradient id="cbCrimsonLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B91C1C"/>
+      <stop offset="45%" stop-color="#991B1B"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
     </linearGradient>
-    <linearGradient id="brRedApexDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#991b1b"/>
-      <stop offset="65%" stop-color="#781d1d"/>
-      <stop offset="100%" stop-color="#551010"/>
+    <linearGradient id="cbCrimsonDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7F1D1D"/>
+      <stop offset="65%" stop-color="#5E1212"/>
+      <stop offset="100%" stop-color="#3F0A0A"/>
     </linearGradient>
-    <linearGradient id="brRedBase" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#7f1d1d"/>
-      <stop offset="100%" stop-color="#450a0a"/>
-    </linearGradient>
-
-    <!-- Sage / Slate Green Polyhedron Gradients -->
-    <linearGradient id="brSageLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#a3c4b5"/>
-      <stop offset="100%" stop-color="#7c9f90"/>
-    </linearGradient>
-    <linearGradient id="brSageDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#557769"/>
-      <stop offset="100%" stop-color="#3a5247"/>
-    </linearGradient>
-    <linearGradient id="brSageDeep" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2c3e35"/>
-      <stop offset="100%" stop-color="#1c2822"/>
+    <linearGradient id="cbCrimsonBase" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5E1212"/>
+      <stop offset="100%" stop-color="#2E0606"/>
     </linearGradient>
 
-    <!-- Terracotta Shard Gradients -->
-    <linearGradient id="brOrangeLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f97316"/>
-      <stop offset="100%" stop-color="#ea580c"/>
+    <!-- Moroccan Cedar Emerald Gradients -->
+    <linearGradient id="cbEmeraldLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
-    <linearGradient id="brOrangeDark" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#c2410c"/>
-      <stop offset="100%" stop-color="#9a3412"/>
+    <linearGradient id="cbEmeraldDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#065F46"/>
+    </linearGradient>
+    <linearGradient id="cbEmeraldDeep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="100%" stop-color="#022C22"/>
     </linearGradient>
 
-    <filter id="brDropShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="-3" dy="5" stdDeviation="7" flood-color="#000000" flood-opacity="0.22"/>
+    <!-- Antique Gold Shard Gradients -->
+    <linearGradient id="cbGoldLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E5BE6E"/>
+      <stop offset="100%" stop-color="#C69235"/>
+    </linearGradient>
+    <linearGradient id="cbGoldDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9A6B22"/>
+      <stop offset="100%" stop-color="#734E14"/>
+    </linearGradient>
+
+    <filter id="cbDropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="-3" dy="5" stdDeviation="6" flood-color="#0B2239" flood-opacity="0.20"/>
     </filter>
   </defs>
 
-  <!-- 1. Background Edge Shards -->
-  <polygon points="345,240 390,210 390,295 340,285" fill="#475569"/>
-  <polygon points="305,370 390,310 390,450 270,450" fill="#1e293b"/>
-  
-  <!-- 2. Lower Red Pyramid -->
-  <g filter="url(#brDropShadow)">
-    <polygon points="250,315 200,365 280,445" fill="url(#brRedApexLight)"/>
-    <polygon points="250,315 280,445 375,400" fill="url(#brRedApexDark)"/>
-    <polygon points="250,315 375,400 315,345" fill="url(#brRedBase)"/>
+  <!-- 1. Background Architectural Navy Edge Shards -->
+  <polygon points="342,225 390,195 390,285 338,275" fill="#1D4B73"/>
+  <polygon points="300,355 390,295 390,430 265,430" fill="#0B2239"/>
+
+  <!-- 2. Lower Crimson Pyramid -->
+  <g filter="url(#cbDropShadow)">
+    <polygon points="248,300 198,352 278,425" fill="url(#cbCrimsonLight)"/>
+    <polygon points="248,300 278,425 375,382" fill="url(#cbCrimsonDark)"/>
+    <polygon points="248,300 375,382 315,328" fill="url(#cbCrimsonBase)"/>
   </g>
 
-  <!-- 3. Giant Dominant Red 3D Pyramid (Magnificent Focal Polyhedron) -->
-  <g filter="url(#brDropShadow)">
-    <!-- Top illuminated face (vibrant vermilion/crimson) -->
-    <polygon points="180,145 390,180 290,270" fill="url(#brRedApexLight)"/>
-    <!-- Left shadow face (deep mahogany wine) -->
-    <polygon points="180,145 290,270 208,360" fill="url(#brRedApexDark)"/>
-    <!-- Base face extending right -->
-    <polygon points="290,270 390,180 390,315 320,370" fill="url(#brRedBase)"/>
+  <!-- 3. Dominant Moroccan Crimson Focal Polyhedron -->
+  <g filter="url(#cbDropShadow)">
+    <polygon points="182,135 390,168 290,256" fill="url(#cbCrimsonLight)"/>
+    <polygon points="182,135 290,256 208,346" fill="url(#cbCrimsonDark)"/>
+    <polygon points="290,256 390,168 390,302 320,356" fill="url(#cbCrimsonBase)"/>
 
-    <!-- Sharp 3D Ridge Highlight Lines -->
-    <line x1="180" y1="145" x2="290" y2="270" stroke="rgba(255,255,255,0.45)" stroke-width="1.8"/>
-    <line x1="180" y1="145" x2="390" y2="180" stroke="rgba(255,255,255,0.3)" stroke-width="1.2"/>
-    <line x1="180" y1="145" x2="208" y2="360" stroke="rgba(0,0,0,0.35)" stroke-width="1.4"/>
+    <!-- Sharp Gold & Ivory 3D Ridge Highlights -->
+    <line x1="182" y1="135" x2="290" y2="256" stroke="rgba(243,226,179,0.65)" stroke-width="1.6"/>
+    <line x1="182" y1="135" x2="390" y2="168" stroke="rgba(255,255,255,0.32)" stroke-width="1.2"/>
+    <line x1="182" y1="135" x2="208" y2="346" stroke="rgba(0,0,0,0.35)" stroke-width="1.3"/>
   </g>
 
-  <!-- 4. Sage-Green Faceted 3D Pyramid (Natural Moroccan Contrast) -->
-  <g filter="url(#brDropShadow)">
-    <!-- Apex at (135, 280) -->
-    <polygon points="135,280 82,355 150,380" fill="url(#brSageLight)"/>
-    <polygon points="135,280 150,380 190,325" fill="url(#brSageDark)"/>
-    <polygon points="82,355 150,380 128,410" fill="url(#brSageDeep)"/>
-    <!-- Ridge highlight -->
-    <line x1="135" y1="280" x2="150" y2="380" stroke="rgba(255,255,255,0.5)" stroke-width="1.4"/>
+  <!-- 4. Moroccan Cedar Emerald Faceted 3D Pyramid -->
+  <g filter="url(#cbDropShadow)">
+    <polygon points="136,266 84,340 150,366" fill="url(#cbEmeraldLight)"/>
+    <polygon points="136,266 150,366 190,312" fill="url(#cbEmeraldDark)"/>
+    <polygon points="84,340 150,366 128,396" fill="url(#cbEmeraldDeep)"/>
+    <line x1="136" y1="266" x2="150" y2="366" stroke="rgba(255,255,255,0.5)" stroke-width="1.3"/>
   </g>
 
-  <!-- 5. Floating Sage-Green Crystal (Hovering upper left) -->
-  <g filter="url(#brDropShadow)">
-    <polygon points="100,195 74,238 122,248" fill="#a4beae"/>
-    <polygon points="100,195 122,248 136,218" fill="#5f7f6f"/>
-    <polygon points="74,238 122,248 108,264" fill="#3f554a"/>
-    <line x1="100" y1="195" x2="122" y2="248" stroke="rgba(255,255,255,0.55)" stroke-width="1.2"/>
+  <!-- 5. Floating Navy & Emerald Prism (Upper Left) -->
+  <g filter="url(#cbDropShadow)">
+    <polygon points="104,186 78,228 124,238" fill="#1D4B73"/>
+    <polygon points="104,186 124,238 138,208" fill="#0B2239"/>
+    <polygon points="78,228 124,238 110,254" fill="#065F46"/>
+    <line x1="104" y1="186" x2="124" y2="238" stroke="rgba(212,168,83,0.6)" stroke-width="1.2"/>
   </g>
 
-  <!-- 6. Floating Terracotta / Orange Shard (Hovering left edge) -->
-  <g filter="url(#brDropShadow)">
-    <polygon points="70,295 44,328 85,338" fill="url(#brOrangeLight)"/>
-    <polygon points="70,295 85,338 102,315" fill="url(#brOrangeDark)"/>
-    <polygon points="44,328 85,338 75,352" fill="#7c2d12"/>
-    <line x1="70" y1="295" x2="85" y2="338" stroke="rgba(255,255,255,0.5)" stroke-width="1.2"/>
+  <!-- 6. Floating Burnished Gold Shard -->
+  <g filter="url(#cbDropShadow)">
+    <polygon points="72,286 46,318 86,328" fill="url(#cbGoldLight)"/>
+    <polygon points="72,286 86,328 102,306" fill="url(#cbGoldDark)"/>
+    <polygon points="46,318 86,328 76,342" fill="#593A0C"/>
+    <line x1="72" y1="286" x2="86" y2="328" stroke="rgba(255,255,255,0.6)" stroke-width="1.2"/>
   </g>
 
-  <!-- 7. Tiny High Floating Crystal -->
-  <polygon points="220,95 204,120 234,125" fill="#9ebdb0" opacity="0.85"/>
-  <polygon points="220,95 234,125 242,110" fill="#557769" opacity="0.85"/>
+  <!-- 7. Delicate Upper Floating Gold/Emerald Prism -->
+  <polygon points="222,86 206,110 235,115" fill="url(#cbGoldLight)" opacity="0.88"/>
+  <polygon points="222,86 235,115 244,100" fill="url(#cbGoldDark)" opacity="0.88"/>
 </svg>
 `;
 
-// Bottom-Left Official Publisher / Educational Emblem Vector
-const COVER_PUBLISHER_LOGO_SVG = `
-<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px;">
-  <svg viewBox="0 0 160 70" width="138" height="60" xmlns="http://www.w3.org/2000/svg">
+// Bottom-Left / Back-Cover Publisher & Educational Emblem Vector (Harmonized Navy & Gold)
+function renderPublisherLogoSvg(prefix = 'cp') {
+  return `
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 3px;">
+  <svg viewBox="0 0 165 68" width="132" height="54" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="pubBlueGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#1d4ed8"/>
-        <stop offset="100%" stop-color="#1e3a8a"/>
+      <linearGradient id="${prefix}NavyGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#1D4B73"/>
+        <stop offset="100%" stop-color="#0B2239"/>
       </linearGradient>
-      <linearGradient id="pubCyanGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#38bdf8"/>
-        <stop offset="100%" stop-color="#0284c7"/>
+      <linearGradient id="${prefix}GoldGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#D4A853"/>
+        <stop offset="100%" stop-color="#9A6B22"/>
       </linearGradient>
     </defs>
-    
-    <!-- Geometric Angled Wing / Quill Shape -->
-    <path d="M 12 46 L 44 12 L 66 12 L 34 46 Z" fill="url(#pubBlueGrad)"/>
-    <!-- Sweeping Forward Swoosh -->
-    <path d="M 36 46 L 70 12 Q 102 16 120 34 Q 90 28 58 46 Z" fill="url(#pubCyanGrad)"/>
-    <!-- Bottom Underline Swoosh -->
-    <path d="M 20 52 Q 72 50 130 36 Q 98 56 34 56 Z" fill="#0369a1"/>
-    
-    <!-- Open Book Motif at lower fold -->
-    <path d="M 122 54 L 128 48 L 134 54 L 128 52 Z" fill="#1e3a8a"/>
-    <path d="M 134 54 L 140 48 L 146 54 L 140 52 Z" fill="#0284c7"/>
+
+    <!-- Geometric Royal Navy Wing -->
+    <path d="M 10 46 L 42 12 L 66 12 L 34 46 Z" fill="url(#${prefix}NavyGrad)"/>
+    <!-- Sweeping Forward Gold Swoosh -->
+    <path d="M 36 46 L 70 12 Q 104 16 122 33 Q 92 27 58 46 Z" fill="url(#${prefix}GoldGrad)"/>
+    <!-- Refined Crimson/Navy Underline Swoosh -->
+    <path d="M 20 52 Q 74 49 132 35 Q 100 56 34 56 Z" fill="#0B2239"/>
+
+    <!-- Open Book Motif -->
+    <path d="M 124 53 L 130 47 L 136 53 L 130 51 Z" fill="#7F1D1D"/>
+    <path d="M 136 53 L 142 47 L 148 53 L 142 51 Z" fill="#B8862D"/>
 
     <!-- Brand Typography: المسار -->
-    <text x="58" y="38" font-family="'Cairo', sans-serif" font-weight="900" font-size="14.5" fill="#ffffff" text-anchor="middle" letter-spacing="1">المسار</text>
+    <text x="56" y="37" font-family="'Cairo', sans-serif" font-weight="900" font-size="14" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">المسار</text>
   </svg>
-  <div style="font-family: 'Cairo', sans-serif; font-size: 9.5px; font-weight: 800; color: #1e293b; letter-spacing: 0.05em; padding-right: 4px;">
-    للنشر والتوزيع والتوثيق التربوي
+  <div style="font-family: 'Cairo', sans-serif; font-size: 9px; font-weight: 800; color: #0B2239; letter-spacing: 0.03em; display:flex; align-items:center; gap:5px;">
+    <span style="color:#B8862D;">◆</span>
+    <span>للنشر والتوزيع والتوثيق التربوي</span>
   </div>
 </div>
+`;
+}
+
+// Subtle Moroccan 8-Point Zellij Rosette Watermark
+const COVER_ZELLIJ_WATERMARK_SVG = `
+<svg viewBox="0 0 240 240" width="260" height="260" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+  <g transform="translate(120,120)" fill="none" stroke="#0B2239" stroke-width="1">
+    <circle r="108" stroke="#B8862D" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <circle r="92" stroke="#0B2239" stroke-width="0.9"/>
+    <rect x="-66" y="-66" width="132" height="132" stroke="#0B2239" stroke-width="1.1"/>
+    <rect x="-66" y="-66" width="132" height="132" transform="rotate(45)" stroke="#B8862D" stroke-width="1.1"/>
+    <rect x="-46" y="-46" width="92" height="92" transform="rotate(22.5)" stroke="#7F1D1D" stroke-width="0.8"/>
+    <rect x="-46" y="-46" width="92" height="92" transform="rotate(67.5)" stroke="#7F1D1D" stroke-width="0.8"/>
+    <circle r="24" stroke="#B8862D" stroke-width="1.2"/>
+    <polygon points="0,-34 9,-9 34,0 9,9 0,34 -9,9 -34,0 -9,-9" stroke="#0B2239" stroke-width="0.9"/>
+  </g>
+</svg>
+`;
+
+// Delicate Arabesque Gold-and-Navy Title Divider
+const COVER_DIVIDER_SVG = `
+<svg viewBox="0 0 280 20" width="250" height="18" xmlns="http://www.w3.org/2000/svg" style="display:block; margin: 0 auto;">
+  <line x1="8" y1="10" x2="112" y2="10" stroke="#B8862D" stroke-width="1.2"/>
+  <line x1="36" y1="13.5" x2="108" y2="13.5" stroke="rgba(11,34,57,0.35)" stroke-width="0.7"/>
+  <line x1="168" y1="10" x2="272" y2="10" stroke="#B8862D" stroke-width="1.2"/>
+  <line x1="172" y1="13.5" x2="244" y2="13.5" stroke="rgba(11,34,57,0.35)" stroke-width="0.7"/>
+  <polygon points="140,2 148,10 140,18 132,10" fill="#7F1D1D" stroke="#B8862D" stroke-width="1.2"/>
+  <circle cx="122" cy="10" r="2.2" fill="#0B2239"/>
+  <circle cx="158" cy="10" r="2.2" fill="#0B2239"/>
+</svg>
+`;
+
+// Complementary Back-Cover Top-Right 3D Corner Cluster
+const BACK_COVER_TOP_RIGHT_SVG = `
+<svg viewBox="0 0 230 210" width="215" height="196" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+  <defs>
+    <linearGradient id="btNavyDark" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B2239"/>
+      <stop offset="100%" stop-color="#143658"/>
+    </linearGradient>
+    <linearGradient id="btNavyMid" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D4B73"/>
+      <stop offset="100%" stop-color="#123456"/>
+    </linearGradient>
+    <linearGradient id="btCrimson" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#991B1B"/>
+      <stop offset="100%" stop-color="#6B1414"/>
+    </linearGradient>
+    <linearGradient id="btGold" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D4A853"/>
+      <stop offset="100%" stop-color="#9A6B22"/>
+    </linearGradient>
+  </defs>
+  <polygon points="230,0 105,0 165,78" fill="url(#btNavyDark)"/>
+  <polygon points="105,0 52,32 165,78" fill="url(#btNavyMid)"/>
+  <polygon points="230,0 165,78 230,104" fill="#071829"/>
+  <polygon points="230,104 165,78 192,146 230,162" fill="url(#btCrimson)"/>
+  <polygon points="165,78 118,108 156,154 192,146" fill="#5C1212"/>
+  <polygon points="118,108 82,78 134,68" fill="url(#btGold)" opacity="0.9"/>
+  <line x1="165" y1="78" x2="105" y2="0" stroke="rgba(212,168,83,0.45)" stroke-width="1.2"/>
+  <line x1="165" y1="78" x2="192" y2="146" stroke="rgba(243,226,179,0.5)" stroke-width="1.3"/>
+</svg>
+`;
+
+// Complementary Back-Cover Bottom-Left 3D Corner Cluster
+const BACK_COVER_BOTTOM_LEFT_SVG = `
+<svg viewBox="0 0 260 230" width="240" height="212" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+  <defs>
+    <linearGradient id="bbCrimson" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7F1D1D"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+    <linearGradient id="bbEmerald" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="bbNavy" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0B2239"/>
+      <stop offset="100%" stop-color="#1D4B73"/>
+    </linearGradient>
+    <linearGradient id="bbGold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#9A6B22"/>
+      <stop offset="100%" stop-color="#E5BE6E"/>
+    </linearGradient>
+  </defs>
+  <polygon points="0,230 140,230 78,155 0,130" fill="url(#bbNavy)"/>
+  <polygon points="0,130 78,155 48,88 0,72" fill="url(#bbCrimson)"/>
+  <polygon points="78,155 150,185 112,118" fill="url(#bbEmerald)"/>
+  <polygon points="140,230 212,230 150,185 78,155" fill="#123456"/>
+  <polygon points="150,185 196,154 166,138" fill="url(#bbGold)" opacity="0.9"/>
+  <line x1="78" y1="155" x2="150" y2="185" stroke="rgba(243,226,179,0.5)" stroke-width="1.2"/>
+  <line x1="78" y1="155" x2="48" y2="88" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
+</svg>
 `;
 
 /**
@@ -595,9 +692,13 @@ export function generateMasterLogbookBookHTML({
     body.hide-composant:not(.hide-horaire) .col-activity { width: 68% !important; }
     body.hide-horaire.hide-composant .col-activity { width: 78% !important; }
 
-    /* Moroccan Inspection Notebook Master Cover */
-    #sec-cover {
-      background: #ffffff !important;
+    /* Moroccan Inspection Notebook Master Cover & Matching Back Cover */
+    @page coverPage {
+      size: A4 portrait;
+      margin: 0;
+    }
+    #sec-cover, #sec-back-cover {
+      background: linear-gradient(165deg, #FDFCF9 0%, #FAF7F0 55%, #F6F1E7 100%) !important;
       position: relative !important;
       overflow: hidden !important;
       min-height: 297mm !important;
@@ -611,36 +712,81 @@ export function generateMasterLogbookBookHTML({
       justify-content: space-between !important;
     }
     @media print {
+      #sec-cover, #sec-back-cover {
+        page: coverPage !important;
+        width: 210mm !important;
+        min-height: 296mm !important;
+        height: 296mm !important;
+        max-height: 296mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+      }
       #sec-cover {
-        min-height: 297mm !important;
-        height: 297mm !important;
-        max-height: 297mm !important;
         page-break-before: avoid !important;
         break-before: avoid !important;
         page-break-after: always !important;
         break-after: page !important;
       }
+      #sec-back-cover {
+        page-break-before: always !important;
+        break-before: page !important;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+      }
+    }
+    .cover-architectural-frame {
+      position: absolute;
+      inset: 8mm;
+      border: 1.5px solid #B8862D;
+      outline: 0.75px solid rgba(11, 34, 57, 0.25);
+      outline-offset: 2.5px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .cover-center-watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0.055;
+      pointer-events: none;
+      z-index: 1;
     }
     .cover-top-left-decor {
       position: absolute;
       top: 0;
       left: 0;
-      z-index: 1;
+      z-index: 3;
       pointer-events: none;
     }
     .cover-bottom-right-decor {
       position: absolute;
       bottom: 0;
       right: 0;
-      z-index: 1;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .back-cover-top-right-decor {
+      position: absolute;
+      top: 0;
+      right: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .back-cover-bottom-left-decor {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      z-index: 3;
       pointer-events: none;
     }
     .cover-inner-content {
       position: relative;
       z-index: 10;
       height: 100%;
-      min-height: 297mm;
-      padding: 18mm 18mm 14mm 18mm;
+      min-height: 100%;
+      padding: 15mm 16mm 14mm 16mm;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -805,6 +951,7 @@ export function generateMasterLogbookBookHTML({
           <option value="sec-roster-${c.id}" style="color:#000;">👥 لائحة تلاميذ: ${esc(c.name)}</option>
         `).join('')}
         <option value="sec-absences" style="color:#000;">📋 الرخص وملاحظات المفتش</option>
+        <option value="sec-back-cover" style="color:#000;">📕 الغلاف الخلفي (ظهر الدفتر)</option>
       </select>
 
       <button onclick="toggleHoraire()" style="
@@ -868,7 +1015,13 @@ export function generateMasterLogbookBookHTML({
          PAGE 1: الغلاف الخارجي التقديمي الفاخر (OFFICIAL MOROCCAN INSPECTION NOTEBOOK COVER)
          ========================================================================= -->
     <div id="sec-cover" class="book-page">
-      <!-- Top-Left 3D Faceted Triangles + 'طبعة جديدة' Badge -->
+      <!-- Outer Architectural Border Frame & Subtle Zellij Rosette Watermark -->
+      <div class="cover-architectural-frame"></div>
+      <div class="cover-center-watermark">
+        ${COVER_ZELLIJ_WATERMARK_SVG}
+      </div>
+
+      <!-- Top-Left 3D Faceted Triangles + 'طبعة جديدة' Seal -->
       <div class="cover-top-left-decor">
         ${COVER_TOP_LEFT_SVG}
       </div>
@@ -880,79 +1033,120 @@ export function generateMasterLogbookBookHTML({
 
       <!-- Main Cover Content Area -->
       <div class="cover-inner-content">
-        
-        <!-- Top Row: Official Ministry Hierarchy Header (Right-Aligned) -->
-        <div style="display: flex; justify-content: flex-end; align-items: flex-start; width: 100%;">
-          <div style="width: 290px; text-align: center; font-size: 11px; line-height: 1.55; color: #1e293b; font-family: 'Cairo', 'Amiri', serif;">
-            <div style="margin-bottom: 6px;">
+
+        <!-- Top Row: Official Ministry Hierarchy Header (Always Physical Top-Right, clear of Top-Left Seal) -->
+        <div style="display: flex; justify-content: flex-end; align-items: flex-start; width: 100%; direction: ltr;">
+          <div style="width: 285px; text-align: center; color: #0B2239; font-family: 'Cairo', sans-serif; padding: 8px 12px; background: rgba(253, 252, 249, 0.85); border-bottom: 1.5px solid #D4A853; border-radius: 6px; direction: rtl;">
+            <div style="margin-bottom: 4px;">
               ${MOROCCAN_EMBLEM_SVG}
             </div>
-            <div style="font-weight: 800; font-size: 11.5px; color: #0f172a; margin-top: 2px;">
+            <div style="font-family: 'Amiri', serif; font-weight: 700; font-size: 13.5px; color: #7F1D1D; margin-top: 2px; letter-spacing: 0.02em;">
               المملكة المغربية
             </div>
-            <div style="font-weight: 800; font-size: 11px; color: #1e293b; margin-top: 2px; line-height: 1.45;">
+            <div style="font-weight: 800; font-size: 10.5px; color: #0B2239; margin-top: 2px; line-height: 1.45;">
               وزارة التربية الوطنية والتكوين المهني<br>والتعليم العالي والبحث العلمي
             </div>
-            <div style="font-size: 10.5px; font-weight: 700; color: #334155; margin-top: 6px;">
+            <div style="height: 1px; background: linear-gradient(to right, transparent, #B8862D, transparent); margin: 5px 18px;"></div>
+            <div style="font-size: 10px; font-weight: 800; color: #1D4B73;">
               الأكاديمية الجهوية للتربية والتكوين
             </div>
-            <div style="font-size: 10.5px; color: #334155; margin-top: 3px; display: flex; justify-content: center; align-items: baseline; gap: 4px;">
-              <span>لجهة:</span>
+            <div style="font-size: 9.8px; color: #334155; margin-top: 3px; display: flex; justify-content: center; align-items: baseline; gap: 4px;">
+              <span style="font-weight: 700; color: #64748b;">لجهة:</span>
               ${profAcademy && profAcademy !== 'الأكاديمية الجهوية للتربية والتكوين'
-      ? `<strong style="color: #0f172a; border-bottom: 1px dotted #64748b; padding: 0 6px;">${esc(profAcademy)}</strong>`
-      : '<span style="letter-spacing: 1.5px; color: #64748b;">...............................................</span>'}
+      ? `<strong style="color: #0B2239; border-bottom: 1px dotted #B8862D; padding: 0 5px;">${esc(profAcademy)}</strong>`
+      : '<span style="letter-spacing: 1.2px; color: #94a3b8;">.......................................</span>'}
             </div>
-            <div style="font-size: 10.5px; color: #334155; margin-top: 3px; display: flex; justify-content: center; align-items: baseline; gap: 4px;">
-              <span>المديرية الإقليمية:</span>
+            <div style="font-size: 9.8px; color: #334155; margin-top: 3px; display: flex; justify-content: center; align-items: baseline; gap: 4px;">
+              <span style="font-weight: 700; color: #64748b;">المديرية الإقليمية:</span>
               ${profDirection && profDirection !== 'المديرية الإقليمية'
-      ? `<strong style="color: #0f172a; border-bottom: 1px dotted #64748b; padding: 0 6px;">${esc(profDirection)}</strong>`
-      : '<span style="letter-spacing: 1.5px; color: #64748b;">...................................</span>'}
+      ? `<strong style="color: #0B2239; border-bottom: 1px dotted #B8862D; padding: 0 5px;">${esc(profDirection)}</strong>`
+      : '<span style="letter-spacing: 1.2px; color: #94a3b8;">..............................</span>'}
             </div>
           </div>
         </div>
 
-        <!-- Upper-Middle Banner: Curriculum Standard -->
-        <div style="text-align: center; margin: 26px 0 10px 0;">
-          <div style="font-family: 'Cairo', sans-serif; font-size: 13.5px; font-weight: 800; color: #1e293b; letter-spacing: 0.01em;">
-            وفق برامج ومناهج وزارة التربية الوطنية والتكوين المهني والتعليم العالي والبحث العلمي
+        <!-- Centerpiece Royal Title & Curriculum Standard -->
+        <div style="text-align: center; margin: 14px auto 12px auto; max-width: 580px; width: 100%;">
+          <!-- Curriculum Standard Pill -->
+          <div style="display: inline-block; padding: 5px 18px; border-top: 1px solid #D4A853; border-bottom: 1px solid #D4A853; background: rgba(255, 255, 255, 0.72); margin-bottom: 18px;">
+            <span style="font-family: 'Noto Naskh Arabic', 'Amiri', serif; font-size: 12px; font-weight: 700; color: #123456; letter-spacing: 0.01em;">
+              ❖ وفق برامج ومناهج وزارة التربية الوطنية والتكوين المهني والتعليم العالي والبحث العلمي ❖
+            </span>
           </div>
-        </div>
 
-        <!-- Centerpiece Title & Subtitles -->
-        <div style="text-align: center; margin: 35px 0 20px 0;">
-          <h1 style="font-family: 'Amiri', 'Cairo', serif; font-size: 70px; font-weight: 900; color: #9b2216; margin: 0; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 2px 6px rgba(155, 34, 22, 0.15);">
-            دفتر النصوص
+          <!-- Micro Overline -->
+          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 10px; font-weight: 800; color: #9A6B22; letter-spacing: 0.2em; margin-bottom: 4px;">
+            الوثيقة التربوية الرسمية &nbsp;•&nbsp; CAHIER DE TEXTES
+          </div>
+
+          <!-- Hero Calligraphy Title (Amiri weight 700 - no faux-bold) -->
+          <h1 style="font-family: 'Amiri', 'Cairo', serif; font-size: 64px; font-weight: 700; color: #7F1D1D; margin: 0; line-height: 1.2; text-shadow: 0 2px 0 rgba(255,255,255,0.9), 0 4px 12px rgba(127, 29, 29, 0.14);">
+            دَفْتَرُ النُّصُوصِ
           </h1>
-          <div style="font-family: 'Cairo', sans-serif; font-size: 28px; font-weight: 900; color: #0f172a; margin-top: 16px; letter-spacing: 0.01em;">
-            ${levelTargetText}
+
+          <!-- Ornamental Arabesque Divider -->
+          <div style="margin: 10px 0 14px 0;">
+            ${COVER_DIVIDER_SVG}
           </div>
-          <div style="font-family: 'Cairo', sans-serif; font-size: 21px; font-weight: 800; color: #1e293b; margin-top: 24px;">
+
+          <!-- Target Level Ribbon -->
+          <div style="display: inline-block; padding: 6px 26px; background: #0B2239; color: #FDFCF9; border-radius: 999px; border: 1.5px solid #D4A853; box-shadow: 0 3px 10px rgba(11, 34, 57, 0.14);">
+            <span style="font-family: 'Cairo', sans-serif; font-size: 19px; font-weight: 800; letter-spacing: 0.02em;">
+              ${levelTargetText}
+            </span>
+          </div>
+
+          <!-- Secondary Public/Private Line -->
+          <div style="font-family: 'Cairo', sans-serif; font-size: 15.5px; font-weight: 800; color: #1D4B73; margin-top: 14px;">
+            <span style="color: #B8862D; font-size: 12px; margin-left: 6px;">◆</span>
             خاص بالتعليم العمومي والخصوصي
+            <span style="color: #B8862D; font-size: 12px; margin-right: 6px;">◆</span>
+          </div>
+
+          <!-- Subject & Academic Year Distinction Strip -->
+          <div style="margin-top: 14px; display: inline-flex; align-items: center; gap: 12px; padding: 6px 18px; background: rgba(255,255,255,0.88); border: 1px solid #D4A853; border-radius: 8px; box-shadow: 0 2px 8px rgba(11, 34, 57, 0.06);">
+            <span style="font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; color: #7F1D1D;">
+              المادة: ${esc(profSubject)}
+            </span>
+            <span style="color: #D4A853; font-weight: 700;">|</span>
+            <span style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 12px; font-weight: 900; color: #065F46;">
+              الموسم الدراسي: ${esc(academicYear)}
+            </span>
           </div>
         </div>
 
-        <!-- Bottom Row: Publisher Emblem & Teacher Metadata Card (Left-Aligned) -->
-        <div style="display: flex; justify-content: space-between; align-items: flex-end; width: 100%; padding-bottom: 4px;">
-          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 320px;">
-            ${COVER_PUBLISHER_LOGO_SVG}
+        <!-- Bottom Row: Teacher Card & Publisher (Always Physical Bottom-Left) vs 3D Pyramids (Right) -->
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; width: 100%; padding-bottom: 2px; direction: ltr;">
+          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 325px; direction: rtl;">
+            ${renderPublisherLogoSvg('cp')}
 
-            <!-- Elegant Official Teacher Profile Card -->
-            <div style="background: rgba(255,255,255,0.95); border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; font-size: 10.5px; line-height: 1.6; width: 100%; box-shadow: 0 3px 12px rgba(0,0,0,0.04); text-align: right; box-sizing: border-box;">
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px; margin-bottom: 4px;">
-                <span style="color: #64748b; font-weight: 700;">الأستاذ(ة):</span>
-                <strong style="color: #0f2942; font-size: 11.5px;">${esc(profName)}</strong>
+            <!-- Refined Official Teacher Identification Card -->
+            <div style="background: rgba(253, 252, 249, 0.96); border: 1.5px solid #0B2239; border-radius: 8px; overflow: hidden; width: 100%; box-shadow: 0 4px 14px rgba(11, 34, 57, 0.08); text-align: right; box-sizing: border-box;">
+              <div style="background: linear-gradient(to left, #0B2239, #1D4B73); color: #FDFCF9; padding: 5px 12px; font-family: 'Cairo', sans-serif; font-size: 10px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; border-bottom: 1.5px solid #D4A853;">
+                <span>بطاقة التعريف التربوية للأستاذ(ة)</span>
+                <span style="color: #F3E2B3; font-family: 'Outfit', sans-serif; font-size: 9px; letter-spacing: 0.08em;">FICHE ENSEIGNANT</span>
               </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px; margin-bottom: 4px;">
-                <span style="color: #64748b; font-weight: 700;">المادة:</span>
-                <strong style="color: #9b2216;">${esc(profSubject)}</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 4px; margin-bottom: 4px;">
-                <span style="color: #64748b; font-weight: 700;">المؤسسة:</span>
-                <strong style="color: #1e293b;">${esc(profSchool)}</strong>
-              </div>
-              <div style="display: flex; justify-content: space-between;">
-                <span style="color: #64748b; font-weight: 700;">الموسم الدراسي:</span>
-                <strong style="color: #047857; font-weight: 900;">${esc(academicYear)}</strong>
+              <div style="padding: 8px 12px; font-size: 10px; line-height: 1.55;">
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; margin-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">الأستاذ(ة):</span>
+                  <strong style="color: #0B2239; font-size: 11px; font-weight: 900;">${esc(profName)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; margin-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">المادة:</span>
+                  <strong style="color: #7F1D1D; font-weight: 800;">${esc(profSubject)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; margin-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">المؤسسة:</span>
+                  <strong style="color: #1e293b; font-weight: 800;">${esc(profSchool)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #cbd5e1; padding-bottom: 3px; margin-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">الأقسام المسندة:</span>
+                  <strong style="color: #1D4B73; font-weight: 800;">${classes.length} أقسام (${totalWeeklyHours} س/أسبوع)</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                  <span style="color: #64748b; font-weight: 700;">الموسم الدراسي:</span>
+                  <strong style="color: #065F46; font-weight: 900; font-family: 'Cairo', 'Outfit', sans-serif;">${esc(academicYear)}</strong>
+                </div>
               </div>
             </div>
           </div>
@@ -1800,6 +1994,187 @@ export function generateMasterLogbookBookHTML({
           <div class="signature-card">
             تأشيرة وخاتم السيد(ة) المفتش(ة) التربوي(ة)<br>
             <span style="font-weight:400;color:#64748b;font-size:8.5px;">L'Inspecteur Pédagogique</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         FINAL PAGE: الغلاف الخلفي (صفحة ظهر دفتر النصوص — OFFICIAL BACK COVER)
+         ========================================================================= -->
+    <div id="sec-back-cover" class="book-page">
+      <!-- Architectural Frame & Subtle Zellij Rosette Watermark -->
+      <div class="cover-architectural-frame"></div>
+      <div class="cover-center-watermark">
+        ${COVER_ZELLIJ_WATERMARK_SVG}
+      </div>
+
+      <!-- Mirrored 3D Geometric Corner Accents -->
+      <div class="back-cover-top-right-decor">
+        ${BACK_COVER_TOP_RIGHT_SVG}
+      </div>
+      <div class="back-cover-bottom-left-decor">
+        ${BACK_COVER_BOTTOM_LEFT_SVG}
+      </div>
+
+      <div class="cover-inner-content">
+
+        <!-- Top Row: Official Closing Crest (Always Physical Top-Left, Clear of Top-Right Geometry) -->
+        <div style="display: flex; justify-content: flex-start; align-items: flex-start; width: 100%; direction: ltr;">
+          <div style="width: 270px; text-align: center; padding: 8px 12px; background: rgba(253, 252, 249, 0.88); border-bottom: 1.5px solid #D4A853; border-radius: 6px; direction: rtl;">
+            <div style="margin-bottom: 4px;">
+              ${MOROCCAN_EMBLEM_SVG}
+            </div>
+            <div style="font-family: 'Amiri', serif; font-size: 13px; font-weight: 700; color: #7F1D1D;">
+              المملكة المغربية
+            </div>
+            <div style="font-family: 'Cairo', sans-serif; font-size: 9.8px; font-weight: 800; color: #0B2239; line-height: 1.4;">
+              الأرشيف التربوي الرسمي للمؤسسة<br>
+              <span style="font-family: 'Outfit', sans-serif; font-size: 8.8px; font-weight: 700; color: #9A6B22; letter-spacing: 0.06em;">ARCHIVE PÉDAGOGIQUE OFFICIELLE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Middle Executive Summary & Official Closing Dossier -->
+        <div style="max-width: 575px; width: 100%; margin: 10px auto; text-align: center;">
+          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 9.5px; font-weight: 800; color: #9A6B22; letter-spacing: 0.18em; margin-bottom: 4px;">
+            الصفحة الختامية وظهر الغلاف &nbsp;•&nbsp; QUATRIÈME DE COUVERTURE
+          </div>
+          <h2 style="font-family: 'Amiri', 'Cairo', serif; font-size: 36px; font-weight: 700; color: #7F1D1D; margin: 0; line-height: 1.2;">
+            دفتر النصوص التربوي الموحد
+          </h2>
+          <div style="font-family: 'Outfit', sans-serif; font-size: 11.5px; font-weight: 600; color: #1D4B73; margin-top: 3px; letter-spacing: 0.03em;">
+            Cahier de Textes Officiel — Dossier de Synthèse Annuelle &amp; Contrôle
+          </div>
+          <div style="margin: 10px 0 16px 0;">
+            ${COVER_DIVIDER_SVG}
+          </div>
+
+          <!-- Executive Summary Card -->
+          <div style="background: rgba(255, 255, 255, 0.94); border: 1.5px solid #0B2239; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 16px rgba(11, 34, 57, 0.07); text-align: right;">
+            <div style="background: linear-gradient(to left, #0B2239, #1D4B73); color: #FDFCF9; padding: 7px 14px; border-bottom: 2px solid #D4A853; display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-family: 'Cairo', sans-serif; font-size: 11.5px; font-weight: 800;">خلاصة الملف التربوي للموسم الدراسي ${esc(academicYear)}</span>
+              <span style="font-family: 'Outfit', sans-serif; font-size: 9px; font-weight: 700; color: #F3E2B3; letter-spacing: 0.08em;">BILAN ANNUEL</span>
+            </div>
+
+            <!-- 3 KPI Pillars -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px 8px 14px; background: #FAF7F0; border-bottom: 1px solid #e2e8f0;">
+              <div style="background: #ffffff; border: 1px solid #D4A853; border-radius: 7px; padding: 7px 8px; text-align: center;">
+                <div style="font-family: 'Outfit', 'Cairo', sans-serif; font-size: 20px; font-weight: 800; color: #0B2239; line-height: 1.1;">${classes.length}</div>
+                <div style="font-family: 'Cairo', sans-serif; font-size: 9.5px; font-weight: 700; color: #64748b; margin-top: 2px;">الأقسام المسندة</div>
+              </div>
+              <div style="background: #ffffff; border: 1px solid #D4A853; border-radius: 7px; padding: 7px 8px; text-align: center;">
+                <div style="font-family: 'Outfit', 'Cairo', sans-serif; font-size: 20px; font-weight: 800; color: #7F1D1D; line-height: 1.1;">${totalWeeklyHours} <span style="font-size:11px;font-weight:700;">س</span></div>
+                <div style="font-family: 'Cairo', sans-serif; font-size: 9.5px; font-weight: 700; color: #64748b; margin-top: 2px;">الغلاف الزمني الأسبوعي</div>
+              </div>
+              <div style="background: #ffffff; border: 1px solid #D4A853; border-radius: 7px; padding: 7px 8px; text-align: center;">
+                <div style="font-family: 'Outfit', 'Cairo', sans-serif; font-size: 20px; font-weight: 800; color: #065F46; line-height: 1.1;">${(allLogbookEntries || []).length}</div>
+                <div style="font-family: 'Cairo', sans-serif; font-size: 9.5px; font-weight: 700; color: #64748b; margin-top: 2px;">إجمالي الحصص المدونة</div>
+              </div>
+            </div>
+
+            <!-- Metadata Summary Rows -->
+            <div style="padding: 10px 14px; font-size: 10.5px; line-height: 1.65;">
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px;">
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">الأستاذ(ة):</span>
+                  <strong style="color: #0B2239;">${esc(profName)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">المادة:</span>
+                  <strong style="color: #7F1D1D;">${esc(profSubject)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">المؤسسة:</span>
+                  <strong style="color: #1e293b;">${esc(profSchool)}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding-bottom: 3px;">
+                  <span style="color: #64748b; font-weight: 700;">المديرية:</span>
+                  <strong style="color: #1e293b;">${esc(profDirection)}</strong>
+                </div>
+              </div>
+
+              <!-- Assigned Classes Chips -->
+              <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #f1f5f9;">
+                <div style="font-size: 9.5px; font-weight: 800; color: #1D4B73; margin-bottom: 5px;">الأقسام المشمولة بهذا الدفتر:</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                  ${classes.length > 0
+                    ? classes.map(c => `<span style="display:inline-block; padding:2px 9px; border-radius:999px; background:#F1F5F9; border:1px solid #cbd5e1; color:#0B2239; font-family:'Outfit','Cairo',sans-serif; font-size:9.5px; font-weight:700;">${esc(c.name)}</span>`).join('')
+                    : '<span style="color:#94a3b8; font-size:9.5px;">لم يتم إسناد أقسام بعد</span>'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Official Archiving & Inspection Regulations Box -->
+          <div style="margin-top: 12px; background: rgba(253, 252, 249, 0.92); border: 1px solid #D4A853; border-right: 4px solid #7F1D1D; border-radius: 6px; padding: 9px 14px; text-align: right;">
+            <div style="font-family: 'Cairo', sans-serif; font-size: 10.5px; font-weight: 800; color: #7F1D1D; margin-bottom: 4px;">
+              توجيهات وضوابط المسك والحفظ الإداري:
+            </div>
+            <ul style="margin: 0; padding-right: 16px; font-family: 'Noto Naskh Arabic', 'Cairo', serif; font-size: 9.8px; line-height: 1.6; color: #334155;">
+              <li>يُعد دفتر النصوص وثيقة تربوية وإدارية رسمية تعكس سيرورة تنفيذ البرامج والمناهج الدراسية وتطور التعلمات الصفية.</li>
+              <li>يوضع رهن إشارة الإدارة التربوية وهيئة التأطير والمراقبة التربوية للاطلاع والتأشير الدوري طيلة الموسم الدراسي.</li>
+              <li>تُودع النسخة الختامية المطبوعة والموقعة ضمن أرشيف المؤسسة التعليمية في نهاية الموسم الدراسي للرجوع إليها عند الاقتضاء.</li>
+            </ul>
+          </div>
+
+          <!-- Dual Official Closing Visa Boxes -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px;">
+            <div style="background: rgba(255,255,255,0.92); border: 1px dashed #94a3b8; border-radius: 8px; padding: 8px 12px 26px 12px; text-align: center;">
+              <div style="font-family: 'Cairo', sans-serif; font-size: 10px; font-weight: 800; color: #0B2239;">خاتم وتأشيرة الإدارة التربوية</div>
+              <div style="font-family: 'Outfit', sans-serif; font-size: 8.5px; color: #64748b;">Visa de la Direction (Fin d'année)</div>
+            </div>
+            <div style="background: rgba(255,255,255,0.92); border: 1px dashed #94a3b8; border-radius: 8px; padding: 8px 12px 26px 12px; text-align: center;">
+              <div style="font-family: 'Cairo', sans-serif; font-size: 10px; font-weight: 800; color: #7F1D1D;">خاتم وتأشيرة هيئة التفتيش التربوي</div>
+              <div style="font-family: 'Outfit', sans-serif; font-size: 8.5px; color: #64748b;">Visa de l'Inspection Pédagogique</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Row: Left Spacer vs Edition Barcode & Publisher Crest (Always Physical Bottom-Right) -->
+        <div style="display: flex; justify-content: space-between; align-items: flex-end; width: 100%; padding-bottom: 2px; direction: ltr;">
+          <!-- Spacer on the left so bottom-left geometric facets remain unobstructed -->
+          <div style="width: 230px; height: 10px;"></div>
+
+          <div style="display: flex; align-items: flex-end; gap: 16px; direction: rtl;">
+            <!-- Decorative Official Edition Barcode -->
+            <div style="background: rgba(255,255,255,0.94); border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; text-align: center;">
+              <svg viewBox="0 0 120 26" width="110" height="24" xmlns="http://www.w3.org/2000/svg" style="display:block; margin: 0 auto;">
+                <rect x="2" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="6" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="9" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="14" y="2" width="1" height="22" fill="#7F1D1D"/>
+                <rect x="17" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="22" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="27" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="31" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="35" y="2" width="1" height="22" fill="#B8862D"/>
+                <rect x="38" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="43" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="48" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="52" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="57" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="61" y="2" width="1" height="22" fill="#7F1D1D"/>
+                <rect x="65" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="70" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="75" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="79" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="83" y="2" width="1" height="22" fill="#B8862D"/>
+                <rect x="87" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="92" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="96" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="100" y="2" width="2" height="22" fill="#0B2239"/>
+                <rect x="104" y="2" width="3" height="22" fill="#0B2239"/>
+                <rect x="109" y="2" width="1" height="22" fill="#0B2239"/>
+                <rect x="113" y="2" width="2" height="22" fill="#0B2239"/>
+              </svg>
+              <div style="font-family: 'Outfit', sans-serif; font-size: 7.8px; font-weight: 700; color: #475569; margin-top: 2px; letter-spacing: 0.06em;">
+                REF-${esc(academicYear).replace(/[^0-9A-Za-z-]/g, '-')} • EDITION OFFICIELLE
+              </div>
+            </div>
+
+            ${renderPublisherLogoSvg('bcp')}
           </div>
         </div>
 
