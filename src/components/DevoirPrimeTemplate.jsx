@@ -23,7 +23,11 @@ import {
   splitQuestionIntoTwoHelper,
   isPartHeadingText,
   sanitizePrimeQuestionNumber,
+  MIN_DP_LINES,
+  MAX_DP_LINES,
+  estimateSolutionLineCount,
 } from '../utils/devoirPrimeHelpers';
+import { getDevoirPrimeSheet, saveDevoirPrimeSheet } from '../services/solutionService';
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { buildMathGraphSvg, normalizeGraphSpec } from '../utils/mathGraphPlotter';
@@ -296,37 +300,128 @@ export default function DevoirPrimeTemplate({
   const hasEditedRef = useRef(false);
   const autoSaveTimerRef = useRef(null);
   const editTextareaRef = useRef(null);
+  const latestStateRef = useRef({ meta, exercises });
+  latestStateRef.current = { meta, exercises };
 
-  // Re-sync if parent switches to a different lesson id
+  const persistPrimeState = async (targetMeta, targetExercises, convertToPrime = false) => {
+    if (!editable || !lesson?.id) return;
+    if (typeof onSave === 'function') {
+      await onSave(targetMeta, targetExercises, convertToPrime);
+      return;
+    }
+    const ptsTotal = (targetExercises || []).reduce((acc, ex) => {
+      const qSum = (ex.questions || []).filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
+      return acc + (qSum > 0 ? qSum : parseNumericPoints(ex.points));
+    }, 0) || 20;
+    await saveDevoirPrimeSheet({
+      lessonId: lesson.id,
+      meta: targetMeta,
+      exercises: targetExercises,
+      totalPoints: Number(ptsTotal.toFixed(2)),
+    });
+  };
+
+  // Re-sync if parent switches to a different lesson id & hydrate freshest DB sheet if newer
   useEffect(() => {
     hasEditedRef.current = false;
     setMeta(getDefaultDevoirPrimeMeta(lesson));
     setExercises(normalizeToDevoirPrimeExercises(lesson));
+
+    let cancelled = false;
+    if (lesson?.id) {
+      getDevoirPrimeSheet(lesson.id).then((savedSheet) => {
+        if (cancelled || hasEditedRef.current || !savedSheet) return;
+        const savedExs = savedSheet.exercises;
+        if (!Array.isArray(savedExs) || savedExs.length === 0) return;
+
+        const savedTs = savedSheet.updated_at ? new Date(savedSheet.updated_at).getTime() : 0;
+        const lessonTs = new Date(lesson.updatedAt || lesson.updated_at || 0).getTime();
+        const hadNoSavedExs = !Array.isArray(lesson?.content?.devoir_prime_exercises) || lesson.content.devoir_prime_exercises.length === 0;
+
+        if (hadNoSavedExs || savedTs >= lessonTs) {
+          const hydratedLesson = {
+            ...lesson,
+            content: {
+              ...(lesson.content || {}),
+              ...(savedSheet.meta ? { devoir_prime_meta: savedSheet.meta } : {}),
+              devoir_prime_exercises: savedExs,
+            },
+          };
+          setMeta(getDefaultDevoirPrimeMeta(hydratedLesson));
+          setExercises(normalizeToDevoirPrimeExercises(hydratedLesson));
+        }
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; };
   }, [lesson?.id]);
 
-  // Notify parent when meta or exercises change + debounced auto-save to MySQL
+  // Listen for live line/content updates saved inside the print preview popup
+  useEffect(() => {
+    const onMessage = (ev) => {
+      const msg = ev?.data;
+      if (!msg || msg.type !== 'DEVOIR_PRIME_SYNC') return;
+      if (!lesson?.id || String(msg.lessonId) !== String(lesson.id)) return;
+      if (Array.isArray(msg.exercises) && msg.exercises.length > 0) {
+        hasEditedRef.current = false;
+        setExercises(normalizeToDevoirPrimeExercises({
+          ...lesson,
+          content: {
+            ...(lesson.content || {}),
+            ...(msg.meta ? { devoir_prime_meta: msg.meta } : {}),
+            devoir_prime_exercises: msg.exercises,
+          },
+        }));
+        if (msg.meta && typeof msg.meta === 'object') {
+          setMeta(prev => ({ ...prev, ...msg.meta }));
+        }
+        setAutoSaveState('saved');
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [lesson?.id]);
+
+  // Notify parent when meta or exercises change + fast debounced auto-save to MySQL
   useEffect(() => {
     if (typeof onChange === 'function') {
       onChange(meta, exercises);
     }
-    if (!hasEditedRef.current || !editable || typeof onSave !== 'function') return;
+    if (!hasEditedRef.current || !editable || !lesson?.id) return;
 
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setAutoSaveState('saving');
     autoSaveTimerRef.current = setTimeout(async () => {
       try {
-        await onSave(meta, exercises, false);
+        await persistPrimeState(meta, exercises, false);
+        hasEditedRef.current = false;
         setAutoSaveState('saved');
       } catch (e) {
         console.warn('[DEVOIR PRIME] Auto-save warning:', e?.message || e);
         setAutoSaveState('idle');
       }
-    }, 1200);
+    }, 550);
 
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
   }, [meta, exercises]);
+
+  // Flush any pending line/content edits if the user closes/navigates away before debounce completes
+  useEffect(() => {
+    const flushIfDirty = () => {
+      if (hasEditedRef.current && editable && lesson?.id) {
+        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+        const snap = latestStateRef.current;
+        hasEditedRef.current = false;
+        persistPrimeState(snap.meta, snap.exercises, false).catch(() => {});
+      }
+    };
+    window.addEventListener('beforeunload', flushIfDirty);
+    return () => {
+      window.removeEventListener('beforeunload', flushIfDirty);
+      flushIfDirty();
+    };
+  }, [editable, lesson?.id]);
 
   // Generate QR codes for every question asynchronously
   useEffect(() => {
@@ -558,10 +653,12 @@ export default function DevoirPrimeTemplate({
       });
       const res = results[0];
       if (res) {
-        const computedStepLines = (res.layout === 'two_columns'
-          ? Math.max((res.leftSteps || []).length, (res.rightSteps || []).length) + 4
-          : (res.steps || []).length + (res.finalBox ? 2 : 0)) + (res.graph ? 8 : 0);
-        updateQuestion(eIdx, qIdx, {
+        const estimatedSolLines = estimateSolutionLineCount(res);
+        const targetLines = Math.min(
+          MAX_DP_LINES,
+          Math.max(Number(q.linesCount) || 4, Number(res.recommendedLines) || 5, estimatedSolLines)
+        );
+        const qPatch = {
           layout: res.layout || 'single',
           steps: res.steps || [],
           finalBox: res.finalBox || '',
@@ -572,9 +669,30 @@ export default function DevoirPrimeTemplate({
           rightSteps: res.rightSteps || [],
           rightConclusion: res.rightConclusion || '',
           graph: res.graph || null,
-          linesCount: Math.min(24, Math.max(q.linesCount || 4, res.recommendedLines || 5, computedStepLines)),
+          linesCount: targetLines,
+          _linesManuallySet: false,
+        };
+        const nextExercises = exercises.map((itemEx, ei) => {
+          if (ei !== eIdx) return itemEx;
+          return {
+            ...itemEx,
+            questions: (itemEx.questions || []).map((itemQ, qi) => (qi === qIdx ? { ...itemQ, ...qPatch } : itemQ)),
+          };
         });
+        hasEditedRef.current = false;
+        setExercises(nextExercises);
         setShowSolutions(true);
+
+        if (editable && lesson?.id) {
+          setAutoSaveState('saving');
+          try {
+            await persistPrimeState(meta, nextExercises, false);
+            setAutoSaveState('saved');
+          } catch (saveErr) {
+            console.warn('[DEVOIR PRIME] Post-single-solve save warning:', saveErr);
+            setAutoSaveState('idle');
+          }
+        }
       }
     } catch (err) {
       setErrorMsg(err.message || 'Erreur lors de la résolution IA.');
@@ -607,9 +725,7 @@ export default function DevoirPrimeTemplate({
               if (q.isStem) return q;
               const r = byId.get(q.id) || results[nonStemIdx++];
               if (!r) return q;
-              const computedStepLines = (r.layout === 'two_columns'
-                ? Math.max((r.leftSteps || []).length, (r.rightSteps || []).length) + 4
-                : (r.steps || []).length + (r.finalBox ? 2 : 0)) + (r.graph ? 8 : 0);
+              const estimatedSolLines = estimateSolutionLineCount(r);
               return {
                 ...q,
                 layout: r.layout || 'single',
@@ -622,7 +738,8 @@ export default function DevoirPrimeTemplate({
                 rightSteps: r.rightSteps || [],
                 rightConclusion: r.rightConclusion || '',
                 graph: r.graph || null,
-                linesCount: Math.min(24, Math.max(q.linesCount || 4, r.recommendedLines || 5, computedStepLines)),
+                linesCount: Math.min(MAX_DP_LINES, Math.max(Number(q.linesCount) || 4, Number(r.recommendedLines) || 5, estimatedSolLines)),
+                _linesManuallySet: false,
               };
             }),
           };
@@ -632,14 +749,16 @@ export default function DevoirPrimeTemplate({
       }
       setShowSolutions(true);
       setSolvingStatus('');
-      // Immediately persist all generated concise solutions to MySQL
-      if (editable && typeof onSave === 'function') {
+      // Immediately persist all generated concise solutions & expanded lines to MySQL
+      if (editable && lesson?.id) {
         setAutoSaveState('saving');
         try {
-          await onSave(meta, updated, false);
+          await persistPrimeState(meta, updated, false);
+          hasEditedRef.current = false;
           setAutoSaveState('saved');
         } catch (saveErr) {
           console.warn('[DEVOIR PRIME] Immediate post-solve save warning:', saveErr);
+          setAutoSaveState('idle');
         }
       }
     } catch (err) {
@@ -658,12 +777,27 @@ export default function DevoirPrimeTemplate({
     });
   };
 
+  const adjustAllLinesCount = (delta) => {
+    hasEditedRef.current = true;
+    setExercises(prev => prev.map(ex => ({
+      ...ex,
+      questions: (ex.questions || []).map(q => {
+        if (q.isStem) return q;
+        const curr = Number(q.linesCount) || 5;
+        const next = Math.max(MIN_DP_LINES, Math.min(MAX_DP_LINES, curr + delta));
+        return { ...q, linesCount: next, _linesManuallySet: true };
+      }),
+    })));
+  };
+
   const handleSaveClick = async (convertToPrime = false) => {
-    if (typeof onSave !== 'function') return;
+    if (!lesson?.id) return;
     setSaving(true);
     setErrorMsg('');
     try {
-      await onSave(meta, exercises, convertToPrime);
+      await persistPrimeState(meta, exercises, convertToPrime);
+      hasEditedRef.current = false;
+      setAutoSaveState('saved');
       setSaveToast(convertToPrime ? '✅ Converti et enregistré en mode DEVOIR PRIME avec succès !' : '✅ Modifications DEVOIR PRIME enregistrées avec succès !');
       setTimeout(() => setSaveToast(''), 3500);
     } catch (err) {
@@ -766,6 +900,28 @@ export default function DevoirPrimeTemplate({
               {showSolutions ? <><Eye size={15} /> Corrigés visibles</> : <><EyeOff size={15} /> Copie élève (pointillés)</>}
             </button>
 
+            {editable && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', background: 'rgba(255,255,255,0.08)', padding: '0.22rem 0.45rem', borderRadius: '9px', border: '1px solid rgba(255,255,255,0.18)' }} dir="rtl">
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#e2e8f0' }}>📏 الأسطر:</span>
+                <button
+                  type="button"
+                  onClick={() => adjustAllLinesCount(1)}
+                  style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                  title="إضافة سطر في جميع الأسئلة وحفظه تلقائياً"
+                >
+                  + سطر للكل
+                </button>
+                <button
+                  type="button"
+                  onClick={() => adjustAllLinesCount(-1)}
+                  style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                  title="إنقاص سطر في جميع الأسئلة وحفظه تلقائياً"
+                >
+                  − سطر للكل
+                </button>
+              </div>
+            )}
+
             {/* Print Student Copy (Dotted lines ONLY) */}
             <button
               type="button"
@@ -854,7 +1010,7 @@ export default function DevoirPrimeTemplate({
                   <Settings size={15} /> Paramètres d&apos;en-tête
                 </button>
 
-                {typeof onSave === 'function' && (
+                {Boolean(lesson?.id) && (
                   <button
                     type="button"
                     disabled={saving}
@@ -1663,7 +1819,7 @@ export default function DevoirPrimeTemplate({
                             <span style={{ color: '#475569', fontWeight: 700 }}>Lignes pointillées :</span>
                             <button
                               type="button"
-                              onClick={() => updateQuestion(eIdx, qIdx, { linesCount: Math.max(3, linesCount - 1) })}
+                              onClick={() => updateQuestion(eIdx, qIdx, { linesCount: Math.max(MIN_DP_LINES, linesCount - 1), _linesManuallySet: true })}
                               style={{ width: '22px', height: '22px', borderRadius: '5px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                               <Minus size={12} />
@@ -1671,7 +1827,7 @@ export default function DevoirPrimeTemplate({
                             <strong style={{ minWidth: '18px', textAlign: 'center', color: '#0f172a' }}>{linesCount}</strong>
                             <button
                               type="button"
-                              onClick={() => updateQuestion(eIdx, qIdx, { linesCount: Math.min(24, linesCount + 1) })}
+                              onClick={() => updateQuestion(eIdx, qIdx, { linesCount: Math.min(MAX_DP_LINES, linesCount + 1), _linesManuallySet: true })}
                               style={{ width: '22px', height: '22px', borderRadius: '5px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                               <Plus size={12} />

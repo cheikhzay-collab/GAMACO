@@ -4,7 +4,7 @@
 // Adopte la démarche méthodologique rigoureuse d'un Inspecteur Pédagogique National ou Professeur Agrégé
 
 import { normalizeLevel, getLevelDisplayName } from './levelHelpers';
-import { ensureMathDelimiters } from './devoirPrimeHelpers';
+import { ensureMathDelimiters, estimateSolutionLineCount, MAX_DP_LINES } from './devoirPrimeHelpers.js';
 import { normalizeGraphSpec } from './mathGraphPlotter';
 
 /**
@@ -1074,18 +1074,25 @@ Format JSON EXACT attendu (tableau d'objets) :
     throw new Error("Le format de réponse de l'IA n'a pas pu être structuré par question. Veuillez réessayer.");
   }
 
-  return parsed.map((item, idx) => ({
-    id: item.id || questionsToSolve[idx]?.id,
-    layout: item.layout === 'two_columns' ? 'two_columns' : 'single',
-    steps: Array.isArray(item.steps) ? item.steps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-    finalBox: ensureMathDelimiters(String(item.finalBox || item.final_box || '')),
-    leftTitle: ensureMathDelimiters(String(item.leftTitle || '')),
-    leftSteps: Array.isArray(item.leftSteps) ? item.leftSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-    leftConclusion: ensureMathDelimiters(String(item.leftConclusion || '')),
-    rightTitle: ensureMathDelimiters(String(item.rightTitle || '')),
-    rightSteps: Array.isArray(item.rightSteps) ? item.rightSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-    rightConclusion: ensureMathDelimiters(String(item.rightConclusion || '')),
-    graph: normalizeGraphSpec(item.graph),
-    recommendedLines: Math.max(4, Math.min(24, Number(item.recommendedLines || item.recommended_lines) || questionsToSolve[idx]?.linesCount || 6)),
-  }));
+  return parsed.map((item, idx) => {
+    const mapped = {
+      id: item.id || questionsToSolve[idx]?.id,
+      layout: item.layout === 'two_columns' ? 'two_columns' : 'single',
+      steps: Array.isArray(item.steps) ? item.steps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      finalBox: ensureMathDelimiters(String(item.finalBox || item.final_box || '')),
+      leftTitle: ensureMathDelimiters(String(item.leftTitle || '')),
+      leftSteps: Array.isArray(item.leftSteps) ? item.leftSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      leftConclusion: ensureMathDelimiters(String(item.leftConclusion || '')),
+      rightTitle: ensureMathDelimiters(String(item.rightTitle || '')),
+      rightSteps: Array.isArray(item.rightSteps) ? item.rightSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      rightConclusion: ensureMathDelimiters(String(item.rightConclusion || '')),
+      graph: normalizeGraphSpec(item.graph),
+    };
+    const estSolLines = estimateSolutionLineCount(mapped);
+    const aiRec = Number(item.recommendedLines || item.recommended_lines) || 0;
+    return {
+      ...mapped,
+      recommendedLines: Math.max(4, Math.min(MAX_DP_LINES, Math.max(aiRec, estSolLines) || questionsToSolve[idx]?.linesCount || 6)),
+    };
+  });
 }

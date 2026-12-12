@@ -2969,10 +2969,81 @@ export const handleApiRequest = async (req, res, next) => {
         const lessonId = lessonIdParam || body.lesson_id || body.lessonId;
         if (!lessonId) return sendJSON(res, 400, { error: 'lesson_id is required' });
         const dpId = body.id || `dp-${lessonId}`;
-        const meta = body.meta || body.devoir_prime_meta || {};
-        const exercises = Array.isArray(body.exercises) ? body.exercises : (Array.isArray(body.devoir_prime_exercises) ? body.devoir_prime_exercises : []);
-        const totalPoints = parseFloat(body.total_points || body.totalPoints) || 20;
         const now = new Date().toISOString();
+
+        const isLinePatchOnly = Array.isArray(body.lineUpdates) && (!Array.isArray(body.exercises) || body.exercises.length === 0);
+        let meta = body.meta || body.devoir_prime_meta || {};
+        let exercises = Array.isArray(body.exercises) ? body.exercises : (Array.isArray(body.devoir_prime_exercises) ? body.devoir_prime_exercises : []);
+        let totalPoints = parseFloat(body.total_points || body.totalPoints) || 20;
+
+        if (isLinePatchOnly) {
+          let existingMeta = null;
+          let existingExercises = null;
+          let existingTotalPts = null;
+
+          if (isMySqlActive) {
+            const [dpRows] = await dbPool.query('SELECT meta_json, exercises_json, total_points FROM tbl_devoir_prime WHERE lesson_id = ? OR id = ? ORDER BY updated_at DESC LIMIT 1', [lessonId, dpId]);
+            if (dpRows.length > 0) {
+              existingMeta = safeJsonParse(dpRows[0].meta_json, {});
+              existingExercises = safeJsonParse(dpRows[0].exercises_json, null);
+              existingTotalPts = parseFloat(dpRows[0].total_points) || 20;
+            }
+            if (!Array.isArray(existingExercises) || existingExercises.length === 0) {
+              const [lRows] = await dbPool.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
+              if (lRows.length > 0) {
+                const lObj = safeJsonParse(lRows[0].data, {});
+                existingMeta = lObj?.content?.devoir_prime_meta || existingMeta || {};
+                existingExercises = lObj?.content?.devoir_prime_exercises || null;
+                existingTotalPts = parseFloat(lObj?.content?.total_points) || existingTotalPts || 20;
+              }
+            }
+          } else {
+            const dpList = readDataFile('devoir_prime.json', []);
+            const foundDp = dpList.find(d => d.lesson_id === lessonId || d.id === dpId);
+            if (foundDp && Array.isArray(foundDp.exercises) && foundDp.exercises.length > 0) {
+              existingMeta = foundDp.meta || {};
+              existingExercises = foundDp.exercises;
+              existingTotalPts = parseFloat(foundDp.total_points) || 20;
+            } else {
+              const lessons = readDataFile('lessons.json', []);
+              const foundLesson = lessons.find(l => l.id === lessonId);
+              if (foundLesson?.content?.devoir_prime_exercises?.length > 0) {
+                existingMeta = foundLesson.content.devoir_prime_meta || {};
+                existingExercises = foundLesson.content.devoir_prime_exercises;
+                existingTotalPts = parseFloat(foundLesson.content.total_points) || 20;
+              }
+            }
+          }
+
+          if (!Array.isArray(existingExercises) || existingExercises.length === 0) {
+            return sendJSON(res, 404, { error: 'NO_DP_EXERCISES' });
+          }
+
+          exercises = existingExercises.map(ex => ({
+            ...ex,
+            questions: Array.isArray(ex.questions) ? ex.questions.map(q => ({ ...q })) : [],
+          }));
+          meta = (existingMeta && Object.keys(existingMeta).length > 0) ? existingMeta : meta;
+          totalPoints = existingTotalPts || totalPoints;
+
+          for (const upd of body.lineUpdates) {
+            if (!upd) continue;
+            const eIdx = Number(upd.eIdx);
+            const qIdx = Number(upd.qIdx);
+            const targetLines = Math.max(2, Math.min(36, Number(upd.linesCount) || 5));
+            const ex = Number.isInteger(eIdx) && exercises[eIdx] ? exercises[eIdx] : null;
+            if (!ex || !Array.isArray(ex.questions)) continue;
+
+            let targetQ = (upd.qId && ex.questions.find(q => String(q.id) === String(upd.qId))) || null;
+            if (!targetQ && Number.isInteger(qIdx) && ex.questions[qIdx]) {
+              targetQ = ex.questions[qIdx];
+            }
+            if (targetQ && !targetQ.isStem) {
+              targetQ.linesCount = targetLines;
+              targetQ._linesManuallySet = true;
+            }
+          }
+        }
 
         if (isMySqlActive) {
           await dbPool.query(
@@ -2993,20 +3064,22 @@ export const handleApiRequest = async (req, res, next) => {
             ]
           );
 
-          // Mirror every question solution into tbl_solutions
-          for (const ex of exercises) {
-            for (const q of (ex.questions || [])) {
-              if (!q || q.isStem) continue;
-              const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
-              if (hasSol) {
-                const solId = `dp-sol-${lessonId}-${q.id}`.slice(0, 128);
-                const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
-                await dbPool.query(
-                  `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
-                   VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
-                   ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
-                  [solId, lessonId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
-                ).catch(() => { });
+          if (!isLinePatchOnly) {
+            // Mirror every question solution into tbl_solutions
+            for (const ex of exercises) {
+              for (const q of (ex.questions || [])) {
+                if (!q || q.isStem) continue;
+                const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
+                if (hasSol) {
+                  const solId = `dp-sol-${lessonId}-${q.id}`.slice(0, 128);
+                  const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
+                  await dbPool.query(
+                    `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
+                     VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
+                     ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
+                    [solId, lessonId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
+                  ).catch(() => { });
+                }
               }
             }
           }
@@ -3025,7 +3098,9 @@ export const handleApiRequest = async (req, res, next) => {
             const [lRows] = await dbPool.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
             if (lRows.length > 0) {
               const lObj = safeJsonParse(lRows[0].data, {});
-              lObj.title = meta.title || lObj.title;
+              if (!isLinePatchOnly && meta.title) {
+                lObj.title = meta.title;
+              }
               lObj.content = { ...(lObj.content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints };
               lObj.updatedAt = now;
               await dbPool.query(
@@ -3040,7 +3115,7 @@ export const handleApiRequest = async (req, res, next) => {
         if (lIdx > -1) {
           lessons[lIdx] = {
             ...lessons[lIdx],
-            title: meta.title || lessons[lIdx].title,
+            title: (!isLinePatchOnly && meta.title) ? meta.title : lessons[lIdx].title,
             updatedAt: now,
             content: { ...(lessons[lIdx].content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints },
           };
@@ -3048,7 +3123,7 @@ export const handleApiRequest = async (req, res, next) => {
         }
         invalidateApiCache('lessons');
 
-        return sendJSON(res, 200, { success: true, id: dpId, lesson_id: lessonId, updated_at: now });
+        return sendJSON(res, 200, { success: true, id: dpId, lesson_id: lessonId, exercises, updated_at: now });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
       }

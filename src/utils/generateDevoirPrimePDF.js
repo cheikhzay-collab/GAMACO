@@ -18,7 +18,13 @@ import {
   isArabicPrimeText,
   formatDisplayPoints,
   sanitizePrimeQuestionNumber,
+  MIN_DP_LINES,
+  MAX_DP_LINES,
+  hasSolutionContent,
+  estimateSolutionLineCount,
+  parseNumericPoints,
 } from './devoirPrimeHelpers.js';
+import { getDevoirPrimeSheet } from '../services/solutionService.js';
 import {
   buildFigureMapFromList,
   getSectionImageEntries,
@@ -228,7 +234,7 @@ function buildRunningHeaderTemplateHtml(meta) {
  * Renders the dotted lines backdrop for a given number of lines.
  */
 function buildDottedLinesHtml(linesCount) {
-  const count = Math.max(1, Math.min(24, Number(linesCount) || 5));
+  const count = Math.max(MIN_DP_LINES, Math.min(MAX_DP_LINES, Number(linesCount) || 5));
   let html = '<div class="dp-dotted-lines-bg">';
   for (let i = 0; i < count; i++) {
     html += '<div class="dp-dotted-line"></div>';
@@ -900,7 +906,12 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
       const qrDataUrl = qrMap[`${eIdx}_${qIdx}`] || '';
       const solHtml = buildSolutionOverlayHtml(q, meta.solutionStyle, figMap, isArabicQ);
       if (solHtml) hasQuestionSolution = true;
-      const initialLines = Math.max(1, Math.min(24, Number(q.linesCount) || 5));
+      const solNeeded = hasSolutionContent(q) ? estimateSolutionLineCount(q) : 0;
+      const baseLines = Number(q.linesCount) || 5;
+      const initialLines = Math.max(
+        MIN_DP_LINES,
+        Math.min(MAX_DP_LINES, q._linesManuallySet ? baseLines : Math.max(baseLines, solNeeded))
+      );
       const dottedHtml = buildDottedLinesHtml(initialLines);
       const minHeightPx = initialLines * 29 + 14;
       const qNum = sanitizePrimeQuestionNumber(q, qIdx);
@@ -924,7 +935,7 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
                 ${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR" />` : '<span class="dp-qr-fallback">QR</span>'}
               </div>` : ''}
           </div>
-          <div class="dp-answer-zone" data-lines="${initialLines}" style="min-height: ${minHeightPx}px;">
+          <div class="dp-answer-zone" data-ex-idx="${eIdx}" data-q-idx="${qIdx}" data-q-id="${escapeHtml(q.id || '')}" data-lines="${initialLines}" style="min-height: ${minHeightPx}px;">
             ${dottedHtml}
             ${solHtml}
             <div class="dp-line-controls no-print" title="Modifier le nombre de lignes d'écriture pour cette question (masqué à l'impression)">
@@ -1030,6 +1041,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
   const fontOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   const {
     meta,
+    exercises,
     initialShowSolutions,
     isArabicDoc,
     coverHeaderHtml,
@@ -1039,6 +1051,17 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
     dpTitleCorrige,
   } = await buildDevoirPrimeBookEntry(lesson, options);
   const initialDocTitle = initialShowSolutions ? dpTitleCorrige : dpTitleStudent;
+  const persistTotalPoints = (exercises || []).reduce((acc, ex) => {
+    const qSum = (ex.questions || []).filter(q => !q.isStem).reduce((s, q) => s + parseNumericPoints(q.points), 0);
+    return acc + (qSum > 0 ? qSum : parseNumericPoints(ex.points));
+  }, 0) || 20;
+  const persistPayloadJson = JSON.stringify({
+    lessonId: lesson?.id || '',
+    apiOrigin: fontOrigin,
+    meta,
+    exercises,
+    totalPoints: Number(persistTotalPoints.toFixed(2)),
+  }).replace(/<\/script>/gi, '<\\/script>');
 
   return `<!DOCTYPE html>
 <html lang="${isArabicDoc ? 'ar' : 'fr'}" dir="ltr">
@@ -1272,6 +1295,19 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       transition: background 0.14s ease;
     }
     .dp-toolbar-lines-btn:hover { background: rgba(56, 189, 248, 0.35); }
+    .dp-save-status {
+      font-family: 'Tajawal', sans-serif;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+      transition: all 0.2s ease;
+    }
+    .dp-save-status.saving { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .dp-save-status.saved { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .dp-save-status.warn { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
 
     @media print {
       body { background: #fff !important; }
@@ -1297,6 +1333,7 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
         <span>📏 الأسطر:</span>
         <button type="button" class="dp-toolbar-lines-btn" onclick="adjustAllLines(1)">+ سطر للكل</button>
         <button type="button" class="dp-toolbar-lines-btn" onclick="adjustAllLines(-1)">− سطر للكل</button>
+        <span id="dp-save-status" class="dp-save-status" style="display:none;"></span>
       </div>
       <button type="button" id="btn-mode-student" class="dp-btn ${!initialShowSolutions ? 'dp-btn-active' : ''}" onclick="setSolutionsMode(false)">
         📝 نسخة التلميذ (نقط فقط - بدون حل)
@@ -1442,9 +1479,134 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
       });
     }
 
+    var _dpMinLines = ${MIN_DP_LINES};
+    var _dpMaxLines = ${MAX_DP_LINES};
+    var _dpCtx = ${persistPayloadJson};
+    var _dpPendingUpdates = {};
+    var _dpSaveTimer = null;
+
+    function setDpSaveBadge(state, text) {
+      var el = document.getElementById('dp-save-status');
+      if (!el) return;
+      el.style.display = text ? 'inline-block' : 'none';
+      el.className = 'dp-save-status' + (state ? ' ' + state : '');
+      el.textContent = text || '';
+    }
+
+    function updateLocalCacheAndOpener() {
+      if (!_dpCtx || !_dpCtx.lessonId) return;
+      try {
+        var key = 'gamaco_devoir_prime_cache_v1';
+        var raw = localStorage.getItem(key);
+        var cache = raw ? (JSON.parse(raw) || {}) : {};
+        cache[_dpCtx.lessonId] = {
+          id: 'dp-' + _dpCtx.lessonId,
+          lesson_id: _dpCtx.lessonId,
+          title: (_dpCtx.meta && _dpCtx.meta.title) || '',
+          level: (_dpCtx.meta && _dpCtx.meta.level) || '',
+          meta: _dpCtx.meta || {},
+          exercises: _dpCtx.exercises || [],
+          total_points: _dpCtx.totalPoints || 20,
+          updated_at: new Date().toISOString(),
+        };
+        localStorage.setItem(key, JSON.stringify(cache));
+      } catch (_) {}
+
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({
+            type: 'DEVOIR_PRIME_SYNC',
+            lessonId: _dpCtx.lessonId,
+            meta: _dpCtx.meta,
+            exercises: _dpCtx.exercises,
+            totalPoints: _dpCtx.totalPoints,
+          }, _dpCtx.apiOrigin || '*');
+        }
+      } catch (_) {}
+    }
+
+    function flushLinePersistence(useKeepalive) {
+      if (_dpSaveTimer) {
+        clearTimeout(_dpSaveTimer);
+        _dpSaveTimer = null;
+      }
+      var keys = Object.keys(_dpPendingUpdates);
+      if (keys.length === 0 || !_dpCtx || !_dpCtx.lessonId) return Promise.resolve();
+
+      var updates = keys.map(function(k) { return _dpPendingUpdates[k]; });
+      _dpPendingUpdates = {};
+      updateLocalCacheAndOpener();
+
+      var origin = _dpCtx.apiOrigin || (window.location.origin && window.location.origin.indexOf('http') === 0 ? window.location.origin : '');
+      if (!origin) {
+        setDpSaveBadge('saved', '💾 محفوظ محلياً');
+        return Promise.resolve();
+      }
+
+      var token = '';
+      try {
+        token = localStorage.getItem('auth_token') || localStorage.getItem('gamaco_auth_token') || '';
+      } catch (_) {}
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+
+      var endpoint = origin + '/api/devoir-prime/' + encodeURIComponent(_dpCtx.lessonId);
+      setDpSaveBadge('saving', '⏳ جاري الحفظ...');
+
+      return fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        headers: headers,
+        keepalive: Boolean(useKeepalive),
+        body: JSON.stringify({
+          lineUpdates: updates,
+          meta: _dpCtx.meta,
+          total_points: _dpCtx.totalPoints,
+        }),
+      }).then(function(res) {
+        if (res.status === 404 && !useKeepalive) {
+          // Brand-new sheet not yet created in tbl_devoir_prime: initialize full record cleanly
+          return fetch(endpoint, {
+            method: 'POST',
+            credentials: 'include',
+            headers: headers,
+            body: JSON.stringify({
+              id: 'dp-' + _dpCtx.lessonId,
+              lesson_id: _dpCtx.lessonId,
+              title: (_dpCtx.meta && _dpCtx.meta.title) || '',
+              level: (_dpCtx.meta && _dpCtx.meta.level) || '',
+              meta: _dpCtx.meta || {},
+              exercises: _dpCtx.exercises || [],
+              total_points: _dpCtx.totalPoints || 20,
+            }),
+          });
+        }
+        return res;
+      }).then(function(res) {
+        if (res && res.ok) {
+          setDpSaveBadge('saved', '✅ تم الحفظ في القاعدة');
+        } else if (res && (res.status === 401 || res.status === 403)) {
+          setDpSaveBadge('warn', '⚠️ سجل الدخول كأستاذ للحفظ في القاعدة');
+        } else {
+          setDpSaveBadge('warn', '⚠️ تعذر المزامنة (محفوظ محلياً)');
+        }
+      }).catch(function() {
+        setDpSaveBadge('warn', '⚠️ محفوظ محلياً فقط');
+      });
+    }
+
+    function scheduleLinePersistence() {
+      if (!_dpCtx || !_dpCtx.lessonId) return;
+      setDpSaveBadge('saving', '⏳ جاري الحفظ...');
+      if (_dpSaveTimer) clearTimeout(_dpSaveTimer);
+      _dpSaveTimer = setTimeout(function() {
+        flushLinePersistence(false);
+      }, 380);
+    }
+
     function applyLinesToZone(zone, nextCount) {
       if (!zone) return;
-      var clamped = Math.max(1, Math.min(24, Number(nextCount) || 5));
+      var clamped = Math.max(_dpMinLines, Math.min(_dpMaxLines, Number(nextCount) || 5));
       zone.setAttribute('data-lines', String(clamped));
       zone.style.minHeight = (clamped * 29 + 14) + 'px';
 
@@ -1459,30 +1621,58 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
 
       var numEl = zone.querySelector('.dp-lc-num');
       if (numEl) numEl.textContent = String(clamped);
+
+      var exIdx = parseInt(zone.getAttribute('data-ex-idx') || '-1', 10);
+      var qIdx = parseInt(zone.getAttribute('data-q-idx') || '-1', 10);
+      var qId = zone.getAttribute('data-q-id') || '';
+      if (!isNaN(exIdx) && exIdx >= 0 && !isNaN(qIdx) && qIdx >= 0 && _dpCtx && Array.isArray(_dpCtx.exercises)) {
+        var ex = _dpCtx.exercises[exIdx];
+        if (ex && Array.isArray(ex.questions) && ex.questions[qIdx]) {
+          ex.questions[qIdx].linesCount = clamped;
+          ex.questions[qIdx]._linesManuallySet = true;
+        }
+        _dpPendingUpdates[exIdx + '_' + qIdx] = { eIdx: exIdx, qIdx: qIdx, qId: qId, linesCount: clamped };
+      }
     }
 
     function adjustQuestionLines(btnEl, delta) {
       var zone = btnEl && btnEl.closest ? btnEl.closest('.dp-answer-zone') : null;
       if (!zone) return;
       var current = parseInt(zone.getAttribute('data-lines') || '5', 10);
-      var next = Math.max(1, Math.min(24, current + delta));
+      var next = Math.max(_dpMinLines, Math.min(_dpMaxLines, current + delta));
       if (next === current) return;
       var prevScrollY = window.scrollY;
       applyLinesToZone(zone, next);
       paginateDocument();
       window.scrollTo(0, prevScrollY);
+      scheduleLinePersistence();
     }
 
     function adjustAllLines(delta) {
       var prevScrollY = window.scrollY;
       var zones = document.querySelectorAll('.dp-answer-zone');
+      var changed = false;
       zones.forEach(function(zone) {
         var current = parseInt(zone.getAttribute('data-lines') || '5', 10);
-        applyLinesToZone(zone, current + delta);
+        var next = Math.max(_dpMinLines, Math.min(_dpMaxLines, current + delta));
+        if (next !== current) changed = true;
+        applyLinesToZone(zone, next);
       });
       paginateDocument();
       window.scrollTo(0, prevScrollY);
+      if (changed) scheduleLinePersistence();
     }
+
+    window.addEventListener('beforeunload', function() {
+      if (Object.keys(_dpPendingUpdates).length > 0) {
+        flushLinePersistence(true);
+      }
+    });
+    window.addEventListener('beforeprint', function() {
+      if (Object.keys(_dpPendingUpdates).length > 0) {
+        flushLinePersistence(false);
+      }
+    });
 
     var _dpTitleStudent = ${JSON.stringify(dpTitleStudent).replace(/<\/script>/gi, '<\\/script>')};
     var _dpTitleCorrige = ${JSON.stringify(dpTitleCorrige).replace(/<\/script>/gi, '<\\/script>')};
@@ -1517,10 +1707,30 @@ export async function generateDevoirPrimeHTML(lesson, options = {}) {
 }
 
 /**
- * Opens the DEVOIR PRIME A4 print preview window (student dotted-only copy OR concise solution copy).
+ * Opens the DEVOIR PRIME A4 print preview window (student dotted-only copy OR concise solution copy),
+ * hydrating the freshest saved sheet (linesCount + solutions) from MySQL when not overridden.
  */
 export async function openDevoirPrimePrintWindow(lesson, options = {}) {
-  const html = await generateDevoirPrimeHTML(lesson, options);
+  let finalOptions = options;
+  if (!options.exercisesOverride && lesson?.id) {
+    try {
+      const savedSheet = await getDevoirPrimeSheet(lesson.id);
+      if (savedSheet && Array.isArray(savedSheet.exercises) && savedSheet.exercises.length > 0) {
+        const savedTs = savedSheet.updated_at ? new Date(savedSheet.updated_at).getTime() : 0;
+        const lessonTs = new Date(lesson.updatedAt || lesson.updated_at || 0).getTime();
+        const hadNoSavedExs = !Array.isArray(lesson?.content?.devoir_prime_exercises) || lesson.content.devoir_prime_exercises.length === 0;
+        if (hadNoSavedExs || savedTs >= lessonTs) {
+          finalOptions = {
+            ...options,
+            metaOverride: options.metaOverride || savedSheet.meta || undefined,
+            exercisesOverride: savedSheet.exercises,
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  const html = await generateDevoirPrimeHTML(lesson, finalOptions);
   openHtmlPrintWindow(html, {
     features: 'width=1020,height=900',
     fallbackAlert: "Veuillez autoriser les fenêtres pop-up pour afficher l'aperçu d'impression DEVOIR PRIME.",

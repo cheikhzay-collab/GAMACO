@@ -6,7 +6,12 @@ import {
   SlidersHorizontal, ExternalLink, Edit, LayoutGrid, List, RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getAllLessons } from '../services/lessonService';
+import { getAllLessons, updateLesson } from '../services/lessonService';
+import { saveDevoirPrimeSheet } from '../services/solutionService';
+import {
+  buildPointsTableFromPrimeExercises,
+  calculateTotalPointsFromTable,
+} from '../utils/devoirPrimeHelpers';
 import {
   normalizeNationalExam,
   isNationalExamDocument,
@@ -98,6 +103,72 @@ export default function NationalExamsPage() {
     loadData();
     return () => { mounted = false; };
   }, []);
+
+  // Keep in-memory exam list & preview synchronized with live edits from DEVOIR PRIME print window
+  useEffect(() => {
+    const onMessage = (ev) => {
+      const msg = ev?.data;
+      if (!msg || msg.type !== 'DEVOIR_PRIME_SYNC' || !msg.lessonId || !Array.isArray(msg.exercises)) return;
+      const applyUpdate = (item) => {
+        if (!item || String(item.id) !== String(msg.lessonId)) return item;
+        return {
+          ...item,
+          content: {
+            ...(item.content || {}),
+            ...(msg.meta ? { devoir_prime_meta: msg.meta } : {}),
+            devoir_prime_exercises: msg.exercises,
+          },
+          devoir_prime_exercises: msg.exercises,
+        };
+      };
+      setExams(prev => prev.map(applyUpdate));
+      setPreviewExam(prev => (prev && String(prev.id) === String(msg.lessonId) ? applyUpdate(prev) : prev));
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const handleSaveNationalExamPrime = async (primeMeta, primeExercises) => {
+    if (!previewExam?.id) return;
+    const targetDocType = previewExam.docType || previewExam.content?.doc_type || 'national';
+    const primePointsTable = buildPointsTableFromPrimeExercises(primeExercises);
+    const primeTotalPts = calculateTotalPointsFromTable(primePointsTable) || 20;
+
+    const updatedContent = {
+      ...(previewExam.content || {}),
+      doc_type: targetDocType,
+      devoir_prime_meta: primeMeta,
+      devoir_prime_exercises: primeExercises,
+      points_table: primePointsTable,
+      total_points: primeTotalPts,
+    };
+
+    await Promise.all([
+      updateLesson(previewExam.id, {
+        title: previewExam.title,
+        docType: targetDocType,
+        content: updatedContent,
+      }),
+      saveDevoirPrimeSheet({
+        lessonId: previewExam.id,
+        meta: primeMeta,
+        exercises: primeExercises,
+        totalPoints: primeTotalPts,
+      }),
+    ]);
+
+    const applySaved = (item) => {
+      if (!item || String(item.id) !== String(previewExam.id)) return item;
+      return {
+        ...item,
+        docType: targetDocType,
+        content: updatedContent,
+        devoir_prime_exercises: primeExercises,
+      };
+    };
+    setPreviewExam(prev => applySaved(prev));
+    setExams(prev => prev.map(applySaved));
+  };
 
   // Available Years
   const availableYears = useMemo(() => {
@@ -1399,8 +1470,9 @@ export default function NationalExamsPage() {
               {previewTemplateMode === 'prime' ? (
                 <DevoirPrimeTemplate
                   lesson={previewExam}
-                  onSaveSuccess={() => {}}
-                  isArabicMode={false}
+                  editable={isAdmin}
+                  isConvertedPreview={true}
+                  onSave={isAdmin ? handleSaveNationalExamPrime : null}
                 />
               ) : (
                 <NationalExamTemplate

@@ -381,6 +381,123 @@ export function cleanPrimeText(str) {
     .trim();
 }
 
+export const MIN_DP_LINES = 2;
+export const MAX_DP_LINES = 36;
+
+/**
+ * Checks whether a question already contains a structured or text solution or graph.
+ */
+export function hasSolutionContent(q) {
+  if (!q || q.isStem) return false;
+  return Boolean(
+    (Array.isArray(q.steps) && q.steps.some(s => String(s || '').trim())) ||
+    (q.finalBox && String(q.finalBox).trim()) ||
+    (q.solution && String(q.solution).trim()) ||
+    (Array.isArray(q.leftSteps) && q.leftSteps.some(s => String(s || '').trim())) ||
+    (Array.isArray(q.rightSteps) && q.rightSteps.some(s => String(s || '').trim())) ||
+    (q.leftConclusion && String(q.leftConclusion).trim()) ||
+    (q.rightConclusion && String(q.rightConclusion).trim()) ||
+    q.graph
+  );
+}
+
+/**
+ * Computes visual dotted lines needed for a single solution line/expression,
+ * accounting for text wrapping, newlines, fractions, integrals, limits, and matrices/cases.
+ */
+function measureSolutionLineCost(line = '', isArabic = false, wrapWidth = null) {
+  const raw = String(line || '').trim();
+  if (!raw) return 0;
+
+  const subLines = raw.split('\n');
+  let total = 0;
+  const maxChars = wrapWidth || (isArabic ? 58 : 76);
+
+  for (const sub of subLines) {
+    const t = sub.trim();
+    if (!t) continue;
+    // Strip formatting/math wrappers to estimate real rendered character width
+    const visibleText = t
+      .replace(/\$\$/g, '')
+      .replace(/\$/g, '')
+      .replace(/\\(?:frac|dfrac|sqrt|mathbb|mathcal|text|left|right|vec|overrightarrow|overline)\b/g, ' ')
+      .replace(/[{}]/g, '')
+      .trim();
+
+    let rows = Math.max(1, Math.ceil(visibleText.length / maxChars));
+
+    // Multi-line LaTeX environments (cases, aligned, array, matrix)
+    const isMatrixEnv = /\\begin\{(?:cases|aligned|align\*?|array|pmatrix|bmatrix|matrix)\}/i.test(t);
+    if (isMatrixEnv) {
+      const rowBreaks = (t.match(/\\\\/g) || []).length;
+      rows = Math.max(rows, rowBreaks + 2);
+    }
+
+    // Tall display formulas / fractions / integrals / limits need vertical breathing room
+    const hasDisplay = t.includes('$$');
+    const tallOps = (t.match(/\\(?:frac|dfrac|int|sum|prod|lim)\b/g) || []).length;
+    if (hasDisplay && !isMatrixEnv) {
+      rows = Math.max(rows + 1, tallOps > 0 ? 2 : 1);
+    } else if (tallOps > 0 && !isMatrixEnv) {
+      rows += Math.min(2, tallOps);
+    }
+
+    total += rows;
+  }
+
+  return total;
+}
+
+/**
+ * Accurately estimates the number of 29px dotted lines needed to fit a question's full solution,
+ * including wrapped math steps, two-column splits, final boxed conclusion, and embedded SVG graphs.
+ */
+export function estimateSolutionLineCount(qOrRes = {}) {
+  if (!qOrRes || qOrRes.isStem) return 0;
+  const textSample = [
+    ...(qOrRes.steps || []),
+    qOrRes.finalBox || '',
+    ...(qOrRes.leftSteps || []),
+    ...(qOrRes.rightSteps || []),
+  ].join(' ');
+  const isArabic = /[\u0600-\u06FF]/.test(textSample);
+
+  let lines = 0;
+  const hasTwoCols = qOrRes.layout === 'two_columns' && (
+    (Array.isArray(qOrRes.leftSteps) && qOrRes.leftSteps.length > 0) ||
+    (Array.isArray(qOrRes.rightSteps) && qOrRes.rightSteps.length > 0)
+  );
+
+  if (hasTwoCols) {
+    const colWrap = isArabic ? 32 : 40;
+    const leftCost = (qOrRes.leftTitle ? 1 : 0)
+      + (qOrRes.leftSteps || []).reduce((s, st) => s + measureSolutionLineCost(st, isArabic, colWrap), 0)
+      + (qOrRes.leftConclusion ? measureSolutionLineCost(qOrRes.leftConclusion, isArabic, colWrap) + 1 : 0);
+    const rightCost = (qOrRes.rightTitle ? 1 : 0)
+      + (qOrRes.rightSteps || []).reduce((s, st) => s + measureSolutionLineCost(st, isArabic, colWrap), 0)
+      + (qOrRes.rightConclusion ? measureSolutionLineCost(qOrRes.rightConclusion, isArabic, colWrap) + 1 : 0);
+    lines = Math.max(leftCost, rightCost);
+  } else {
+    const stepsArr = Array.isArray(qOrRes.steps) && qOrRes.steps.length > 0
+      ? qOrRes.steps
+      : (qOrRes.solution ? String(qOrRes.solution).split('\n').filter(Boolean) : []);
+    lines += stepsArr.reduce((s, st) => s + measureSolutionLineCost(st, isArabic), 0);
+  }
+
+  if (qOrRes.finalBox && String(qOrRes.finalBox).trim()) {
+    lines += Math.max(2, measureSolutionLineCost(qOrRes.finalBox, isArabic) + 1);
+  }
+
+  if (qOrRes.graph) {
+    // SVG graph preview takes ~250-300px height (approx. 9 dotted lines)
+    lines += 9;
+  }
+
+  if (lines <= 0) return 0;
+  // +1 margin line so dotted borders never crowd the final box
+  return Math.max(4, Math.min(MAX_DP_LINES, lines + 1));
+}
+
 /**
  * Estimates an appropriate number of dotted writing lines for a question based on its points and text.
  */
@@ -605,6 +722,10 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
       const bodyWithoutPrefix = qMatch ? text.slice(qMatch[0].length).trim() : text;
       const resolvedPts = pts || '1 pt';
 
+      const qSteps = blk.solution ? blk.solution.split('\n').filter(Boolean) : [];
+      const basePtsLines = estimateDottedLines(resolvedPts, bodyWithoutPrefix || text);
+      const qSolLines = qSteps.length > 0 ? estimateSolutionLineCount({ steps: qSteps }) : 0;
+
       currentQ = {
         id: `dp-ex${exIdx + 1}-q${questions.length + 1}`,
         number: qNum,
@@ -612,9 +733,9 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
         points: resolvedPts,
         _hasExplicitPoints: Boolean(pts),
         isStem: false,
-        linesCount: estimateDottedLines(resolvedPts, bodyWithoutPrefix || text),
+        linesCount: Math.max(basePtsLines, qSolLines),
         layout: 'single', // 'single' | 'two_columns'
-        steps: blk.solution ? blk.solution.split('\n').filter(Boolean) : [],
+        steps: qSteps,
         finalBox: '',
         leftTitle: '',
         leftSteps: [],
@@ -674,15 +795,18 @@ function parseSectionIntoPrimeExercise(sec, exIdx) {
   if (questions.length === 0 && (preambleLines.length > 0 || rawContent)) {
     const fallbackText = preambleLines.filter(l => !l.startsWith('[IMAGE:')).join('\n') || rawContent;
     const pts = exPointsNum ? formatPointBadge(exPointsNum) : '2 pt';
+    const secSteps = sec.solution ? cleanPrimeText(sec.solution).split('\n').filter(Boolean) : [];
+    const basePtsLines = estimateDottedLines(pts, fallbackText);
+    const secSolLines = secSteps.length > 0 ? estimateSolutionLineCount({ steps: secSteps }) : 0;
     questions.push({
       id: `dp-ex${exIdx + 1}-q1`,
       number: '1.',
       text: fallbackText,
       points: pts,
       isStem: false,
-      linesCount: estimateDottedLines(pts, fallbackText),
+      linesCount: Math.max(basePtsLines, secSolLines),
       layout: 'single',
-      steps: sec.solution ? cleanPrimeText(sec.solution).split('\n').filter(Boolean) : [],
+      steps: secSteps,
       finalBox: '',
       leftTitle: '',
       leftSteps: [],
@@ -774,23 +898,59 @@ export function normalizeToDevoirPrimeExercises(lesson = {}) {
             const qImgs = normalizeImageList(q.image, q.images);
             const restoredText = restoreBoldMarkersFromSource(repairCorruptedLatex(q.text || ''), matchingSecSource);
             const isStem = Boolean(q.isStem);
+            const stepsArr = Array.isArray(q.steps)
+              ? q.steps.map(s => repairCorruptedLatex(String(s || '')))
+              : (q.solution ? repairCorruptedLatex(String(q.solution)).split('\n').filter(Boolean) : []);
+            const finalBoxClean = repairCorruptedLatex(q.finalBox || '');
+            const leftStepsArr = Array.isArray(q.leftSteps) ? q.leftSteps.map(s => repairCorruptedLatex(String(s || ''))) : [];
+            const rightStepsArr = Array.isArray(q.rightSteps) ? q.rightSteps.map(s => repairCorruptedLatex(String(s || ''))) : [];
+            const leftConcClean = repairCorruptedLatex(q.leftConclusion || '');
+            const rightConcClean = repairCorruptedLatex(q.rightConclusion || '');
+            const normGraph = normalizeGraphSpec(q.graph);
+            const solSpec = {
+              isStem,
+              layout: q.layout === 'two_columns' ? 'two_columns' : 'single',
+              steps: stepsArr,
+              finalBox: finalBoxClean,
+              leftTitle: q.leftTitle || '',
+              leftSteps: leftStepsArr,
+              leftConclusion: leftConcClean,
+              rightTitle: q.rightTitle || '',
+              rightSteps: rightStepsArr,
+              rightConclusion: rightConcClean,
+              graph: normGraph,
+            };
+            const isManualLines = Boolean(q._linesManuallySet);
+            const rawLines = Number(q.linesCount);
+            const baseEstimated = (Number.isFinite(rawLines) && rawLines > 0)
+              ? rawLines
+              : estimateDottedLines(q.points, restoredText);
+            const solNeeded = hasSolutionContent(solSpec) ? estimateSolutionLineCount(solSpec) : 0;
+            const resolvedLines = isStem
+              ? 0
+              : Math.max(
+                  MIN_DP_LINES,
+                  Math.min(MAX_DP_LINES, isManualLines ? baseEstimated : Math.max(baseEstimated, solNeeded))
+                );
+
             return {
               id: q.id || `dp-ex${eIdx + 1}-q${qIdx + 1}`,
               number: sanitizePrimeQuestionNumber({ ...q, isStem, text: restoredText }, qIdx),
               text: restoredText,
               isStem,
               points: isStem ? '' : (q.points || '1 pt'),
-              linesCount: isStem ? 0 : (Number(q.linesCount) || estimateDottedLines(q.points, q.text)),
+              linesCount: resolvedLines,
+              _linesManuallySet: isManualLines,
               layout: q.layout === 'two_columns' ? 'two_columns' : 'single',
-              steps: Array.isArray(q.steps) ? q.steps.map(s => repairCorruptedLatex(String(s || ''))) : (q.solution ? repairCorruptedLatex(String(q.solution)).split('\n').filter(Boolean) : []),
-              finalBox: repairCorruptedLatex(q.finalBox || ''),
+              steps: stepsArr,
+              finalBox: finalBoxClean,
               leftTitle: repairCorruptedLatex(q.leftTitle || ''),
-              leftSteps: Array.isArray(q.leftSteps) ? q.leftSteps.map(s => repairCorruptedLatex(String(s || ''))) : [],
-              leftConclusion: repairCorruptedLatex(q.leftConclusion || ''),
+              leftSteps: leftStepsArr,
+              leftConclusion: leftConcClean,
               rightTitle: repairCorruptedLatex(q.rightTitle || ''),
-              rightSteps: Array.isArray(q.rightSteps) ? q.rightSteps.map(s => repairCorruptedLatex(String(s || ''))) : [],
-              rightConclusion: repairCorruptedLatex(q.rightConclusion || ''),
-              graph: normalizeGraphSpec(q.graph),
+              rightSteps: rightStepsArr,
+              rightConclusion: rightConcClean,
+              graph: normGraph,
               qrUrl: q.qrUrl || '',
               image: qImgs[0]?.url || q.image || null,
               images: qImgs,

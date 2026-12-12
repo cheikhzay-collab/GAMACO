@@ -1053,6 +1053,29 @@ export default function LessonViewerPage() {
     if (id) fetchLesson();
   }, [id]);
 
+  // Keep LessonViewerPage state synchronized with live line edits from the DEVOIR PRIME print popup
+  useEffect(() => {
+    const onMessage = (ev) => {
+      const msg = ev?.data;
+      if (!msg || msg.type !== 'DEVOIR_PRIME_SYNC' || !id || String(msg.lessonId) !== String(id)) return;
+      if (!Array.isArray(msg.exercises)) return;
+      setLesson(prev => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          content: {
+            ...(prev.content || {}),
+            ...(msg.meta ? { devoir_prime_meta: msg.meta } : {}),
+            devoir_prime_exercises: msg.exercises,
+          },
+          devoir_prime_exercises: msg.exercises,
+        };
+      });
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [id]);
+
   const handleHeaderChange = (field, value) => {
     setLesson(prev => {
       if (!prev) return prev;

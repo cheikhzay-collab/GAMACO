@@ -2,9 +2,24 @@
 // Dedicated persistence layer for saving and hydrating exercise/question solutions
 // and DEVOIR PRIME edits directly into MySQL (`tbl_solutions` and `tbl_devoir_prime`).
 
+import { queryCache } from './queryCache.js';
+
 const API_BASE = '/api';
 const SOLUTIONS_LS_KEY = 'gamaco_solutions_cache_v1';
 const DP_LS_KEY = 'gamaco_devoir_prime_cache_v1';
+
+const getAuthHeaders = (extra = {}) => {
+  const headers = { ...extra };
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const token = localStorage.getItem('auth_token') || localStorage.getItem('gamaco_auth_token');
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  } catch {}
+  return headers;
+};
 
 const readMap = (key) => {
   if (typeof window === 'undefined' || !window.localStorage) return {};
@@ -55,7 +70,8 @@ export async function saveSolution({
   try {
     const res = await fetch(`${API_BASE}/solutions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     return { success: true, id, synced: res.ok };
@@ -71,7 +87,10 @@ export async function saveSolution({
 export async function getSolutionsByLesson(lessonId) {
   if (!lessonId) return [];
   try {
-    const res = await fetch(`${API_BASE}/solutions?lesson_id=${encodeURIComponent(lessonId)}`);
+    const res = await fetch(`${API_BASE}/solutions?lesson_id=${encodeURIComponent(lessonId)}`, {
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) return data;
@@ -110,10 +129,16 @@ export async function saveDevoirPrimeSheet({
   try {
     const res = await fetch(`${API_BASE}/devoir-prime/${encodeURIComponent(lessonId)}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
-    return { success: true, synced: res.ok };
+    if (res.ok) {
+      queryCache.invalidate(`lesson_detail_${lessonId}`);
+      queryCache.invalidate('lessons_all');
+      queryCache.invalidate('lessons_active');
+    }
+    return { success: true, synced: res.ok, status: res.status };
   } catch (err) {
     console.warn('[solutionService] /api/devoir-prime sync warning:', err?.message || err);
     return { success: true, synced: false };
@@ -126,10 +151,18 @@ export async function saveDevoirPrimeSheet({
 export async function getDevoirPrimeSheet(lessonId) {
   if (!lessonId) return null;
   try {
-    const res = await fetch(`${API_BASE}/devoir-prime/${encodeURIComponent(lessonId)}`);
+    const res = await fetch(`${API_BASE}/devoir-prime/${encodeURIComponent(lessonId)}`, {
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
     if (res.ok) {
       const data = await res.json();
-      if (data && (data.exercises || data.meta)) return data;
+      if (data && (data.exercises || data.meta)) {
+        const cache = readMap(DP_LS_KEY);
+        cache[lessonId] = data;
+        writeMap(DP_LS_KEY, cache);
+        return data;
+      }
     }
   } catch {}
   const cache = readMap(DP_LS_KEY);
