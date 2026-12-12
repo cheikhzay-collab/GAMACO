@@ -8,10 +8,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { getAllLessons, updateLesson } from '../services/lessonService';
 import { saveDevoirPrimeSheet } from '../services/solutionService';
-import {
-  buildPointsTableFromPrimeExercises,
-  calculateTotalPointsFromTable,
-} from '../utils/devoirPrimeHelpers';
+import { buildPointsTableFromPrimeExercises } from '../utils/devoirPrimeHelpers';
+import { calculateTotalPointsFromTable } from '../services/gradeService';
 import {
   normalizeNationalExam,
   isNationalExamDocument,
