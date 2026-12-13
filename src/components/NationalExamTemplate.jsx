@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { useAuth } from '../context/AuthContext';
 import { getGlobalPrimeSettings } from '../utils/devoirPrimeHelpers';
 import { renderWithMath } from '../utils/mathRenderer';
-import { parseNationalExamExercise, extractNationalExamMeta } from '../utils/nationalExamHelpers';
+import { parseNationalExamExercise, extractNationalExamMeta, collectSidePairedEndIndex } from '../utils/nationalExamHelpers';
 import {
   buildFigureMapFromList,
   splitTextByFigureTokens,
@@ -95,7 +95,7 @@ const renderNeSideRow = (sideFigs, mainContent, key) => {
       key={key}
       style={{
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         gap: '16px',
         margin: '6px 0 10px 0',
         width: '100%',
@@ -519,6 +519,21 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                       );
                     };
 
+                    const buildSidePairedMain = (firstIdx, sideFigs, firstTextOverride = null) => {
+                      const endIdx = collectSidePairedEndIndex(blocks, firstIdx, sideFigs, solutionMode);
+                      const nodes = [];
+                      for (let k = firstIdx; k <= endIdx; k++) {
+                        const sub = blocks[k];
+                        const txtOverride = k === firstIdx ? firstTextOverride : null;
+                        if (sub.kind === 'text') {
+                          nodes.push(renderTextDiv(txtOverride !== null ? txtOverride : sub.text, `txt-${k}`));
+                        } else if (sub.kind === 'question') {
+                          nodes.push(renderQuestionBox(sub, k, txtOverride));
+                        }
+                      }
+                      return { nodes, endIdx };
+                    };
+
                     for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
                       const blk = blocks[bIdx];
                       if (blk.kind === 'table') {
@@ -527,30 +542,14 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                       }
 
                       if (blk.kind === 'image') {
-                        // Pair side-positioned image strictly with its matching text intro lines OR that single question,
-                        // leaving all following question boxes full-width and undeformed.
+                        // Pair side-positioned image with its matching text / consecutive short questions,
+                        // stacking clean rectangular boxes aligned flush at the top beside the figure.
                         if (isSideFigurePosition(blk.position) && bIdx + 1 < blocks.length) {
                           const nextBlk = blocks[bIdx + 1];
-                          if (nextBlk.kind === 'text') {
-                            const textNodes = [renderTextDiv(nextBlk.text, `txt-${bIdx + 1}`)];
-                            let endIdx = bIdx + 1;
-                            while (
-                              endIdx + 1 < blocks.length &&
-                              blocks[endIdx + 1].kind === 'text' &&
-                              !hasFigureToken(blocks[endIdx + 1].text)
-                            ) {
-                              endIdx += 1;
-                              textNodes.push(renderTextDiv(blocks[endIdx].text, `txt-${endIdx}`));
-                            }
-                            renderedNodes.push(renderNeSideRow([blk], textNodes, `side-img-${eIdx}-${bIdx}`));
+                          if (nextBlk.kind === 'text' || nextBlk.kind === 'question') {
+                            const { nodes, endIdx } = buildSidePairedMain(bIdx + 1, [blk]);
+                            renderedNodes.push(renderNeSideRow([blk], nodes, `side-img-${eIdx}-${bIdx}`));
                             bIdx = endIdx;
-                            continue;
-                          }
-                          if (nextBlk.kind === 'question') {
-                            renderedNodes.push(
-                              renderNeSideRow([blk], renderQuestionBox(nextBlk, bIdx + 1), `side-imgq-${eIdx}-${bIdx}`)
-                            );
-                            bIdx += 1;
                             continue;
                           }
                         }
@@ -564,20 +563,11 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                           : null;
                         const blkSide = part ? [...part.sideRightFigs, ...part.sideLeftFigs] : [];
                         if (blkSide.length > 0) {
-                          const textNodes = [renderTextDiv(part.cleanedText, `txt-${bIdx}`)];
-                          let endIdx = bIdx;
-                          while (
-                            endIdx + 1 < blocks.length &&
-                            blocks[endIdx + 1].kind === 'text' &&
-                            !hasFigureToken(blocks[endIdx + 1].text)
-                          ) {
-                            endIdx += 1;
-                            textNodes.push(renderTextDiv(blocks[endIdx].text, `txt-${endIdx}`));
-                          }
+                          const { nodes, endIdx } = buildSidePairedMain(bIdx, blkSide, part.cleanedText);
                           renderedNodes.push(
                             <React.Fragment key={`txt-side-${eIdx}-${bIdx}`}>
                               {part.topFigs.map((f, i) => renderNeFigure(f, `blk-top-${eIdx}-${bIdx}-${i}`))}
-                              {renderNeSideRow(blkSide, textNodes, `blk-siderow-${eIdx}-${bIdx}`)}
+                              {renderNeSideRow(blkSide, nodes, `blk-siderow-${eIdx}-${bIdx}`)}
                             </React.Fragment>
                           );
                           bIdx = endIdx;
@@ -597,12 +587,14 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
                         : null;
                       const qSide = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
                       if (qSide.length > 0) {
+                        const { nodes, endIdx } = buildSidePairedMain(bIdx, qSide, qPart.cleanedText);
                         renderedNodes.push(
                           <React.Fragment key={`q-sidewrap-${eIdx}-${bIdx}`}>
                             {qPart.topFigs.map((f, i) => renderNeFigure(f, `q-top-${eIdx}-${bIdx}-${i}`))}
-                            {renderNeSideRow(qSide, renderQuestionBox(blk, bIdx, qPart.cleanedText), `q-siderow-${eIdx}-${bIdx}`)}
+                            {renderNeSideRow(qSide, nodes, `q-siderow-${eIdx}-${bIdx}`)}
                           </React.Fragment>
                         );
+                        bIdx = endIdx;
                         continue;
                       }
 

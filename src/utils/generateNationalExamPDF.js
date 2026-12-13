@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { parseNationalExamExercise, extractNationalExamMeta } from './nationalExamHelpers.js';
+import { parseNationalExamExercise, extractNationalExamMeta, collectSidePairedEndIndex } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import {
@@ -259,7 +259,7 @@ export const NE_SHARED_BOOK_CSS = `
     }
     .ne-side-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 16px;
       margin: 6px 0 10px 0;
       width: 100%;
@@ -605,6 +605,22 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
       `;
     };
 
+    const buildSidePairedMainHtml = (firstIdx, sideFigs, firstTextOverride = null) => {
+      const endIdx = collectSidePairedEndIndex(blocks, firstIdx, sideFigs, showSolutions);
+      const pieces = [];
+      for (let k = firstIdx; k <= endIdx; k++) {
+        const sub = blocks[k];
+        const txtOverride = k === firstIdx ? firstTextOverride : null;
+        if (sub.kind === 'text') {
+          const tVal = txtOverride !== null ? txtOverride : sub.text;
+          pieces.push(`<div class="ne-intro-p" dir="${isArabicStr(tVal) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(tVal, figMap, false)}</div>`);
+        } else if (sub.kind === 'question') {
+          pieces.push(renderNeQuestionBlockHtml(sub, k, false, txtOverride, false));
+        }
+      }
+      return { mainHtml: pieces.join('\n'), endIdx };
+    };
+
     for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
       const blk = blocks[bIdx];
       if (blk.kind === 'table') {
@@ -614,27 +630,10 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
       if (blk.kind === 'image') {
         if (isSideFigurePosition(blk.position) && bIdx + 1 < blocks.length) {
           const nextBlk = blocks[bIdx + 1];
-          if (nextBlk.kind === 'text') {
-            const textPieces = [
-              `<div class="ne-intro-p" dir="${isArabicStr(nextBlk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(nextBlk.text, figMap, false)}</div>`,
-            ];
-            let endIdx = bIdx + 1;
-            while (
-              endIdx + 1 < blocks.length &&
-              blocks[endIdx + 1].kind === 'text' &&
-              !hasFigureToken(blocks[endIdx + 1].text)
-            ) {
-              endIdx += 1;
-              const tBlk = blocks[endIdx];
-              textPieces.push(`<div class="ne-intro-p" dir="${isArabicStr(tBlk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(tBlk.text, figMap, false)}</div>`);
-            }
-            itemsHtml.push(renderNePdfSideRow([blk], textPieces.join('\n')));
+          if (nextBlk.kind === 'text' || nextBlk.kind === 'question') {
+            const { mainHtml, endIdx } = buildSidePairedMainHtml(bIdx + 1, [blk]);
+            itemsHtml.push(renderNePdfSideRow([blk], mainHtml));
             bIdx = endIdx;
-            continue;
-          }
-          if (nextBlk.kind === 'question') {
-            itemsHtml.push(renderNePdfSideRow([blk], renderNeQuestionBlockHtml(nextBlk, bIdx + 1, false, null, false)));
-            bIdx += 1;
             continue;
           }
         }
@@ -646,21 +645,9 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
         const blkSideFigs = part ? [...part.sideRightFigs, ...part.sideLeftFigs] : [];
         if (blkSideFigs.length > 0) {
           const topHtml = part.topFigs.map(f => `<div class="ne-flow-item">${renderNePdfFigure(f)}</div>`).join('');
-          const textPieces = [
-            `<div class="ne-intro-p" dir="${isArabicStr(part.cleanedText) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(part.cleanedText, figMap, false)}</div>`,
-          ];
-          let endIdx = bIdx;
-          while (
-            endIdx + 1 < blocks.length &&
-            blocks[endIdx + 1].kind === 'text' &&
-            !hasFigureToken(blocks[endIdx + 1].text)
-          ) {
-            endIdx += 1;
-            const tBlk = blocks[endIdx];
-            textPieces.push(`<div class="ne-intro-p" dir="${isArabicStr(tBlk.text) ? 'rtl' : 'ltr'}">${formatRichHtmlWithFigures(tBlk.text, figMap, false)}</div>`);
-          }
+          const { mainHtml, endIdx } = buildSidePairedMainHtml(bIdx, blkSideFigs, part.cleanedText);
           if (topHtml) itemsHtml.push(topHtml);
-          itemsHtml.push(renderNePdfSideRow(blkSideFigs, textPieces.join('\n')));
+          itemsHtml.push(renderNePdfSideRow(blkSideFigs, mainHtml));
           bIdx = endIdx;
           continue;
         }
@@ -672,8 +659,10 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
       const qSideFigs = qPart ? [...qPart.sideRightFigs, ...qPart.sideLeftFigs] : [];
       if (qSideFigs.length > 0) {
         const topHtml = qPart.topFigs.map(f => `<div class="ne-flow-item">${renderNePdfFigure(f)}</div>`).join('');
+        const { mainHtml, endIdx } = buildSidePairedMainHtml(bIdx, qSideFigs, qPart.cleanedText);
         if (topHtml) itemsHtml.push(topHtml);
-        itemsHtml.push(renderNePdfSideRow(qSideFigs, renderNeQuestionBlockHtml(blk, bIdx, false, qPart.cleanedText, false)));
+        itemsHtml.push(renderNePdfSideRow(qSideFigs, mainHtml));
+        bIdx = endIdx;
         continue;
       }
 
