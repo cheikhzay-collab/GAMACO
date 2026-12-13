@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Award, Search, Filter, BookOpen, Calendar, Eye, Printer,
   Layers, Sparkles, ArrowUpDown, X, BookOpenCheck,
-  SlidersHorizontal, ExternalLink, Edit, LayoutGrid, List, RotateCcw
+  SlidersHorizontal, ExternalLink, Edit, Trash2, LayoutGrid, List, RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getAllLessons, updateLesson } from '../services/lessonService';
+import { getAllLessons, updateLesson, deleteLesson } from '../services/lessonService';
 import { saveDevoirPrimeSheet } from '../services/solutionService';
 import { buildPointsTableFromPrimeExercises } from '../utils/devoirPrimeHelpers';
 import { calculateTotalPointsFromTable } from '../services/gradeService';
@@ -60,6 +60,10 @@ export default function NationalExamsPage() {
   const [previewExam, setPreviewExam] = useState(null);
   const [previewTemplateMode, setPreviewTemplateMode] = useState('official'); // official, prime
   const [previewShowSolutions, setPreviewShowSolutions] = useState(false);
+
+  // Delete Confirmation Modal
+  const [confirmDeleteExam, setConfirmDeleteExam] = useState(null);
+  const [deletingExam, setDeletingExam] = useState(false);
 
   // Book Printing Modal State
   const [showBookModal, setShowBookModal] = useState(false);
@@ -166,6 +170,25 @@ export default function NationalExamsPage() {
     };
     setPreviewExam(prev => applySaved(prev));
     setExams(prev => prev.map(applySaved));
+  };
+
+  const handleConfirmDeleteExam = async () => {
+    if (!confirmDeleteExam?.id || deletingExam) return;
+    const targetId = confirmDeleteExam.id;
+    try {
+      setDeletingExam(true);
+      await deleteLesson(targetId);
+      setExams(prev => prev.filter(item => String(item.id) !== String(targetId)));
+      if (previewExam && String(previewExam.id) === String(targetId)) {
+        setPreviewExam(null);
+      }
+      setConfirmDeleteExam(null);
+    } catch (err) {
+      console.error('Failed to delete national exam:', err);
+      alert(err?.message || "Impossible de supprimer cet examen national.");
+    } finally {
+      setDeletingExam(false);
+    }
   };
 
   // Available Years
@@ -856,15 +879,27 @@ export default function NationalExamsPage() {
                           <ExternalLink size={13} />
                         </button>
                         {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/admin/lessons/${exam.id}/edit`)}
-                            className="btn-outline"
-                            title="Modifier l'examen"
-                            style={{ padding: '0.38rem 0.55rem', fontSize: '0.74rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem', minHeight: '32px' }}
-                          >
-                            <Edit size={13} />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/admin/lessons/${exam.id}/edit`)}
+                              className="btn-outline"
+                              title="Modifier l'examen"
+                              style={{ padding: '0.38rem 0.55rem', fontSize: '0.74rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem', minHeight: '32px' }}
+                            >
+                              <Edit size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteExam(exam)}
+                              className="btn-outline"
+                              title="Supprimer l'examen"
+                              aria-label="Supprimer l'examen"
+                              style={{ padding: '0.38rem 0.55rem', fontSize: '0.74rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem', minHeight: '32px', color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.35)' }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -1034,14 +1069,25 @@ export default function NationalExamsPage() {
                     </button>
 
                     {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/admin/lessons/${exam.id}/edit`)}
-                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
-                      >
-                        <Edit size={13} />
-                        <span>Modifier</span>
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/admin/lessons/${exam.id}/edit`)}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
+                        >
+                          <Edit size={13} />
+                          <span>Modifier</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteExam(exam)}
+                          title="Supprimer l'examen"
+                          style={{ background: 'none', border: 'none', color: '#dc2626', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0 }}
+                        >
+                          <Trash2 size={13} />
+                          <span>Supprimer</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1478,6 +1524,111 @@ export default function NationalExamsPage() {
                   solutionMode={previewShowSolutions}
                 />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 7. DELETE CONFIRMATION MODAL ───────────────────────────────────── */}
+      {confirmDeleteExam && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 10000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+          onClick={() => { if (!deletingExam) setConfirmDeleteExam(null); }}
+        >
+          <div
+            className="card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '430px',
+              width: '100%',
+              background: '#ffffff',
+              borderRadius: '16px',
+              padding: '1.5rem',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.3)',
+              border: '1px solid #fecaca'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.85rem' }}>
+              <div style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                background: '#fee2e2',
+                color: '#dc2626',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Trash2 size={20} />
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0f172a' }}>
+                  Supprimer l&apos;examen national ?
+                </h3>
+                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.15rem' }}>
+                  Suppression définitive de la base de données
+                </div>
+              </div>
+            </div>
+
+            <div style={{
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: '10px',
+              padding: '0.75rem 0.9rem',
+              fontSize: '0.84rem',
+              color: '#7f1d1d',
+              fontWeight: 700,
+              marginBottom: '1rem'
+            }}>
+              {confirmDeleteExam.title || `Examen National ${confirmDeleteExam.year || ''}`}
+            </div>
+
+            <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
+              Cette action est irréversible et supprimera cet examen ainsi que son contenu associé.
+            </p>
+
+            <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn-outline"
+                disabled={deletingExam}
+                onClick={() => setConfirmDeleteExam(null)}
+                style={{ padding: '0.55rem 1rem', fontWeight: 700 }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={deletingExam}
+                onClick={handleConfirmDeleteExam}
+                style={{
+                  padding: '0.55rem 1.15rem',
+                  fontWeight: 800,
+                  background: '#dc2626',
+                  borderColor: '#dc2626',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  opacity: deletingExam ? 0.7 : 1
+                }}
+              >
+                <Trash2 size={14} />
+                <span>{deletingExam ? 'Suppression...' : 'Supprimer'}</span>
+              </button>
             </div>
           </div>
         </div>
