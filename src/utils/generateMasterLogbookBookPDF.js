@@ -172,8 +172,8 @@ const COVER_TOP_LEFT_SVG = `
     <path d="M -39 18 Q -48 29 -36 34" stroke="#0B2239" stroke-width="1.5" fill="none"/>
     <path d="M 39 18 Q 48 29 36 34" stroke="#0B2239" stroke-width="1.5" fill="none"/>
 
-    <text x="0" y="-4" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#7F1D1D" text-anchor="middle">طَبْعَة</text>
-    <text x="0" y="18" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#0B2239" text-anchor="middle">جَدِيدَة</text>
+    <text x="0" y="-5" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#7F1D1D" text-anchor="middle">طبعة</text>
+    <text x="0" y="17" font-family="'Amiri', 'Cairo', serif" font-weight="700" font-size="17" fill="#0B2239" text-anchor="middle">جديدة</text>
   </g>
 </svg>
 `;
@@ -308,9 +308,9 @@ function renderPublisherLogoSvg(prefix = 'cp') {
     <path d="M 136 53 L 142 47 L 148 53 L 142 51 Z" fill="#B8862D"/>
 
     <!-- Brand Typography: المسار -->
-    <text x="56" y="37" font-family="'Cairo', sans-serif" font-weight="900" font-size="14" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">المسار</text>
+    <text x="56" y="37" font-family="'Cairo', sans-serif" font-weight="900" font-size="14" fill="#ffffff" text-anchor="middle">المسار</text>
   </svg>
-  <div style="font-family: 'Cairo', sans-serif; font-size: 9px; font-weight: 800; color: #0B2239; letter-spacing: 0.03em; display:flex; align-items:center; gap:5px;">
+  <div style="font-family: 'Cairo', sans-serif; font-size: 9px; font-weight: 800; color: #0B2239; display:flex; align-items:center; gap:5px;">
     <span style="color:#B8862D;">◆</span>
     <span>للنشر والتوزيع والتوثيق التربوي</span>
   </div>
@@ -1040,7 +1040,7 @@ export function generateMasterLogbookBookHTML({
             <div style="margin-bottom: 4px;">
               ${MOROCCAN_EMBLEM_SVG}
             </div>
-            <div style="font-family: 'Amiri', serif; font-weight: 700; font-size: 13.5px; color: #7F1D1D; margin-top: 2px; letter-spacing: 0.02em;">
+            <div style="font-family: 'Amiri', serif; font-weight: 700; font-size: 13.5px; color: #7F1D1D; margin-top: 2px;">
               المملكة المغربية
             </div>
             <div style="font-weight: 800; font-size: 10.5px; color: #0B2239; margin-top: 2px; line-height: 1.45;">
@@ -1069,19 +1069,21 @@ export function generateMasterLogbookBookHTML({
         <div style="text-align: center; margin: 14px auto 12px auto; max-width: 580px; width: 100%;">
           <!-- Curriculum Standard Pill -->
           <div style="display: inline-block; padding: 5px 18px; border-top: 1px solid #D4A853; border-bottom: 1px solid #D4A853; background: rgba(255, 255, 255, 0.72); margin-bottom: 18px;">
-            <span style="font-family: 'Noto Naskh Arabic', 'Amiri', serif; font-size: 12px; font-weight: 700; color: #123456; letter-spacing: 0.01em;">
+            <span style="font-family: 'Noto Naskh Arabic', 'Amiri', serif; font-size: 12px; font-weight: 700; color: #123456;">
               ❖ وفق برامج ومناهج وزارة التربية الوطنية والتكوين المهني والتعليم العالي والبحث العلمي ❖
             </span>
           </div>
 
           <!-- Micro Overline -->
-          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 10px; font-weight: 800; color: #9A6B22; letter-spacing: 0.2em; margin-bottom: 4px;">
-            الوثيقة التربوية الرسمية &nbsp;•&nbsp; CAHIER DE TEXTES
+          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 11px; font-weight: 800; color: #9A6B22; margin-bottom: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;">
+            <span>الوثيقة التربوية الرسمية</span>
+            <span style="color: #D4A853;">•</span>
+            <span style="font-family: 'Outfit', sans-serif; font-size: 10px; letter-spacing: 0.14em;">CAHIER DE TEXTES</span>
           </div>
 
-          <!-- Hero Calligraphy Title (Amiri weight 700 - no faux-bold) -->
-          <h1 style="font-family: 'Amiri', 'Cairo', serif; font-size: 64px; font-weight: 700; color: #7F1D1D; margin: 0; line-height: 1.2; text-shadow: 0 2px 0 rgba(255,255,255,0.9), 0 4px 12px rgba(127, 29, 29, 0.14);">
-            دَفْتَرُ النُّصُوصِ
+          <!-- Hero Calligraphy Title (Amiri weight 700 - no faux-bold, clean spacing) -->
+          <h1 style="font-family: 'Amiri', 'Cairo', serif; font-size: 66px; font-weight: 700; color: #7F1D1D; margin: 0; padding: 2px 0; line-height: 1.38; text-shadow: 0 2px 0 rgba(255,255,255,0.9), 0 4px 12px rgba(127, 29, 29, 0.14);">
+            دفتر النصوص
           </h1>
 
           <!-- Ornamental Arabesque Divider -->
@@ -1091,7 +1093,7 @@ export function generateMasterLogbookBookHTML({
 
           <!-- Target Level Ribbon -->
           <div style="display: inline-block; padding: 6px 26px; background: #0B2239; color: #FDFCF9; border-radius: 999px; border: 1.5px solid #D4A853; box-shadow: 0 3px 10px rgba(11, 34, 57, 0.14);">
-            <span style="font-family: 'Cairo', sans-serif; font-size: 19px; font-weight: 800; letter-spacing: 0.02em;">
+            <span style="font-family: 'Cairo', sans-serif; font-size: 19px; font-weight: 800;">
               ${levelTargetText}
             </span>
           </div>
@@ -2038,10 +2040,12 @@ export function generateMasterLogbookBookHTML({
 
         <!-- Middle Executive Summary & Official Closing Dossier -->
         <div style="max-width: 575px; width: 100%; margin: 10px auto; text-align: center;">
-          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 9.5px; font-weight: 800; color: #9A6B22; letter-spacing: 0.18em; margin-bottom: 4px;">
-            الصفحة الختامية وظهر الغلاف &nbsp;•&nbsp; QUATRIÈME DE COUVERTURE
+          <div style="font-family: 'Cairo', 'Outfit', sans-serif; font-size: 10px; font-weight: 800; color: #9A6B22; margin-bottom: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;">
+            <span>الصفحة الختامية وظهر الغلاف</span>
+            <span style="color: #D4A853;">•</span>
+            <span style="font-family: 'Outfit', sans-serif; font-size: 9.5px; letter-spacing: 0.12em;">QUATRIÈME DE COUVERTURE</span>
           </div>
-          <h2 style="font-family: 'Amiri', 'Cairo', serif; font-size: 36px; font-weight: 700; color: #7F1D1D; margin: 0; line-height: 1.2;">
+          <h2 style="font-family: 'Amiri', 'Cairo', serif; font-size: 36px; font-weight: 700; color: #7F1D1D; margin: 0; line-height: 1.38;">
             دفتر النصوص التربوي الموحد
           </h2>
           <div style="font-family: 'Outfit', sans-serif; font-size: 11.5px; font-weight: 600; color: #1D4B73; margin-top: 3px; letter-spacing: 0.03em;">
