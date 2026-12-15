@@ -7,12 +7,9 @@ import {
   FIGURE_TOKEN_GLOBAL_RE,
   getSectionImageEntries,
   getImageItemUrl,
-  hasFigureToken,
   isSideFigurePosition,
   isStandaloneFigureLine,
   normalizeFigurePosition,
-  resolveSideFigureWidthPct,
-  stripFigureTokens,
 } from './figureShortcodes.js';
 
 export const NATIONAL_EXAM_DOMAINS = [
@@ -1030,75 +1027,5 @@ export function extractNationalExamMeta(examData) {
     components,
     notations,
   };
-}
-
-const estimateSideBlockHeight = (blk, showSolutions = false) => {
-  if (!blk) return 0;
-  const cleanText = stripFigureTokens(String(blk.text || '')).trim();
-  const explicitBreaks = (cleanText.match(/\n/g) || []).length;
-  if (blk.kind === 'text') {
-    const lines = Math.max(1, Math.ceil(cleanText.length / 66) + Math.ceil(explicitBreaks * 0.5));
-    return lines * 21 + 12;
-  }
-  const lines = Math.max(1, Math.ceil(cleanText.length / 56) + Math.ceil(explicitBreaks * 0.5));
-  let h = Math.max(46, lines * 21 + 22);
-  if (showSolutions && blk.solution) {
-    const solLen = stripFigureTokens(String(blk.solution)).trim().length;
-    h += Math.max(38, Math.ceil(solLen / 60) * 19 + 18);
-  }
-  return h;
-};
-
-/**
- * Computes the inclusive last block index to stack inside `.ne-side-main` beside a side figure,
- * keeping consecutive non-image blocks aligned at the top without overflowing past the figure height.
- */
-export function collectSidePairedEndIndex(blocks = [], firstMainIdx = 0, sideFigs = [], showSolutions = false) {
-  if (!Array.isArray(blocks) || firstMainIdx < 0 || firstMainIdx >= blocks.length) {
-    return firstMainIdx;
-  }
-
-  const maxWidthPct = Math.max(
-    ...(Array.isArray(sideFigs) && sideFigs.length > 0
-      ? sideFigs.map(f => resolveSideFigureWidthPct(f?.width_pct))
-      : [36]),
-    24
-  );
-  const targetHeight = maxWidthPct <= 28 ? 140 : 195;
-  const maxTotalHeight = maxWidthPct <= 28 ? 190 : 265;
-  const maxExtraBlocks = 3;
-
-  let endIdx = firstMainIdx;
-  let accHeight = estimateSideBlockHeight(blocks[firstMainIdx], showSolutions);
-  let extraCount = 0;
-
-  while (endIdx + 1 < blocks.length && extraCount < maxExtraBlocks) {
-    const cand = blocks[endIdx + 1];
-    if (!cand || cand.kind === 'image' || cand.kind === 'table') break;
-    if (cand.kind === 'text') {
-      if (hasFigureToken(cand.text)) break;
-      if (/^\s*(?:Partie\s+(?:[IVXLCDM]+|\d+)\b|Part\s+(?:[IVXLCDM]+|\d+)\b|الجزء)/i.test(String(cand.text || ''))) {
-        break;
-      }
-      // Always keep immediate continuation intro text paragraphs together
-      if (blocks[endIdx]?.kind === 'text') {
-        accHeight += estimateSideBlockHeight(cand, showSolutions);
-        endIdx += 1;
-        extraCount += 1;
-        continue;
-      }
-    }
-    if (cand.kind === 'question' && hasFigureToken(cand.text)) break;
-    if (accHeight >= targetHeight) break;
-
-    const candHeight = estimateSideBlockHeight(cand, showSolutions);
-    if (accHeight + candHeight > maxTotalHeight) break;
-
-    accHeight += candHeight;
-    endIdx += 1;
-    extraCount += 1;
-  }
-
-  return endIdx;
 }
 
