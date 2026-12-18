@@ -8,7 +8,7 @@ import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllExams, getExamById, getExamQuestionsOnly } from '../services/examService';
 import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
-import { exportToMassarCSV } from '../utils/massarBridge';
+import { exportToMassarCSV, parseMassarRosterFile, computeMassarRosterSync } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
@@ -17,7 +17,7 @@ import {
   ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2,
   Sparkles, CheckCircle2, AlertTriangle, Search, ChevronRight,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
-  BookOpenCheck, Edit3
+  BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw
 } from 'lucide-react';
 
 const SYSTEM_LEVELS = [
@@ -138,7 +138,16 @@ export default function AdminClassDetail() {
   };
 
   const sortedStudents = useMemo(() => {
-    return [...students].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+    return [...students].sort((a, b) => {
+      const na = Number(a?.studentNumber ?? a?.numero);
+      const nb = Number(b?.studentNumber ?? b?.numero);
+      const validA = Number.isFinite(na) && na > 0;
+      const validB = Number.isFinite(nb) && nb > 0;
+      if (validA && validB && na !== nb) return na - nb;
+      if (validA && !validB) return -1;
+      if (!validA && validB) return 1;
+      return (a.name || '').localeCompare(b.name || '', 'fr');
+    });
   }, [students]);
 
   // ── Massar CSV Export ───────────────────────────────────────────
@@ -387,7 +396,11 @@ export default function AdminClassDetail() {
 
   // Modals / Editing States
   const [showAddStudent, setShowAddStudent] = useState(false);
-  const [newStudent, setNewStudent] = useState({ massarCode: '', name: '', dob: '' });
+  const [newStudent, setNewStudent] = useState({ massarCode: '', name: '', dob: '', studentNumber: '' });
+  const [editingStudentNum, setEditingStudentNum] = useState(null); // { id, value }
+  const [showMassarSyncModal, setShowMassarSyncModal] = useState(false);
+  const [massarSyncData, setMassarSyncData] = useState(null); // { fileName, parsedStudents, removeMissing, useFileNumbers }
+  const [isProcessingMassar, setIsProcessingMassar] = useState(false);
   const [showAddColumn, setShowAddColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
   const [columnType, setColumnType] = useState('homework'); // 'homework' or 'grades'
@@ -454,7 +467,13 @@ export default function AdminClassDetail() {
         }
       });
 
-      const mergedStudents = Array.from(studentMap.values());
+      const mergedStudents = Array.from(studentMap.values()).map((st, idx) => {
+        const existingNum = Number(st.studentNumber ?? st.numero);
+        return {
+          ...st,
+          studentNumber: Number.isFinite(existingNum) && existingNum > 0 ? existingNum : idx + 1
+        };
+      });
       const updatedCls = {
         ...cls,
         students: mergedStudents,
@@ -832,7 +851,15 @@ export default function AdminClassDetail() {
         }
       };
 
-      await createUserDoc(newStudent.massarCode, studentData);
+      const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
+      const maxExistingNum = currentStudents.reduce((m, s) => {
+        const n = Number(s?.studentNumber ?? s?.numero);
+        return Number.isFinite(n) && n > m ? n : m;
+      }, 0);
+      const chosenNum = parseInt(String(newStudent.studentNumber || '').trim(), 10);
+      const finalNum = Number.isInteger(chosenNum) && chosenNum > 0 ? chosenNum : maxExistingNum + 1;
+
+      await createUserDoc(newStudent.massarCode, { ...studentData, studentNumber: finalNum }).catch(() => {});
 
       const studentObj = {
         id: newStudent.massarCode,
@@ -840,10 +867,10 @@ export default function AdminClassDetail() {
         name: newStudent.name,
         dob: dobStr,
         email: studentEmail,
-        classId: id
+        classId: id,
+        studentNumber: finalNum
       };
 
-      const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
       const updatedStudents = currentStudents.filter(s =>
         s.id !== newStudent.massarCode && s.massarCode !== newStudent.massarCode
       );
@@ -861,8 +888,8 @@ export default function AdminClassDetail() {
       }));
       setStudents(updatedStudents);
 
-      setSuccess(`L'élève ${newStudent.name} a été ajouté.`);
-      setNewStudent({ massarCode: '', name: '', dob: '' });
+      setSuccess(`L'élève ${newStudent.name} (N° ${finalNum}) a été ajouté.`);
+      setNewStudent({ massarCode: '', name: '', dob: '', studentNumber: '' });
       setShowAddStudent(false);
       await refreshAdminData();
       setTimeout(() => setSuccess(''), 3000);
@@ -874,9 +901,10 @@ export default function AdminClassDetail() {
     }
   };
 
-  // Remove student from class
-  const handleRemoveStudent = async (studentId) => {
-    if (!window.confirm("Êtes-vous sûr de vouloir retirer cet élève de la classe ?")) return;
+  // Remove student from class (protects class program, notes & logbook)
+  const handleRemoveStudent = async (studentId, studentName = '') => {
+    const label = studentName ? `« ${studentName} »` : 'cet élève';
+    if (!window.confirm(`Êtes-vous sûr de vouloir supprimer ${label} de la classe ?`)) return;
     setLoading(true);
     try {
       const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
@@ -884,7 +912,7 @@ export default function AdminClassDetail() {
         s.id !== studentId && s.massarCode !== studentId
       );
 
-      await updateUserDoc(studentId, { classId: null, class_id: null });
+      await updateUserDoc(studentId, { classId: null, class_id: null }).catch(() => {});
       await updateClass(id, {
         students: updatedStudents,
         studentCount: updatedStudents.length
@@ -897,14 +925,140 @@ export default function AdminClassDetail() {
       }));
       setStudents(updatedStudents);
 
-      setSuccess("L'élève a été retiré de la classe.");
+      setSuccess("L'élève a été supprimé de la classe.");
       await refreshAdminData();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       console.error(err);
-      setError("Erreur lors du retrait de l'élève.");
+      setError("Erreur lors de la suppression de l'élève.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Edit personal student number (N°) without affecting class program
+  const handleSaveStudentNumber = async (studentKey, rawValue) => {
+    const parsedNum = parseInt(String(rawValue ?? '').trim(), 10);
+    if (!Number.isInteger(parsedNum) || parsedNum <= 0 || parsedNum > 9999) {
+      setError('Veuillez saisir un numéro entier positif valide (1 à 9999).');
+      setTimeout(() => setError(''), 3500);
+      return;
+    }
+
+    const updatedStudents = (classObj?.students || students).map(s => {
+      if (s.id === studentKey || s.massarCode === studentKey) {
+        return { ...s, studentNumber: parsedNum };
+      }
+      return s;
+    });
+
+    setEditingStudentNum(null);
+    setClassObj(prev => ({ ...prev, students: updatedStudents }));
+    setStudents(updatedStudents);
+
+    try {
+      await updateClass(id, { students: updatedStudents, studentCount: updatedStudents.length });
+      updateUserDoc(studentKey, { studentNumber: parsedNum }).catch(() => {});
+      setSuccess(`Numéro mis à jour : N° ${parsedNum}`);
+      setTimeout(() => setSuccess(''), 2500);
+    } catch (err) {
+      console.error(err);
+      setError('Erreur lors de la sauvegarde du numéro.');
+    }
+  };
+
+  // Re-number current sorted students sequentially 1..N
+  const handleRenumberSequential = async () => {
+    if (sortedStudents.length === 0) return;
+    if (!window.confirm(`Réinitialiser la numérotation séquentielle (1 à ${sortedStudents.length}) selon l'ordre actuel ?`)) return;
+    const updatedStudents = sortedStudents.map((s, idx) => ({
+      ...s,
+      studentNumber: idx + 1
+    }));
+    setClassObj(prev => ({ ...prev, students: updatedStudents }));
+    setStudents(updatedStudents);
+    try {
+      await updateClass(id, { students: updatedStudents, studentCount: updatedStudents.length });
+      setSuccess(`Numérotation réinitialisée (1 à ${updatedStudents.length}).`);
+      setTimeout(() => setSuccess(''), 2500);
+    } catch (err) {
+      console.error(err);
+      setError('Erreur lors de la renumérotation.');
+    }
+  };
+
+  // Parse Massar Excel/CSV upload for protected roster update
+  const handleMassarFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsProcessingMassar(true);
+    setError('');
+    try {
+      const parsedStudents = await parseMassarRosterFile(file);
+      setMassarSyncData({
+        fileName: file.name,
+        parsedStudents,
+        removeMissing: false,
+        useFileNumbers: true,
+      });
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || 'Impossible de lire ce fichier Massar.');
+    } finally {
+      setIsProcessingMassar(false);
+    }
+  };
+
+  const handleExecuteMassarSync = async () => {
+    if (!massarSyncData?.parsedStudents) return;
+    setIsProcessingMassar(true);
+    try {
+      const { nextStudents, added, updated, missing } = computeMassarRosterSync(
+        students,
+        massarSyncData.parsedStudents,
+        {
+          classId: id,
+          className: classObj?.name || id,
+          removeMissing: massarSyncData.removeMissing,
+          useFileNumbers: massarSyncData.useFileNumbers,
+        }
+      );
+
+      // Update ONLY students & studentCount — program, notes, controls & logbook stay untouched!
+      await updateClass(id, {
+        students: nextStudents,
+        studentCount: nextStudents.length,
+      });
+
+      setClassObj(prev => ({
+        ...prev,
+        students: nextStudents,
+        studentCount: nextStudents.length,
+      }));
+      setStudents(nextStudents);
+
+      // Create user accounts in background for newly added students
+      Promise.allSettled(
+        added.map((st) => createUserDoc(st.id, st).catch(() => {}))
+      ).catch(() => {});
+
+      const removedCount = massarSyncData.removeMissing ? missing.length : 0;
+      setSuccess(
+        `Liste mise à jour via مسار (${added.length} ajouté(s), ${updated.length} maintenu(s)` +
+        (removedCount > 0 ? `, ${removedCount} retiré(s)` : '') +
+        '). Le programme du cours reste intact.'
+      );
+      setShowMassarSyncModal(false);
+      setMassarSyncData(null);
+      await refreshAdminData();
+      setTimeout(() => setSuccess(''), 4500);
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || 'Erreur lors de la synchronisation Massar.');
+    } finally {
+      setIsProcessingMassar(false);
     }
   };
 
@@ -1042,14 +1196,27 @@ export default function AdminClassDetail() {
     return stats;
   }, [classObj, students]);
 
-  // Filter students by search term
+  // Filter students by search term (maintaining N° sort order)
   const filteredStudents = useMemo(() => {
-    return students.filter(s => {
-      const nameMatch = s.name?.toLowerCase().includes(searchTerm.toLowerCase());
-      const massarMatch = s.massarCode?.toLowerCase().includes(searchTerm.toLowerCase());
-      return nameMatch || massarMatch;
+    const q = searchTerm.toLowerCase().trim();
+    if (!q) return sortedStudents;
+    return sortedStudents.filter(s => {
+      const nameMatch = s.name?.toLowerCase().includes(q);
+      const massarMatch = s.massarCode?.toLowerCase().includes(q);
+      const numMatch = String(s.studentNumber ?? s.numero ?? '').includes(q);
+      return nameMatch || massarMatch || numMatch;
     });
-  }, [students, searchTerm]);
+  }, [sortedStudents, searchTerm]);
+
+  const massarSyncPreview = useMemo(() => {
+    if (!massarSyncData?.parsedStudents) return null;
+    return computeMassarRosterSync(students, massarSyncData.parsedStudents, {
+      classId: id,
+      className: classObj?.name || id,
+      removeMissing: massarSyncData.removeMissing,
+      useFileNumbers: massarSyncData.useFileNumbers,
+    });
+  }, [students, massarSyncData, id, classObj?.name]);
 
   // Get homework list from students' homework data
   const homeworkList = useMemo(() => {
@@ -1235,6 +1402,21 @@ export default function AdminClassDetail() {
                 title="Imprimer les bilans de progression individuels pour tous les élèves de la classe (PDF)"
               >
                 <Printer size={15} /> Bilans Individuels (PDF)
+              </button>
+              <button
+                onClick={() => {
+                  setMassarSyncData(null);
+                  setShowMassarSyncModal(true);
+                }}
+                className="btn-outline"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
+                  borderColor: '#f59e0b', color: '#d97706', fontWeight: 700
+                }}
+                title="Importer un fichier Excel/CSV Massar pour mettre à jour la liste des élèves sans modifier le programme"
+              >
+                <Upload size={15} /> Actualiser via مسار
               </button>
               <button
                 onClick={() => setShowAddStudent(true)}
@@ -1478,6 +1660,25 @@ export default function AdminClassDetail() {
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
+                  <th style={{ padding: '1rem 1rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '110px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <span>N°</span>
+                      {sortedStudents.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleRenumberSequential}
+                          title="Renuméroter séquentiellement (1..N)"
+                          style={{
+                            background: 'rgba(99,102,241,0.12)', color: 'var(--violet)', border: '1px solid rgba(99,102,241,0.28)',
+                            borderRadius: '6px', padding: '1px 6px', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '2px'
+                          }}
+                        >
+                          <RefreshCw size={10} /> 1..N
+                        </button>
+                      )}
+                    </div>
+                  </th>
                   <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Élève</th>
                   <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Code Massar</th>
                   <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Date Naissance</th>
@@ -1488,15 +1689,71 @@ export default function AdminClassDetail() {
               <tbody>
                 {filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={5} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                       <Users size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
                       <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
                     </td>
                   </tr>
-                ) : filteredStudents.map(s => {
-                  const plainPass = s.joined ? '••••••••' : (s.crm?.notes?.[0]?.split('Naissance : ')[1]?.replace(/\//g, '') || '31052009');
+                ) : filteredStudents.map((s, idx) => {
+                  const plainPass = s.joined ? '••••••••' : ((s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009').replace(/\//g, ''));
+                  const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
+                  const isEditingThisNum = editingStudentNum?.id === s.id;
                   return (
                     <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td style={{ padding: '0.85rem 1rem' }}>
+                        {isEditingThisNum ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <input
+                              type="number"
+                              min="1"
+                              max="9999"
+                              autoFocus
+                              value={editingStudentNum.value}
+                              onChange={(e) => setEditingStudentNum({ id: s.id, value: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveStudentNumber(s.id, editingStudentNum.value);
+                                else if (e.key === 'Escape') setEditingStudentNum(null);
+                              }}
+                              style={{
+                                width: '54px', padding: '0.25rem 0.4rem', borderRadius: '6px',
+                                border: '1.5px solid var(--violet)', background: 'var(--bg-glass)',
+                                color: 'var(--text-main)', fontWeight: 800, fontSize: '0.85rem', textAlign: 'center'
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveStudentNumber(s.id, editingStudentNum.value)}
+                              title="Enregistrer"
+                              style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingStudentNum(null)}
+                              title="Annuler"
+                              style={{ background: 'rgba(100,116,139,0.2)', color: 'var(--text-muted)', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setEditingStudentNum({ id: s.id, value: String(studentNum) })}
+                            title="Cliquer pour modifier le numéro de l'élève"
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '5px',
+                              padding: '0.28rem 0.65rem', borderRadius: '8px',
+                              background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)',
+                              color: 'var(--violet)', fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer'
+                            }}
+                          >
+                            <span>{String(studentNum).padStart(2, '0')}</span>
+                            <Edit3 size={11} style={{ opacity: 0.7 }} />
+                          </button>
+                        )}
+                      </td>
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                           <div style={{
@@ -1516,7 +1773,7 @@ export default function AdminClassDetail() {
                         {s.massarCode || s.id}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        {s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
+                        {s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', fontSize: '0.75rem' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
@@ -1526,11 +1783,17 @@ export default function AdminClassDetail() {
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
                         <button
-                          onClick={() => handleRemoveStudent(s.id)}
-                          style={{ background: 'none', border: 'none', color: 'var(--danger-hover)', cursor: 'pointer', padding: '0.25rem' }}
-                          title="Retirer de la classe"
+                          type="button"
+                          onClick={() => handleRemoveStudent(s.id, s.name)}
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                            background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.28)',
+                            color: '#ef4444', cursor: 'pointer', padding: '0.35rem 0.65rem',
+                            borderRadius: '8px', fontSize: '0.76rem', fontWeight: 700
+                          }}
+                          title="Supprimer cet élève de la classe"
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={14} /> Supprimer
                         </button>
                       </td>
                     </tr>
@@ -2325,6 +2588,19 @@ export default function AdminClassDetail() {
                 />
               </div>
 
+              <div className="input-group">
+                <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem' }}>Numéro de l&apos;élève (N°)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="9999"
+                  className="input-control"
+                  placeholder={`Automatique (${students.length + 1})`}
+                  value={newStudent.studentNumber}
+                  onChange={(e) => setNewStudent({ ...newStudent, studentNumber: e.target.value })}
+                />
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
                 <button type="button" onClick={() => setShowAddStudent(false)} className="btn-outline" style={{ padding: '0.5rem 1rem', borderRadius: '8px' }}>Annuler</button>
                 <button type="submit" className="btn" style={{ padding: '0.5rem 1.25rem', borderRadius: '8px' }}>Ajouter</button>
@@ -2982,6 +3258,147 @@ export default function AdminClassDetail() {
         students={students || []}
         teacherName={user?.name || 'Professeur de Mathématiques'}
       />
+
+      {/* ── Massar Protected Roster Update Modal ── */}
+      {showMassarSyncModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.72)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem' }}>
+          <div className="glass-panel animate-scale-in" style={{ padding: '1.75rem', maxWidth: '620px', width: '100%', maxHeight: '90vh', overflowY: 'auto', border: '1px solid var(--border)', position: 'relative', margin: 'auto' }}>
+            <button
+              onClick={() => { setShowMassarSyncModal(false); setMassarSyncData(null); }}
+              style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+            >
+              <X size={20} />
+            </button>
+
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Upload size={20} style={{ color: '#f59e0b' }} /> Actualiser la Liste des Élèves via مسار
+            </h3>
+
+            {/* Program & Grades Protection Guarantee */}
+            <div style={{
+              display: 'flex', alignItems: 'flex-start', gap: '0.6rem',
+              background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)',
+              borderRadius: '10px', padding: '0.75rem 0.9rem', marginBottom: '1rem', fontSize: '0.82rem', color: '#059669'
+            }}>
+              <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
+              <div>
+                <strong>Protection du programme garantie :</strong> cette mise à jour modifie uniquement la liste nominative de <strong>{classObj?.name}</strong>. Le programme du cours ({classObj?.program?.length || 0} éléments), le cahier de textes, les contrôles et les notes existantes restent 100% intacts.
+              </div>
+            </div>
+
+            {!massarSyncData ? (
+              <label style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.6rem',
+                padding: '2rem 1.25rem', border: '2px dashed rgba(245,158,11,0.45)', borderRadius: '12px',
+                background: 'rgba(245,158,11,0.04)', cursor: 'pointer', textAlign: 'center'
+              }}>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleMassarFileUpload}
+                  style={{ display: 'none' }}
+                />
+                <FileSpreadsheet size={34} style={{ color: '#d97706' }} />
+                <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.95rem' }}>
+                  {isProcessingMassar ? 'Analyse du fichier Massar en cours...' : 'Cliquez pour sélectionner un fichier Excel ou CSV مسار'}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  Formats supportés : .xlsx, .xls, .csv (avec colonnes Code Massar, Nom &amp; Prénom, et N° optionnel)
+                </div>
+              </label>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-glass)', padding: '0.65rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    📄 {massarSyncData.fileName} ({massarSyncData.parsedStudents.length} élèves détectés)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMassarSyncData(null)}
+                    style={{ background: 'none', border: 'none', color: '#0284c7', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Changer de fichier
+                  </button>
+                </div>
+
+                {massarSyncPreview && (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
+                      <div style={{ padding: '0.65rem', borderRadius: '10px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.25)', textAlign: 'center' }}>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#059669' }}>+{massarSyncPreview.added.length}</div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Nouveaux</div>
+                      </div>
+                      <div style={{ padding: '0.65rem', borderRadius: '10px', background: 'rgba(2,132,199,0.1)', border: '1px solid rgba(2,132,199,0.25)', textAlign: 'center' }}>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#0284c7' }}>{massarSyncPreview.updated.length}</div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Maintenus / MàJ</div>
+                      </div>
+                      <div style={{ padding: '0.65rem', borderRadius: '10px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)', textAlign: 'center' }}>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#d97706' }}>{massarSyncPreview.missing.length}</div>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>Absents du fichier</div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'var(--bg-glass)', padding: '0.75rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.83rem', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={massarSyncData.useFileNumbers}
+                          onChange={(e) => setMassarSyncData(prev => ({ ...prev, useFileNumbers: e.target.checked }))}
+                          style={{ accentColor: 'var(--violet)' }}
+                        />
+                        Appliquer les numéros d&apos;ordre (N°) extraits du fichier مسار
+                      </label>
+
+                      {massarSyncPreview.missing.length > 0 && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.83rem', fontWeight: 600, color: '#d97706', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={massarSyncData.removeMissing}
+                            onChange={(e) => setMassarSyncData(prev => ({ ...prev, removeMissing: e.target.checked }))}
+                            style={{ accentColor: '#d97706' }}
+                          />
+                          Retirer les {massarSyncPreview.missing.length} élève(s) absent(s) du fichier مسار
+                        </label>
+                      )}
+                    </div>
+
+                    {massarSyncPreview.missing.length > 0 && (
+                      <div style={{ maxHeight: '110px', overflowY: 'auto', fontSize: '0.78rem', padding: '0.55rem 0.75rem', borderRadius: '8px', background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)' }}>
+                        <div style={{ fontWeight: 700, color: '#d97706', marginBottom: '0.25rem' }}>
+                          Élèves absents du fichier ({massarSyncData.removeMissing ? 'seront retirés' : 'seront conservés'}) :
+                        </div>
+                        {massarSyncPreview.missing.map((m) => (
+                          <div key={m.id} style={{ color: 'var(--text-muted)' }}>• {m.name} ({m.massarCode || m.id})</div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.25rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setShowMassarSyncModal(false); setMassarSyncData(null); }}
+                    className="btn-outline"
+                    style={{ padding: '0.55rem 1rem', borderRadius: '8px' }}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isProcessingMassar}
+                    onClick={handleExecuteMassarSync}
+                    className="btn"
+                    style={{ padding: '0.55rem 1.25rem', borderRadius: '8px', background: 'linear-gradient(135deg, #059669, #10b981)', border: 'none', color: '#fff', fontWeight: 800 }}
+                  >
+                    {isProcessingMassar ? 'Synchronisation...' : `Appliquer (${massarSyncPreview?.nextStudents.length || 0} élèves)`}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
     </div>
   );

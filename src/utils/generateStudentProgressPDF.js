@@ -190,8 +190,8 @@ export function generateSingleStudentHTML(student, classObj = {}, options = {}) 
                 <span class="id-val massar">${esc(student.massarCode || student.id || '—')}</span>
               </div>
               <div class="id-item">
-                <span class="id-label">CLASSE</span>
-                <span class="id-val">${esc(className)}</span>
+                <span class="id-label">CLASSE${student.studentNumber || student.numero ? ' · N°' : ''}</span>
+                <span class="id-val">${esc(className)}${student.studentNumber || student.numero ? ` — N° ${esc(student.studentNumber || student.numero)}` : ''}</span>
               </div>
               <div class="id-item span-2">
                 <span class="id-label">NIVEAU &amp; FILIÈRE</span>

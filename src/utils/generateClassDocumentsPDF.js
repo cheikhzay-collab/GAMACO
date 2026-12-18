@@ -121,15 +121,24 @@ export function buildClassDocumentHTML(docType, classObj = {}, students = [], op
     fallbackTitle: `${typeMeta.pdfType} - ${className}`,
   });
 
-  // Compute grades analytics when needed
-  const studentRows = students.map((st, idx) => {
+  // Compute grades analytics when needed (sorted cleanly by assigned studentNumber)
+  const orderedStudents = [...students].sort((a, b) => {
+    const na = Number(a?.studentNumber ?? a?.numero);
+    const nb = Number(b?.studentNumber ?? b?.numero);
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+    return 0;
+  });
+
+  const studentRows = orderedStudents.map((st, idx) => {
     const gradesMap = resolveStudentGradeMap(classObj, st);
     const parsedGrades = controls.map((c) => parseValidGrade(gradesMap[c]));
     const validNums = parsedGrades.filter((n) => n !== null);
     const avg = validNums.length > 0 ? validNums.reduce((a, b) => a + b, 0) / validNums.length : null;
-    const dob = st.birthDate || st.crm?.notes?.[0]?.split('Naissance : ')?.[1] || '01/01/2009';
+    const dob = st.birthDate || st.dob || st.crm?.notes?.[0]?.split('Naissance : ')?.[1] || '01/01/2009';
+    const rawNum = Number(st.studentNumber ?? st.numero);
+    const studentNumber = Number.isFinite(rawNum) && rawNum > 0 ? rawNum : idx + 1;
     return {
-      index: idx + 1,
+      index: studentNumber,
       student: st,
       massar: st.massarCode || st.id || '—',
       name: st.name || 'Élève',

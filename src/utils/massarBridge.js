@@ -80,3 +80,326 @@ export function parseMassarCSV(csvText) {
   }
   return students;
 }
+
+const isMassarHeaderCell = (val) => {
+  const v = String(val || '').toLowerCase().trim();
+  return (
+    v.includes('مسار') ||
+    v.includes('massar') ||
+    v.includes('رقم التلميذ') ||
+    v.includes('رقم التلميد') ||
+    v.includes('الرقم الوطني') ||
+    v.includes('c.n.e') ||
+    v.includes('cne') ||
+    v.includes('code élève') ||
+    v.includes('code eleve') ||
+    v.includes('code éléve') ||
+    v.includes("code de l'élève") ||
+    v.includes('code de l’élève')
+  );
+};
+
+const isNameHeaderCell = (val) => {
+  const v = String(val || '').toLowerCase().trim();
+  return (
+    v.includes('إسم التلميذ') ||
+    v.includes('اسم التلميذ') ||
+    v.includes('إسم التلميد') ||
+    v.includes('اسم التلميد') ||
+    v.includes('الاسم والنسب') ||
+    v.includes('الاسم الكامل') ||
+    v.includes('nom') ||
+    v.includes('prénom') ||
+    v.includes('prenom') ||
+    v.includes('élève') ||
+    v.includes('eleve')
+  );
+};
+
+const isDobHeaderCell = (val) => {
+  const v = String(val || '').toLowerCase().trim();
+  return (
+    v.includes('تاريخ') ||
+    v.includes('ازدياد') ||
+    v.includes('إزدياد') ||
+    v.includes('ميلاد') ||
+    v.includes('naissance') ||
+    v.includes('né') ||
+    v.includes('ne le')
+  );
+};
+
+const isNumberHeaderCell = (val) => {
+  const v = String(val || '').toLowerCase().trim();
+  return (
+    v === 'n°' ||
+    v === 'n' ||
+    v === 'no' ||
+    v === 'num' ||
+    v.includes('numéro') ||
+    v.includes('numero') ||
+    v.includes('ordre') ||
+    v.includes('الرقم الترتيبي') ||
+    v === 'ر.ت' ||
+    v === 'الرقم'
+  );
+};
+
+const formatMassarDob = (rawDob) => {
+  if (!rawDob) return '01/01/2009';
+  if (typeof rawDob === 'number' && rawDob > 20000 && rawDob < 60000) {
+    // Excel serial date
+    const utcDays = Math.floor(rawDob - 25569);
+    const date = new Date(utcDays * 86400 * 1000);
+    const d = String(date.getUTCDate()).padStart(2, '0');
+    const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+    return `${d}/${m}/${date.getUTCFullYear()}`;
+  }
+  if (rawDob instanceof Date && !isNaN(rawDob.getTime())) {
+    const d = String(rawDob.getDate()).padStart(2, '0');
+    const m = String(rawDob.getMonth() + 1).padStart(2, '0');
+    return `${d}/${m}/${rawDob.getFullYear()}`;
+  }
+  return String(rawDob).trim() || '01/01/2009';
+};
+
+/**
+ * Analyse une matrice de lignes issue d'un fichier Excel/CSV Massar
+ * et extrait la liste structurée des élèves avec numéro d'ordre, code Massar, nom et date de naissance.
+ */
+export function parseMassarRosterRows(rows = []) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error('Le fichier Massar est vide.');
+  }
+
+  let headerRowIdx = -1;
+  let massarColIdx = -1;
+  let nameColIdx = -1;
+  let dobColIdx = -1;
+  let numColIdx = -1;
+
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    let foundMassar = -1;
+    let foundName = -1;
+    let foundDob = -1;
+    let foundNum = -1;
+
+    for (let c = 0; c < row.length; c++) {
+      const val = row[c];
+      if (val === undefined || val === null || String(val).trim() === '') continue;
+      if (foundMassar === -1 && isMassarHeaderCell(val)) foundMassar = c;
+      if (foundName === -1 && isNameHeaderCell(val)) foundName = c;
+      if (foundDob === -1 && isDobHeaderCell(val)) foundDob = c;
+      if (foundNum === -1 && isNumberHeaderCell(val)) foundNum = c;
+    }
+
+    if (foundMassar !== -1 && foundName !== -1) {
+      headerRowIdx = r;
+      massarColIdx = foundMassar;
+      nameColIdx = foundName;
+      dobColIdx = foundDob;
+      numColIdx = foundNum;
+      break;
+    }
+  }
+
+  // Fallback pour export standard Massar (lignes 17+, col C Massar, col D Nom, col E Naissance)
+  if (headerRowIdx === -1) {
+    headerRowIdx = Math.min(16, rows.length > 2 ? 0 : -1);
+    // Détection par motif Code Massar (lettre + 7-12 chiffres) si pas d'en-tête standard
+    let detectedByPattern = false;
+    for (let r = 0; r < Math.min(rows.length, 30); r++) {
+      const row = rows[r] || [];
+      for (let c = 0; c < row.length; c++) {
+        const cell = String(row[c] || '').replace(/\s+/g, '').toUpperCase();
+        if (/^[A-Z]\d{8,11}$/.test(cell)) {
+          headerRowIdx = r - 1;
+          massarColIdx = c;
+          nameColIdx = c + 1 < row.length ? c + 1 : 0;
+          dobColIdx = c + 2 < row.length ? c + 2 : -1;
+          if (c > 0 && /^\d{1,3}$/.test(String(row[c - 1] || '').trim())) {
+            numColIdx = c - 1;
+          }
+          detectedByPattern = true;
+          break;
+        }
+      }
+      if (detectedByPattern) break;
+    }
+    if (!detectedByPattern) {
+      headerRowIdx = 16;
+      massarColIdx = 2;
+      nameColIdx = 3;
+      dobColIdx = 4;
+      numColIdx = 1;
+    }
+  }
+
+  const parsed = [];
+  const seenCodes = new Set();
+
+  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    const rawMassar = String(row[massarColIdx] ?? '').replace(/\s+/g, '').toUpperCase();
+    const isStrictMassar = /^[A-Z]\d{7,12}$/.test(rawMassar);
+    const isNumeric = /^\d{5,12}$/.test(rawMassar);
+    const isAlphaCode =
+      rawMassar.length >= 5 &&
+      !rawMassar.includes('CODE') &&
+      !rawMassar.includes('MASSAR') &&
+      !rawMassar.includes('رقم') &&
+      !rawMassar.includes('تلميذ');
+
+    if (!rawMassar || (!isStrictMassar && !isNumeric && !isAlphaCode)) continue;
+    if (seenCodes.has(rawMassar)) continue;
+    seenCodes.add(rawMassar);
+
+    const name = String(row[nameColIdx] ?? '').trim() || 'Élève Sans Nom';
+    const dob = dobColIdx !== -1 ? formatMassarDob(row[dobColIdx]) : '01/01/2009';
+    const rawNum = numColIdx !== -1 ? parseInt(String(row[numColIdx] ?? '').trim(), 10) : NaN;
+    const studentNumber = Number.isInteger(rawNum) && rawNum > 0 ? rawNum : parsed.length + 1;
+
+    parsed.push({
+      studentNumber,
+      massarCode: rawMassar,
+      name,
+      dob,
+    });
+  }
+
+  if (parsed.length === 0) {
+    throw new Error('Aucun élève avec un code Massar valide n’a été détecté dans ce fichier.');
+  }
+
+  return parsed;
+}
+
+/**
+ * Lit un fichier Massar (.xlsx, .xls, .csv) côté navigateur et retourne la liste d'élèves extraite.
+ */
+export async function parseMassarRosterFile(file) {
+  if (!file) throw new Error('Aucun fichier sélectionné.');
+  const ext = (file.name || '').toLowerCase().split('.').pop();
+
+  if (ext === 'csv' || ext === 'txt') {
+    const text = await file.text();
+    const sep = text.includes(';') ? ';' : text.includes('\t') ? '\t' : ',';
+    const rows = text
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0)
+      .map((line) => line.split(sep).map((c) => c.replace(/^"|"$/g, '').trim()));
+    return parseMassarRosterRows(rows);
+  }
+
+  const XLSX = await import('xlsx');
+  const buffer = await file.arrayBuffer();
+  const data = new Uint8Array(buffer);
+  const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+  const firstSheet = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[firstSheet];
+  const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+  return parseMassarRosterRows(rows);
+}
+
+/**
+ * Calcule la synchronisation sécurisée de la liste d'élèves sans toucher au programme, notes ou devoirs.
+ */
+export function computeMassarRosterSync(currentStudents = [], parsedStudents = [], options = {}) {
+  const {
+    classId = '',
+    school = 'Établissement Scolaire',
+    className = classId,
+    removeMissing = false,
+    useFileNumbers = true,
+  } = options;
+
+  const existingByCode = new Map();
+  (currentStudents || []).forEach((st, idx) => {
+    const code = String(st.massarCode || st.id || '').replace(/\s+/g, '').toUpperCase();
+    if (code) {
+      existingByCode.set(code, { ...st, fallbackIndex: idx + 1 });
+    }
+  });
+
+  const nextStudents = [];
+  const added = [];
+  const updated = [];
+  const matchedCodes = new Set();
+
+  parsedStudents.forEach((p, idx) => {
+    const code = String(p.massarCode || '').replace(/\s+/g, '').toUpperCase();
+    if (!code) return;
+    matchedCodes.add(code);
+
+    const existing = existingByCode.get(code);
+    if (existing) {
+      const preservedNum = Number(existing.studentNumber ?? existing.numero);
+      const nextNum = useFileNumbers
+        ? (p.studentNumber || idx + 1)
+        : (Number.isFinite(preservedNum) && preservedNum > 0 ? preservedNum : (p.studentNumber || idx + 1));
+
+      const merged = {
+        ...existing,
+        id: existing.id || code,
+        massarCode: code,
+        name: p.name || existing.name,
+        dob: p.dob || existing.dob || '01/01/2009',
+        email: existing.email || `${code.toLowerCase()}@lconq.ma`,
+        classId: classId || existing.classId,
+        studentNumber: nextNum,
+      };
+      delete merged.fallbackIndex;
+      nextStudents.push(merged);
+      updated.push(merged);
+    } else {
+      const dobClean = p.dob || '01/01/2009';
+      const newSt = {
+        id: code,
+        massarCode: code,
+        name: p.name || 'Élève',
+        dob: dobClean,
+        email: `${code.toLowerCase()}@lconq.ma`,
+        role: 'student',
+        tier: 'premium',
+        school,
+        classId,
+        className,
+        studentNumber: p.studentNumber || idx + 1,
+        crm: {
+          stage: 'Lead',
+          notes: [`Synchronisé via Massar (${className}). Date de Naissance : ${dobClean}`],
+          reminders: [],
+          interactions: [],
+        },
+      };
+      nextStudents.push(newSt);
+      added.push(newSt);
+    }
+  });
+
+  const missing = [];
+  (currentStudents || []).forEach((st, idx) => {
+    const code = String(st.massarCode || st.id || '').replace(/\s+/g, '').toUpperCase();
+    if (code && !matchedCodes.has(code)) {
+      missing.push(st);
+      if (!removeMissing) {
+        const preservedNum = Number(st.studentNumber ?? st.numero);
+        nextStudents.push({
+          ...st,
+          studentNumber: Number.isFinite(preservedNum) && preservedNum > 0 ? preservedNum : (nextStudents.length + 1 + idx - idx),
+        });
+      }
+    }
+  });
+
+  return {
+    nextStudents,
+    added,
+    updated,
+    missing,
+  };
+}
