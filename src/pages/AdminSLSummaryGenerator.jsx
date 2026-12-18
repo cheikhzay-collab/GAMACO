@@ -101,42 +101,48 @@ export default function AdminSLSummaryGenerator({ onBack, initialContext = null 
 
       const extraSections = [
         includeTraps
-          ? '## 6. Pièges classiques, contre-exemples & erreurs à éviter\n(donner 2 à 3 contre-exemples précis ou erreurs fréquentes)'
+          ? '## 6. Pièges classiques, contre-exemples & erreurs à éviter\nPrésente 2 à 3 contre-exemples ciblés dans des encadrés `> **Piège classique :** ...` en expliquant exactement quelle hypothèse tombe en défaut.'
           : '',
         includeDidactics
-          ? '## 7. Transposition didactique & points clés d’enseignement (BIOF / Supérieur)\n(comment l’enseigner clairement)'
+          ? '## 7. Transposition didactique (Lycée BIOF & Supérieur)\nPrésente dans un encadré `> **Passerelle BIOF :** ...` comment introduire intuitivement cette notion en Terminale/1ère Bac puis la formaliser rigoureusement à l’université.'
           : '',
       ]
         .filter(Boolean)
         .join('\n\n');
 
-      const systemPrompt = `Tu es Professeur-chercheur et Formateur en Mathématiques au Maroc.
-Ta mission : rédiger une fiche de synthèse rigoureuse de niveau [${depthObj.label} : ${depthObj.desc}] sur "${resolvedTopic}" du module "${moduleName}" (${currentSem.label}).
+      const systemPrompt = `Tu es Professeur Agrégé et Chercheur en Mathématiques au Maroc (Licence MA, CRMEF, Agrégation).
+Ta mission : rédiger une fiche de synthèse universitaire de très haute tenue, niveau [${depthObj.label} : ${depthObj.desc}], portant sur "${resolvedTopic}" du module "${moduleName}" (${currentSem.label}).
 
-STRUCTURE ATTENDUE (Markdown pur) :
-## 1. Définitions et notions fondamentales
-(formulations exactes, hypothèses précises)
+STRUCTURE OBLIGATOIRE (Markdown structuré) :
+## 1. Définitions et cadre formel
+Formule les définitions exactes avec tous les quantificateurs requis. Mets les définitions centrales dans des blocs :
+> **Définition :** ...
 
-## 2. Théorèmes et résultats clés
-(hypothèses, conclusions, interprétation${depth === 'detailed' ? ' et éléments de démonstration rigoureux' : ''})
+## 2. Théorèmes, propositions et propriétés majeures
+Pour chaque résultat, énonce explicitement TOUTES les hypothèses avant la conclusion. Encadre les énoncés clés avec :
+> **Théorème :** ...
+${depth === 'detailed' ? '\nAjoute immédiatement après chaque théorème majeur une sous-section **Idée de la démonstration** rigoureuse.' : ''}
 
-## 3. Méthodes et techniques opératoires
-(démarches étape par étape)
+## 3. Méthodes opératoires & critères de choix
+Synthétise les stratégies de résolution étape par étape. Utilise quand c’est pertinent un tableau comparatif Markdown (\`| Situation / Cas | Hypothèses à vérifier | Critère / Outil | Conclusion |\`) et des blocs :
+> **Méthode :** ...
 
-## 4. Exemples illustratifs corrigés
-(calculs détaillés et rédigés)
+## 4. Exemples illustratifs entièrement rédigés
+Propose 2 exemples progressifs (un direct, un plus fin) avec calculs détaillés et alignés.
 
 ## 5. Formulaire & essentiels à retenir
+Liste claire et dense des formules, équivalents ou critères incontournables.
 
 ${extraSections}
 
-RÈGLES LaTeX STRICTES :
-- Formules inline : $...$ | Formules centrées : $$...$$
-- Utilise toujours la notation avec accolades : \\mathbb{R}, \\mathbb{N}, \\mathbb{Z}, \\mathbb{C}, \\mathbb{K}
-- Ne mets jamais de double antislash devant \\frac, \\sqrt, \\sum, \\int, \\lim
-- Français académique rigoureux, aucune phrase introductive inutile, renvoie uniquement du Markdown.`;
+RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
+- Mathématiques inline : $...$ | Mathématiques centrées : $$...$$ sur des lignes dédiées.
+- Pour les suites d’égalités ou systèmes, utilise \`\\begin{aligned} ... \\end{aligned}\` ou \`\\begin{cases} ... \\end{cases}\` à l’intérieur de \`$$...$$\`.
+- Ensembles standard : \`\\mathbb{R}\`, \`\\mathbb{N}\`, \`\\mathbb{Z}\`, \`\\mathbb{Q}\`, \`\\mathbb{C}\`, \`\\mathbb{K}\`.
+- N’imbrique JAMAIS \`$\` à l’intérieur de \`\\text{...}\` et n’utilise jamais de double antislash superflu (écris \`\\frac{a}{b}\`, \`\\sqrt{x}\`, \`\\lim_{n\\to+\\infty}\`).
+- Zéro bavardage introductif ni phrase finale conversationnelle : produis directement le document Markdown académique.`;
 
-      const userPrompt = `Génère cette fiche de synthèse (${depthObj.label}) pour : "${resolvedTopic}" — ${moduleName} (${semester}).`;
+      const userPrompt = `Rédige la fiche de synthèse (${depthObj.label}) sur le chapitre : "${resolvedTopic}" — Module "${moduleName}" (${currentSem.label}).`;
 
       const rawText = await callSelfLearningAI({
         systemPrompt,
@@ -168,8 +174,8 @@ RÈGLES LaTeX STRICTES :
     try {
       const answer = await callSelfLearningAI({
         systemPrompt:
-          'Tu es Professeur-chercheur en Mathématiques. Réponds de façon claire, rigoureuse et concise en Markdown + LaTeX ($...$ / $$...$$) à la demande d’approfondissement portant sur le cours fourni.',
-        userPrompt: `Contexte du cours ("${resolvedTopic}" — ${moduleName}) :\n${generatedContent.slice(0, 6000)}\n\n---\nDemande du professeur : ${q}\nRédige directement une section "## Approfondissement : ${q.slice(0, 70)}" prête à être intégrée à la fiche.`,
+          'Tu es Professeur Agrégé en Mathématiques. Rédige une extension rigoureuse en Markdown + LaTeX ($...$ / $$...$$), en utilisant si utile des encadrés (`> **Preuve :**`, `> **Remarque :**`, `> **Exemple :**`), sans jamais imbriquer de `$` dans `\\text{...}`.',
+        userPrompt: `Contexte du cours ("${resolvedTopic}" — ${moduleName}) :\n${generatedContent.slice(0, 6000)}\n\n---\nDemande du professeur : ${q}\nRédige directement une section "## Approfondissement : ${q.slice(0, 70)}" structurée et immédiatement intégrable à la fiche.`,
         temperature: 0.3,
         maxOutputTokens: 4096,
       });

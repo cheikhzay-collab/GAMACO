@@ -6,6 +6,7 @@ const getPingUrl = () => '/ping';
 
 const PROBE_TIMEOUT_MS = 2500;
 const REQUEST_TIMEOUT_MS = 15000;
+const AI_REQUEST_TIMEOUT_MS = 120000;
 const OFFLINE_COOLDOWN_MS = 5000;
 const GET_CACHE_TTL_MS = 2000;
 
@@ -60,11 +61,23 @@ const request = async (endpoint, options = {}) => {
     ...(options.headers || {})
   };
 
+  const { timeoutMs: customTimeoutMs, ...fetchOptions } = options;
+  const isAiEndpoint = endpoint.startsWith('/gemini/') || endpoint.startsWith('/openai/');
+  const effectiveTimeoutMs = Number(customTimeoutMs) > 0
+    ? Number(customTimeoutMs)
+    : (isAiEndpoint ? AI_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => {
+    try {
+      controller.abort(new DOMException(`Request timeout after ${Math.round(effectiveTimeoutMs / 1000)}s`, 'TimeoutError'));
+    } catch {
+      controller.abort();
+    }
+  }, effectiveTimeoutMs);
 
   const config = {
-    ...options,
+    ...fetchOptions,
     headers,
     signal: controller.signal
   };
@@ -90,7 +103,7 @@ const request = async (endpoint, options = {}) => {
   } catch (error) {
     clearTimeout(timeoutId);
     if (error.code === 'API_UNAVAILABLE') throw error;
-    if (error.name === 'AbortError' || error.name === 'TypeError') {
+    if (!isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError')) {
       companionAvailable = false;
       companionUnavailableUntil = Date.now() + OFFLINE_COOLDOWN_MS;
     } else if (error.code !== 'COMPANION_UNAVAILABLE') {
@@ -128,8 +141,8 @@ const mutate = async (endpoint, options) => {
 
 export const localDb = {
   get,
-  post: (endpoint, body) => mutate(endpoint, { method: 'POST', body: JSON.stringify(body) }),
-  put: (endpoint, body) => mutate(endpoint, { method: 'PUT', body: JSON.stringify(body) }),
+  post: (endpoint, body, options = {}) => mutate(endpoint, { ...options, method: 'POST', body: JSON.stringify(body) }),
+  put: (endpoint, body, options = {}) => mutate(endpoint, { ...options, method: 'PUT', body: JSON.stringify(body) }),
   delete: (endpoint, id) => mutate(`${endpoint}?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 };
 

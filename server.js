@@ -3596,11 +3596,14 @@ export const handleApiRequest = async (req, res, next) => {
               if (!allowMediaRes || apiVer !== 'v1beta') {
                 delete cfg.mediaResolution;
               }
-              return {
+              const bodyObj = {
                 contents: payload.contents,
-                systemInstruction: payload.systemInstruction,
                 generationConfig: cfg
               };
+              if (payload.systemInstruction && apiVer === 'v1beta') {
+                bodyObj.systemInstruction = payload.systemInstruction;
+              }
+              return bodyObj;
             };
 
             let apiRes = await fetch(endpoint, {
@@ -3609,7 +3612,8 @@ export const handleApiRequest = async (req, res, next) => {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': effectiveKey
               },
-              body: JSON.stringify(buildServerGeminiPayload(true))
+              body: JSON.stringify(buildServerGeminiPayload(true)),
+              signal: AbortSignal.timeout(110000)
             });
 
             if (!apiRes.ok && apiRes.status === 400 && apiVer === 'v1beta' && rawGenCfg.mediaResolution) {

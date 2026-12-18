@@ -2,6 +2,7 @@
 // Référentiel académique multi-parcours & moteur d'impression PDF Pro (KaTeX 0.19.1)
 // pour l'espace Auto-Formation du Professeur.
 
+import katexCss from 'katex/dist/katex.min.css?inline';
 import { openHtmlPrintWindow } from './levelHelpers.js';
 import { getInstitutionProfile } from './generateClassDocumentsPDF.js';
 
@@ -386,8 +387,27 @@ export function makeTopicKey(cycle, moduleName, topic) {
 }
 
 /**
+ * Détecte les encadrés pédagogiques dans les blockquotes HTML (Définition, Théorème, Piège, Méthode...)
+ * et leur attribue des styles LaTeX tcolorbox dédiés.
+ */
+function enhanceSelfLearningBodyHtml(rawHtml = '') {
+  if (!rawHtml || typeof rawHtml !== 'string') return '';
+  return rawHtml.replace(/<blockquote>([\s\S]*?)<\/blockquote>/gi, (full, inner) => {
+    const plain = inner.replace(/<[^>]+>/g, '').trim();
+    let cls = 'sl-callout-note';
+    if (/^(définition|axiome|notation)\b/i.test(plain)) cls = 'sl-callout-def';
+    else if (/^(théorème|proposition|corollaire|lemme|propriété)\b/i.test(plain)) cls = 'sl-callout-thm';
+    else if (/^(méthode|astuce|stratégie|exemple|idée|conclusion|résultat)\b/i.test(plain)) cls = 'sl-callout-met';
+    else if (/^(piège|attention|contre-exemple|erreur|remarque importante)\b/i.test(plain)) cls = 'sl-callout-warn';
+    else if (/^(passerelle|biof|didactique|transposition)\b/i.test(plain)) cls = 'sl-callout-biof';
+    return `<blockquote class="sl-callout ${cls}">${inner}</blockquote>`;
+  });
+}
+
+/**
  * Exporte n'importe quelle ressource Auto-Formation (Résumé, Série TD, Quiz, Coach)
- * au format HTML/PDF haute qualité avec KaTeX 0.19.1 et en-tête académique.
+ * au format HTML/PDF haute qualité type LaTeX/tcolorbox avec KaTeX 0.19.1,
+ * barre d'impression interactive (1/2 colonnes, zoom, solutions/indices) et en-tête académique.
  */
 export function openSelfLearningPrintWindow({
   docTypeLabel = 'DOCUMENT DE FORMATION',
@@ -396,7 +416,12 @@ export function openSelfLearningPrintWindow({
   cycleLabel = '',
   subtitle = '',
   bodyHtml = '',
-  accentColor = '#004475',
+  accentColor = '#1e3a8a',
+  hasToggleableSolutions = false,
+  initialShowSolutions = true,
+  solutionToggleLabels = ['Avec Corrigé', 'Sans Corrigé'],
+  hasToggleableHints = false,
+  initialShowHints = true,
 }) {
   const profile = getInstitutionProfile();
   const safeEsc = (s) =>
@@ -405,6 +430,25 @@ export function openSelfLearningPrintWindow({
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+
+  const todayStr = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  const embeddedKatexCss = String(katexCss || '').replace(
+    /url\((['"]?)fonts\//g,
+    'url($1https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/fonts/'
+  );
+
+  const enhancedBodyHtml = enhanceSelfLearningBodyHtml(bodyHtml);
+  const bodyInitClasses = [
+    hasToggleableSolutions && !initialShowSolutions ? 'hide-solutions' : '',
+    hasToggleableHints && !initialShowHints ? 'hide-hints' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const html = `<!DOCTYPE html>
 <html lang="fr" dir="ltr">
@@ -415,38 +459,59 @@ export function openSelfLearningPrintWindow({
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <style>${embeddedKatexCss}</style>
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm 13mm 14mm 13mm;
-      @bottom-left {
-        content: "Auto-Formation • ${safeEsc(profile.teacher)}";
+      margin: 14mm 13mm 15mm 13mm;
+      @top-left {
+        content: "${safeEsc(moduleName || 'Auto-Formation')}";
         font-family: 'Inter', sans-serif;
-        font-size: 8pt;
+        font-size: 7.5pt;
+        font-weight: 700;
+        color: #64748b;
+      }
+      @top-right {
+        content: "${safeEsc(title)}";
+        font-family: 'Inter', sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+      }
+      @bottom-left {
+        content: "Auto-Formation • ${safeEsc(profile.teacher)}${profile.school ? ` • ${safeEsc(profile.school)}` : ''}";
+        font-family: 'Inter', sans-serif;
+        font-size: 7.8pt;
         color: #64748b;
       }
       @bottom-right {
         content: "Page " counter(page) " / " counter(pages);
         font-family: 'Inter', sans-serif;
         font-size: 8pt;
-        font-weight: 700;
+        font-weight: 800;
         color: ${accentColor};
       }
+    }
+    @page :first {
+      margin-top: 10mm;
+      @top-left { content: none; }
+      @top-right { content: none; }
     }
     *, *::before, *::after {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    html { font-size: 10.2pt; }
     body {
       margin: 0;
       padding: 0;
       background: #e2e8f0;
       color: #0f172a;
       font-family: 'STIX Two Text', 'Georgia', serif;
-      font-size: 10.6pt;
-      line-height: 1.68;
+      line-height: 1.65;
     }
+
+    /* Interactive Toolbar */
     #slToolbar {
       position: sticky;
       top: 0;
@@ -457,144 +522,355 @@ export function openSelfLearningPrintWindow({
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 10px;
       font-family: 'Inter', sans-serif;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.28);
     }
+    .sl-tb-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sl-tb-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sl-bar-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 3px;
+      border-radius: 99px;
+    }
+    .sl-bar-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255,255,255,0.82);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .sl-bar-btn.active { background: #2563eb; color: #ffffff; }
+    .sl-bar-btn:hover:not(.active) { background: rgba(255,255,255,0.14); color: #ffffff; }
     .sl-print-btn {
       background: linear-gradient(135deg, #10b981, #059669);
       color: #ffffff;
       border: none;
-      border-radius: 8px;
-      padding: 7px 16px;
+      border-radius: 99px;
+      padding: 7px 17px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
       font-family: inherit;
     }
+
+    /* A4 Sheet */
     #slSheet {
       width: 210mm;
       max-width: calc(100% - 24px);
-      margin: 14px auto 28px;
+      margin: 16px auto 32px;
       background: #ffffff;
-      padding: 13mm 14mm;
+      padding: 12mm 14mm 16mm;
       border-radius: 6px;
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+      box-shadow: 0 12px 34px rgba(15, 23, 42, 0.16);
     }
     @media print {
       body { background: #ffffff !important; }
       #slToolbar { display: none !important; }
       #slSheet { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
     }
-    .sl-header {
-      border: 1.5px solid ${accentColor};
-      border-top: 4px solid ${accentColor};
-      border-radius: 7px;
-      padding: 12px 16px;
-      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+
+    /* Executive Institutional Masthead */
+    .sl-masthead {
+      border: 1.5px solid #0f294a;
+      border-radius: 8px;
+      overflow: hidden;
       margin-bottom: 16px;
+      break-inside: avoid;
+    }
+    .sl-masthead-top {
+      background: linear-gradient(135deg, #0f294a 0%, ${accentColor} 100%);
+      color: #ffffff;
+      padding: 11px 16px 13px;
+      position: relative;
+    }
+    .sl-masthead-top::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #d97706, #fbbf24, #d97706);
+    }
+    .sl-eyebrow {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 7.5pt;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #dbeafe;
+      text-transform: uppercase;
+      margin-bottom: 5px;
     }
     .sl-badge {
-      display: inline-block;
-      font-family: 'Inter', sans-serif;
-      font-size: 8pt;
+      background: rgba(251, 191, 36, 0.2);
+      border: 1px solid rgba(251, 191, 36, 0.6);
+      color: #fef3c7;
+      padding: 2px 9px;
+      border-radius: 99px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      color: ${accentColor};
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      padding: 2px 10px;
-      border-radius: 999px;
-      margin-bottom: 5px;
+      font-size: 7.4pt;
     }
     .sl-title {
       margin: 0;
-      font-size: 16pt;
+      font-size: 16.5pt;
       font-weight: 700;
-      color: #004475;
-      line-height: 1.25;
+      color: #ffffff;
+      line-height: 1.24;
     }
-    .sl-meta {
+    .sl-subtitle {
       margin-top: 4px;
       font-family: 'Inter', sans-serif;
-      font-size: 8.8pt;
-      color: #475569;
+      font-size: 8.6pt;
+      color: #e0f2fe;
       font-weight: 500;
     }
-    .sl-meta-right {
-      text-align: right;
+    .sl-masthead-meta {
+      background: #f8fafc;
+      padding: 6px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
       font-family: 'Inter', sans-serif;
-      font-size: 8.5pt;
+      font-size: 8pt;
       color: #334155;
-      line-height: 1.5;
-      flex-shrink: 0;
+    }
+    .sl-masthead-meta strong { color: #0f294a; }
+
+    /* Body & Optional 2-Column Layout */
+    .sl-body.sl-cols-2 {
+      column-count: 2;
+      column-gap: 16px;
+      column-rule: 1px solid #e2e8f0;
     }
     .sl-body h1, .sl-body h2 {
       font-family: 'Inter', sans-serif;
-      font-size: 12pt;
+      font-size: 11.4pt;
       font-weight: 800;
-      color: #004475;
-      background: #f0f9ff;
+      color: #0f294a;
+      background: #f1f5f9;
       border-left: 4px solid ${accentColor};
-      padding: 5px 10px;
+      padding: 6px 11px;
       border-radius: 0 5px 5px 0;
-      margin: 18px 0 9px;
+      margin: 16px 0 9px;
       break-after: avoid;
+      column-span: none;
     }
     .sl-body h3 {
       font-family: 'Inter', sans-serif;
-      font-size: 10.6pt;
-      font-weight: 700;
-      color: #0369a1;
-      margin: 12px 0 6px;
+      font-size: 10.2pt;
+      font-weight: 800;
+      color: ${accentColor};
+      margin: 11px 0 5px;
       break-after: avoid;
     }
-    .sl-body p { margin: 6px 0; }
-    .sl-body ul, .sl-body ol { padding-left: 1.5rem; margin: 6px 0; }
-    .sl-body li { margin: 4px 0; }
-    .sl-body hr { border: none; border-top: 1px dashed #cbd5e1; margin: 16px 0; }
-    .sl-body blockquote {
-      margin: 10px 0;
-      padding: 8px 12px;
-      background: #fffbeb;
-      border-left: 3.5px solid #d97706;
-      border-radius: 4px;
+    .sl-body p { margin: 5px 0 7px; }
+    .sl-body ul, .sl-body ol { padding-left: 1.45rem; margin: 5px 0 8px; }
+    .sl-body li { margin: 3.5px 0; }
+    .sl-body hr { border: none; border-top: 1px dashed #cbd5e1; margin: 14px 0; }
+
+    /* Styled Academic Tables */
+    .sl-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 11px 0;
+      font-family: 'Inter', sans-serif;
+      font-size: 8.8pt;
+      break-inside: avoid;
     }
+    .sl-body thead th {
+      background: #0f294a;
+      color: #ffffff;
+      font-weight: 700;
+      text-align: left;
+      padding: 7px 9px;
+      border: 1px solid #0f294a;
+    }
+    .sl-body tbody td {
+      padding: 6px 9px;
+      border: 1px solid #cbd5e1;
+      vertical-align: top;
+    }
+    .sl-body tbody tr:nth-child(even) { background: #f8fafc; }
+
+    /* Semantic tcolorbox Callouts */
+    .sl-body blockquote.sl-callout {
+      margin: 10px 0;
+      padding: 9px 13px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+      border-left-width: 4px;
+      break-inside: avoid;
+    }
+    .sl-callout-def  { background: #f0f9ff; border-color: #bae6fd; border-left-color: #0284c7 !important; }
+    .sl-callout-thm  { background: #eef2ff; border-color: #c7d2fe; border-left-color: #4f46e5 !important; }
+    .sl-callout-met  { background: #ecfdf5; border-color: #a7f3d0; border-left-color: #059669 !important; }
+    .sl-callout-warn { background: #fef2f2; border-color: #fecaca; border-left-color: #dc2626 !important; }
+    .sl-callout-biof { background: #f5f3ff; border-color: #ddd6fe; border-left-color: #7c3aed !important; }
+    .sl-callout-note { background: #fffbeb; border-color: #fde68a; border-left-color: #d97706 !important; }
+
+    /* Exercise & QCM Cards */
     .sl-ex-card {
       border: 1px solid #cbd5e1;
-      border-radius: 6px;
+      border-radius: 7px;
       margin-bottom: 14px;
       overflow: hidden;
       break-inside: auto;
+      background: #ffffff;
     }
     .sl-ex-head {
-      background: #f8fafc;
+      background: #f1f5f9;
       border-bottom: 1px solid #cbd5e1;
       padding: 6px 12px;
       font-family: 'Inter', sans-serif;
       font-weight: 800;
-      color: #004475;
-      font-size: 10.5pt;
+      color: #0f294a;
+      font-size: 10.2pt;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       break-after: avoid;
+    }
+    .sl-ex-num-tag {
+      font-size: 7.8pt;
+      font-weight: 700;
+      color: ${accentColor};
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      padding: 1px 8px;
+      border-radius: 99px;
     }
     .sl-ex-body { padding: 10px 13px; }
     .sl-ex-hint {
       background: #fffbeb;
-      border-top: 1px dashed #fcd34d;
+      border-top: 1px dashed #fbbf24;
       padding: 8px 13px;
-      font-size: 9.8pt;
+      font-size: 9.6pt;
     }
     .sl-ex-sol {
       background: #f8fafc;
       border-top: 1.5px solid #059669;
       padding: 10px 13px;
     }
-    /* KaTeX 0.19.1 exact box-sizing & sizing integrity */
-    .katex, .katex *, .katex *::before, *::after {
+
+    /* QCM Grid Styling */
+    .sl-qcm-question { margin-bottom: 9px; font-weight: 600; }
+    .sl-qcm-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .sl-qcm-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      font-size: 9.6pt;
+      break-inside: avoid;
+    }
+    .sl-qcm-letter {
+      width: 19px;
+      height: 19px;
+      border-radius: 5px;
+      background: #f1f5f9;
+      color: #334155;
+      font-family: 'Inter', sans-serif;
+      font-size: 8.2pt;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .sl-qcm-opt-correct {
+      background: #ecfdf5;
+      border-color: #10b981;
+    }
+    .sl-qcm-opt-correct .sl-qcm-letter {
+      background: #10b981;
+      color: #ffffff;
+    }
+    .sl-qcm-opt-wrong {
+      background: #fef2f2;
+      border-color: #ef4444;
+    }
+    .sl-qcm-opt-wrong .sl-qcm-letter {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    /* Neutralize highlights when Solutions hidden ("Version Vierge") */
+    body.hide-solutions .sl-toggle-sol { display: none !important; }
+    body.hide-solutions .sl-qcm-opt-correct,
+    body.hide-solutions .sl-qcm-opt-wrong {
+      background: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    body.hide-solutions .sl-qcm-opt-correct .sl-qcm-letter,
+    body.hide-solutions .sl-qcm-opt-wrong .sl-qcm-letter {
+      background: #f1f5f9 !important;
+      color: #334155 !important;
+    }
+    body.hide-hints .sl-toggle-hint { display: none !important; }
+
+    /* Coach Session Cards */
+    .sl-coach-msg {
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      padding: 10px 13px;
+      margin-bottom: 12px;
+      break-inside: auto;
+    }
+    .sl-coach-user { background: #f8fafc; border-left: 4px solid #64748b; }
+    .sl-coach-ai   { background: #ffffff; border-left: 4px solid ${accentColor}; }
+    .sl-coach-role {
+      font-family: 'Inter', sans-serif;
+      font-size: 7.8pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: ${accentColor};
+      margin-bottom: 5px;
+      break-after: avoid;
+    }
+    .sl-coach-user .sl-coach-role { color: #475569; }
+
+    /* KaTeX 0.19.1 Strict Box-Sizing & Display Alignment */
+    .katex, .katex *, .katex *::before, .katex *::after {
       box-sizing: content-box !important;
     }
     .katex {
@@ -609,32 +885,93 @@ export function openSelfLearningPrintWindow({
     }
     .katex-display {
       overflow-x: auto;
-      margin: 0.7em 0;
+      overflow-y: hidden;
+      margin: 0.65em 0 !important;
+      padding: 2px 0;
+      text-align: center;
     }
   </style>
 </head>
-<body>
+<body class="${bodyInitClasses}">
   <div id="slToolbar">
-    <strong style="font-size: 12.5px;">Aperçu PDF — ${safeEsc(title)}</strong>
+    <div class="sl-tb-left">
+      <span class="sl-tb-title">📄 ${safeEsc(title)}</span>
+      <div class="sl-bar-group">
+        <button type="button" id="slBtnCol1" class="sl-bar-btn active" onclick="setSlCols(1)">1 Col</button>
+        <button type="button" id="slBtnCol2" class="sl-bar-btn" onclick="setSlCols(2)">2 Cols</button>
+      </div>
+      ${hasToggleableSolutions ? `
+      <div class="sl-bar-group">
+        <button type="button" id="slBtnSolOn" class="sl-bar-btn ${initialShowSolutions ? 'active' : ''}" onclick="setSlSolutions(true)">${safeEsc(solutionToggleLabels[0])}</button>
+        <button type="button" id="slBtnSolOff" class="sl-bar-btn ${!initialShowSolutions ? 'active' : ''}" onclick="setSlSolutions(false)">${safeEsc(solutionToggleLabels[1])}</button>
+      </div>` : ''}
+      ${hasToggleableHints ? `
+      <div class="sl-bar-group">
+        <button type="button" id="slBtnHintOn" class="sl-bar-btn ${initialShowHints ? 'active' : ''}" onclick="setSlHints(true)">Indices ✓</button>
+        <button type="button" id="slBtnHintOff" class="sl-bar-btn ${!initialShowHints ? 'active' : ''}" onclick="setSlHints(false)">Sans indices</button>
+      </div>` : ''}
+      <div class="sl-bar-group">
+        <button type="button" class="sl-bar-btn" onclick="stepSlFont(-0.4)">A-</button>
+        <span id="slFontVal" style="padding:0 6px;font-size:11px;font-weight:700;">10.2pt</span>
+        <button type="button" class="sl-bar-btn" onclick="stepSlFont(0.4)">A+</button>
+      </div>
+    </div>
     <button type="button" class="sl-print-btn" onclick="window.print()">🖨️ Imprimer / Enregistrer PDF</button>
   </div>
+
   <div id="slSheet">
-    <header class="sl-header">
-      <div>
-        <div class="sl-badge">${safeEsc(docTypeLabel)}</div>
+    <header class="sl-masthead">
+      <div class="sl-masthead-top">
+        <div class="sl-eyebrow">
+          <span>Formation Continue &amp; Agrégation • Mathématiques</span>
+          <span class="sl-badge">${safeEsc(docTypeLabel)}</span>
+        </div>
         <h1 class="sl-title">${safeEsc(title)}</h1>
-        <div class="sl-meta">${safeEsc(moduleName)}${cycleLabel ? ` · ${safeEsc(cycleLabel)}` : ''}${subtitle ? ` · ${safeEsc(subtitle)}` : ''}</div>
+        <div class="sl-subtitle">${safeEsc(moduleName)}${cycleLabel ? ` · ${safeEsc(cycleLabel)}` : ''}${subtitle ? ` · ${safeEsc(subtitle)}` : ''}</div>
       </div>
-      <div class="sl-meta-right">
-        <div><strong>Professeur :</strong> ${safeEsc(profile.teacher)}</div>
-        <div><strong>Établissement :</strong> ${safeEsc(profile.school)}</div>
-        <div><strong>Année :</strong> ${safeEsc(profile.academicYear)}</div>
+      <div class="sl-masthead-meta">
+        <span><strong>Professeur :</strong> ${safeEsc(profile.teacher)}</span>
+        <span><strong>Établissement :</strong> ${safeEsc(profile.school)}</span>
+        <span><strong>Année :</strong> ${safeEsc(profile.academicYear)}</span>
+        <span><strong>Édité le :</strong> ${todayStr}</span>
       </div>
     </header>
-    <main class="sl-body">
-      ${bodyHtml}
+    <main id="slBody" class="sl-body">
+      ${enhancedBodyHtml}
     </main>
   </div>
+
+  <script>
+    var _slFontPt = 10.2;
+    function setSlCols(n) {
+      var b = document.getElementById('slBody');
+      if (b) b.classList.toggle('sl-cols-2', n === 2);
+      var b1 = document.getElementById('slBtnCol1');
+      var b2 = document.getElementById('slBtnCol2');
+      if (b1) b1.classList.toggle('active', n === 1);
+      if (b2) b2.classList.toggle('active', n === 2);
+    }
+    function setSlSolutions(on) {
+      document.body.classList.toggle('hide-solutions', !on);
+      var s1 = document.getElementById('slBtnSolOn');
+      var s2 = document.getElementById('slBtnSolOff');
+      if (s1) s1.classList.toggle('active', on);
+      if (s2) s2.classList.toggle('active', !on);
+    }
+    function setSlHints(on) {
+      document.body.classList.toggle('hide-hints', !on);
+      var h1 = document.getElementById('slBtnHintOn');
+      var h2 = document.getElementById('slBtnHintOff');
+      if (h1) h1.classList.toggle('active', on);
+      if (h2) h2.classList.toggle('active', !on);
+    }
+    function stepSlFont(delta) {
+      _slFontPt = Math.max(8, Math.min(13, Math.round((_slFontPt + delta) * 10) / 10));
+      document.documentElement.style.fontSize = _slFontPt + 'pt';
+      var el = document.getElementById('slFontVal');
+      if (el) el.textContent = _slFontPt + 'pt';
+    }
+  </script>
 </body>
 </html>`;
 

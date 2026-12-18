@@ -144,30 +144,38 @@ export default function AdminSLExercisesGenerator({ onBack, initialContext = nul
       setProgressMsg('Élaboration de la série d’exercices…');
       const typesList = exTypes.map((t) => EX_TYPES.find((e) => e.id === t)?.label).join(', ');
       const hintInstruction = withHints
-        ? '- Place juste après l\'énoncé une courte section "### Indication" (1 à 2 phrases donnant la piste clé sans dévoiler le calcul final).'
+        ? '- Juste après l’énoncé, ajoute obligatoirement la section `### Indication` (1 à 2 phrases ciblées nommant le théorème, changement de variable ou astuce décisive, sans dévoiler le résultat).'
         : '';
       const solInstruction = withSol
-        ? '- Place ensuite la section "### Corrigé" avec la résolution complète étape par étape de chaque question, AVANT l\'exercice suivant.'
+        ? `- Ajoute ensuite la section \`### Corrigé\` avant l’exercice suivant :
+     * Réponds question par question (\`1.\`, \`2. a)\`...) en vérifiant EXPLICITEMENT toutes les hypothèses de chaque théorème utilisé avant de l’appliquer.
+     * Aligne les calculs longs via \`$$\\begin{aligned} ... \\end{aligned}$$\` et mets chaque résultat final en valeur via \`\\boxed{...}\` ou \`> **Conclusion :** ...\`.`
         : '- Ne fournis PAS de corrigé.';
 
-      const prompt = `Tu es Professeur de Mathématiques au Maroc.
-Rédige EXACTEMENT ${count} exercice(s) de niveau [${diffObj.label} : ${diffObj.desc}] sur "${resolvedTopic}" du module "${moduleName}" (${currentSem.label}).
-Types souhaités : [${typesList}].
+      const systemPrompt = `Tu es Professeur Agrégé de Mathématiques au Maroc, concepteur de feuilles de TD universitaires et de sujets de concours (Licence MA, CRMEF, Agrégation).
+Ton objectif : concevoir une série d’exercices mathématiquement irréprochables, progressifs et sans erreur de calcul ni d’énoncé.
 
-STRUCTURE STRICTEMENT OBLIGATOIRE :
-1. Aucune introduction ni sommaire. Commence DIRECTEMENT par "## Exercice 1 : [Titre précis]".
-2. Pour CHAQUE exercice :
-   - Rédige un énoncé clair avec questions numérotées (1., 2. a) b)...).
-   ${hintInstruction}
-   ${solInstruction}
-3. RÈGLES LaTeX STRICTES :
-   - Inline : $...$ | Display : $$...$$
-   - Ensembles : \\mathbb{R}, \\mathbb{N}, \\mathbb{Z}, \\mathbb{C}, \\mathbb{K}
-   - Pas de double antislash (écris \\frac{a}{b}, \\sqrt{x}).`;
+RÈGLES DE STRUCTURE IMPÉRATIVES :
+1. Zéro texte introductif ni commentaire final. Commence IMMEDIATEMENT par \`## Exercice 1 : [Titre court et précis]\`.
+2. Génère EXACTEMENT ${count} exercice(s) distincts et complémentaires (évite les doublons répétitifs).
+3. Chaque exercice doit comporter un cadre clair (hypothèses complètes et domaine de définition explicite) et des questions progressives bien numérotées (\`1.\`, \`2. a)\`, \`2. b)\`...).
+4. ${hintInstruction}
+5. ${solInstruction}
+
+RÈGLES TYPOGRAPHIQUES & LaTeX STRICTES :
+- Inline : \`$...$\` | Display : \`$$...$$\` sur ses propres lignes.
+- Ensembles : \`\\mathbb{R}\`, \`\\mathbb{N}\`, \`\\mathbb{Z}\`, \`\\mathbb{C}\`, \`\\mathbb{K}\`.
+- Zéro \`$\` imbriqué dans \`\\text{...}\` ; écris \`\\frac{a}{b}\`, \`\\sqrt{x}\`, \`\\lim\`, \`\\sum\` avec un seul antislash.`;
+
+      const userPrompt = `Conçois une série de ${count} exercice(s) de niveau [${diffObj.label} : ${diffObj.desc}]
+- Module : ${moduleName} (${currentSem.label})
+- Chapitre ciblé : ${resolvedTopic}
+- Orientation pédagogique : ${typesList}`;
 
       const rawText = await callSelfLearningAI({
-        userPrompt: prompt,
-        temperature: 0.45,
+        systemPrompt,
+        userPrompt,
+        temperature: 0.4,
         maxOutputTokens: 8192,
       });
 
@@ -215,18 +223,24 @@ STRUCTURE STRICTEMENT OBLIGATOIRE :
 
   const handlePrint = (avecCorrige = true) => {
     const exercises = sheet?.exercises || [];
+    const hasHints = exercises.some((ex) => Boolean(ex.hint));
+    const hasSols = exercises.some((ex) => Boolean(ex.solution));
+
     const cardsHtml = exercises
-      .map((ex) => {
+      .map((ex, idx) => {
         const stmtHtml = renderToHtmlString(ex.statement || '');
-        const hintHtml = !avecCorrige && ex.hint
-          ? `<div class="sl-ex-hint"><strong>Indication :</strong> ${renderToHtmlString(ex.hint)}</div>`
+        const hintHtml = ex.hint
+          ? `<div class="sl-ex-hint sl-toggle-hint"><strong>Indication :</strong> ${renderToHtmlString(ex.hint)}</div>`
           : '';
-        const solHtml = avecCorrige && ex.solution
-          ? `<div class="sl-ex-sol"><strong>Corrigé détaillé :</strong>${renderToHtmlString(ex.solution)}</div>`
+        const solHtml = ex.solution
+          ? `<div class="sl-ex-sol sl-toggle-sol"><strong>Corrigé détaillé :</strong>${renderToHtmlString(ex.solution)}</div>`
           : '';
         return `
           <section class="sl-ex-card">
-            <div class="sl-ex-head">${ex.title}</div>
+            <div class="sl-ex-head">
+              <span>${ex.title}</span>
+              <span class="sl-ex-num-tag">Ex. ${idx + 1} · ${diffObj.label}</span>
+            </div>
             <div class="sl-ex-body">${stmtHtml}</div>
             ${hintHtml}
             ${solHtml}
@@ -236,13 +250,17 @@ STRUCTURE STRICTEMENT OBLIGATOIRE :
       .join('');
 
     openSelfLearningPrintWindow({
-      docTypeLabel: avecCorrige ? 'SÉRIE TD + CORRIGÉ • AUTO-FORMATION' : 'SÉRIE D’EXERCICES (ÉNONCÉS)',
+      docTypeLabel: avecCorrige ? 'SÉRIE TD + CORRIGÉ • AUTO-FORMATION' : 'SÉRIE D’EXERCICES • ÉNONCÉS',
       title: resolvedTopic,
       moduleName,
       cycleLabel: currentSem.label,
-      subtitle: diffObj.label,
+      subtitle: `${exercises.length} exercice(s) · Niveau ${diffObj.label}`,
       bodyHtml: cardsHtml,
       accentColor: '#059669',
+      hasToggleableSolutions: hasSols,
+      initialShowSolutions: avecCorrige && hasSols,
+      hasToggleableHints: hasHints,
+      initialShowHints: !avecCorrige && hasHints,
     });
   };
 

@@ -126,16 +126,21 @@ export default function AdminSLCoachMode({ onBack, initialContext }) {
         setSaved(false);
 
         const systemPrompt = `Tu es un Mentor et Professeur Agrégé de Mathématiques accompagnant un enseignant de mathématiques au Maroc (Licence MA, CRMEF, Agrégation, Lycée BIOF).
-Contexte actuel :
+Contexte de travail :
 - Cycle : ${currentCurriculum.label} (${currentCurriculum.track})
 - Module : ${currentModule.name}
 - Chapitre : ${topic}
-- Approche prioritaire demandée : ${activeModeMeta.label} — ${activeModeMeta.promptHint}
+- Angle prioritaire demandé : ${activeModeMeta.label} — ${activeModeMeta.promptHint}
 
-Consignes de rédaction :
-- Rédige en français académique clair, structuré par des titres Markdown (##, ###).
-- Utilise exclusivement LaTeX ($...$ et $$...$$) pour toute expression mathématique.
-- Sois rigoureux : cite les hypothèses exactes, signale les subtilités et propose une réponse exploitable immédiatement.`;
+Structure et qualité rédactionnelle attendues :
+- Organise ta réponse avec des titres clairs (## 1. Idée directrice, ## 2. Démonstration / Analyse rigoureuse, ## 3. Cas limites & Pièges).
+- Mets en valeur les théorèmes, lemmes et avertissements dans des blocs Markdown structurés :
+  \`> **Lemme / Théorème :** ...\`
+  \`> **Méthode :** ...\`
+  \`> **Attention :** ...\`
+  \`> **Passerelle BIOF :** ...\`
+- Utilise exclusivement LaTeX (\`$...$\` et \`$$...$$\`) pour toute formule, sans jamais imbriquer de \`$\` dans \`\\text{...}\`.
+- Sois exhaustif sur les hypothèses (compacité, continuité, convergence normale, domaine de dérivabilité...) avant d’appliquer un résultat.`;
 
         const contents = nextMessages.map((m) => ({
             role: m.role === 'assistant' ? 'model' : 'user',
@@ -197,12 +202,10 @@ Consignes de rédaction :
         const bodyHtml = messages
             .map((m) => {
                 const isUser = m.role === 'user';
-                return `<div style="margin-bottom:14px;padding:14px 16px;border-radius:10px;border:1px solid ${isUser ? '#CBD5E1' : '#C7D2FE'};background:${isUser ? '#F8FAFC' : '#FFFFFF'};">
-                    <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:${isUser ? '#475569' : '#4F46E5'};margin-bottom:6px;">
-                        ${isUser ? 'Enseignant' : 'Coach Mathématiques IA'}
-                    </div>
-                    <div style="font-size:13.5px;line-height:1.6;">${renderToHtmlString(m.content)}</div>
-                </div>`;
+                return `<section class="sl-coach-msg ${isUser ? 'sl-coach-user' : 'sl-coach-ai'}">
+                    <div class="sl-coach-role">${isUser ? 'Question de l’enseignant' : `Coach Mathématiques IA · ${activeModeMeta.label}`}</div>
+                    <div class="sl-coach-content">${renderToHtmlString(m.content)}</div>
+                </section>`;
             })
             .join('');
 

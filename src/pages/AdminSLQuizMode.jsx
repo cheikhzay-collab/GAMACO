@@ -59,6 +59,7 @@ function parseQuizPayload(rawText) {
             const correctIndex = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < 4 ? rawIdx : 0;
             return {
                 id: idx + 1,
+                concept: String(q?.concept || '').trim(),
                 question: String(q?.question || `Question ${idx + 1}`).trim(),
                 options,
                 correctIndex,
@@ -161,32 +162,35 @@ export default function AdminSLQuizMode({ onBack, initialContext }) {
         setSubmitted(false);
 
         const diffMeta = DIFFICULTIES.find((d) => d.id === difficulty) || DIFFICULTIES[1];
-        const systemPrompt = `Tu es un professeur agrégé de Mathématiques au Maroc (Licence MA / CRMEF / Agrégation).
-Génère un QCM d'auto-évaluation académique rigoureux au format JSON STRICT uniquement (aucun texte avant ou après).
+        const systemPrompt = `Tu es un Professeur Agrégé de Mathématiques au Maroc (Licence MA / CRMEF / Agrégation).
+Conçois un QCM d'auto-évaluation académique de haut niveau au format JSON STRICT uniquement (aucun texte hors JSON).
+
 Schéma JSON exact :
 {
-  "title": "Titre concis du QCM",
+  "title": "Titre académique concis du QCM",
   "questions": [
     {
-      "question": "Énoncé mathématique précis en français avec LaTeX $...$ ou $$...$$",
+      "concept": "Nom court du théorème / critère testé (ex: Convergence uniforme, Théorème de Lagrange...)",
+      "question": "Énoncé mathématique complet et sans ambiguïté en français avec LaTeX $...$ ou $$...$$",
       "options": ["Choix A", "Choix B", "Choix C", "Choix D"],
       "correctIndex": 0,
-      "explanation": "Explication mathématique rigoureuse de la bonne réponse et des pièges éventuels."
+      "explanation": "Justification rigoureuse de la bonne réponse ET explication brève de l'erreur cachée dans les principaux distracteurs."
     }
   ]
 }
-Règles critiques :
-- Chaque expression LaTeX doit être écrite avec des doubles antislashes valides en JSON (ex: \\\\mathbb{R}, \\\\frac{a}{b}, \\\\forall).
-- Exactement 4 choix plausibles par question, un seul correct (correctIndex entre 0 et 3).
-- Évite les trivialités : teste la maîtrise conceptuelle, les hypothèses des théorèmes et les contre-exemples.`;
 
-        const userPrompt = `Niveau / Cycle : ${currentCurriculum.label} (${currentCurriculum.track})
+Critères de qualité obligatoires :
+- Chaque commande LaTeX doit être échappée avec doubles antislashes valides en JSON (ex: \\\\mathbb{R}, \\\\frac{a}{b}, \\\\forall, \\\\sum). N'imbrique jamais $ dans \\\\text{}.
+- Les 3 distracteurs doivent être mathématiquement crédibles (oubli d'une hypothèse de continuité/compacité, erreur de signe ou d'ordre de dérivée, réciproque fausse, confusion simple/uniforme).
+- Varie les positions de \`correctIndex\` (0, 1, 2, 3) de manière équilibrée.`;
+
+        const userPrompt = `Cycle : ${currentCurriculum.label} (${currentCurriculum.track})
 Module : ${currentModule.name}
-Sujet ciblé : ${effectiveTopic}
-Difficulté : ${diffMeta.label} (${diffMeta.desc})
-Nombre de questions : ${questionCount}
+Chapitre ciblé : ${effectiveTopic}
+Difficulté : ${diffMeta.label} — ${diffMeta.desc}
+Nombre exact de questions : ${questionCount}
 
-Génère le QCM JSON maintenant.`;
+Produis le JSON du QCM maintenant.`;
 
         try {
             const raw = await callSelfLearningAI({
@@ -268,23 +272,33 @@ Génère le QCM JSON maintenant.`;
             .map((q, idx) => {
                 const optionsHtml = q.options
                     .map((opt, optIdx) => {
-                        const isCorrect = submitted && optIdx === q.correctIndex;
-                        const isWrongPick = submitted && answers[idx] === optIdx && optIdx !== q.correctIndex;
-                        const bg = isCorrect ? '#ECFDF5' : isWrongPick ? '#FEF2F2' : '#FFFFFF';
-                        const border = isCorrect ? '#10B981' : isWrongPick ? '#EF4444' : '#E2E8F0';
-                        return `<div style="padding:8px 12px;border:1px solid ${border};background:${bg};border-radius:8px;margin-bottom:6px;font-size:13px;">
-                            <strong>${OPTION_LETTERS[optIdx]}.</strong> ${renderToHtmlString(opt)}
+                        const isCorrectOpt = optIdx === q.correctIndex;
+                        const isWrongPick = submitted && answers[idx] === optIdx && !isCorrectOpt;
+                        const extraClass = isCorrectOpt
+                            ? ' sl-qcm-opt-correct'
+                            : (isWrongPick ? ' sl-qcm-opt-wrong' : '');
+                        return `<div class="sl-qcm-opt${extraClass}">
+                            <span class="sl-qcm-letter">${OPTION_LETTERS[optIdx]}</span>
+                            <div class="sl-qcm-opt-text">${renderToHtmlString(opt)}</div>
                         </div>`;
                     })
                     .join('');
-                return `<div style="margin-bottom:18px;break-inside:avoid;border:1px solid #E2E8F0;border-radius:10px;padding:14px;">
-                    <div style="font-weight:700;color:#4F46E5;font-size:13px;margin-bottom:6px;">Question ${idx + 1}</div>
-                    <div style="margin-bottom:10px;font-size:14px;">${renderToHtmlString(q.question)}</div>
-                    ${optionsHtml}
-                    <div style="margin-top:8px;padding:8px 12px;background:#F8FAFC;border-left:3px solid #6366F1;font-size:12.5px;">
-                        <strong>Correction : (${OPTION_LETTERS[q.correctIndex]})</strong> — ${renderToHtmlString(q.explanation)}
+                const conceptBadge = q.concept
+                    ? `<span class="sl-ex-num-tag">${q.concept}</span>`
+                    : '';
+                return `<section class="sl-ex-card sl-qcm-card">
+                    <div class="sl-ex-head">
+                        <span>Question ${idx + 1}</span>
+                        ${conceptBadge}
                     </div>
-                </div>`;
+                    <div class="sl-ex-body">
+                        <div class="sl-qcm-question">${renderToHtmlString(q.question)}</div>
+                        <div class="sl-qcm-grid">${optionsHtml}</div>
+                    </div>
+                    <div class="sl-ex-sol sl-toggle-sol">
+                        <strong>Réponse exacte : (${OPTION_LETTERS[q.correctIndex]})</strong> — ${renderToHtmlString(q.explanation)}
+                    </div>
+                </section>`;
             })
             .join('');
 
@@ -298,6 +312,9 @@ Génère le QCM JSON maintenant.`;
                 : `${totalQuestions} questions • Niveau : ${difficulty}`,
             bodyHtml: questionsHtml,
             accentColor: '#4F46E5',
+            hasToggleableSolutions: true,
+            initialShowSolutions: true,
+            solutionToggleLabels: ['Avec Corrigé', 'Version Vierge'],
         });
     };
 
@@ -545,10 +562,17 @@ Génère le QCM JSON maintenant.`;
                                         background: 'var(--bg-glass)', border: '1px solid var(--border)',
                                     }}
                                 >
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                                        <span style={{ fontSize: '12px', fontWeight: 800, color: '#6366F1', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                            Question {qIdx + 1}
-                                        </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '12px', fontWeight: 800, color: '#6366F1', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                                Question {qIdx + 1}
+                                            </span>
+                                            {q.concept && (
+                                                <span style={{ padding: '2px 8px', borderRadius: '99px', fontSize: '11px', fontWeight: 700, background: 'rgba(99, 102, 241, 0.1)', color: '#6366F1' }}>
+                                                    {q.concept}
+                                                </span>
+                                            )}
+                                        </div>
                                         {submitted && (
                                             userChoice === q.correctIndex ? (
                                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#10B981', fontSize: '12.5px', fontWeight: 700 }}>

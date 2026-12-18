@@ -262,12 +262,18 @@ export async function callSelfLearningAI({
     preferredModel = 'gemini-2.5-flash';
   }
 
-  const finalContents = contents || [
-    {
-      role: 'user',
-      parts: [{ text: systemPrompt ? `${systemPrompt}\n\n---\n\n${userPrompt}` : userPrompt }],
-    },
-  ];
+  const finalContents = Array.isArray(contents) && contents.length > 0
+    ? contents
+    : [
+        {
+          role: 'user',
+          parts: [{ text: userPrompt }],
+        },
+      ];
+
+  const systemInstruction = systemPrompt
+    ? { parts: [{ text: systemPrompt }] }
+    : undefined;
 
   const generationConfig = {
     temperature,
@@ -275,20 +281,38 @@ export async function callSelfLearningAI({
     ...(responseMimeType ? { responseMimeType } : {}),
   };
 
+  const formatAiError = (err) => {
+    const rawMsg = String(err?.message || err || '');
+    if (
+      err?.name === 'AbortError' ||
+      err?.name === 'TimeoutError' ||
+      /aborted|timeout/i.test(rawMsg)
+    ) {
+      return 'La génération IA a dépassé le délai d’attente. Réessayez ou réduisez la longueur demandée.';
+    }
+    return rawMsg;
+  };
+
   // 1. Primary path: server-side secure Gemini proxy (handles model cascade & server/DB key automatically!)
   let proxyErrMsg = '';
   try {
-    const proxyData = await localDb.post('/gemini/generate', {
-      model: preferredModel,
-      apiKey: clientKey || undefined,
-      contents: finalContents,
-      generationConfig,
-    });
+    const proxyData = await localDb.post(
+      '/gemini/generate',
+      {
+        model: preferredModel,
+        apiKey: clientKey || undefined,
+        ...(systemInstruction ? { systemInstruction } : {}),
+        contents: finalContents,
+        generationConfig,
+      },
+      { timeoutMs: 120000 }
+    );
     const parts = (proxyData?.data?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought);
     const text = parts.map((p) => p.text || '').join('');
     if (text) return text;
+    proxyErrMsg = 'Réponse IA vide reçue du serveur.';
   } catch (err) {
-    proxyErrMsg = err?.message || '';
+    proxyErrMsg = formatAiError(err);
   }
 
   // 2. Fallback direct client call if clientKey is available locally and proxy failed
@@ -301,7 +325,12 @@ export async function callSelfLearningAI({
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: finalContents, generationConfig }),
+            body: JSON.stringify({
+              ...(systemInstruction ? { systemInstruction } : {}),
+              contents: finalContents,
+              generationConfig,
+            }),
+            signal: AbortSignal.timeout(120000),
           }
         );
         if (res.ok) {
@@ -310,7 +339,9 @@ export async function callSelfLearningAI({
           const text = parts.map((p) => p.text || '').join('');
           if (text) return text;
         }
-      } catch (_) {}
+      } catch (directErr) {
+        if (!proxyErrMsg) proxyErrMsg = formatAiError(directErr);
+      }
     }
   }
 
