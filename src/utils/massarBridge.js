@@ -382,7 +382,7 @@ export function computeMassarRosterSync(currentStudents = [], parsedStudents = [
   });
 
   const missing = [];
-  (currentStudents || []).forEach((st, idx) => {
+  (currentStudents || []).forEach((st) => {
     const code = String(st.massarCode || st.id || '').replace(/\s+/g, '').toUpperCase();
     if (code && !matchedCodes.has(code)) {
       missing.push(st);
@@ -390,16 +390,50 @@ export function computeMassarRosterSync(currentStudents = [], parsedStudents = [
         const preservedNum = Number(st.studentNumber ?? st.numero);
         nextStudents.push({
           ...st,
-          studentNumber: Number.isFinite(preservedNum) && preservedNum > 0 ? preservedNum : (nextStudents.length + 1 + idx - idx),
+          studentNumber: Number.isFinite(preservedNum) && preservedNum > 0 ? preservedNum : 0,
         });
       }
     }
   });
 
+  const { students: normalizedNext } = normalizeUniqueStudentNumbers(nextStudents);
+
   return {
-    nextStudents,
+    nextStudents: normalizedNext,
     added,
     updated,
     missing,
   };
+}
+
+/**
+ * Garantit que chaque élève dispose d'un numéro unique (> 0),
+ * en conservant les numéros valides uniques et en comblant sans doublons.
+ */
+export function normalizeUniqueStudentNumbers(studentsList = []) {
+  const used = new Set();
+  let changed = false;
+
+  const firstPass = (studentsList || []).map((st) => {
+    const raw = Number(st?.studentNumber ?? st?.numero);
+    const valid = Number.isInteger(raw) && raw > 0 && !used.has(raw);
+    if (valid) {
+      used.add(raw);
+      return { ...st, studentNumber: raw };
+    }
+    changed = true;
+    return { ...st, studentNumber: null };
+  });
+
+  let nextFree = 1;
+  const students = firstPass.map((st) => {
+    if (st.studentNumber !== null) return st;
+    while (used.has(nextFree)) nextFree += 1;
+    used.add(nextFree);
+    const assigned = nextFree;
+    nextFree += 1;
+    return { ...st, studentNumber: assigned };
+  });
+
+  return { students, changed };
 }

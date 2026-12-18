@@ -8,7 +8,7 @@ import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllExams, getExamById, getExamQuestionsOnly } from '../services/examService';
 import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
-import { exportToMassarCSV, parseMassarRosterFile, computeMassarRosterSync } from '../utils/massarBridge';
+import { exportToMassarCSV, parseMassarRosterFile, computeMassarRosterSync, normalizeUniqueStudentNumbers } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
@@ -430,11 +430,12 @@ export default function AdminClassDetail() {
         setError("Cette classe n'existe pas.");
         return;
       }
-      const allUsers = await getAllUsers();
+      const allUsers = await getAllUsers({ forceRefresh: true });
       const userStudents = allUsers.filter(u => u.role === 'student' && (u.classId === id || u.class_id === id));
       const studentMap = new Map();
+      const classAlreadyManaged = Boolean(cls.updatedAt) || (Array.isArray(cls.students) && cls.students.length > 0);
 
-      // 1. Add students from class object
+      // 1. Add authoritative students from class roster
       (cls.students || []).forEach(st => {
         const key = (st.massarCode || st.id || '').toUpperCase();
         if (key) {
@@ -450,30 +451,41 @@ export default function AdminClassDetail() {
         }
       });
 
-      // 2. Merge with registered user profiles
+      // 2. Enrich existing roster entries with user profiles; auto-heal orphaned user links
+      // so deleted students never reappear after a page reload.
       userStudents.forEach(u => {
         const key = (u.massarCode || u.id || '').toUpperCase();
-        if (key) {
-          const existing = studentMap.get(key) || {};
+        if (!key) return;
+        const existing = studentMap.get(key);
+        if (existing) {
           studentMap.set(key, {
             ...existing,
             ...u,
             id: u.id || existing.id,
             massarCode: u.massarCode || existing.massarCode || u.id,
-            name: u.name || existing.name,
+            name: existing.name || u.name,
             classId: id,
-            dob: u.dob || existing.dob || '01/01/2009'
+            dob: existing.dob || u.dob || '01/01/2009',
+            studentNumber: existing.studentNumber ?? existing.numero ?? u.studentNumber,
           });
+        } else if (!classAlreadyManaged) {
+          studentMap.set(key, {
+            ...u,
+            id: u.id,
+            massarCode: u.massarCode || u.id,
+            name: u.name || 'Élève',
+            classId: id,
+            dob: u.dob || '01/01/2009',
+          });
+        } else {
+          // Student was deleted from cls.students earlier: clear stale classId in users DB
+          updateUserDoc(u.id, { classId: null, class_id: null }).catch(() => {});
         }
       });
 
-      const mergedStudents = Array.from(studentMap.values()).map((st, idx) => {
-        const existingNum = Number(st.studentNumber ?? st.numero);
-        return {
-          ...st,
-          studentNumber: Number.isFinite(existingNum) && existingNum > 0 ? existingNum : idx + 1
-        };
-      });
+      const { students: mergedStudents, changed: numbersRepaired } = normalizeUniqueStudentNumbers(
+        Array.from(studentMap.values())
+      );
       const updatedCls = {
         ...cls,
         students: mergedStudents,
@@ -483,7 +495,7 @@ export default function AdminClassDetail() {
       setClassObj(updatedCls);
       setStudents(mergedStudents);
 
-      if ((cls.students?.length || 0) !== mergedStudents.length) {
+      if (numbersRepaired || (cls.students?.length || 0) !== mergedStudents.length) {
         updateClass(id, { students: mergedStudents, studentCount: mergedStudents.length }).catch(() => { });
       }
 
@@ -907,16 +919,33 @@ export default function AdminClassDetail() {
     if (!window.confirm(`Êtes-vous sûr de vouloir supprimer ${label} de la classe ?`)) return;
     setLoading(true);
     try {
-      const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
+      const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [...students];
+      const targetUpper = String(studentId || '').toUpperCase();
+      const targetObj = currentStudents.find(
+        s => s.id === studentId || s.massarCode === studentId || String(s.massarCode || s.id || '').toUpperCase() === targetUpper
+      );
       const updatedStudents = currentStudents.filter(s =>
-        s.id !== studentId && s.massarCode !== studentId
+        s.id !== studentId &&
+        s.massarCode !== studentId &&
+        String(s.massarCode || s.id || '').toUpperCase() !== targetUpper
       );
 
-      await updateUserDoc(studentId, { classId: null, class_id: null }).catch(() => {});
+      // Persist class roster removal in DB first
       await updateClass(id, {
         students: updatedStudents,
         studentCount: updatedStudents.length
       });
+
+      // Unlink classId across every possible user key so refresh never resurrects this student
+      const unlinkKeys = new Set([studentId]);
+      if (targetObj?.id) unlinkKeys.add(targetObj.id);
+      if (targetObj?.uid) unlinkKeys.add(targetObj.uid);
+      if (targetObj?.massarCode) unlinkKeys.add(targetObj.massarCode);
+      await Promise.allSettled(
+        Array.from(unlinkKeys).filter(Boolean).map(k =>
+          updateUserDoc(k, { classId: null, class_id: null })
+        )
+      );
 
       setClassObj(prev => ({
         ...prev,
@@ -925,12 +954,12 @@ export default function AdminClassDetail() {
       }));
       setStudents(updatedStudents);
 
-      setSuccess("L'élève a été supprimé de la classe.");
+      setSuccess("L'élève a été supprimé définitivement de la classe.");
       await refreshAdminData();
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       console.error(err);
-      setError("Erreur lors de la suppression de l'élève.");
+      setError(err?.message || "Erreur lors de la suppression de l'élève.");
     } finally {
       setLoading(false);
     }
@@ -1043,6 +1072,16 @@ export default function AdminClassDetail() {
       Promise.allSettled(
         added.map((st) => createUserDoc(st.id, st).catch(() => {}))
       ).catch(() => {});
+
+      // Unlink removed students from tbl_users / users cache when removeMissing is enabled
+      if (massarSyncData.removeMissing && missing.length > 0) {
+        await Promise.allSettled(
+          missing.flatMap((m) => {
+            const keys = new Set([m.id, m.uid, m.massarCode].filter(Boolean));
+            return Array.from(keys).map((k) => updateUserDoc(k, { classId: null, class_id: null }));
+          })
+        );
+      }
 
       const removedCount = massarSyncData.removeMissing ? missing.length : 0;
       setSuccess(

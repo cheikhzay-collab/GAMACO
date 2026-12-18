@@ -156,6 +156,7 @@ export const createUserDoc = async (uid, data) => {
   const currentUsers = getLocalStorageUsers() || [];
   const updatedUsers = [...currentUsers.filter(u => u.id !== uid && u.uid !== uid), profile];
   saveLocalStorageUsers(updatedUsers);
+  queryCache.invalidate('all_users_list');
 
   return profile;
 };
@@ -180,6 +181,7 @@ export const updateUserDoc = async (uid, data) => {
         .maybeSingle();
 
       if (!error && updated) {
+        queryCache.invalidate('all_users_list');
         return mapDBToProfile(updated);
       }
     } catch (err) {
@@ -188,20 +190,32 @@ export const updateUserDoc = async (uid, data) => {
   }
 
   // 2. Local Companion
+  let updatedFromServer = null;
   try {
-    await localDb.put(`/users/${uid}`, data);
-  } catch (err) {}
+    const res = await localDb.put(`/users/${encodeURIComponent(uid)}`, data);
+    if (res?.user) updatedFromServer = mapDBToProfile(res.user);
+  } catch (err) {
+    console.warn('[userService] updateUserDoc backend update failed:', err?.message || err);
+  }
 
-  // 3. LocalStorage
+  // 3. LocalStorage + Cache invalidation
+  queryCache.invalidate('all_users_list');
   const currentUsers = getLocalStorageUsers() || [];
-  const idx = currentUsers.findIndex(u => u.id === uid || u.uid === uid);
+  const targetUpper = String(uid).toUpperCase();
+  const idx = currentUsers.findIndex(
+    u => u.id === uid || u.uid === uid || (u.massarCode && String(u.massarCode).toUpperCase() === targetUpper)
+  );
   if (idx !== -1) {
-    currentUsers[idx] = { ...currentUsers[idx], ...data, updatedAt: new Date().toISOString() };
+    currentUsers[idx] = {
+      ...currentUsers[idx],
+      ...(updatedFromServer || data),
+      updatedAt: new Date().toISOString()
+    };
     saveLocalStorageUsers(currentUsers);
     return currentUsers[idx];
   }
 
-  return null;
+  return updatedFromServer;
 };
 
 /**

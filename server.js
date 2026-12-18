@@ -1779,15 +1779,19 @@ export const handleApiRequest = async (req, res, next) => {
 
   // 5) Users endpoints: listing all users requires Admin; reading/updating single user requires Admin OR self
   if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {
-    const targetUid = pathname.startsWith('/api/users/') ? pathname.replace('/api/users/', '').trim() : null;
+    const rawTargetUid = pathname.startsWith('/api/users/') ? pathname.replace('/api/users/', '').trim() : null;
+    const targetUid = rawTargetUid ? decodeURIComponent(rawTargetUid).trim() : null;
     if (req.method === 'GET' && !targetUid && !isAdminSession) {
       return sendJSON(res, 401, { error: 'Authentification administrateur requise.' });
     }
     if (req.method === 'GET' && targetUid && !isAdminSession && session?.uid !== targetUid) {
       return sendJSON(res, 403, { error: 'Accès non autorisé.' });
     }
-    if (req.method === 'POST' && !session) {
+    if ((req.method === 'POST' || req.method === 'PUT') && !session) {
       return sendJSON(res, 401, { error: 'Authentification requise.' });
+    }
+    if (req.method === 'DELETE' && !isAdminSession) {
+      return sendJSON(res, 401, { error: 'Authentification administrateur requise.' });
     }
   }
 
@@ -2222,7 +2226,8 @@ export const handleApiRequest = async (req, res, next) => {
 
   // 5. Classes Endpoints
   if (pathname === '/api/classes' || pathname.startsWith('/api/classes/')) {
-    const singleId = pathname.startsWith('/api/classes/') ? pathname.replace('/api/classes/', '').trim() : null;
+    const rawSingleId = pathname.startsWith('/api/classes/') ? pathname.replace('/api/classes/', '').trim() : null;
+    const singleId = rawSingleId ? decodeURIComponent(rawSingleId).trim() : null;
 
     if (req.method === 'GET') {
       if (singleId) {
@@ -2254,11 +2259,31 @@ export const handleApiRequest = async (req, res, next) => {
       return sendJSON(res, 200, fileClasses);
     }
 
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       try {
-        const cls = await getBody(req);
-        if (!cls.id) cls.id = 'CLASS-' + Math.random().toString(36).substring(2, 11).toUpperCase();
-        cls.updatedAt = new Date().toISOString();
+        const incoming = await getBody(req);
+        const targetId = incoming.id || singleId || ('CLASS-' + Math.random().toString(36).substring(2, 11).toUpperCase());
+
+        let existingClass = null;
+        if (isMySqlActive) {
+          try {
+            const [rows] = await dbPool.query('SELECT data FROM tbl_classes WHERE id = ?', [targetId]);
+            if (rows.length > 0) existingClass = safeJsonParse(rows[0].data, null);
+          } catch (_) { }
+        }
+        const classes = readDataFile('classes.json', []);
+        const fileIdx = classes.findIndex(c => c.id === targetId);
+        if (!existingClass && fileIdx > -1) existingClass = classes[fileIdx];
+
+        const cls = {
+          ...(existingClass || {}),
+          ...incoming,
+          id: targetId,
+          updatedAt: new Date().toISOString()
+        };
+        if (Array.isArray(cls.students)) {
+          cls.studentCount = cls.students.length;
+        }
 
         if (isMySqlActive) {
           await dbPool.query(
@@ -2266,11 +2291,11 @@ export const handleApiRequest = async (req, res, next) => {
             [cls.id, cls.name || '', JSON.stringify(cls)]
           );
         }
-        const classes = readDataFile('classes.json', []);
-        const idx = classes.findIndex(c => c.id === cls.id);
-        if (idx > -1) classes[idx] = { ...classes[idx], ...cls };
+        if (fileIdx > -1) classes[fileIdx] = cls;
         else classes.unshift(cls);
         writeDataFile('classes.json', classes);
+        flushPendingWritesSync();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, class: cls });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2567,7 +2592,8 @@ export const handleApiRequest = async (req, res, next) => {
 
   // 6. Users Endpoints
   if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {
-    const singleId = pathname.startsWith('/api/users/') ? pathname.replace('/api/users/', '').trim() : null;
+    const rawSingleId = pathname.startsWith('/api/users/') ? pathname.replace('/api/users/', '').trim() : null;
+    const singleId = rawSingleId ? decodeURIComponent(rawSingleId).trim() : null;
 
     if (req.method === 'GET') {
       if (singleId) {
@@ -2581,7 +2607,7 @@ export const handleApiRequest = async (req, res, next) => {
           } catch (_) { }
         }
         const users = readDataFile('users.json', []);
-        const found = users.find(u => u.id === singleId || u.uid === singleId);
+        const found = users.find(u => u.id === singleId || u.uid === singleId || (u.massarCode && u.massarCode.toUpperCase() === singleId.toUpperCase()));
         if (found) return sendJSON(res, 200, stripSensitiveUser(found));
         return sendJSON(res, 404, { error: 'User not found' });
       }
@@ -2597,48 +2623,74 @@ export const handleApiRequest = async (req, res, next) => {
       return sendJSON(res, 200, fileUsers);
     }
 
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       try {
-        const userObj = await getBody(req);
-        const id = userObj.id || userObj.uid || ('usr_' + crypto.randomBytes(6).toString('hex'));
+        const incoming = await getBody(req);
+        const id = incoming.id || incoming.uid || singleId || ('usr_' + crypto.randomBytes(6).toString('hex'));
 
         // Non-admin users may only update their own non-privileged profile fields
         if (!isAdminSession) {
           if (session?.uid !== id) {
             return sendJSON(res, 403, { error: 'Accès non autorisé.' });
           }
-          delete userObj.role;
-          delete userObj.tier;
-          delete userObj.subscription;
+          delete incoming.role;
+          delete incoming.tier;
+          delete incoming.subscription;
         }
 
-        userObj.id = id;
-        userObj.uid = id;
-        userObj.updatedAt = new Date().toISOString();
+        // Load existing user first so PUT (or partial POST) merges cleanly without losing fields
+        let existingDbRow = null;
+        if (isMySqlActive) {
+          try {
+            const [rows] = await dbPool.query('SELECT id, email, password, role, tier, data FROM tbl_users WHERE id = ?', [id]);
+            if (rows.length > 0) existingDbRow = rows[0];
+          } catch (_) { }
+        }
+        const users = readDataFile('users.json', []);
+        const fileIdx = users.findIndex(
+          u => u.id === id || u.uid === id || (u.massarCode && u.massarCode.toUpperCase() === String(id).toUpperCase())
+        );
+        const existingData = existingDbRow
+          ? safeJsonParse(existingDbRow.data, null)
+          : (fileIdx > -1 ? users[fileIdx] : null);
 
-        const hashedPw = userObj.password ? hashPassword(userObj.password) : null;
-        const safeObj = stripSensitiveUser(userObj);
+        // If PUT targets a user that doesn't exist yet, return cleanly without creating ghost empty accounts
+        if (req.method === 'PUT' && !existingData && !incoming.email && !incoming.name) {
+          return sendJSON(res, 200, { success: true, skipped: true, id });
+        }
+
+        const mergedUser = {
+          ...(existingData || {}),
+          ...incoming,
+          id: existingData?.id || id,
+          uid: existingData?.uid || existingData?.id || id,
+          updatedAt: new Date().toISOString()
+        };
+
+        const hashedPw = incoming.password ? hashPassword(incoming.password) : null;
+        const safeObj = stripSensitiveUser(mergedUser);
+        const resolvedId = safeObj.id;
 
         if (isMySqlActive) {
           await dbPool.query(
             'INSERT INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), password = COALESCE(VALUES(password), password), role = COALESCE(?, role), tier = COALESCE(?, tier), data = VALUES(data), updated_at = NOW()',
             [
-              id,
-              safeObj.email || `${id}@local.user`,
-              hashedPw || hashPassword(crypto.randomBytes(12).toString('hex')),
-              isAdminSession ? (safeObj.role || 'student') : 'student',
-              isAdminSession ? (safeObj.tier || 'freemium') : 'freemium',
+              resolvedId,
+              safeObj.email || existingDbRow?.email || `${resolvedId}@local.user`,
+              hashedPw || existingDbRow?.password || hashPassword(crypto.randomBytes(12).toString('hex')),
+              isAdminSession ? (safeObj.role || existingDbRow?.role || 'student') : (existingDbRow?.role || 'student'),
+              isAdminSession ? (safeObj.tier || existingDbRow?.tier || 'freemium') : (existingDbRow?.tier || 'freemium'),
               JSON.stringify(safeObj),
               isAdminSession ? (safeObj.role || null) : null,
               isAdminSession ? (safeObj.tier || null) : null,
             ]
           );
         }
-        const users = readDataFile('users.json', []);
-        const idx = users.findIndex(u => u.id === id || u.uid === id);
-        if (idx > -1) users[idx] = { ...users[idx], ...safeObj, ...(hashedPw ? { password: hashedPw } : {}) };
+        if (fileIdx > -1) users[fileIdx] = { ...users[fileIdx], ...safeObj, ...(hashedPw ? { password: hashedPw } : {}) };
         else users.unshift({ ...safeObj, ...(hashedPw ? { password: hashedPw } : {}) });
         writeDataFile('users.json', users);
+        flushPendingWritesSync();
+        invalidateApiCache();
         return sendJSON(res, 200, { success: true, user: safeObj });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2646,12 +2698,14 @@ export const handleApiRequest = async (req, res, next) => {
     }
 
     if (req.method === 'DELETE') {
-      const id = singleId || parsedUrl.searchParams.get('id');
+      const id = singleId || (parsedUrl.searchParams.get('id') ? decodeURIComponent(parsedUrl.searchParams.get('id')).trim() : '');
       if (isMySqlActive) {
         await dbPool.query('DELETE FROM tbl_users WHERE id = ?', [id]);
       }
       const users = readDataFile('users.json', []).filter(u => u.id !== id && u.uid !== id);
       writeDataFile('users.json', users);
+      flushPendingWritesSync();
+      invalidateApiCache();
       return sendJSON(res, 200, { success: true });
     }
   }

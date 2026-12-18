@@ -163,7 +163,7 @@ export const getAllClasses = async (options = {}) => {
     // 2. Try MySQL / LocalDB companion server
     try {
       const data = await localDb.get('/classes');
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         const mapped = data.map(normalizeClass);
         const reconciled = await rescueLocalProgramsIfNeeded(mapped);
         saveLocalStorageClasses(reconciled);
@@ -181,7 +181,7 @@ export const getAllClasses = async (options = {}) => {
         let needsResave = false;
         const enriched = cache.map(c => {
           const seed = seedMap.get(c.id);
-          if ((!c.students || c.students.length === 0) && seed && seed.students && seed.students.length > 0) {
+          if (!c.updatedAt && (!c.students || c.students.length === 0) && seed && seed.students && seed.students.length > 0) {
             needsResave = true;
             return {
               ...c,
