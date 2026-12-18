@@ -22,14 +22,19 @@ export const getInstitutionProfile = (options = {}) => {
   const month = new Date().getMonth() + 1;
   const fallbackYear = month >= 9 ? `${nowYear}/${nowYear + 1}` : `${nowYear - 1}/${nowYear}`;
 
+  const lsTeacher = ls('profName');
+  const optTeacher = (options.teacher && !/^directeur\s*g[eé]n[eé]ral$/i.test(String(options.teacher).trim()))
+    ? String(options.teacher).trim()
+    : '';
+
   return {
-    teacher: options.teacher || ls('profName') || 'Professeur',
-    school: options.school || ls('profSchool') || 'Établissement Scolaire',
-    academy: options.academy || ls('profAcademy') || 'AREF',
-    direction: options.direction || ls('profDirection') || 'Direction Provinciale',
-    subject: options.subject || ls('profSubject') || 'Mathématiques',
-    academicYear: options.academicYear || options.year || ls('profAcademicYear') || ls('academicYear') || fallbackYear,
-    ministryLogo: options.ministryLogo || ls('ministryLogo') || '',
+    teacher: lsTeacher || optTeacher || 'Professeur',
+    school: ls('profSchool') || options.school || 'Établissement Scolaire',
+    academy: ls('profAcademy') || options.academy || 'AREF',
+    direction: ls('profDirection') || options.direction || 'Direction Provinciale',
+    subject: ls('profSubject') || options.subject || 'Mathématiques',
+    academicYear: ls('profAcademicYear') || ls('academicYear') || options.academicYear || options.year || fallbackYear,
+    ministryLogo: ls('ministryLogo') || options.ministryLogo || '',
   };
 };
 
@@ -189,8 +194,8 @@ export function buildClassDocumentHTML(docType, classObj = {}, students = [], op
           <span class="kpi-value">${students.length} Élèves</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">PROFESSEUR & DATE</span>
-          <span class="kpi-value">${esc(profile.teacher)} • ${esc(dateStr)}</span>
+          <span class="kpi-label">ENSEIGNANT</span>
+          <span class="kpi-value primary">${esc(profile.teacher)}</span>
         </div>
       </div>
 
