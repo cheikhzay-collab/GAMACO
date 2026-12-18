@@ -4359,7 +4359,7 @@ export const openLessonPrintWindow = (lesson, settings = {}) => {
       /ملخص|r[ée]sum[ée]|synth[èe]se/i.test(lesson?.title || lesson?.content?.header?.fiche_title || '')
     ));
     if (isSummary) {
-      return openCourseSummaryPrintWindow(lesson?.content || lesson, settings);
+      return openCourseSummaryPrintWindow(lesson, settings);
     }
   }
 

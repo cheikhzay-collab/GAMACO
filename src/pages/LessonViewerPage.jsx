@@ -881,6 +881,7 @@ export default function LessonViewerPage() {
   const [viewEbookMode, setViewEbookMode] = useState(false);
   const [viewDevoirPrimeMode, setViewDevoirPrimeMode] = useState(false);
   const [ebookColumns, setEbookColumns] = useState(3);
+  const [summaryColumns, setSummaryColumns] = useState(3);
   const [solvingSecId, setSolvingSecId] = useState(null);
 
   const handleGenerateAiSolutionForSection = async (secId, sec) => {
@@ -1031,6 +1032,8 @@ export default function LessonViewerPage() {
             );
             if (isSum) {
               setViewSummaryMode(true);
+              const prefSumCols = Number(data.content?.columns_count || data.columns_count || 3);
+              setSummaryColumns([1, 2, 3].includes(prefSumCols) ? prefSumCols : 3);
             }
           }
           // Initialise solutions visibility
@@ -1559,8 +1562,11 @@ export default function LessonViewerPage() {
       if (isNat) {
         openNationalExamPrintWindow(lesson.content || lesson, { showSolutions: includeSolutionsInPdf });
       } else if (viewSummaryMode) {
-        // Mode 3 Colonnes actif -> Impression au format Résumé (3 Colonnes)
-        openCourseSummaryPrintWindow(lesson.content || lesson);
+        // Mode Résumé actif -> Impression au format Résumé (1 / 2 / 3 Colonnes) avec métadonnées complètes
+        openCourseSummaryPrintWindow(lesson, {
+          columnsCount: summaryColumns,
+          academicYear: profAcademicYear
+        });
       } else if (!isSeriesOrHomework && isCourseDocument(lesson)) {
         // Dedicated Academic Textbook PDF Engine for Courses (COUR)
         openCoursePrintWindow(lesson, {
@@ -2606,8 +2612,8 @@ export default function LessonViewerPage() {
           }
           /* Page setup */
           @page {
-            size: A4 portrait;
-            margin: 15mm 12mm 15mm 12mm;
+            size: A4 ${(viewSummaryMode && summaryColumns >= 2) ? 'landscape' : 'portrait'};
+            margin: ${viewSummaryMode ? '5mm' : '15mm 12mm 15mm 12mm'};
           }
 
           /* ── Override dark-mode CSS variables: target body directly ── */
@@ -3179,7 +3185,7 @@ export default function LessonViewerPage() {
             </div>
           )}
 
-          {/* Column Count Selector for Lessons and Exercise Series (never for homework or ebook) */}
+          {/* Column Count Selector for Summary, Lessons and Exercise Series (never for homework or ebook) */}
           {!isEbook && !isHomework && (
             <div style={{
               display: 'inline-flex',
@@ -3194,26 +3200,29 @@ export default function LessonViewerPage() {
                 { val: 1, label: '1 Col' },
                 { val: 2, label: '2 Cols' },
                 { val: 3, label: '3 Cols' }
-              ].map(opt => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => handleSetSeriesColumns(opt.val)}
-                  style={{
-                    background: seriesColumns === opt.val ? 'linear-gradient(135deg, #005086, #007cc6)' : 'transparent',
-                    color: seriesColumns === opt.val ? '#ffffff' : 'var(--text-main)',
-                    border: 'none',
-                    borderRadius: '99px',
-                    padding: '0.35rem 0.65rem',
-                    fontSize: '0.74rem',
-                    fontWeight: seriesColumns === opt.val ? 800 : 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ].map(opt => {
+                const activeColVal = viewSummaryMode ? summaryColumns : seriesColumns;
+                return (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => viewSummaryMode ? setSummaryColumns(opt.val) : handleSetSeriesColumns(opt.val)}
+                    style={{
+                      background: activeColVal === opt.val ? 'linear-gradient(135deg, #005086, #007cc6)' : 'transparent',
+                      color: activeColVal === opt.val ? '#ffffff' : 'var(--text-main)',
+                      border: 'none',
+                      borderRadius: '99px',
+                      padding: '0.35rem 0.65rem',
+                      fontSize: '0.74rem',
+                      fontWeight: activeColVal === opt.val ? 800 : 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -3431,15 +3440,29 @@ export default function LessonViewerPage() {
         </div>
       ) : viewSummaryMode ? (
         /* ── COURSE SUMMARY TEMPLATE VIEW MODE ── */
-        <div style={{
-          background: '#ffffff',
-          borderRadius: '12px',
-          padding: '1.25rem',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-          marginBottom: '2rem',
-          overflowX: 'auto'
-        }}>
-          <CourseSummaryTemplate data={lesson} />
+        <div
+          className="summary-preview-frame"
+          style={{
+            background: '#ffffff',
+            borderRadius: '12px',
+            padding: '1.25rem',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
+            marginBottom: '2rem',
+            overflowX: 'auto'
+          }}
+        >
+          <style>{`
+            @media print {
+              .summary-preview-frame {
+                padding: 0 !important;
+                margin: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+              }
+            }
+          `}</style>
+          <CourseSummaryTemplate data={lesson} columnsCount={summaryColumns} />
         </div>
       ) : (isCourseDocument(lesson) && !isDirectEdit) ? (
         /* ── COURSE MASTER TEMPLATE (ACADEMIC TEXTBOOK VIEW) ── */

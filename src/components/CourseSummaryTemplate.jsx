@@ -368,7 +368,8 @@ const parseSectionBlocks = (section) => {
   return blocks;
 };
 
-export default function CourseSummaryTemplate({ data, printable = false }) {
+export default function CourseSummaryTemplate({ data, printable = false, columnsCount = 3 }) {
+  const activeCols = [1, 2, 3].includes(Number(columnsCount)) ? Number(columnsCount) : 3;
   const header = data?.content?.header || data?.header || {};
   const meta = header.summary_meta || {};
 
@@ -717,11 +718,11 @@ export default function CourseSummaryTemplate({ data, printable = false }) {
           text-transform: uppercase;
         }
 
-        /* ── 3 Columns Continuous Flow (Starts from 1st column, then next, then next) ── */
+        /* ── Dynamic Multi-Column Continuous Flow (1 / 2 / 3 cols) ── */
         .cs-columns-container {
-          column-count: 3;
+          column-count: ${activeCols};
           column-gap: 14px;
-          column-rule: 1.5px solid #005086;
+          column-rule: ${activeCols === 1 ? 'none' : '1.5px solid #005086'};
           border: 1.5px solid #005086;
           border-radius: 4px;
           box-sizing: border-box;
@@ -770,7 +771,43 @@ export default function CourseSummaryTemplate({ data, printable = false }) {
 
         .cs-table-wrapper {
           margin: 4px 0;
+          max-width: 100%;
           break-inside: avoid;
+        }
+
+        /* Compact SmartTableRenderer sizing inside narrow 2/3-col summary columns so formulas never clip */
+        .cs-columns-container .smart-table-wrapper {
+          margin: 5px 0 !important;
+          border: 1.2px solid #005086 !important;
+          border-radius: 5px !important;
+          box-shadow: none !important;
+          max-width: 100% !important;
+          width: 100% !important;
+        }
+        .cs-columns-container .smart-table-wrapper > div:first-child {
+          padding: 3px 7px !important;
+          font-size: 0.74rem !important;
+          border-bottom: 1.2px solid #005086 !important;
+        }
+        .cs-columns-container .smart-table-wrapper table {
+          width: 100% !important;
+          font-size: 0.78rem !important;
+        }
+        .cs-columns-container .smart-table-wrapper th,
+        .cs-columns-container .smart-table-wrapper td {
+          padding: 3px 4px !important;
+          min-width: 0 !important;
+          white-space: normal !important;
+          word-break: break-word !important;
+          overflow-wrap: anywhere !important;
+          border-color: #7dd3fc !important;
+        }
+        .cs-columns-container .smart-table-wrapper th {
+          background: #f0f9ff !important;
+          color: #005086 !important;
+        }
+        .cs-columns-container .smart-table-wrapper .katex {
+          font-size: 0.9em !important;
         }
 
         /* ── Accent Sub-Badge for Key Rules / Definitions ── */
@@ -1046,7 +1083,7 @@ export default function CourseSummaryTemplate({ data, printable = false }) {
 
         @media print {
           @page {
-            size: A4 landscape;
+            size: A4 ${activeCols === 1 ? 'portrait' : 'landscape'};
             margin: 5mm;
           }
           body {
@@ -1064,8 +1101,15 @@ export default function CourseSummaryTemplate({ data, printable = false }) {
             box-shadow: none !important;
           }
           .cs-columns-container {
+            column-count: ${activeCols} !important;
             column-fill: auto !important;
             box-shadow: none !important;
+          }
+          .cs-columns-container .smart-table-wrapper {
+            overflow: visible !important;
+          }
+          .cs-columns-container .smart-table-wrapper > div:first-child button {
+            display: none !important;
           }
           .cs-columns-grid {
             display: grid !important;

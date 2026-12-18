@@ -377,9 +377,12 @@ const getSectionTheme = (title = '', type = '') => {
   return { bg: '#f1f5f9', border: '#005086', text: '#0f172a', icon: '🔷' };
 };
 
-export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
+export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) => {
   const header = data?.content?.header || data?.header || {};
   const meta = header.summary_meta || {};
+  const requestedCols = Number(options?.columnsCount ?? data?.columnsCount ?? data?.content?.columns_count ?? data?.columns_count ?? 3);
+  const activeCols = [1, 2, 3].includes(requestedCols) ? requestedCols : 3;
+  const activeOrientation = options?.orientation || (activeCols === 1 ? 'portrait' : 'landscape');
 
   const rawSections = data?.content?.sections || data?.sections || [];
   const summaryTitle = meta.title || header.fiche_title || data?.title || "Ensemble ℕ et l'arithmétique";
@@ -400,16 +403,20 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
     (rawSections && rawSections.some(s => hasArabic(s.title) || hasArabic(s.content) || (s.items && s.items.some(it => hasArabic(typeof it === 'string' ? it : it.text)))))
   );
 
+  const globalProfName = (typeof window !== 'undefined' && window.localStorage)
+    ? (localStorage.getItem('profName') || '')
+    : '';
   const rawProf =
     (header.teacher && String(header.teacher).trim()) ||
     (data?.teacher && String(data.teacher).trim()) ||
     (meta.prof && String(meta.prof).trim()) ||
+    (globalProfName && String(globalProfName).trim()) ||
     (isArabic ? 'فيصل البطخيلي' : 'Fayssal el boutkhili');
   const profClean = rawProf.replace(/^(Prof\s*:|الأستاذ\s*:|ذ\.\s*:?)\s*/i, '').trim() || rawProf;
   const globalAcademicYear = (typeof window !== 'undefined' && window.localStorage)
     ? (localStorage.getItem('profAcademicYear') || localStorage.getItem('academicYear') || '')
     : '';
-  const academicYear = meta.academic_year || meta.year || header.year || header.academic_year || data?.academicYear || globalAcademicYear || '2025/2026';
+  const academicYear = options?.academicYear || meta.academic_year || meta.year || header.year || header.academic_year || data?.academicYear || globalAcademicYear || '2025/2026';
 
   // Dynamic Badge Text: "RÉSUMÉ DE COURS" / "SÉRIE D'EXERCICES" or "ملخص الدرس" / "سلسلة التمارين"
   const getBadgeText = () => {
@@ -674,7 +681,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(pdfDocumentTitle)}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.46/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&display=swap" rel="stylesheet">
@@ -730,10 +737,6 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       font-display: swap;
     }
 
-    @page {
-      size: A4 landscape;
-      margin: 4mm;
-    }
     *, *::before, *::after {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
@@ -742,13 +745,99 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
     body {
       margin: 0;
       padding: 0;
-      background: #ffffff;
+      background: #e2e8f0;
       color: #0f172a;
       font-family: ${isArabic
       ? "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif"
       : "'STIX Two Text', 'Computer Modern Serif', 'Latin Modern Roman', 'Cambria', 'Times New Roman', serif"};
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
+    }
+    #csToolbar {
+      position: sticky;
+      top: 0;
+      z-index: 9999;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 9px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    }
+    .cs-tb-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cs-tb-pill {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .cs-tb-btn {
+      background: transparent;
+      color: #e2e8f0;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .cs-tb-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+    }
+    .cs-tb-print-btn {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
+    }
+    #csPaperWrapper {
+      width: ${activeOrientation === 'portrait' ? '210mm' : '297mm'};
+      max-width: calc(100% - 24px);
+      margin: 14px auto 28px auto;
+      background: #ffffff;
+      padding: 6mm;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #csToolbar {
+        display: none !important;
+      }
+      #csPaperWrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
     }
     .series-header-table {
       width: 100%;
@@ -875,11 +964,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       text-transform: uppercase;
     }
-    /* ── 3 Columns Continuous Flow (Sequential across columns, filling down to bottom) ── */
+    /* ── Multi-Column Continuous Flow (Sequential across columns, filling down to bottom) ── */
     .cs-columns-container {
-      column-count: 3;
+      column-count: ${activeCols};
       column-gap: 14px;
-      column-rule: 1.5px solid #005086;
+      column-rule: ${activeCols === 1 ? 'none' : '1.5px solid #005086'};
       border: 1.5px solid #005086;
       border-radius: 4px;
       padding: 6px 8px;
@@ -916,6 +1005,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       font-weight: 500;
       color: #0f172a;
       line-height: 1.45;
+      overflow-wrap: anywhere;
     }
     .cs-columns-container .cs-bullet-item {
       display: flex;
@@ -928,6 +1018,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       line-height: 1.42;
       font-weight: 500;
       color: #0f172a;
+      overflow-wrap: anywhere;
     }
     .cs-columns-container .cs-bullet-dot {
       color: #005086;
@@ -942,6 +1033,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       line-height: 1.42;
       font-weight: 500;
       color: #0f172a;
+      overflow-wrap: anywhere;
     }
     .cs-columns-container .cs-text-p {
       break-inside: auto;
@@ -1014,20 +1106,33 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       font-size: 0.72rem;
       font-weight: 700;
     }
+    .cs-table-wrapper {
+      margin: 4px 0;
+      width: 100%;
+      max-width: 100%;
+      overflow: visible;
+      break-inside: avoid;
+    }
     .cs-mini-table {
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
-      font-size: 0.78rem;
+      font-size: 0.72rem;
       border: 1.2px solid #005086;
       border-radius: 3px;
-      overflow: hidden;
       margin: 2px 0;
+      table-layout: auto;
     }
     .cs-mini-table th, .cs-mini-table td {
       border: 1px solid #7dd3fc;
-      padding: 2px 4px;
+      padding: 2.5px 3.5px;
       text-align: center;
       vertical-align: middle;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .cs-mini-table .katex {
+      font-size: 0.9em;
     }
     .cs-mini-table th {
       background: #f0f9ff;
@@ -1167,9 +1272,39 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       text-align: center !important;
     }
   </style>
+  <style id="csDynamicPageStyle">
+    @page {
+      size: A4 ${activeOrientation};
+      margin: ${activeOrientation === 'portrait' ? '7mm' : '4.5mm'};
+    }
+  </style>
 </head>
 <body>
-  <div>
+  <!-- Print Preview Toolbar (hidden automatically when printing) -->
+  <div id="csToolbar" dir="ltr">
+    <div class="cs-tb-group">
+      <strong style="font-size: 13px; color: #f8fafc;">Aperçu d&apos;impression — Résumé</strong>
+      <div class="cs-tb-pill">
+        <button type="button" class="cs-tb-btn ${activeCols === 1 ? 'active' : ''}" data-cs-col="1" onclick="setSummaryCols(1)">1 Col</button>
+        <button type="button" class="cs-tb-btn ${activeCols === 2 ? 'active' : ''}" data-cs-col="2" onclick="setSummaryCols(2)">2 Cols</button>
+        <button type="button" class="cs-tb-btn ${activeCols === 3 ? 'active' : ''}" data-cs-col="3" onclick="setSummaryCols(3)">3 Cols</button>
+      </div>
+      <div class="cs-tb-pill">
+        <button type="button" class="cs-tb-btn ${activeOrientation === 'landscape' ? 'active' : ''}" data-cs-orient="landscape" onclick="setSummaryOrientation('landscape')">Paysage</button>
+        <button type="button" class="cs-tb-btn ${activeOrientation === 'portrait' ? 'active' : ''}" data-cs-orient="portrait" onclick="setSummaryOrientation('portrait')">Portrait</button>
+      </div>
+      <div class="cs-tb-pill">
+        <button type="button" class="cs-tb-btn" onclick="adjustSummaryFont(-0.06)">A-</button>
+        <span id="csFontScaleLabel" style="font-size: 11px; font-weight: 700; color: #94a3b8; padding: 4px 6px;">100%</span>
+        <button type="button" class="cs-tb-btn" onclick="adjustSummaryFont(0.06)">A+</button>
+      </div>
+    </div>
+    <button type="button" class="cs-tb-print-btn" onclick="printSummaryNow()">
+      🖨️ Imprimer / Enregistrer PDF
+    </button>
+  </div>
+
+  <div id="csPaperWrapper">
     <table class="series-header-table">
       <tbody>
         <tr>
@@ -1240,11 +1375,107 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '') => {
       ${[...rawSections].sort((a, b) => (a.column || a.col || 1) - (b.column || b.col || 1)).map(renderSectionHtml).join('')}
     </div>
   </div>
+
+  <script>
+    (function () {
+      var currentCols = ${activeCols};
+      var currentOrient = '${activeOrientation}';
+      var currentFontScale = 1;
+
+      function fitSummaryOverflow() {
+        var container = document.querySelector('.cs-columns-container');
+        if (!container) return;
+        var cs = window.getComputedStyle(container);
+        var padLeft = parseFloat(cs.paddingLeft) || 0;
+        var padRight = parseFloat(cs.paddingRight) || 0;
+        var gap = parseFloat(cs.columnGap) || 14;
+        var colCount = Math.max(1, parseInt(cs.columnCount, 10) || currentCols || 1);
+        var innerW = Math.max(140, container.clientWidth - padLeft - padRight);
+        var colW = Math.max(120, (innerW - gap * (colCount - 1)) / colCount);
+
+        var targets = container.querySelectorAll('.cs-mini-table, .cs-grid-container, .katex-display');
+        for (var i = 0; i < targets.length; i++) {
+          var el = targets[i];
+          el.style.zoom = '';
+          el.style.fontSize = '';
+          var sw = el.scrollWidth || el.getBoundingClientRect().width;
+          if (sw > colW - 2) {
+            var ratio = Math.max(0.62, (colW - 4) / sw);
+            el.style.zoom = ratio.toFixed(3);
+          }
+        }
+      }
+
+      window.setSummaryCols = function (cols) {
+        currentCols = cols;
+        var container = document.querySelector('.cs-columns-container');
+        if (container) {
+          container.style.columnCount = String(cols);
+          container.style.columnRule = cols === 1 ? 'none' : '1.5px solid #005086';
+        }
+        document.querySelectorAll('[data-cs-col]').forEach(function (btn) {
+          btn.classList.toggle('active', Number(btn.getAttribute('data-cs-col')) === cols);
+        });
+        setTimeout(fitSummaryOverflow, 30);
+      };
+
+      window.setSummaryOrientation = function (orient) {
+        currentOrient = orient;
+        var pageStyle = document.getElementById('csDynamicPageStyle');
+        if (pageStyle) {
+          pageStyle.textContent = '@page { size: A4 ' + orient + '; margin: ' + (orient === 'portrait' ? '7mm' : '4.5mm') + '; }';
+        }
+        var wrapper = document.getElementById('csPaperWrapper');
+        if (wrapper) {
+          wrapper.style.width = orient === 'portrait' ? '210mm' : '297mm';
+        }
+        document.querySelectorAll('[data-cs-orient]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-cs-orient') === orient);
+        });
+        setTimeout(fitSummaryOverflow, 40);
+      };
+
+      window.adjustSummaryFont = function (delta) {
+        currentFontScale = Math.min(1.24, Math.max(0.76, Math.round((currentFontScale + delta) * 100) / 100));
+        var container = document.querySelector('.cs-columns-container');
+        if (container) {
+          container.style.fontSize = (currentFontScale * 100).toFixed(0) + '%';
+        }
+        var lbl = document.getElementById('csFontScaleLabel');
+        if (lbl) lbl.textContent = (currentFontScale * 100).toFixed(0) + '%';
+        setTimeout(fitSummaryOverflow, 30);
+      };
+
+      window.printSummaryNow = async function () {
+        try {
+          if (document.fonts && document.fonts.ready) {
+            await document.fonts.ready;
+          }
+        } catch (_) {}
+        fitSummaryOverflow();
+        setTimeout(function () { window.print(); }, 120);
+      };
+
+      window.addEventListener('load', function () {
+        setTimeout(async function () {
+          try {
+            if (document.fonts && document.fonts.ready) {
+              await document.fonts.ready;
+            }
+          } catch (_) {}
+          fitSummaryOverflow();
+          ${options?.autoPrint ? 'setTimeout(function () { window.print(); }, 180);' : ''}
+        }, 120);
+      });
+      window.addEventListener('beforeprint', fitSummaryOverflow);
+      window.addEventListener('resize', fitSummaryOverflow);
+    })();
+  </script>
 </body>
 </html>`;
 };
 
-export const openCourseSummaryPrintWindow = async (data) => {
+export const openCourseSummaryPrintWindow = async (data, options = {}) => {
   const win = window.open('', '_blank');
   if (win) {
     win.document.write('<!DOCTYPE html><html><head><title>Génération...</title></head><body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;color:#005086;"><h3>Préparation du document pour impression...</h3></body></html>');
@@ -1295,6 +1526,6 @@ export const openCourseSummaryPrintWindow = async (data) => {
     console.warn('QR Code generation error:', err);
   }
 
-  const html = generateCourseSummaryHTML(data, qrDataUrl);
-  openHtmlPrintWindow(html, { existingWindow: win, autoPrint: true, autoPrintDelayMs: 500 });
+  const html = generateCourseSummaryHTML(data, qrDataUrl, options);
+  openHtmlPrintWindow(html, { existingWindow: win, autoPrint: false });
 };
