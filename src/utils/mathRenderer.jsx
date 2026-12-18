@@ -764,7 +764,7 @@ export function renderWithMath(text) {
   const parts = rawText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
   const processedParts = parts.map((part, idx) => {
     if (idx % 2 === 1) {
-      return part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n');
+      return part.replace(/\\(?!n(?:eq|earrow|e|otin|ot|eg|abla|exists|parallel|subseteq|supseteq|atural|warrow|i|u|mid|leftarrow|rightarrow|leftrightarrow|ewline|orm)(?![a-z]))n/gi, '\n');
     } else {
       // Outside math block: replace all literal \n with real newlines safely
       return part.replace(/\\n/g, '\n');
@@ -860,7 +860,7 @@ function renderWithMathInternal(text) {
   const normalised = normalisedTemp.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g)
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
-      let cleanedPart = part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n');
+      let cleanedPart = part.replace(/\\(?!n(?:eq|earrow|e|otin|ot|eg|abla|exists|parallel|subseteq|supseteq|atural|warrow|i|u|mid|leftarrow|rightarrow|leftrightarrow|ewline|orm)(?![a-z]))n/gi, '\n');
       
       // Force line break after period followed by space and uppercase letter
       // NOTE: exclude when preceded by a digit (numbered list item like "1. Calculer") or single letter (like "A. Calculer")
@@ -1227,20 +1227,29 @@ function renderWithMathInternal(text) {
   );
 }
 
-/* ─── 9. renderToHtmlString — Pure HTML string for print windows ─────────────
+/* ─── 9. renderToHtmlString — Pure HTML string for print windows & previews ──
  *
  *  Unlike renderWithMath() which returns JSX, this returns a plain HTML string.
- *  KaTeX renders math via renderToString. Markdown is converted to basic HTML.
- *  Safe to inject via innerHTML or window.open().
+ *  KaTeX renders math via renderToString. Markdown is converted to rich HTML.
+ *  Safe to inject via innerHTML, dangerouslySetInnerHTML, or window.open().
  *
- *  Supports: # ## ### headings, **bold**, bullet lists, $$…$$, $…$, ---
+ *  Supports: # ## ### #### headings, > callout blockquotes (nested lists/math),
+ *  Markdown tables, **bold**, *italic*, `code`, bullet lists, $$…$$, $…$, ---
  */
 export function renderToHtmlString(text) {
   if (!text || typeof text !== 'string') return '';
 
-  // 1. Normalise newlines + literal \n escape sequences
+  // 1. Normalise CRLF/CR, then safely unescape literal "\n" sequences ONLY when
+  //    NOT starting a LaTeX command like \neg, \notin, \neq, \nabla, \nu, \nexists...
   let raw = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  raw = raw.replace(/\\n/g, '\n');
+  raw = raw.replace(
+    /\\(?!n(?:eq|earrow|e|otin|ot|eg|abla|exists|parallel|subseteq|supseteq|atural|warrow|i|u|mid|leftarrow|rightarrow|leftrightarrow|ewline|orm)(?![a-z]))n/g,
+    '\n'
+  );
+
+  // Normalise alternative TeX delimiters \[...\] and \(...\) into $$...$$ and $...$
+  raw = raw.replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `\n$$\n${m.trim()}\n$$\n`);
+  raw = raw.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => `$${m}$`);
 
   // 2. Pre-process LaTeX repair and standalone command wrapping
   raw = autoRepairMathText(raw);
@@ -1267,59 +1276,156 @@ export function renderToHtmlString(text) {
     return `\n\n${ph}\n\n`;
   });
 
-  // 5. Process inline math delimiters in a string
-  const processMath = (str) => {
+  // 5. Format plain text outside $...$ (bold, italic, inline code) safely
+  const formatPlainSegment = (seg) => {
+    let s = seg
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    s = s.replace(/`([^`\n]+)`/g, '<code style="background:rgba(148,163,184,0.16);padding:1px 5px;border-radius:4px;font-size:.9em">$1</code>');
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^\w*])\*([^*\n]+)\*([^\w*]|$)/g, '$1<em>$2</em>$3');
+    return s;
+  };
+
+  // 6. Tokenize inline $...$ FIRST so bold/italic regex NEVER corrupts LaTeX * / ^
+  const processInline = (str) => {
     let out = '';
+    let plainBuf = '';
     let i = 0;
     while (i < str.length) {
-      if (str[i] === '\\' && str[i + 1] === '$') { out += '$'; i += 2; continue; }
-      if (str[i] === '$') {
-        let j = i + 1; let found = false;
-        while (j < str.length) { if (str[j] === '\\') { j += 2; continue; } if (str[j] === '$') { found = true; break; } j++; }
-        if (found && j > i + 1) { out += renderMathInline(str.slice(i + 1, j)); i = j + 1; continue; }
+      if (str[i] === '\\' && str[i + 1] === '$') {
+        plainBuf += '$';
+        i += 2;
+        continue;
       }
-      out += str[i]; i++;
+      if (str[i] === '$') {
+        let j = i + 1;
+        let found = false;
+        while (j < str.length) {
+          if (str[j] === '\\') { j += 2; continue; }
+          if (str[j] === '$') { found = true; break; }
+          j++;
+        }
+        if (found && j > i + 1) {
+          if (plainBuf) { out += formatPlainSegment(plainBuf); plainBuf = ''; }
+          out += renderMathInline(str.slice(i + 1, j));
+          i = j + 1;
+          continue;
+        }
+      }
+      plainBuf += str[i];
+      i++;
     }
+    if (plainBuf) out += formatPlainSegment(plainBuf);
     return out;
   };
 
-  // 6. Bold + math
-  const processInline = (str) =>
-    processMath(str.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'));
+  const classifyCallout = (innerHtml) => {
+    const plain = innerHtml.replace(/<[^>]+>/g, '').trim();
+    if (/^(définition|axiome|notation)\b/i.test(plain)) return 'sl-callout-def';
+    if (/^(théorème|proposition|corollaire|lemme|propriété)\b/i.test(plain)) return 'sl-callout-thm';
+    if (/^(méthode|astuce|stratégie|exemple|idée|conclusion|résultat)\b/i.test(plain)) return 'sl-callout-met';
+    if (/^(piège|attention|contre-exemple|erreur|remarque importante)\b/i.test(plain)) return 'sl-callout-warn';
+    if (/^(passerelle|biof|didactique|transposition)\b/i.test(plain)) return 'sl-callout-biof';
+    return 'sl-callout-note';
+  };
 
-  // 7. Line-by-line conversion
-  const lines = raw.split('\n');
-  const html = [];
-  let inList = false;
-  const flushList = () => { if (inList) { html.push('</ul>'); inList = false; } };
+  const splitTableCells = (line) => {
+    const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split('|').map((c) => c.trim());
+  };
 
-  for (const line of lines) {
-    const t = line.trim();
-    if (!t) { flushList(); html.push('<div style="height:.4em"></div>'); continue; }
+  const isTableSepLine = (line) => /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{0,}:?\s*$/.test(line.trim());
 
-    // Check for block math placeholder
-    const blockMatch = t.match(/^__BLOCK_MATH_(\d+)__$/);
-    if (blockMatch) {
+  // 7. Recursive block-level Markdown converter
+  const renderLinesToHtml = (linesArr, inQuote = false) => {
+    const html = [];
+    let inList = false;
+    const flushList = () => { if (inList) { html.push('</ul>'); inList = false; } };
+
+    for (let idxLine = 0; idxLine < linesArr.length; idxLine++) {
+      const t = linesArr[idxLine].trim();
+      if (!t) {
+        flushList();
+        if (!inQuote) html.push('<div style="height:.35em"></div>');
+        continue;
+      }
+
+      // Display math placeholder
+      const blockMatch = t.match(/^__BLOCK_MATH_(\d+)__$/);
+      if (blockMatch) {
+        flushList();
+        const bIdx = parseInt(blockMatch[1], 10);
+        if (blockPlaceholders[bIdx]) html.push(blockPlaceholders[bIdx]);
+        continue;
+      }
+
+      // Blockquote group (> ...)
+      if (/^>(?:\s|$)/.test(t)) {
+        flushList();
+        const quoteLines = [];
+        while (idxLine < linesArr.length) {
+          const qt = linesArr[idxLine].trim();
+          if (/^>(?:\s|$)/.test(qt)) {
+            quoteLines.push(qt.replace(/^>\s?/, ''));
+            idxLine++;
+          } else {
+            idxLine--;
+            break;
+          }
+        }
+        const innerHtml = renderLinesToHtml(quoteLines, true);
+        const cls = classifyCallout(innerHtml);
+        html.push(`<blockquote class="sl-callout ${cls}">${innerHtml}</blockquote>`);
+        continue;
+      }
+
+      // Markdown table (header row + separator row)
+      if (
+        t.includes('|') &&
+        idxLine + 1 < linesArr.length &&
+        isTableSepLine(linesArr[idxLine + 1])
+      ) {
+        flushList();
+        const headers = splitTableCells(t);
+        idxLine += 2; // Skip header & separator
+        const bodyRows = [];
+        while (idxLine < linesArr.length) {
+          const rowLine = linesArr[idxLine].trim();
+          if (!rowLine || !rowLine.includes('|')) {
+            idxLine--;
+            break;
+          }
+          bodyRows.push(splitTableCells(rowLine));
+          idxLine++;
+        }
+        const ths = headers.map((h) => `<th>${processInline(h)}</th>`).join('');
+        const trs = bodyRows
+          .map((cells) => `<tr>${cells.map((c) => `<td>${processInline(c)}</td>`).join('')}</tr>`)
+          .join('');
+        html.push(`<div style="overflow-x:auto;margin:.65rem 0"><table class="sl-md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+        continue;
+      }
+
+      if (t.startsWith('#### ')) { flushList(); html.push(`<h4 style="font-size:.92rem;font-weight:800;margin:.9rem 0 .3rem">${processInline(t.slice(5))}</h4>`); continue; }
+      if (t.startsWith('### '))  { flushList(); html.push(`<h3 style="font-size:.97rem;color:#7C3AED;margin:1.05rem 0 .35rem">${processInline(t.slice(4))}</h3>`); continue; }
+      if (t.startsWith('## '))   { flushList(); html.push(`<h2 style="font-size:1.06rem;color:#059669;border-left:3px solid #059669;padding-left:.6rem;margin:1.35rem 0 .5rem">${processInline(t.slice(3))}</h2>`); continue; }
+      if (t.startsWith('# '))    { flushList(); html.push(`<h1 style="font-size:1.25rem;border-bottom:2px solid #7C3AED;padding-bottom:.35rem;margin-bottom:.9rem">${processInline(t.slice(2))}</h1>`); continue; }
+      if (/^---+$/.test(t))      { flushList(); html.push('<hr style="margin:1.25rem 0;opacity:.2">'); continue; }
+
+      if (/^[-*•]\s+/.test(t)) {
+        if (!inList) { html.push('<ul style="padding-left:1.35rem;margin:.35rem 0">'); inList = true; }
+        html.push(`<li style="margin:.22rem 0">${processInline(t.replace(/^[-*•]\s+/, ''))}</li>`);
+        continue;
+      }
+
       flushList();
-      const idx = parseInt(blockMatch[1], 10);
-      if (blockPlaceholders[idx]) html.push(blockPlaceholders[idx]);
-      continue;
+      html.push(`<p style="margin:.32rem 0;line-height:1.75">${processInline(t)}</p>`);
     }
-
-    if (t.startsWith('### ')) { flushList(); html.push(`<h3 style="font-size:.97rem;color:#7C3AED;margin:1.1rem 0 .4rem">${processInline(t.slice(4))}</h3>`); continue; }
-    if (t.startsWith('## '))  { flushList(); html.push(`<h2 style="font-size:1.06rem;color:#059669;border-left:3px solid #059669;padding-left:.6rem;margin:1.5rem 0 .5rem">${processInline(t.slice(3))}</h2>`); continue; }
-    if (t.startsWith('# '))   { flushList(); html.push(`<h1 style="font-size:1.3rem;border-bottom:2px solid #7C3AED;padding-bottom:.4rem;margin-bottom:1rem">${processInline(t.slice(2))}</h1>`); continue; }
-    if (/^---+$/.test(t))     { flushList(); html.push('<hr style="margin:1.5rem 0;opacity:.15">'); continue; }
-
-    if (/^[-*•]\s+/.test(t)) {
-      if (!inList) { html.push('<ul style="padding-left:1.4rem;margin:.4rem 0">'); inList = true; }
-      html.push(`<li style="margin:.22rem 0">${processInline(t.replace(/^[-*•]\s+/, ''))}</li>`);
-      continue;
-    }
-
     flushList();
-    html.push(`<p style="margin:.35rem 0;line-height:1.85">${processInline(t)}</p>`);
-  }
-  flushList();
-  return html.join('\n');
+    return html.join('\n');
+  };
+
+  return renderLinesToHtml(raw.split('\n'));
 }

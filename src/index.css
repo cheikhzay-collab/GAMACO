@@ -7799,3 +7799,59 @@ html, body {
   break-inside: avoid !important;
   page-break-inside: avoid !important;
 }
+
+/* Auto-Formation Semantic Callout Cards & Tables (Light & Dark mode safe) */
+blockquote.sl-callout {
+  margin: 0.75rem 0;
+  padding: 0.7rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-left-width: 4px;
+  background: var(--bg-glass, rgba(248, 250, 252, 0.7));
+}
+blockquote.sl-callout-def {
+  border-left-color: #0284c7;
+  background: rgba(2, 132, 199, 0.08);
+}
+blockquote.sl-callout-thm {
+  border-left-color: #4f46e5;
+  background: rgba(79, 70, 229, 0.08);
+}
+blockquote.sl-callout-met {
+  border-left-color: #059669;
+  background: rgba(5, 150, 105, 0.08);
+}
+blockquote.sl-callout-warn {
+  border-left-color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+blockquote.sl-callout-biof {
+  border-left-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.08);
+}
+blockquote.sl-callout-note {
+  border-left-color: #d97706;
+  background: rgba(217, 119, 6, 0.08);
+}
+
+table.sl-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+}
+table.sl-md-table thead th {
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--text-main);
+  font-weight: 800;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #cbd5e1);
+}
+table.sl-md-table tbody td {
+  padding: 7px 10px;
+  border: 1px solid var(--border, #cbd5e1);
+  vertical-align: top;
+}
+table.sl-md-table tbody tr:nth-child(even) {
+  background: rgba(148, 163, 184, 0.06);
+}
