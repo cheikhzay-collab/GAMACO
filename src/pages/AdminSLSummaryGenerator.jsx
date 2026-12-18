@@ -2,14 +2,24 @@
 // Générateur de fiches de synthèse avancées — Auto-Formation du Professeur
 // Référentiel multi-parcours + Tuteur IA d'approfondissement + PDF Pro KaTeX 0.19.1
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft, BookOpenText, Sparkles, Save, Copy, Printer,
-  CheckCircle2, AlertCircle, RefreshCw, Loader2, Send, Lightbulb
+  CheckCircle2, AlertCircle, RefreshCw, Loader2, Send, Lightbulb, Check
 } from 'lucide-react';
 import { renderToHtmlString } from '../utils/mathRenderer';
-import { SL_CURRICULA, makeTopicKey, openSelfLearningPrintWindow } from '../utils/selfLearningData';
-import { callSelfLearningAI, saveSelfLearningNote, updateTopicMastery } from '../services/selfLearningService';
+import {
+  SL_CURRICULA,
+  makeTopicKey,
+  openSelfLearningPrintWindow,
+  resolveSelfLearningContext,
+} from '../utils/selfLearningData';
+import {
+  callSelfLearningAI,
+  saveSelfLearningNote,
+  updateSelfLearningNote,
+  updateTopicMastery,
+} from '../services/selfLearningService';
 
 const DEPTH_OPTIONS = [
   { id: 'brief',    label: 'Essentiel',        desc: 'Définitions clés et formules à retenir' },
@@ -31,11 +41,13 @@ function extractContent(raw) {
 }
 
 export default function AdminSLSummaryGenerator({ onBack, initialContext = null }) {
-  const [semester, setSemester] = useState(initialContext?.semester || 'S3');
-  const [moduleId, setModuleId] = useState(initialContext?.moduleId || '');
-  const [topic, setTopic] = useState(initialContext?.topic || '');
-  const [useCustom, setUseCustom] = useState(false);
-  const [customTopic, setCustomTopic] = useState('');
+  const initCtx = useMemo(() => resolveSelfLearningContext(initialContext), [initialContext]);
+
+  const [semester, setSemester] = useState(initCtx.cycleKey);
+  const [moduleId, setModuleId] = useState(initCtx.moduleId);
+  const [topic, setTopic] = useState(initCtx.isCustomTopic ? '' : initCtx.topic);
+  const [useCustom, setUseCustom] = useState(initCtx.isCustomTopic);
+  const [customTopic, setCustomTopic] = useState(initCtx.isCustomTopic ? initCtx.topic : '');
   const [depth, setDepth] = useState('normal');
   const [includeTraps, setIncludeTraps] = useState(true);
   const [includeDidactics, setIncludeDidactics] = useState(false);
@@ -46,40 +58,52 @@ export default function AdminSLSummaryGenerator({ onBack, initialContext = null 
   const [errorMsg, setErrorMsg] = useState(null);
   const [savingStatus, setSavingStatus] = useState(null);
   const [copyStatus, setCopyStatus] = useState(false);
+  const savedNoteIdRef = useRef(null);
 
   // Follow-up AI clarification on current summary
   const [followUpPrompt, setFollowUpPrompt] = useState('');
   const [isDeepening, setIsDeepening] = useState(false);
 
-  const currentSem = useMemo(() => SL_CURRICULA[semester] || SL_CURRICULA.S3, [semester]);
+  const currentSem = useMemo(() => SL_CURRICULA[semester] || SL_CURRICULA.S1, [semester]);
 
   useEffect(() => {
-    if (initialContext?.semester) {
-      setSemester(initialContext.semester);
-      if (initialContext.moduleId) setModuleId(initialContext.moduleId);
-      if (initialContext.topic) {
-        setTopic(initialContext.topic);
-        setUseCustom(false);
-      }
+    if (!initialContext) return;
+    const resolved = resolveSelfLearningContext(initialContext);
+    setSemester(resolved.cycleKey);
+    setModuleId(resolved.moduleId);
+    if (resolved.isCustomTopic) {
+      setUseCustom(true);
+      setCustomTopic(resolved.topic);
+    } else {
+      setUseCustom(false);
+      setCustomTopic('');
+      setTopic(resolved.topic);
     }
   }, [initialContext]);
-
-  useEffect(() => {
-    if (currentSem.modules.length > 0 && !currentSem.modules.some((m) => m.id === moduleId)) {
-      setModuleId(currentSem.modules[0].id);
-    }
-  }, [currentSem, moduleId]);
 
   const currentModule = useMemo(
     () => currentSem.modules.find((m) => m.id === moduleId) || currentSem.modules[0],
     [currentSem, moduleId]
   );
 
-  useEffect(() => {
-    if (currentModule?.topics?.length && !currentModule.topics.includes(topic)) {
-      setTopic(currentModule.topics[0]);
+  const handleSemesterChange = (nextCycle) => {
+    setSemester(nextCycle);
+    const firstMod = SL_CURRICULA[nextCycle]?.modules?.[0];
+    if (firstMod) {
+      setModuleId(firstMod.id);
+      setTopic(firstMod.topics?.[0] || '');
+      setUseCustom(false);
     }
-  }, [currentModule, topic]);
+  };
+
+  const handleModuleChange = (nextModId) => {
+    setModuleId(nextModId);
+    const mod = currentSem.modules.find((m) => m.id === nextModId);
+    if (mod) {
+      setTopic(mod.topics?.[0] || '');
+      setUseCustom(false);
+    }
+  };
 
   const resolvedTopic = useCustom ? customTopic.trim() : topic;
   const moduleName = currentModule?.name || '';
@@ -95,6 +119,7 @@ export default function AdminSLSummaryGenerator({ onBack, initialContext = null 
     setErrorMsg(null);
     setGeneratedContent(null);
     setSavingStatus(null);
+    savedNoteIdRef.current = null;
 
     try {
       setProgressMsg('Rédaction de la fiche universitaire…');
@@ -157,6 +182,24 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
         status: 'in_progress',
         lastStudiedType: 'summary',
       }).catch(() => {});
+
+      // Auto-save into saved files library immediately
+      setSavingStatus('saving');
+      saveSelfLearningNote({
+        type: 'summary',
+        cycle: semester,
+        module: moduleName,
+        topic: resolvedTopic,
+        title: `Résumé (${depthObj.label}) — ${resolvedTopic}`,
+        content: cleanMd,
+        language: 'fr',
+        level: depth,
+      })
+        .then((saved) => {
+          if (saved?.id) savedNoteIdRef.current = saved.id;
+          setSavingStatus('saved');
+        })
+        .catch(() => setSavingStatus(null));
     } catch (e) {
       setErrorMsg(e?.message || 'Erreur lors de la génération.');
     } finally {
@@ -179,9 +222,16 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
         temperature: 0.3,
         maxOutputTokens: 4096,
       });
-      setGeneratedContent((prev) => `${prev}\n\n---\n\n${extractContent(answer)}`);
+      const appended = `${generatedContent}\n\n---\n\n${extractContent(answer)}`;
+      setGeneratedContent(appended);
       if (!customAsk) setFollowUpPrompt('');
-      setSavingStatus(null);
+      if (savedNoteIdRef.current) {
+        updateSelfLearningNote(savedNoteIdRef.current, { content: appended })
+          .then(() => setSavingStatus('saved'))
+          .catch(() => setSavingStatus(null));
+      } else {
+        setSavingStatus(null);
+      }
     } catch (e) {
       setErrorMsg(e?.message || "Impossible d'approfondir ce point.");
     } finally {
@@ -193,15 +243,24 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
     if (!generatedContent) return;
     setSavingStatus('saving');
     try {
-      await saveSelfLearningNote({
-        type: 'summary',
-        cycle: semester,
-        module: moduleName,
-        topic: resolvedTopic,
-        content: generatedContent,
-        language: 'fr',
-        level: depth,
-      });
+      if (savedNoteIdRef.current) {
+        await updateSelfLearningNote(savedNoteIdRef.current, {
+          content: generatedContent,
+          title: `Résumé (${depthObj.label}) — ${resolvedTopic}`,
+        });
+      } else {
+        const saved = await saveSelfLearningNote({
+          type: 'summary',
+          cycle: semester,
+          module: moduleName,
+          topic: resolvedTopic,
+          title: `Résumé (${depthObj.label}) — ${resolvedTopic}`,
+          content: generatedContent,
+          language: 'fr',
+          level: depth,
+        });
+        if (saved?.id) savedNoteIdRef.current = saved.id;
+      }
       setSavingStatus('saved');
     } catch (e) {
       setSavingStatus(null);
@@ -229,71 +288,78 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
   };
 
   return (
-    <div className="animate-fade-in" style={{ padding: '1.5rem', maxWidth: '1080px', margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.75rem' }}>
-        <button
-          onClick={onBack}
-          style={{
-            background: 'var(--bg-glass)', border: '1px solid var(--border)',
-            borderRadius: '10px', padding: '8px', cursor: 'pointer', color: 'var(--text-main)', display: 'flex'
-          }}
-        >
-          <ArrowLeft size={18} />
-        </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{
-            width: '42px', height: '42px', borderRadius: '12px',
-            background: 'linear-gradient(135deg, #7C3AED, #A855F7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center'
-          }}>
-            <BookOpenText size={20} color="white" />
+    <div className="animate-fade-in" style={{ padding: '24px', maxWidth: '1120px', margin: '0 auto', color: 'var(--text-main)' }}>
+      {/* Unified Top Bar */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '22px', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button
+            onClick={onBack}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '8px',
+              padding: '8px 14px', borderRadius: '10px', cursor: 'pointer',
+              background: 'var(--bg-card)', border: '1px solid var(--border)',
+              color: 'var(--text-main)', fontSize: '14px', fontWeight: 600,
+            }}
+          >
+            <ArrowLeft size={16} /> Retour au Hub
+          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{
+              width: '40px', height: '40px', borderRadius: '12px',
+              background: 'linear-gradient(135deg, #7C3AED, #A855F7)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+            }}>
+              <BookOpenText size={19} color="white" />
+            </div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '19px', fontWeight: 800, color: 'var(--text-main)' }}>
+                Synthèse &amp; Fiche de Cours Pro
+              </h1>
+              <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                {semester} · {moduleName}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)' }}>
-              Synthèse &amp; Fiche de Cours Pro
-            </h1>
-            <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Licence MA · Prépa / CRMEF · Perfectionnement Lycée BIOF
-            </p>
-          </div>
+        </div>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '6px 14px', borderRadius: '99px', background: 'rgba(139, 92, 246, 0.12)', color: '#8B5CF6', fontSize: '12.5px', fontWeight: 700 }}>
+          <BookOpenText size={14} /> Mode Synthèse Académique
         </div>
       </div>
 
-      <div className="sl-layout-grid" style={{ display: 'grid', gridTemplateColumns: '310px 1fr', gap: '1.5rem', alignItems: 'start' }}>
+      <div className="sl-layout-grid" style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '20px', alignItems: 'start' }}>
         {/* Formulaire */}
-        <div className="card" style={{ padding: '1.35rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>
-              🎓 Parcours / Semestre
+        <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '18px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+              Parcours / Semestre
             </label>
-            <select value={semester} onChange={(e) => setSemester(e.target.value)} className="input" style={{ width: '100%' }}>
+            <select value={semester} onChange={(e) => handleSemesterChange(e.target.value)} className="input" style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', fontSize: '13.5px', textOverflow: 'ellipsis' }}>
               {Object.entries(SL_CURRICULA).map(([key, val]) => (
-                <option key={key} value={key}>{val.label}</option>
+                <option key={key} value={key}>{val.shortLabel || key} — {val.track}</option>
               ))}
             </select>
           </div>
 
-          <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>
-              📚 Module
+          <div style={{ minWidth: 0 }}>
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+              Module
             </label>
-            <select value={moduleId} onChange={(e) => setModuleId(e.target.value)} className="input" style={{ width: '100%' }}>
+            <select value={moduleId} onChange={(e) => handleModuleChange(e.target.value)} className="input" style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', fontSize: '13.5px', textOverflow: 'ellipsis' }}>
               {currentSem.modules.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </select>
           </div>
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>📌 Sujet</label>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>Chapitre / Sujet</label>
               <button
                 type="button"
                 onClick={() => setUseCustom((v) => !v)}
-                style={{ fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', background: 'none', border: 'none', color: 'var(--violet)', padding: 0 }}
+                style={{ fontSize: '12px', fontWeight: 700, cursor: 'pointer', background: 'none', border: 'none', color: '#8B5CF6', padding: 0 }}
               >
-                {useCustom ? '← Liste officielle' : '+ Sujet personnalisé'}
+                {useCustom ? 'Liste officielle' : '+ Sujet libre'}
               </button>
             </div>
             {useCustom ? (
@@ -303,10 +369,10 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
                 onChange={(e) => setCustomTopic(e.target.value)}
                 placeholder="Ex : Théorème de convergence dominée…"
                 className="input"
-                style={{ width: '100%' }}
+                style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', fontSize: '13.5px' }}
               />
             ) : (
-              <select value={topic} onChange={(e) => setTopic(e.target.value)} className="input" style={{ width: '100%' }}>
+              <select value={topic} onChange={(e) => setTopic(e.target.value)} className="input" style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', fontSize: '13.5px', textOverflow: 'ellipsis' }}>
                 {currentModule?.topics?.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
@@ -315,8 +381,8 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
           </div>
 
           <div>
-            <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>
-              📊 Niveau de détail
+            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+              Niveau de détail
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {DEPTH_OPTIONS.map((d) => (
@@ -404,38 +470,39 @@ RÈGLES TYPOGRAPHIQUES & LaTeX IMPÉRATIVES :
           {generatedContent && (
             <div className="card" style={{ padding: '1.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-                <div style={{
-                  fontSize: '0.8rem', fontWeight: 700, color: 'var(--violet)',
-                  background: 'rgba(124,58,237,.1)', padding: '4px 11px', borderRadius: '20px',
-                  border: '1px solid rgba(124,58,237,.22)'
-                }}>
-                  ✅ {resolvedTopic}
-                </div>
-                <div style={{ flex: 1 }} />
-                <button onClick={handleCopy} className="btn-outline"
-                  style={{ padding: '6px 11px', fontSize: '0.78rem', display: 'flex', gap: '0.35rem', alignItems: 'center', borderRadius: '8px' }}>
-                  {copyStatus ? <CheckCircle2 size={14} style={{ color: '#10B981' }} /> : <Copy size={14} />}
-                  {copyStatus ? 'Copié' : 'Copier'}
-                </button>
-                <button onClick={handlePrint} className="btn-outline"
-                  style={{ padding: '6px 11px', fontSize: '0.78rem', display: 'flex', gap: '0.35rem', alignItems: 'center', borderRadius: '8px', borderColor: '#0284c7', color: '#0284c7' }}>
-                  <Printer size={14} /> PDF Pro
-                </button>
-                <button onClick={handleSave} disabled={savingStatus === 'saving' || savingStatus === 'saved'}
-                  className="btn-outline"
-                  style={{
-                    padding: '6px 11px', fontSize: '0.78rem', display: 'flex', gap: '0.35rem', alignItems: 'center',
-                    borderRadius: '8px', borderColor: savingStatus === 'saved' ? '#10B981' : undefined,
-                    color: savingStatus === 'saved' ? '#10B981' : undefined,
+                  <div style={{
+                    fontSize: '12.5px', fontWeight: 700, color: '#8B5CF6',
+                    background: 'rgba(139, 92, 246, 0.12)', padding: '5px 12px', borderRadius: '99px',
+                    border: '1px solid rgba(139, 92, 246, 0.25)'
                   }}>
-                  {savingStatus === 'saving' ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Save size={14} />}
-                  {savingStatus === 'saved' ? 'Sauvegardé ✓' : 'Sauvegarder'}
-                </button>
-                <button onClick={handleGenerate} className="btn-outline"
-                  style={{ padding: '6px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center' }}
-                  title="Régénérer">
-                  <RefreshCw size={14} />
-                </button>
+                    {resolvedTopic}
+                  </div>
+                  <div style={{ flex: 1 }} />
+                  <button onClick={handleCopy}
+                    style={{ padding: '7px 12px', fontSize: '12.5px', fontWeight: 600, display: 'inline-flex', gap: '6px', alignItems: 'center', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', cursor: 'pointer' }}>
+                    {copyStatus ? <CheckCircle2 size={14} style={{ color: '#10B981' }} /> : <Copy size={14} />}
+                    {copyStatus ? 'Copié' : 'Copier'}
+                  </button>
+                  <button onClick={handlePrint}
+                    style={{ padding: '7px 13px', fontSize: '12.5px', fontWeight: 700, display: 'inline-flex', gap: '6px', alignItems: 'center', borderRadius: '9px', background: '#0F172A', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}>
+                    <Printer size={14} /> PDF Pro
+                  </button>
+                  <button onClick={handleSave} disabled={savingStatus === 'saving'}
+                    style={{
+                      padding: '7px 13px', fontSize: '12.5px', fontWeight: 700, display: 'inline-flex', gap: '6px', alignItems: 'center',
+                      borderRadius: '9px', cursor: 'pointer',
+                      background: savingStatus === 'saved' ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-glass)',
+                      border: savingStatus === 'saved' ? '1px solid #10B981' : '1px solid var(--border)',
+                      color: savingStatus === 'saved' ? '#10B981' : 'var(--text-main)',
+                    }}>
+                    {savingStatus === 'saving' ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : savingStatus === 'saved' ? <Check size={14} /> : <Save size={14} />}
+                    {savingStatus === 'saved' ? 'Enregistré ✓' : 'Sauvegarder'}
+                  </button>
+                  <button onClick={handleGenerate}
+                    style={{ padding: '7px 10px', borderRadius: '9px', display: 'inline-flex', alignItems: 'center', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', cursor: 'pointer' }}
+                    title="Régénérer">
+                    <RefreshCw size={14} />
+                  </button>
               </div>
 
               <div

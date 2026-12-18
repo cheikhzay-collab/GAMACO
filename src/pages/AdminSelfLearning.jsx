@@ -6,7 +6,7 @@ import {
     ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark
 } from 'lucide-react';
 import AdminSLSummaryGenerator from './AdminSLSummaryGenerator';
-import AdminSLExercisesGenerator from './AdminSLExercisesGenerator';
+import AdminSLExercisesGenerator, { extractExercises } from './AdminSLExercisesGenerator';
 import AdminSLQuizMode from './AdminSLQuizMode';
 import AdminSLCoachMode from './AdminSLCoachMode';
 import {
@@ -38,20 +38,55 @@ const MASTERY_CYCLE = {
 
 const VALID_MODES = ['summary', 'exercises', 'quiz', 'coach'];
 
+function buildSavedNotePrintBody(note) {
+    if (!note) return { bodyHtml: '', hasSols: false, hasHints: false };
+    if (note.type === 'exercises' && note.content) {
+        const exercises = extractExercises(note.content);
+        const hasHints = exercises.some((ex) => Boolean(ex.hint));
+        const hasSols = exercises.some((ex) => Boolean(ex.solution));
+        const bodyHtml = exercises
+            .map((ex, idx) => {
+                const hintHtml = ex.hint
+                    ? `<div class="sl-ex-hint sl-toggle-hint"><strong>Indication :</strong> ${renderToHtmlString(ex.hint)}</div>`
+                    : '';
+                const solHtml = ex.solution
+                    ? `<div class="sl-ex-sol sl-toggle-sol"><strong>Corrigé détaillé :</strong>${renderToHtmlString(ex.solution)}</div>`
+                    : '';
+                return `<section class="sl-ex-card">
+                    <div class="sl-ex-head">
+                        <span>${ex.title || `Exercice ${idx + 1}`}</span>
+                        <span class="sl-ex-num-tag">Ex. ${idx + 1}</span>
+                    </div>
+                    <div class="sl-ex-body">${renderToHtmlString(ex.statement || '')}</div>
+                    ${hintHtml}
+                    ${solHtml}
+                </section>`;
+            })
+            .join('');
+        return { bodyHtml, hasSols, hasHints };
+    }
+    return { bodyHtml: renderToHtmlString(note.content || ''), hasSols: false, hasHints: false };
+}
+
 function NoteViewModal({ note, onClose, onToggleFavorite }) {
     const htmlContent = useMemo(() => renderToHtmlString(note?.content || ''), [note?.content]);
     if (!note) return null;
     const meta = TYPE_META[note.type] || TYPE_META.summary;
 
     const handleExportPdf = () => {
+        const { bodyHtml, hasSols, hasHints } = buildSavedNotePrintBody(note);
         openSelfLearningPrintWindow({
             docTypeLabel: meta.docLabel,
             title: note.title || note.topic || 'Document Auto-Formation',
             moduleName: note.module || '',
             cycleLabel: SL_CURRICULA[note.cycle]?.label || note.cycle || '',
             subtitle: note.topic || '',
-            bodyHtml: htmlContent,
+            bodyHtml,
             accentColor: meta.color,
+            hasToggleableSolutions: hasSols,
+            initialShowSolutions: true,
+            hasToggleableHints: hasHints,
+            initialShowHints: true,
         });
     };
 
@@ -151,8 +186,15 @@ function NoteViewModal({ note, onClose, onToggleFavorite }) {
 export default function AdminSelfLearning() {
     const [searchParams, setSearchParams] = useSearchParams();
     const urlMode = searchParams.get('mode');
+    const urlContext = useMemo(() => {
+        const cycle = searchParams.get('cycle');
+        const moduleId = searchParams.get('moduleId');
+        const topic = searchParams.get('topic');
+        return (cycle || moduleId || topic) ? { cycle, moduleId, topic } : null;
+    }, [searchParams]);
+
     const [activeMode, setActiveMode] = useState(VALID_MODES.includes(urlMode) ? urlMode : null);
-    const [activeContext, setActiveContext] = useState(null);
+    const [activeContext, setActiveContext] = useState(urlContext);
 
     const [notes, setNotes] = useState([]);
     const [mastery, setMastery] = useState({});
@@ -191,12 +233,23 @@ export default function AdminSelfLearning() {
     useEffect(() => {
         const m = searchParams.get('mode');
         setActiveMode(VALID_MODES.includes(m) ? m : null);
-    }, [searchParams]);
+        if (urlContext && !activeContext) {
+            setActiveContext(urlContext);
+        }
+    }, [searchParams, urlContext, activeContext]);
 
     const openMode = (mode, context = null) => {
         setActiveContext(context);
         setActiveMode(mode);
-        setSearchParams({ mode });
+        if (context) {
+            const params = { mode };
+            if (context.cycle) params.cycle = context.cycle;
+            if (context.moduleId) params.moduleId = context.moduleId;
+            if (context.topic) params.topic = context.topic;
+            setSearchParams(params);
+        } else {
+            setSearchParams({ mode });
+        }
     };
 
     const handleBack = () => {
@@ -204,6 +257,24 @@ export default function AdminSelfLearning() {
         setActiveContext(null);
         setSearchParams({});
         loadHubData();
+    };
+
+    const handlePrintSavedNote = (note) => {
+        const meta = TYPE_META[note.type] || TYPE_META.summary;
+        const { bodyHtml, hasSols, hasHints } = buildSavedNotePrintBody(note);
+        openSelfLearningPrintWindow({
+            docTypeLabel: meta.docLabel,
+            title: note.title || note.topic || 'Document Auto-Formation',
+            moduleName: note.module || '',
+            cycleLabel: SL_CURRICULA[note.cycle]?.label || note.cycle || '',
+            subtitle: note.topic || '',
+            bodyHtml,
+            accentColor: meta.color,
+            hasToggleableSolutions: hasSols,
+            initialShowSolutions: true,
+            hasToggleableHints: hasHints,
+            initialShowHints: true,
+        });
     };
 
     // Computed KPIs
@@ -321,10 +392,14 @@ export default function AdminSelfLearning() {
 
                 {/* KPI Stats Strip */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-                    <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
-                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Ressources sauvées</div>
+                    <button
+                        type="button"
+                        onClick={() => document.getElementById('slLibrarySection')?.scrollIntoView({ behavior: 'smooth' })}
+                        style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)', textAlign: 'left', cursor: 'pointer', color: 'inherit' }}
+                    >
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Fichiers sauvegardés</div>
                         <div style={{ fontSize: '22px', fontWeight: 900, color: '#6366F1' }}>{notes.length}</div>
-                    </div>
+                    </button>
                     <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
                         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Chapitres maîtrisés</div>
                         <div style={{ fontSize: '22px', fontWeight: 900, color: '#10B981' }}>
@@ -597,15 +672,18 @@ export default function AdminSelfLearning() {
             </div>
 
             {/* Saved Library Section */}
-            <div style={{
-                background: 'var(--bg-card)', border: '1px solid var(--border)',
-                borderRadius: '20px', padding: '22px',
-            }}>
+            <div
+                id="slLibrarySection"
+                style={{
+                    background: 'var(--bg-card)', border: '1px solid var(--border)',
+                    borderRadius: '20px', padding: '22px',
+                }}
+            >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '18px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <Bookmark size={20} color="#6366F1" />
                         <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
-                            Bibliothèque sauvegardée ({filteredNotes.length})
+                            Bibliothèque &amp; Fichiers sauvegardés ({filteredNotes.length})
                         </h2>
                     </div>
 
@@ -719,6 +797,18 @@ export default function AdminSelfLearning() {
                                                 }}
                                             >
                                                 <Eye size={13} /> Ouvrir
+                                            </button>
+                                            <button
+                                                onClick={() => handlePrintSavedNote(note)}
+                                                title="Imprimer / PDF Pro"
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                    padding: '6px 10px', borderRadius: '8px', cursor: 'pointer',
+                                                    background: '#0F172A', border: 'none',
+                                                    color: '#FFFFFF', fontSize: '12px', fontWeight: 700,
+                                                }}
+                                            >
+                                                <FileDown size={13} /> PDF
                                             </button>
                                             <button
                                                 onClick={() => handleDeleteNote(note.id)}

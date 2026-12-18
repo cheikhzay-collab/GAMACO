@@ -1,12 +1,18 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     ArrowLeft, CheckCircle2, XCircle, Sparkles, Loader2, Save,
     FileDown, RotateCcw, Award, HelpCircle, Check, Target
 } from 'lucide-react';
-import { SL_CURRICULA, makeTopicKey, openSelfLearningPrintWindow } from '../utils/selfLearningData';
+import {
+    SL_CURRICULA,
+    makeTopicKey,
+    openSelfLearningPrintWindow,
+    resolveSelfLearningContext,
+} from '../utils/selfLearningData';
 import {
     callSelfLearningAI,
     saveSelfLearningNote,
+    updateSelfLearningNote,
     updateTopicMastery,
 } from '../services/selfLearningService';
 import { renderToHtmlString } from '../utils/mathRenderer';
@@ -94,16 +100,12 @@ function quizToMarkdown(quiz, answers, submitted, topicTitle) {
 }
 
 export default function AdminSLQuizMode({ onBack, initialContext }) {
-    const initialCycle = initialContext?.cycle && SL_CURRICULA[initialContext.cycle]
-        ? initialContext.cycle
-        : 'S1';
-    const initialModules = SL_CURRICULA[initialCycle].modules;
-    const initialModule = initialModules.find((m) => m.id === initialContext?.moduleId) || initialModules[0];
+    const initCtx = useMemo(() => resolveSelfLearningContext(initialContext), [initialContext]);
 
-    const [cycle, setCycle] = useState(initialCycle);
-    const [moduleId, setModuleId] = useState(initialModule.id);
-    const [topic, setTopic] = useState(initialContext?.topic || initialModule.topics[0] || '');
-    const [customTopic, setCustomTopic] = useState('');
+    const [cycle, setCycle] = useState(initCtx.cycleKey);
+    const [moduleId, setModuleId] = useState(initCtx.moduleId);
+    const [topic, setTopic] = useState(initCtx.isCustomTopic ? (SL_CURRICULA[initCtx.cycleKey]?.modules?.find((m) => m.id === initCtx.moduleId)?.topics?.[0] || '') : initCtx.topic);
+    const [customTopic, setCustomTopic] = useState(initCtx.isCustomTopic ? initCtx.topic : '');
     const [difficulty, setDifficulty] = useState('intermediate');
     const [questionCount, setQuestionCount] = useState(5);
 
@@ -114,15 +116,19 @@ export default function AdminSLQuizMode({ onBack, initialContext }) {
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    const savedNoteIdRef = useRef(null);
 
     useEffect(() => {
         if (!initialContext) return;
-        const nextCycle = initialContext.cycle && SL_CURRICULA[initialContext.cycle] ? initialContext.cycle : 'S1';
-        const mods = SL_CURRICULA[nextCycle].modules;
-        const mod = mods.find((m) => m.id === initialContext.moduleId) || mods[0];
-        setCycle(nextCycle);
-        setModuleId(mod.id);
-        setTopic(initialContext.topic || mod.topics[0] || '');
+        const resolved = resolveSelfLearningContext(initialContext);
+        setCycle(resolved.cycleKey);
+        setModuleId(resolved.moduleId);
+        if (resolved.isCustomTopic) {
+            setCustomTopic(resolved.topic);
+        } else {
+            setCustomTopic('');
+            setTopic(resolved.topic);
+        }
     }, [initialContext]);
 
     const currentCurriculum = SL_CURRICULA[cycle] || SL_CURRICULA.S1;
@@ -157,6 +163,7 @@ export default function AdminSLQuizMode({ onBack, initialContext }) {
         setLoading(true);
         setError('');
         setSaved(false);
+        savedNoteIdRef.current = null;
         setQuiz(null);
         setAnswers({});
         setSubmitted(false);
@@ -202,6 +209,23 @@ Produis le JSON du QCM maintenant.`;
             });
             const parsed = parseQuizPayload(raw);
             setQuiz(parsed);
+            // Auto-save quiz into saved files library immediately
+            setSaving(true);
+            saveSelfLearningNote({
+                type: 'quiz',
+                cycle,
+                module: currentModule.name,
+                topic: effectiveTopic,
+                title: parsed.title || `QCM — ${effectiveTopic}`,
+                content: quizToMarkdown(parsed, {}, false, effectiveTopic),
+                difficulty,
+            })
+                .then((rec) => {
+                    if (rec?.id) savedNoteIdRef.current = rec.id;
+                    setSaved(true);
+                })
+                .catch(() => {})
+                .finally(() => setSaving(false));
         } catch (err) {
             setError(err.message || 'Erreur lors de la génération du QCM.');
         } finally {
@@ -233,6 +257,12 @@ Produis le JSON du QCM maintenant.`;
                 status: pct >= 75 ? 'mastered' : 'in_progress',
                 quizScore: pct,
             });
+            if (savedNoteIdRef.current) {
+                await updateSelfLearningNote(savedNoteIdRef.current, {
+                    content: quizToMarkdown(quiz, answers, true, effectiveTopic),
+                    scorePct: pct,
+                });
+            }
         } catch {
             // Non-blocking mastery update
         }
@@ -248,16 +278,25 @@ Produis le JSON du QCM maintenant.`;
         setSaving(true);
         try {
             const markdown = quizToMarkdown(quiz, answers, submitted, effectiveTopic);
-            await saveSelfLearningNote({
-                type: 'quiz',
-                cycle,
-                module: currentModule.name,
-                topic: effectiveTopic,
-                title: quiz.title || `QCM — ${effectiveTopic}`,
-                content: markdown,
-                difficulty,
-                scorePct: submitted ? scorePct : null,
-            });
+            if (savedNoteIdRef.current) {
+                await updateSelfLearningNote(savedNoteIdRef.current, {
+                    title: quiz.title || `QCM — ${effectiveTopic}`,
+                    content: markdown,
+                    scorePct: submitted ? scorePct : null,
+                });
+            } else {
+                const rec = await saveSelfLearningNote({
+                    type: 'quiz',
+                    cycle,
+                    module: currentModule.name,
+                    topic: effectiveTopic,
+                    title: quiz.title || `QCM — ${effectiveTopic}`,
+                    content: markdown,
+                    difficulty,
+                    scorePct: submitted ? scorePct : null,
+                });
+                if (rec?.id) savedNoteIdRef.current = rec.id;
+            }
             setSaved(true);
         } catch (err) {
             setError(err.message || 'Impossible de sauvegarder ce QCM.');

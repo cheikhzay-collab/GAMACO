@@ -387,6 +387,31 @@ export function makeTopicKey(cycle, moduleName, topic) {
 }
 
 /**
+ * Résout de manière déterministe le parcours, module et sujet depuis un contexte
+ * (supporte `cycle` et `semester`, ainsi que `moduleId` ou `moduleName`).
+ */
+export function resolveSelfLearningContext(ctx) {
+  const rawCycle = ctx?.cycle || ctx?.semester || 'S1';
+  const cycleKey = SL_CURRICULA[rawCycle] ? rawCycle : 'S1';
+  const mods = SL_CURRICULA[cycleKey]?.modules || [];
+  const mod =
+    mods.find((m) => m.id === ctx?.moduleId) ||
+    mods.find((m) => m.name === ctx?.moduleName) ||
+    mods[0];
+  const requestedTopic = String(ctx?.topic || '').trim();
+  const isCustomTopic = Boolean(
+    requestedTopic && mod?.topics?.length && !mod.topics.includes(requestedTopic)
+  );
+  return {
+    cycleKey,
+    moduleId: mod?.id || '',
+    moduleName: mod?.name || '',
+    topic: requestedTopic || mod?.topics?.[0] || '',
+    isCustomTopic,
+  };
+}
+
+/**
  * Détecte les encadrés pédagogiques dans les blockquotes HTML (Définition, Théorème, Piège, Méthode...)
  * et leur attribue des styles LaTeX tcolorbox dédiés.
  */

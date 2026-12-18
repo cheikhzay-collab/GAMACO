@@ -3,10 +3,16 @@ import {
     ArrowLeft, MessageSquare, Send, Sparkles, Loader2, Save,
     FileDown, Check, BookOpen, ShieldAlert, Lightbulb, GraduationCap, Trash2
 } from 'lucide-react';
-import { SL_CURRICULA, makeTopicKey, openSelfLearningPrintWindow } from '../utils/selfLearningData';
+import {
+    SL_CURRICULA,
+    makeTopicKey,
+    openSelfLearningPrintWindow,
+    resolveSelfLearningContext,
+} from '../utils/selfLearningData';
 import {
     callSelfLearningAI,
     saveSelfLearningNote,
+    updateSelfLearningNote,
     updateTopicMastery,
 } from '../services/selfLearningService';
 import { renderToHtmlString } from '../utils/mathRenderer';
@@ -50,15 +56,11 @@ const QUICK_FOLLOWUPS = [
 ];
 
 export default function AdminSLCoachMode({ onBack, initialContext }) {
-    const initialCycle = initialContext?.cycle && SL_CURRICULA[initialContext.cycle]
-        ? initialContext.cycle
-        : 'S1';
-    const initialModules = SL_CURRICULA[initialCycle].modules;
-    const initialModule = initialModules.find((m) => m.id === initialContext?.moduleId) || initialModules[0];
+    const initCtx = useMemo(() => resolveSelfLearningContext(initialContext), [initialContext]);
 
-    const [cycle, setCycle] = useState(initialCycle);
-    const [moduleId, setModuleId] = useState(initialModule.id);
-    const [topic, setTopic] = useState(initialContext?.topic || initialModule.topics[0] || '');
+    const [cycle, setCycle] = useState(initCtx.cycleKey);
+    const [moduleId, setModuleId] = useState(initCtx.moduleId);
+    const [topic, setTopic] = useState(initCtx.topic);
     const [coachMode, setCoachMode] = useState('proof');
     const [questionInput, setQuestionInput] = useState('');
     const [messages, setMessages] = useState([]);
@@ -66,16 +68,15 @@ export default function AdminSLCoachMode({ onBack, initialContext }) {
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    const savedNoteIdRef = useRef(null);
     const endOfThreadRef = useRef(null);
 
     useEffect(() => {
         if (!initialContext) return;
-        const nextCycle = initialContext.cycle && SL_CURRICULA[initialContext.cycle] ? initialContext.cycle : 'S1';
-        const mods = SL_CURRICULA[nextCycle].modules;
-        const mod = mods.find((m) => m.id === initialContext.moduleId) || mods[0];
-        setCycle(nextCycle);
-        setModuleId(mod.id);
-        setTopic(initialContext.topic || mod.topics[0] || '');
+        const resolved = resolveSelfLearningContext(initialContext);
+        setCycle(resolved.cycleKey);
+        setModuleId(resolved.moduleId);
+        setTopic(resolved.topic);
     }, [initialContext]);
 
     useEffect(() => {
@@ -154,10 +155,36 @@ Structure et qualité rédactionnelle attendues :
                 temperature: 0.35,
                 maxOutputTokens: 4096,
             });
-            setMessages((prev) => [...prev, { role: 'assistant', content: reply, mode: coachMode }]);
+            const updatedThread = [...nextMessages, { role: 'assistant', content: reply, mode: coachMode }];
+            setMessages(updatedThread);
 
             const topicKey = makeTopicKey(cycle, currentModule.name, topic);
-            updateTopicMastery(topicKey, { status: 'in_progress' }).catch(() => {});
+            updateTopicMastery(topicKey, { status: 'in_progress' }).catch(() => { });
+
+            // Auto-save / upsert thread into saved files library
+            const md = threadToMarkdown(updatedThread);
+            setSaving(true);
+            if (savedNoteIdRef.current) {
+                updateSelfLearningNote(savedNoteIdRef.current, { content: md })
+                    .then(() => setSaved(true))
+                    .catch(() => {})
+                    .finally(() => setSaving(false));
+            } else {
+                saveSelfLearningNote({
+                    type: 'coach',
+                    cycle,
+                    module: currentModule.name,
+                    topic,
+                    title: `Coach (${activeModeMeta.label}) — ${topic}`,
+                    content: md,
+                })
+                    .then((rec) => {
+                        if (rec?.id) savedNoteIdRef.current = rec.id;
+                        setSaved(true);
+                    })
+                    .catch(() => {})
+                    .finally(() => setSaving(false));
+            }
         } catch (err) {
             setError(err.message || 'Erreur lors de l’échange avec le Coach IA.');
         } finally {
@@ -165,9 +192,9 @@ Structure et qualité rédactionnelle attendues :
         }
     };
 
-    const threadToMarkdown = () => {
+    const threadToMarkdown = (msgList = messages) => {
         const lines = [`# Session Coach IA — ${topic}`, `**Module :** ${currentModule.name} (${currentCurriculum.label})`, ''];
-        messages.forEach((m) => {
+        msgList.forEach((m) => {
             if (m.role === 'user') {
                 lines.push(`### Question / Demande`, m.content, '');
             } else {
@@ -181,14 +208,20 @@ Structure et qualité rédactionnelle attendues :
         if (messages.length === 0) return;
         setSaving(true);
         try {
-            await saveSelfLearningNote({
-                type: 'coach',
-                cycle,
-                module: currentModule.name,
-                topic,
-                title: `Coach (${activeModeMeta.label}) — ${topic}`,
-                content: threadToMarkdown(),
-            });
+            const md = threadToMarkdown(messages);
+            if (savedNoteIdRef.current) {
+                await updateSelfLearningNote(savedNoteIdRef.current, { content: md });
+            } else {
+                const rec = await saveSelfLearningNote({
+                    type: 'coach',
+                    cycle,
+                    module: currentModule.name,
+                    topic,
+                    title: `Coach (${activeModeMeta.label}) — ${topic}`,
+                    content: md,
+                });
+                if (rec?.id) savedNoteIdRef.current = rec.id;
+            }
             setSaved(true);
         } catch (err) {
             setError(err.message || 'Impossible de sauvegarder cette session.');
@@ -321,7 +354,7 @@ Structure et qualité rédactionnelle attendues :
                         </span>
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                             <button
-                                onClick={() => { setMessages([]); setSaved(false); }}
+                                onClick={() => { setMessages([]); setSaved(false); savedNoteIdRef.current = null; }}
                                 style={{
                                     display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px',
                                     borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)',
