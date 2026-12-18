@@ -1,71 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
-
-/**
- * Splits Moroccan level into two elegant lines (e.g., Tronc Commun / Scientifique or الجذع المشترك / العلمي)
- */
-const splitLevelTitle = (rawLevel, isArabic = false) => {
-  if (!rawLevel) {
-    return isArabic 
-      ? { line1: 'الجذع المشترك', line2: 'العلمي' } 
-      : { line1: 'Tronc Commun', line2: 'Scientifique' };
-  }
-  const s = String(rawLevel).trim();
-
-  if (isArabic) {
-    if (s.includes('جدع') || s.includes('مشترك') || s.includes('tronc') || s.includes('tc')) {
-      if (s.includes('آداب') || s.includes('إنسان') || s.includes('art') || s.includes('lettre')) {
-        return { line1: 'الجذع المشترك', line2: 'الآداب والعلوم الإنسانية' };
-      }
-      return { line1: 'الجذع المشترك', line2: 'العلمي' };
-    }
-    if (s.includes('2') || s.includes('ثانية')) {
-      if (s.includes('رياض') || s.includes('sm')) return { line1: 'الثانية باكالوريا', line2: 'العلوم الرياضية' };
-      if (s.includes('آداب') || s.includes('art')) return { line1: 'الثانية باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
-      return { line1: 'الثانية باكالوريا', line2: 'العلوم التجريبية' };
-    }
-    if (s.includes('1') || s.includes('أولى')) {
-      if (s.includes('آداب') || s.includes('art')) return { line1: 'الأولى باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
-      return { line1: 'الأولى باكالوريا', line2: 'العلوم التجريبية' };
-    }
-    const words = s.split(/\s+/);
-    if (words.length >= 2) {
-      const mid = Math.ceil(words.length / 2);
-      return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
-    }
-    return { line1: s, line2: '' };
-  }
-
-  if (/tronc\s*commun/i.test(s)) {
-    const rest = s.replace(/tronc\s*commun/i, '').replace(/^[\s\-_:]+/, '').trim();
-    return { line1: 'Tronc Commun', line2: rest || 'Scientifique' };
-  }
-
-  if (/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i.test(s)) {
-    let rest = s.replace(/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
-    if (/^sx$/i.test(rest)) rest = 'Sciences Exp';
-    if (/^sm$/i.test(rest)) rest = 'Sciences Math';
-    if (/^se$/i.test(rest)) rest = 'Sciences Éco';
-    return { line1: '2ème Année Bac', line2: rest || 'Sciences' };
-  }
-
-  if (/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i.test(s)) {
-    let rest = s.replace(/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
-    if (/^sx$/i.test(rest)) rest = 'Sciences Exp';
-    if (/^sm$/i.test(rest)) rest = 'Sciences Math';
-    if (/^se$/i.test(rest)) rest = 'Sciences Éco';
-    return { line1: '1ère Année Bac', line2: rest || 'Sciences' };
-  }
-
-  const words = s.split(/\s+/);
-  if (words.length >= 2) {
-    const mid = Math.ceil(words.length / 2);
-    return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
-  }
-
-  return { line1: s, line2: '' };
-};
+import { splitSummaryLevelTitle } from '../utils/levelHelpers';
 
 // Helper to clean raw text, protect valid LaTeX words starting with \n, and fix broken LaTeX tokens
 const cleanLatex = (str) => {
@@ -424,7 +360,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
   const candidateLevel = meta.level_name || data?.level_name || data?.level || data?.content?.level || header.level || header.niveau;
   const isSchoolName = (str) => /lyc[ée]e|coll[èe]ge|[ée]cole|direction|acad[ée]mie/i.test(str || '');
   const rawLevel = candidateLevel || (!isSchoolName(header.prep_title) ? header.prep_title : null) || (isArabic ? 'الجذع المشترك العلمي' : 'Tronc Commun Scientifique');
-  const levelParts = splitLevelTitle(rawLevel, isArabic);
+  const levelParts = splitSummaryLevelTitle(rawLevel, isArabic);
 
   // QR Code generation
   const [qrUrl, setQrUrl] = useState('');
@@ -581,49 +517,48 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           border-collapse: separate;
           border-spacing: 0;
           border: 1.5px solid #005086;
+          border-top: 3px solid #005086;
           border-radius: 8px;
           overflow: hidden;
           margin-bottom: 12px;
-          background: #ffffff;
-          box-shadow: 0 2px 8px rgba(0, 80, 134, 0.05);
+          background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+          box-shadow: 0 2px 8px rgba(0, 80, 134, 0.08);
           table-layout: fixed;
           font-family: inherit;
         }
 
         .series-header-table td {
           vertical-align: middle;
-          padding: 8px 14px;
+          padding: 9px 14px;
           box-sizing: border-box;
+          background: transparent;
         }
 
         .series-header-left {
-          width: 29%;
-          border-right: 1px solid #7dd3fc;
-          background: #ffffff;
+          width: 26%;
+          border-right: 1px solid #bae6fd;
           font-family: inherit;
         }
 
         .series-header-center {
-          width: 42%;
-          border-right: 1px solid #7dd3fc;
+          width: 46%;
+          border-right: 1px solid #bae6fd;
           text-align: center;
-          padding: 8px 12px;
-          background: #ffffff;
+          padding: 9px 14px;
         }
 
         .series-header-right {
-          width: 29%;
-          background: #ffffff;
-          padding: 6px 12px;
+          width: 28%;
+          padding: 7px 14px;
           font-family: inherit;
         }
 
         .series-main-title {
           margin: 0 0 6px 0;
-          font-size: 1.25rem;
+          font-size: 1.44rem;
           font-weight: 800;
-          color: #005086;
-          line-height: 1.25;
+          color: #004475;
+          line-height: 1.22;
           font-family: 'STIX Two Text', 'Computer Modern Serif', 'Cambria', 'Times New Roman', serif;
           text-align: center;
           letter-spacing: -0.01em;
@@ -634,21 +569,21 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           align-items: center;
           justify-content: center;
           gap: 6px;
-          padding: 2px 14px;
-          border: 1.2px solid #005086;
+          padding: 3px 15px;
+          border: 1.2px solid #0284c7;
           border-radius: 9999px;
-          background: #ffffff;
+          background: #e0f2fe;
         }
 
         .series-pill-dot {
-          color: #005086;
+          color: #0284c7;
           font-size: 11px;
           line-height: 1;
         }
 
         .series-pill-text {
-          color: #005086;
-          font-size: 0.72rem;
+          color: #0369a1;
+          font-size: 0.7rem;
           font-weight: 800;
           letter-spacing: 0.08em;
           text-transform: uppercase;
@@ -656,20 +591,29 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
         }
 
         .series-niveau-label {
-          font-size: 0.65rem;
-          font-weight: 800;
+          font-size: 0.64rem;
+          font-weight: 700;
           color: #0284c7;
-          letter-spacing: 0.12em;
+          letter-spacing: 0.14em;
           text-transform: uppercase;
-          margin-bottom: 2px;
+          margin-bottom: 3px;
           font-family: 'Inter', system-ui, sans-serif;
         }
 
         .series-level-text {
-          font-size: 0.88rem;
+          font-size: 0.92rem;
           font-weight: 800;
-          color: #005086;
+          color: #004475;
+          line-height: 1.22;
+          font-family: 'STIX Two Text', 'Computer Modern Serif', serif;
+        }
+
+        .series-level-sub {
+          font-size: 0.8rem;
+          font-weight: 600;
+          color: #0369a1;
           line-height: 1.2;
+          margin-top: 2px;
           font-family: 'STIX Two Text', 'Computer Modern Serif', serif;
         }
 
@@ -736,7 +680,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
         }
 
         .cs-columns-container .cs-section {
-          margin-bottom: 8px;
+          margin-bottom: 11px;
           break-inside: auto;
         }
 
@@ -748,26 +692,28 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
 
         .cs-columns-container .cs-yellow-box {
           break-inside: auto;
-          margin: 4px 0;
-          padding: 5px 7px;
+          margin: 5px 0;
+          padding: 6px 9px;
         }
 
         .cs-columns-container .cs-bullet-item {
           break-inside: avoid;
           margin-bottom: 4.5px;
           padding: 1px 0;
-          line-height: 1.62;
+          line-height: 1.56;
+          font-weight: 400;
         }
 
         .cs-columns-container .cs-text-line {
           break-inside: avoid;
           margin-bottom: 4.5px;
           padding: 1px 0;
-          line-height: 1.62;
+          line-height: 1.56;
+          font-weight: 400;
         }
         .cs-columns-container .cs-text-line.cs-math-tall,
         .cs-columns-container .cs-bullet-item.cs-math-tall {
-          line-height: 1.94;
+          line-height: 1.88;
           margin-bottom: 6px;
           padding: 2px 0;
         }
@@ -938,9 +884,9 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
 
         .cs-text-p {
           font-family: 'STIX Two Text', 'Computer Modern Serif', 'Cambria', 'Times New Roman', serif;
-          font-size: 0.94rem;
+          font-size: 0.92rem;
           line-height: 1.56;
-          font-weight: 500;
+          font-weight: 400;
           color: #0f172a;
           margin-bottom: 6px;
         }
@@ -954,8 +900,8 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           margin: 7px 0;
           border-radius: 4px;
           font-family: 'STIX Two Text', 'Computer Modern Serif', 'Cambria', 'Times New Roman', serif;
-          font-size: 0.94rem;
-          font-weight: 500;
+          font-size: 0.92rem;
+          font-weight: 400;
           color: #0f172a;
           line-height: 1.54;
           box-shadow: 0 1px 3px rgba(245, 158, 11, 0.06);
@@ -963,9 +909,9 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
 
         .cs-bullet-item {
           font-family: 'STIX Two Text', 'Computer Modern Serif', 'Cambria', serif;
-          font-size: 0.94rem;
-          line-height: 1.54;
-          font-weight: 500;
+          font-size: 0.92rem;
+          line-height: 1.56;
+          font-weight: 400;
           margin-bottom: 4px;
           padding-left: 4px;
           color: #0f172a;
@@ -999,12 +945,12 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
 
         .course-summary-root[dir="rtl"] .series-header-left {
           border-right: none;
-          border-left: 1px solid #7dd3fc;
+          border-left: 1px solid #bae6fd;
         }
 
         .course-summary-root[dir="rtl"] .series-header-center {
           border-right: none;
-          border-left: 1px solid #7dd3fc;
+          border-left: 1px solid #bae6fd;
         }
 
         .course-summary-root[dir="rtl"] .series-main-title {
@@ -1023,7 +969,8 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           letter-spacing: 0.04em;
         }
 
-        .course-summary-root[dir="rtl"] .series-level-text {
+        .course-summary-root[dir="rtl"] .series-level-text,
+        .course-summary-root[dir="rtl"] .series-level-sub {
           font-family: 'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', serif;
         }
 
@@ -1167,24 +1114,24 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
             {/* Left Column: Teacher & Academic Year */}
             <td className="series-header-left">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', justifyContent: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#1e293b' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005086" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#475569', fontWeight: 500 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                     <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
                   <span>
-                    {isArabic ? 'الأستاذ :' : 'Prof :'} <strong style={{ color: '#005086', fontWeight: 800 }}>{profClean}</strong>
+                    {isArabic ? 'الأستاذ :' : 'Prof :'} <strong style={{ color: '#004475', fontWeight: 700 }}>{profClean}</strong>
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#1e293b' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005086" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#475569', fontWeight: 500 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284c7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
                     <line x1="16" y1="2" x2="16" y2="6" />
                     <line x1="8" y1="2" x2="8" y2="6" />
                     <line x1="3" y1="10" x2="21" y2="10" />
                   </svg>
                   <span>
-                    {isArabic ? 'السنة الدراسية :' : 'A.S :'} <strong style={{ color: '#005086', fontWeight: 800 }}>{academicYear}</strong>
+                    {isArabic ? 'السنة الدراسية :' : 'A.S :'} <strong style={{ color: '#004475', fontWeight: 700 }}>{academicYear}</strong>
                   </span>
                 </div>
               </div>
@@ -1214,7 +1161,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                     {levelParts.line1}
                   </div>
                   {levelParts.line2 && (
-                    <div className="series-level-text" style={{ marginTop: '1px' }}>
+                    <div className="series-level-sub">
                       {levelParts.line2}
                     </div>
                   )}

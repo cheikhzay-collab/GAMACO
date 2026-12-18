@@ -153,6 +153,129 @@ export const getLevelDisplayName = (id, isArabic = false) => {
 };
 
 /**
+ * Maps a short branch slug (e.g. pc_svt, sm, sx, se, arts) to a clean readable label.
+ */
+const formatBranchLabel = (branch, isArabic = false) => {
+  if (!branch) return '';
+  const key = String(branch).toLowerCase().trim().replace(/[\s\-/]+/g, '_');
+  const mapAr = {
+    pc_svt: 'العلوم التجريبية (PC/SVT)',
+    pc: 'العلوم الفيزيائية',
+    svt: 'علوم الحياة والأرض',
+    sx: 'العلوم التجريبية',
+    sci: 'العلوم التجريبية',
+    sm: 'العلوم الرياضية',
+    se: 'العلوم الاقتصادية',
+    arts: 'الآداب والعلوم الإنسانية',
+    lettres: 'الآداب والعلوم الإنسانية',
+  };
+  const mapFr = {
+    pc_svt: 'Sciences Exp. (PC / SVT)',
+    pc: 'Sciences Physiques',
+    svt: 'Sciences de la Vie et de la Terre',
+    sx: 'Sciences Expérimentales',
+    sci: 'Sciences Expérimentales',
+    sm: 'Sciences Mathématiques',
+    se: 'Sciences Économiques',
+    ste: 'Sciences et Technologies Électriques',
+    stm: 'Sciences et Technologies Mécaniques',
+    arts: 'Lettres & Sc. Humaines',
+    lettres: 'Lettres & Sc. Humaines',
+  };
+  const dict = isArabic ? mapAr : mapFr;
+  if (dict[key]) return dict[key];
+  return String(branch).replace(/_/g, ' / ').replace(/\s+/g, ' ').trim();
+};
+
+/**
+ * Splits a Moroccan level string/code into two balanced header lines
+ * (e.g. { line1: '2ème Année Bac', line2: 'Sciences Exp. (PC / SVT)' }).
+ */
+export const splitSummaryLevelTitle = (rawLevel, isArabic = false) => {
+  if (!rawLevel) {
+    return isArabic
+      ? { line1: 'الجذع المشترك', line2: 'العلمي' }
+      : { line1: 'Tronc Commun', line2: 'Scientifique' };
+  }
+  const s = String(rawLevel).trim();
+  const compact = s.toLowerCase().replace(/[\s-]+/g, '_');
+  if (LEVEL_CODE_RE.test(compact)) {
+    const norm = normalizeLevel(compact);
+    if (norm === 'common_core_sci') {
+      return isArabic ? { line1: 'الجذع المشترك', line2: 'العلمي' } : { line1: 'Tronc Commun', line2: 'Scientifique' };
+    }
+    if (norm === 'common_core_arts') {
+      return isArabic ? { line1: 'الجذع المشترك', line2: 'الآداب والعلوم الإنسانية' } : { line1: 'Tronc Commun', line2: 'Lettres & Sc. Humaines' };
+    }
+    if (norm === '1bac_sci') {
+      return isArabic ? { line1: 'الأولى باكالوريا', line2: 'العلوم التجريبية' } : { line1: '1ère Année Bac', line2: 'Sciences Expérimentales' };
+    }
+    if (norm === '1bac_sm') {
+      return isArabic ? { line1: 'الأولى باكالوريا', line2: 'العلوم الرياضية' } : { line1: '1ère Année Bac', line2: 'Sciences Mathématiques' };
+    }
+    if (norm === '1bac_arts') {
+      return isArabic ? { line1: 'الأولى باكالوريا', line2: 'الآداب والعلوم الإنسانية' } : { line1: '1ère Année Bac', line2: 'Lettres & Sc. Humaines' };
+    }
+    if (norm === '2bac_sm') {
+      return isArabic ? { line1: 'الثانية باكالوريا', line2: 'العلوم الرياضية' } : { line1: '2ème Année Bac', line2: 'Sciences Mathématiques' };
+    }
+    if (norm === '2bac_arts') {
+      return isArabic ? { line1: 'الثانية باكالوريا', line2: 'الآداب والعلوم الإنسانية' } : { line1: '2ème Année Bac', line2: 'Lettres & Sc. Humaines' };
+    }
+    if (norm === '2bac_pc_svt') {
+      return isArabic ? { line1: 'الثانية باكالوريا', line2: 'العلوم التجريبية (PC/SVT)' } : { line1: '2ème Année Bac', line2: 'Sciences Exp. (PC / SVT)' };
+    }
+  }
+
+  if (isArabic) {
+    if (s.includes('جدع') || s.includes('مشترك') || s.includes('tronc') || s.includes('tc')) {
+      if (s.includes('آداب') || s.includes('إنسان') || s.includes('art') || s.includes('lettre')) {
+        return { line1: 'الجذع المشترك', line2: 'الآداب والعلوم الإنسانية' };
+      }
+      return { line1: 'الجذع المشترك', line2: 'العلمي' };
+    }
+    if (s.includes('2') || s.includes('ثانية')) {
+      if (s.includes('رياض') || s.includes('sm')) return { line1: 'الثانية باكالوريا', line2: 'العلوم الرياضية' };
+      if (s.includes('آداب') || s.includes('art')) return { line1: 'الثانية باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
+      return { line1: 'الثانية باكالوريا', line2: 'العلوم التجريبية' };
+    }
+    if (s.includes('1') || s.includes('أولى')) {
+      if (s.includes('آداب') || s.includes('art')) return { line1: 'الأولى باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
+      return { line1: 'الأولى باكالوريا', line2: 'العلوم التجريبية' };
+    }
+    const words = s.split(/\s+/);
+    if (words.length >= 2) {
+      const mid = Math.ceil(words.length / 2);
+      return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
+    }
+    return { line1: s, line2: '' };
+  }
+
+  if (/tronc\s*commun/i.test(s)) {
+    const rest = s.replace(/tronc\s*commun/i, '').replace(/^[\s\-_:]+/, '').trim();
+    return { line1: 'Tronc Commun', line2: formatBranchLabel(rest, false) || 'Scientifique' };
+  }
+
+  if (/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i.test(s)) {
+    const rest = s.replace(/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
+    return { line1: '2ème Année Bac', line2: formatBranchLabel(rest, false) || 'Sciences' };
+  }
+
+  if (/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i.test(s)) {
+    const rest = s.replace(/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
+    return { line1: '1ère Année Bac', line2: formatBranchLabel(rest, false) || 'Sciences' };
+  }
+
+  const words = s.split(/\s+/);
+  if (words.length >= 2) {
+    const mid = Math.ceil(words.length / 2);
+    return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
+  }
+
+  return { line1: formatBranchLabel(s, isArabic) || s, line2: '' };
+};
+
+/**
  * Maps legacy school names (used in L'CONQ) to level IDs.
  * @param {string} sch - The legacy school name
  * @returns {string} The matched level ID

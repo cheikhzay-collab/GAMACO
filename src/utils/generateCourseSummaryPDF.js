@@ -3,73 +3,8 @@
 
 import katex from 'katex';
 import QRCode from 'qrcode';
-import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow, splitSummaryLevelTitle } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
-
-/**
- * Splits Moroccan level into two elegant lines (e.g., Tronc Commun / Scientifique or الجذع المشترك / العلمي)
- */
-const splitLevelTitle = (rawLevel, isArabic = false) => {
-  if (!rawLevel) {
-    return isArabic
-      ? { line1: 'الجذع المشترك', line2: 'العلمي' }
-      : { line1: 'Tronc Commun', line2: 'Scientifique' };
-  }
-  const s = String(rawLevel).trim();
-
-  if (isArabic) {
-    if (s.includes('جدع') || s.includes('مشترك') || s.includes('tronc') || s.includes('tc')) {
-      if (s.includes('آداب') || s.includes('إنسان') || s.includes('art') || s.includes('lettre')) {
-        return { line1: 'الجذع المشترك', line2: 'الآداب والعلوم الإنسانية' };
-      }
-      return { line1: 'الجذع المشترك', line2: 'العلمي' };
-    }
-    if (s.includes('2') || s.includes('ثانية')) {
-      if (s.includes('رياض') || s.includes('sm')) return { line1: 'الثانية باكالوريا', line2: 'العلوم الرياضية' };
-      if (s.includes('آداب') || s.includes('art')) return { line1: 'الثانية باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
-      return { line1: 'الثانية باكالوريا', line2: 'العلوم التجريبية' };
-    }
-    if (s.includes('1') || s.includes('أولى')) {
-      if (s.includes('آداب') || s.includes('art')) return { line1: 'الأولى باكالوريا', line2: 'الآداب والعلوم الإنسانية' };
-      return { line1: 'الأولى باكالوريا', line2: 'العلوم التجريبية' };
-    }
-    const words = s.split(/\s+/);
-    if (words.length >= 2) {
-      const mid = Math.ceil(words.length / 2);
-      return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
-    }
-    return { line1: s, line2: '' };
-  }
-
-  if (/tronc\s*commun/i.test(s)) {
-    const rest = s.replace(/tronc\s*commun/i, '').replace(/^[\s\-_:]+/, '').trim();
-    return { line1: 'Tronc Commun', line2: rest || 'Scientifique' };
-  }
-
-  if (/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i.test(s)) {
-    let rest = s.replace(/2\s*(è|e|eme|ème)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
-    if (/^sx$/i.test(rest)) rest = 'Sciences Exp';
-    if (/^sm$/i.test(rest)) rest = 'Sciences Math';
-    if (/^se$/i.test(rest)) rest = 'Sciences Éco';
-    return { line1: '2ème Année Bac', line2: rest || 'Sciences' };
-  }
-
-  if (/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i.test(s)) {
-    let rest = s.replace(/1\s*(è|e|ere|ère)?\s*(année\s*)?bac/i, '').replace(/^[\s\-_:]+/, '').trim();
-    if (/^sx$/i.test(rest)) rest = 'Sciences Exp';
-    if (/^sm$/i.test(rest)) rest = 'Sciences Math';
-    if (/^se$/i.test(rest)) rest = 'Sciences Éco';
-    return { line1: '1ère Année Bac', line2: rest || 'Sciences' };
-  }
-
-  const words = s.split(/\s+/);
-  if (words.length >= 2) {
-    const mid = Math.ceil(words.length / 2);
-    return { line1: words.slice(0, mid).join(' '), line2: words.slice(mid).join(' ') };
-  }
-
-  return { line1: s, line2: '' };
-};
 
 const LATEX_COMMAND_RE = /\\(?:boxed|lim|frac|dfrac|left|right|cdot|sqrt|sum|int|prod|infty|to|ln|log|exp|sin|cos|tan|arcsin|arccos|arctan|alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|mathbb|mathcal|mathbf|mathrm|text|vec|hat|bar|tilde|overline|underline|widehat|widetilde|dot|ddot|pm|mp|times|div|cap|cup|in|notin|subset|supset|leq|geq|le|ge|neq|approx|equiv|sim|forall|exists|partial|nabla|rightarrow|leftarrow|Rightarrow|Leftarrow|Leftrightarrow|iff|implies|quad|qquad|ell|Re|Im|max|min|sup|inf|det|dim|ker|rank|mod|circ|bullet|star|oplus|otimes|begin|end)\b/;
 
@@ -435,7 +370,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
   const candidateLevel = meta.level_name || data?.level_name || data?.level || data?.content?.level || header.level || header.niveau;
   const isSchoolName = (str) => /lyc[ée]e|coll[èe]ge|[ée]cole|direction|acad[ée]mie/i.test(str || '');
   const rawLevel = candidateLevel || (!isSchoolName(header?.prep_title) ? header?.prep_title : null) || (isArabic ? 'الجذع المشترك العلمي' : 'Tronc Commun Scientifique');
-  const levelParts = splitLevelTitle(rawLevel, isArabic);
+  const levelParts = splitSummaryLevelTitle(rawLevel, isArabic);
 
   const hasManualColumns = rawSections.some(sec => sec.column || sec.col);
 
@@ -848,42 +783,55 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       border-collapse: separate;
       border-spacing: 0;
       border: 1.5px solid #005086;
-      border-radius: 8px;
-      margin-bottom: 8px;
-      background: #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 80, 134, 0.05);
+      border-top: 3px solid #005086;
+      border-radius: 7px;
+      overflow: hidden;
+      margin-bottom: 9px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      box-shadow: 0 2px 8px rgba(0, 80, 134, 0.08);
       table-layout: fixed;
       font-family: inherit;
     }
     .series-header-table td {
       vertical-align: middle;
-      padding: 8px 12px;
+      padding: 8px 13px;
+      background: transparent !important;
     }
     .series-header-left {
-      width: 29%;
-      border-right: 1px solid #7dd3fc;
-      background: #ffffff !important;
+      width: 26%;
+      border-right: 1px solid #bae6fd;
       font-family: inherit;
     }
     .series-header-center {
-      width: 42%;
-      border-right: 1px solid #7dd3fc;
+      width: 46%;
+      border-right: 1px solid #bae6fd;
       text-align: center;
-      padding: 8px 10px;
-      background: #ffffff !important;
+      padding: 8px 14px;
     }
     .series-header-right {
-      width: 29%;
-      background: #ffffff !important;
-      padding: 6px 10px;
+      width: 28%;
+      padding: 7px 12px;
       font-family: inherit;
     }
+    .series-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      line-height: 1.3;
+      color: #475569;
+      font-weight: 500;
+    }
+    .series-meta-row strong {
+      color: #004475;
+      font-weight: 700;
+    }
     .series-main-title {
-      margin: 0 0 5px 0;
-      font-size: 1.2rem;
+      margin: 0 0 6px 0;
+      font-size: 1.36rem;
       font-weight: 800;
-      color: #005086;
-      line-height: 1.25;
+      color: #004475;
+      line-height: 1.22;
       font-family: inherit;
       text-align: center;
       letter-spacing: -0.01em;
@@ -892,39 +840,47 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      padding: 2px 14px;
-      border: 1.2px solid #005086;
+      gap: 6px;
+      padding: 3px 14px;
+      border: 1.2px solid #0284c7;
       border-radius: 9999px;
-      background: #ffffff;
+      background: #e0f2fe;
     }
     .series-pill-dot {
-      color: #005086;
+      color: #0284c7;
       font-size: 10px;
       line-height: 1;
     }
     .series-pill-text {
-      color: #005086;
-      font-size: 0.7rem;
+      color: #0369a1;
+      font-size: 0.68rem;
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       font-family: inherit;
     }
     .series-niveau-label {
-      font-size: 0.62rem;
-      font-weight: 800;
+      font-size: 0.61rem;
+      font-weight: 700;
       color: #0284c7;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
       font-family: inherit;
     }
     .series-level-text {
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       font-weight: 800;
-      color: #005086;
+      color: #004475;
+      line-height: 1.22;
+      font-family: inherit;
+    }
+    .series-level-sub {
+      font-size: 0.77rem;
+      font-weight: 600;
+      color: #0369a1;
       line-height: 1.2;
+      margin-top: 2px;
       font-family: inherit;
     }
     .series-qr-container {
@@ -934,21 +890,21 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       justify-content: center;
       flex-shrink: 0;
       border: 1.5px solid #005086;
-      border-radius: 5px;
+      border-radius: 6px;
       overflow: hidden;
       background: #ffffff;
       box-shadow: 0 1px 4px rgba(0, 80, 134, 0.12);
     }
     .series-qr-img {
-      width: 52px;
-      height: 52px;
+      width: 50px;
+      height: 50px;
       display: block;
-      padding: 3px;
+      padding: 2.5px;
       background: #ffffff;
     }
     .series-qr-placeholder {
-      width: 52px;
-      height: 52px;
+      width: 50px;
+      height: 50px;
       background: #ffffff;
       display: flex;
       align-items: center;
@@ -958,11 +914,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       width: 100%;
       background: #005086;
       color: #ffffff;
-      font-size: 9px;
-      font-weight: 900;
+      font-size: 8.5px;
+      font-weight: 800;
       letter-spacing: 0.1em;
       text-align: center;
-      padding: 3px 4px;
+      padding: 2.5px 4px;
       line-height: 1.15;
       box-sizing: border-box;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -971,11 +927,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     /* ── Multi-Column Continuous Flow (Sequential across columns, filling down to bottom) ── */
     .cs-columns-container {
       column-count: ${activeCols};
-      column-gap: 14px;
+      column-gap: 15px;
       column-rule: ${activeCols === 1 ? 'none' : '1.5px solid #005086'};
       border: 1.5px solid #005086;
-      border-radius: 4px;
-      padding: 8px 10px 10px 10px;
+      border-radius: 5px;
+      padding: 9px 11px 11px 11px;
       background: #ffffff;
       column-fill: balance;
       box-decoration-break: clone;
@@ -988,7 +944,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       }
     }
     .cs-columns-container .cs-section {
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       break-inside: auto;
     }
     .cs-columns-container .cs-badge-header {
@@ -1001,28 +957,28 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       background-color: #fffbeb !important;
       border: 1px solid #fde68a;
       border-left: 3px solid #f59e0b;
-      padding: 5px 7px;
-      margin: 4px 0;
-      border-radius: 3px;
+      padding: 5.5px 8px;
+      margin: 5px 0;
+      border-radius: 4px;
       font-family: inherit;
       font-size: 0.86rem;
-      font-weight: 500;
+      font-weight: 400;
       color: #0f172a;
-      line-height: 1.55;
+      line-height: 1.54;
       word-break: normal;
       overflow-wrap: break-word;
     }
     .cs-columns-container .cs-bullet-item {
       display: flex;
       align-items: flex-start;
-      gap: 4px;
-      margin-bottom: 4.5px;
+      gap: 5px;
+      margin-bottom: 4px;
       padding: 1px 0;
       break-inside: avoid;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.62;
-      font-weight: 500;
+      line-height: 1.56;
+      font-weight: 400;
       color: #0f172a;
       word-break: normal;
       overflow-wrap: break-word;
@@ -1033,30 +989,36 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       flex-shrink: 0;
     }
     .cs-columns-container .cs-text-line {
-      margin-bottom: 4.5px;
+      margin-bottom: 4px;
       padding: 1px 0;
       break-inside: avoid;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.62;
-      font-weight: 500;
+      line-height: 1.56;
+      font-weight: 400;
       color: #0f172a;
       word-break: normal;
       overflow-wrap: break-word;
     }
+    .cs-columns-container .cs-text-line strong,
+    .cs-columns-container .cs-bullet-item strong,
+    .cs-columns-container .cs-yellow-box strong {
+      font-weight: 700;
+      color: #0f172a;
+    }
     .cs-columns-container .cs-text-line.cs-math-tall,
     .cs-columns-container .cs-bullet-item.cs-math-tall {
-      line-height: 1.94;
-      margin-bottom: 6px;
-      padding: 2px 0;
+      line-height: 1.88;
+      margin-bottom: 5.5px;
+      padding: 1.5px 0;
     }
     .cs-columns-container .cs-text-p {
       break-inside: auto;
       margin-bottom: 5px;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.55;
-      font-weight: 500;
+      line-height: 1.54;
+      font-weight: 400;
       color: #0f172a;
     }
     /* ── Accent Sub-Badge for Key Rules / Definitions ── */
@@ -1064,13 +1026,13 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       background: #f0fdf4 !important;
       border: 1px solid #bbf7d0;
       border-left: 3px solid #16a34a;
-      padding: 3px 6px;
-      margin: 2px 0 5px 0;
-      border-radius: 3px;
+      padding: 4px 7px;
+      margin: 3px 0 6px 0;
+      border-radius: 4px;
       font-size: 0.84rem;
       font-weight: 600;
       color: #15803d;
-      line-height: 1.38;
+      line-height: 1.44;
       display: flex;
       align-items: flex-start;
       gap: 5px;
@@ -1148,9 +1110,10 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     }
     .cs-mini-table th, .cs-mini-table td {
       border: 1px solid #7dd3fc;
-      padding: 3px 4px;
+      padding: 3.5px 5px;
       text-align: center;
       vertical-align: middle;
+      font-weight: 400;
       word-break: normal;
       overflow-wrap: break-word;
     }
@@ -1190,38 +1153,39 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       margin-bottom: 7px;
     }
     .cs-badge-header {
-      padding: 2px 6px;
+      padding: 3.5px 8px;
       font-weight: 700;
       font-size: 0.85rem;
-      margin-bottom: 4px;
-      border-radius: 3px;
+      line-height: 1.35;
+      margin-bottom: 5px;
+      border-radius: 4px;
       display: flex;
       align-items: center;
-      gap: 5px;
-      border-left: 3px solid;
+      gap: 6px;
+      border-left: 3.5px solid;
       font-family: inherit;
       letter-spacing: 0.01em;
     }
     .cs-text-p {
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.45;
-      font-weight: 500;
+      line-height: 1.54;
+      font-weight: 400;
       color: #0f172a;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
     .cs-yellow-box {
       background-color: #fffbeb !important;
       border: 1px solid #fde68a;
       border-left: 3px solid #f59e0b;
-      padding: 4px 6px;
-      margin: 4px 0;
-      border-radius: 3px;
+      padding: 5.5px 8px;
+      margin: 5px 0;
+      border-radius: 4px;
       font-family: inherit;
       font-size: 0.86rem;
-      font-weight: 500;
+      font-weight: 400;
       color: #0f172a;
-      line-height: 1.45;
+      line-height: 1.54;
     }
     .katex,
     .katex *,
@@ -1271,11 +1235,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     }
     html[dir="rtl"] .series-header-left {
       border-right: none !important;
-      border-left: 1px solid #7dd3fc !important;
+      border-left: 1px solid #bae6fd !important;
     }
     html[dir="rtl"] .series-header-center {
       border-right: none !important;
-      border-left: 1px solid #7dd3fc !important;
+      border-left: 1px solid #bae6fd !important;
     }
     html[dir="rtl"] .series-main-title {
       letter-spacing: 0 !important;
@@ -1287,7 +1251,8 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     html[dir="rtl"] .series-niveau-label {
       font-family: 'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', sans-serif !important;
     }
-    html[dir="rtl"] .series-level-text {
+    html[dir="rtl"] .series-level-text,
+    html[dir="rtl"] .series-level-sub {
       font-family: 'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', serif !important;
     }
     html[dir="rtl"] .series-solution-banner {
@@ -1373,22 +1338,22 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
         <tr>
           <!-- Left Column: Teacher & Academic Year -->
           <td class="series-header-left">
-            <div style="display: flex; flex-direction: column; gap: 6px; justify-content: center;">
-              <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #1e293b;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#005086" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+            <div style="display: flex; flex-direction: column; gap: 7px; justify-content: center;">
+              <div class="series-meta-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
                   <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
                   <circle cx="12" cy="7" r="4"></circle>
                 </svg>
-                <span>${isArabic ? 'الأستاذ :' : 'Prof :'} <strong style="color: #005086; font-weight: 800;">${escapeHtml(profClean)}</strong></span>
+                <span>${isArabic ? 'الأستاذ :' : 'Prof :'} <strong>${escapeHtml(profClean)}</strong></span>
               </div>
-              <div style="display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #1e293b;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#005086" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+              <div class="series-meta-row">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
                   <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                   <line x1="16" y1="2" x2="16" y2="6"></line>
                   <line x1="8" y1="2" x2="8" y2="6"></line>
                   <line x1="3" y1="10" x2="21" y2="10"></line>
                 </svg>
-                <span>${isArabic ? 'السنة الدراسية :' : 'A.S :'} <strong style="color: #005086; font-weight: 800;">${escapeHtml(academicYear)}</strong></span>
+                <span>${isArabic ? 'السنة الدراسية :' : 'A.S :'} <strong>${escapeHtml(academicYear)}</strong></span>
               </div>
             </div>
           </td>
@@ -1408,11 +1373,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
 
           <!-- Right Column: Level & QR Solution -->
           <td class="series-header-right">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
               <div style="flex: 1; text-align: center;">
                 <div class="series-niveau-label">${isArabic ? 'المستوى' : 'NIVEAU'}</div>
                 <div class="series-level-text">${escapeHtml(levelParts.line1)}</div>
-                ${levelParts.line2 ? `<div class="series-level-text" style="margin-top: 1px;">${escapeHtml(levelParts.line2)}</div>` : ''}
+                ${levelParts.line2 ? `<div class="series-level-sub">${escapeHtml(levelParts.line2)}</div>` : ''}
               </div>
 
               <div class="series-qr-container">
