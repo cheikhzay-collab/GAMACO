@@ -74,16 +74,16 @@ function autoWrapLatex(text) {
     }
   }
   const mathWords = /\b(?:sqrt|pi|theta|infty|sin|cos|tan|ln|log|exp|lim)\b/i;
-  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(text) || 
-                      /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(text) ||
-                      /\)\s*\/\s*[\d(a-zA-Z]/.test(text) ||
-                      /[\d(a-zA-Z]\s*\/\s*\(/.test(text);
+  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(text) ||
+    /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(text) ||
+    /\)\s*\/\s*[\d(a-zA-Z]/.test(text) ||
+    /[\d(a-zA-Z]\s*\/\s*\(/.test(text);
 
-  if (/[\\^_{}]/.test(text) || 
-      LATEX_COMMAND_RE.test(text) || 
-      mathWords.test(text) || 
-      text.includes('*') || 
-      hasDivision) {
+  if (/[\\^_{}]/.test(text) ||
+    LATEX_COMMAND_RE.test(text) ||
+    mathWords.test(text) ||
+    text.includes('*') ||
+    hasDivision) {
     return `$${text}$`;
   }
   return text;
@@ -236,22 +236,22 @@ const getLineStyle = (raw, isHeader, index) => {
   // 8. Pedagogical blocks by keyword
   const lower = plain.toLowerCase();
   const pedagKeywords = {
-    activité:    { color: '#d97706', bg: 'rgba(245,158,11,0.06)' },
-    نشاط:        { color: '#d97706', bg: 'rgba(245,158,11,0.06)' },
-    définition:  { color: '#4f46e5', bg: 'rgba(79,70,229,0.06)' },
-    تعريف:       { color: '#4f46e5', bg: 'rgba(79,70,229,0.06)' },
-    propriété:   { color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
-    خاصية:       { color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
-    théorème:    { color: '#db2777', bg: 'rgba(219,39,119,0.06)' },
-    مبرهنة:      { color: '#db2777', bg: 'rgba(219,39,119,0.06)' },
-    remarque:    { color: '#475569', bg: 'rgba(71,85,105,0.06)' },
-    ملاحظة:      { color: '#475569', bg: 'rgba(71,85,105,0.06)' },
+    activité: { color: '#d97706', bg: 'rgba(245,158,11,0.06)' },
+    نشاط: { color: '#d97706', bg: 'rgba(245,158,11,0.06)' },
+    définition: { color: '#4f46e5', bg: 'rgba(79,70,229,0.06)' },
+    تعريف: { color: '#4f46e5', bg: 'rgba(79,70,229,0.06)' },
+    propriété: { color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
+    خاصية: { color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
+    théorème: { color: '#db2777', bg: 'rgba(219,39,119,0.06)' },
+    مبرهنة: { color: '#db2777', bg: 'rgba(219,39,119,0.06)' },
+    remarque: { color: '#475569', bg: 'rgba(71,85,105,0.06)' },
+    ملاحظة: { color: '#475569', bg: 'rgba(71,85,105,0.06)' },
     application: { color: '#059669', bg: 'rgba(5,150,105,0.06)' },
-    تطبيق:       { color: '#059669', bg: 'rgba(5,150,105,0.06)' },
-    correction:  { color: '#dc2626', bg: 'rgba(220,38,38,0.06)' },
-    تصحيح:       { color: '#dc2626', bg: 'rgba(220,38,38,0.06)' },
-    exemple:     { color: '#0284c7', bg: 'rgba(2,132,199,0.06)' },
-    مثال:        { color: '#0284c7', bg: 'rgba(2,132,199,0.06)' },
+    تطبيق: { color: '#059669', bg: 'rgba(5,150,105,0.06)' },
+    correction: { color: '#dc2626', bg: 'rgba(220,38,38,0.06)' },
+    تصحيح: { color: '#dc2626', bg: 'rgba(220,38,38,0.06)' },
+    exemple: { color: '#0284c7', bg: 'rgba(2,132,199,0.06)' },
+    مثال: { color: '#0284c7', bg: 'rgba(2,132,199,0.06)' },
   };
 
   for (const [kw, style] of Object.entries(pedagKeywords)) {
@@ -267,7 +267,7 @@ const getLineStyle = (raw, isHeader, index) => {
 
 export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig) => {
   if (!content) return '';
-  
+
   // 1. Normalize line breaks and merge orphan continuation lines
   const rawLines = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const cleanedLines = [];
@@ -339,11 +339,11 @@ export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig)
 
     if (type === 'chapter') {
       html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.25);font-weight:800;color:${styleConfig.colorChapter};letter-spacing:-0.01em;text-transform:uppercase;border-bottom:1.5px solid rgba(15,23,42,0.15);padding-bottom:1px;margin-bottom:3px;display:block;">${renderLineContent(text, isArabic)}</div>`;
-    } 
+    }
     else if (type === 'exercise') {
       const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
       html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:700;color:${styleConfig.colorExercise};background:rgba(217,119,6,0.06);${borderSide}:3px solid ${styleConfig.colorExercise};border-radius:4px;padding:1px 0.5rem;margin:2px 0;display:block;"><span style="display:inline-block;margin-${direction === 'ltr' ? 'right' : 'left'}:4px;">✏️</span><span>${renderLineContent(text, isArabic)}</span></div>`;
-    } 
+    }
     else if (type === 'section') {
       const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
       html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.05);font-weight:700;color:#4f46e5;${borderSide}:2.5px solid #6366f1;padding-left:${direction === 'ltr' ? '0.5rem' : '0'};padding-right:${direction === 'rtl' ? '0.5rem' : '0'};margin:2px 0 1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
@@ -351,7 +351,7 @@ export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig)
     else if (type === 'axis') {
       const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
       html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.1);font-weight:700;color:${styleConfig.colorAxis};${borderSide}:3px solid ${styleConfig.colorAxis};padding-left:${direction === 'ltr' ? '0.55rem' : '0'};padding-right:${direction === 'rtl' ? '0.55rem' : '0'};margin:2px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
-    } 
+    }
     else if (type === 'numbered') {
       html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:500;padding-${direction === 'ltr' ? 'left' : 'right'}:0.4rem;margin:1px 0;display:block;"><span style="font-weight:800;color:#2563eb;display:inline-block;min-width:18px;">${esc(numLabel)}</span> <span>${renderLineContent(text, isArabic)}</span></div>`;
     }
@@ -364,7 +364,7 @@ export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig)
     else if (type === 'block') {
       const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
       html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:600;color:${color};background:${bg};${borderSide}:2px solid ${color};border-radius:4px;padding:1px 0.55rem;margin:1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
-    } 
+    }
     else if (type === 'bullet') {
       html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};padding-${direction === 'ltr' ? 'left' : 'right'}:0.4rem;margin:1px 0;display:block;"><span style="color:#64748b;font-size:0.5rem;display:inline-block;vertical-align:middle;margin-${direction === 'ltr' ? 'right' : 'left'}:4px;">■</span> <span>${renderLineContent(text, isArabic)}</span></div>`;
     }
@@ -467,17 +467,17 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
   const alignment = isArMode ? 'right' : 'left';
   const logoText = "L'CONQ";
   const titleText = isArMode ? "دفتر النصوص الإلكتروني" : "Cahier de Textes Électronique";
-  
+
   const profSchool = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profSchool') || '') : '';
   const profDirection = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profDirection') || '') : '';
   const profAcademy = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profAcademy') || '') : '';
   const profSOM = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profSOM') || '') : '';
   const profSubject = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profSubject') || '') : '';
-  
+
   const arFont = styleConfig.arFont || 'Cairo';
   const frFont = styleConfig.frFont || 'Outfit';
   const mainFont = isArMode ? arFont : frFont;
-  
+
   const gridLineHeight = styleConfig.gridLineHeight || 20;
   const showHoraire = styleConfig.showHoraire !== false;
   const showComposant = styleConfig.showComposant !== false;
@@ -486,17 +486,17 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
   // Build rows HTML (automatically chunk multi-exercise/long sessions into compact sub-rows to prevent whitespace gaps in print)
   const rowsHtml = entries.flatMap(e => {
     const isHolidayOrAbsence = e.isHolidayEntry || e.isAbsenceEntry;
-    
+
     // Determine cell borders and background for grid
     const cellClass = isHolidayOrAbsence ? 'normal-cell' : 'seyes-grid-cell';
     const signatureText = isHolidayOrAbsence ? '—' : (isArMode ? 'موقّع' : 'Signé');
     const signatureStyle = isHolidayOrAbsence ? 'color:#94a3b8;font-style:italic;' : 'color:#10b981;font-weight:bold;font-size:0.75rem;';
 
     const componentText = getTranslatedComponent(e.component, isArMode);
-    const dateText = e.displayDate 
-      ? (e.displayDate.includes('من') || e.displayDate.includes('Du') 
-          ? esc(e.displayDate) 
-          : new Date(e.date).toLocaleDateString('fr-FR'))
+    const dateText = e.displayDate
+      ? (e.displayDate.includes('من') || e.displayDate.includes('Du')
+        ? esc(e.displayDate)
+        : new Date(e.date).toLocaleDateString('fr-FR'))
       : (e.date ? new Date(e.date).toLocaleDateString('fr-FR') : '');
 
     if (isHolidayOrAbsence) {
@@ -572,7 +572,7 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Noto+Naskh+Arabic:wght@400;700&family=Architects+Daughter&family=Caveat:wght@400;500;600;700&family=Dancing+Script:wght@400;600;700&family=Indie+Flower&family=Kalam:wght@400;700&family=Marck+Script&family=Patrick+Hand&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
   
   <!-- KaTeX CSS -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 
   <style>
     /* Optional column visibility toggles (Horaire & Composant) */

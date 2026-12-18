@@ -765,6 +765,12 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           padding: 1px 0;
           line-height: 1.62;
         }
+        .cs-columns-container .cs-text-line.cs-math-tall,
+        .cs-columns-container .cs-bullet-item.cs-math-tall {
+          line-height: 1.94;
+          margin-bottom: 6px;
+          padding: 2px 0;
+        }
 
         .cs-columns-container .cs-text-p {
           break-inside: auto;
@@ -809,16 +815,18 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           padding: 3px 4px !important;
           min-width: 0 !important;
           white-space: normal !important;
-          word-break: break-word !important;
-          overflow-wrap: anywhere !important;
+          word-break: normal !important;
+          overflow-wrap: break-word !important;
           border-color: #7dd3fc !important;
         }
         .cs-columns-container .smart-table-wrapper th {
           background: #f0f9ff !important;
           color: #005086 !important;
+          white-space: nowrap !important;
+          overflow-wrap: normal !important;
         }
         .cs-columns-container .smart-table-wrapper .katex {
-          font-size: 0.9em !important;
+          font-size: 1.0em !important;
         }
 
         /* ── Accent Sub-Badge for Key Rules / Definitions ── */
@@ -963,9 +971,19 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           color: #0f172a;
         }
 
+        .katex,
+        .katex * {
+          overflow-wrap: normal;
+          word-break: normal;
+        }
         .katex {
-          font-size: 1.08em;
+          font-size: 1.04em;
           font-family: KaTeX_Main, 'STIX Two Text', serif;
+        }
+        .katex .katex-base,
+        .katex .base {
+          display: inline-block;
+          white-space: nowrap;
         }
 
         .katex-display {
@@ -1324,12 +1342,14 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                       }
 
                       const isPureLtr = isArabic && !/[\u0600-\u06FF]/.test(cleanLine);
+                      const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
+                      const tallCls = hasTallMath ? ' cs-math-tall' : '';
 
                       if (isBullet) {
                         elements.push(
                           <div
                             key={`${baseKey}-l-${lIdx}`}
-                            className="cs-bullet-item"
+                            className={`cs-bullet-item${tallCls}`}
                             dir={isPureLtr ? 'ltr' : undefined}
                             style={{ textAlign: isPureLtr ? 'right' : undefined }}
                           >
@@ -1341,7 +1361,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                         elements.push(
                           <div
                             key={`${baseKey}-l-${lIdx}`}
-                            className="cs-text-line"
+                            className={`cs-text-line${tallCls}`}
                             dir={isPureLtr ? 'ltr' : undefined}
                             style={{ textAlign: isPureLtr ? 'right' : undefined }}
                           >

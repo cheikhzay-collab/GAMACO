@@ -685,7 +685,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(pdfDocumentTitle)}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&display=swap" rel="stylesheet">
@@ -1009,7 +1009,8 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       font-weight: 500;
       color: #0f172a;
       line-height: 1.55;
-      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-wrap: break-word;
     }
     .cs-columns-container .cs-bullet-item {
       display: flex;
@@ -1023,7 +1024,8 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       line-height: 1.62;
       font-weight: 500;
       color: #0f172a;
-      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-wrap: break-word;
     }
     .cs-columns-container .cs-bullet-dot {
       color: #005086;
@@ -1039,7 +1041,8 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       line-height: 1.62;
       font-weight: 500;
       color: #0f172a;
-      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-wrap: break-word;
     }
     .cs-columns-container .cs-text-line.cs-math-tall,
     .cs-columns-container .cs-bullet-item.cs-math-tall {
@@ -1128,7 +1131,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       width: 100%;
       max-width: 100%;
       border-collapse: collapse;
-      font-size: 0.72rem;
+      font-size: 0.75rem;
       border: 1.2px solid #005086;
       border-radius: 3px;
       margin: 2px 0;
@@ -1145,14 +1148,19 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     }
     .cs-mini-table th, .cs-mini-table td {
       border: 1px solid #7dd3fc;
-      padding: 2.5px 3.5px;
+      padding: 3px 4px;
       text-align: center;
       vertical-align: middle;
-      word-break: break-word;
-      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+    .cs-mini-table th {
+      white-space: nowrap;
+      overflow-wrap: normal;
+      word-break: normal;
     }
     .cs-mini-table .katex {
-      font-size: 0.9em;
+      font-size: 1.0em;
     }
     .cs-mini-table th {
       background: #f0f9ff;
@@ -1215,9 +1223,44 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       color: #0f172a;
       line-height: 1.45;
     }
+    .katex,
+    .katex *,
+    .katex *::before,
+    .katex *::after {
+      box-sizing: content-box !important;
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+    .katex .fbox,
+    .katex .fcolorbox,
+    .katex .angl {
+      box-sizing: border-box !important;
+    }
     .katex {
-      font-size: 1.05em;
+      font-size: 1.04em;
+      line-height: 1.2 !important;
       font-family: KaTeX_Main, 'STIX Two Text', serif;
+      direction: ltr !important;
+    }
+    .katex .katex-base,
+    .katex .base {
+      display: inline-block;
+      white-space: nowrap;
+    }
+    strong .katex,
+    b .katex,
+    strong .katex *,
+    b .katex * {
+      font-weight: normal;
+    }
+    .katex .mathbf,
+    .katex .mathbf *,
+    .katex .textbf {
+      font-weight: 700 !important;
+    }
+    .katex .sqrt > .katex-root .katex-sizing.reset-size6.size1,
+    .katex .sqrt > .root .sizing.reset-size6.size1 {
+      font-size: 0.58em !important;
     }
 
     /* ── RTL Styles for Arabic Mode ── */

@@ -26,7 +26,7 @@ export const formatExamTitle = (title) => {
  */
 export const getDocTypeInfo = (examTitle, settings = {}, docType = '') => {
   const lower = (String(examTitle || '') + ' ' + (docType || '') + ' ' + (settings.docType || '')).toLowerCase();
-  
+
   if (lower.includes('diagnostic') || lower.includes('positionnement') || lower.includes('initial')) {
     return {
       typeLabel: 'Évaluation Diagnostique',
@@ -67,7 +67,7 @@ export const getDocTypeInfo = (examTitle, settings = {}, docType = '') => {
       coverTag: 'Sujet Officiel'
     };
   }
-  
+
   return {
     typeLabel: 'Épreuve Officielle',
     badgeLabel: 'SUJET OFFICIEL',
@@ -569,7 +569,7 @@ const LATEX_COMMAND_RE = /\\(?:lim|frac|dfrac|left|right|cdot|sqrt|sum|int|prod|
 function autoWrapLatex(text) {
   if (!text) return '';
   if (text.includes('$')) return text;
-  
+
   // Don't auto-wrap if it's a markdown bullet point or contains markdown bold/italic
   if (/^\s*[\*\-+]\s+/.test(text) || text.includes('**') || /(?<!\*)\*[^*]+\*/.test(text)) {
     return text;
@@ -597,17 +597,17 @@ function autoWrapLatex(text) {
   }
 
   const mathWords = /\b(?:sqrt|pi|theta|infty|sin|cos|tan|ln|log|exp|lim)\b/i;
-  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) || 
-                      /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
-                      /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
-                      /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
+  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) ||
+    /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
+    /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
+    /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
 
-  if (/[\\^_{}]/.test(candidate) || 
-      LATEX_COMMAND_RE.test(candidate) || 
-      mathWords.test(candidate) || 
-      candidate.includes('*') || 
-      hasDivision ||
-      /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
+  if (/[\\^_{}]/.test(candidate) ||
+    LATEX_COMMAND_RE.test(candidate) ||
+    mathWords.test(candidate) ||
+    candidate.includes('*') ||
+    hasDivision ||
+    /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
       return `${prefix}$${candidate}$`;
     }
@@ -690,9 +690,9 @@ const esc = (s) => {
 
 const repairMathExpression = (latex) => {
   if (!latex) return '';
-  
+
   let repaired = latex;
-  
+
   // 1. Repair missing backslashes for Greek letters and standard functions
   repaired = repaired
     .replace(/(?<![a-zA-Z\\])pi\b/g, '\\pi')
@@ -708,25 +708,25 @@ const repairMathExpression = (latex) => {
 
   // 2. Convert sqrt(xxx) to \sqrt{xxx}
   repaired = repaired.replace(/sqrt\(([^)]+)\)/g, '\\sqrt{$1}');
-  
+
   // Convert parenthesized powers ^(xxx) to ^{xxx}
   repaired = repaired.replace(/\^\(([^)]+)\)/g, '^{$1}');
-  
+
   // 3. Convert multiplication asterisk * to \cdot ONLY when used as binary multiplication
   // Never convert superscript asterisks (e.g. \mathbb{R}^*, \mathbb{N}^*, x^*, ^{*})
   repaired = repaired.replace(/(\\mathbb\{[A-Z]\})\*/g, '$1^*');
   repaired = repaired.replace(/(?<!\^|\^\{)\*/g, '\\cdot');
-  
+
   // 4. Convert division slashes to textbook fractions (\frac)
   // Case A: number/var / (expr) -> \frac{number/var}{expr}
   repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
-  
+
   // Case B: (expr) / (expr) -> \frac{expr}{expr}
   repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
-  
+
   // Case C: (expr) / number/var -> \frac{expr}{number/var}
   repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
-  
+
   // Case D: number/var / number/var -> \frac{number/var}{number/var}
   repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
 
@@ -790,7 +790,7 @@ const renderLineContent = (text) => {
   const toParse = autoWrapLatex(text);
   const tokens = tokenizeMath(toParse);
   return tokens.map((tok) => {
-    if (tok.type === 'block')  return renderBlockKatex(tok.content);
+    if (tok.type === 'block') return renderBlockKatex(tok.content);
     if (tok.type === 'inline') return renderInlineKatex(tok.content);
     return renderTextWithBold(tok.content);
   }).join('');
@@ -839,7 +839,7 @@ const renderLine = (line) => {
 
   // Response Block (Réponse :)
   if (cleaned.toLowerCase().startsWith('**réponse') || cleaned.toLowerCase().startsWith('réponse') ||
-      cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
+    cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
     const contentText = cleaned.replace(/^(\*\*)?r[eé]ponse\s*:?\s*/i, '').replace(/\*\*$/, '');
     return `<span style="display: block; line-height: 1.75;"><strong>Réponse :</strong> ${renderLineContent(contentText)}</span>`;
   }
@@ -871,10 +871,10 @@ const extractTablesAndText = (text) => {
   const segments = [];
   let currentTextLines = [];
   let i = 0;
-  
+
   while (i < lines.length) {
     const line = lines[i].trim();
-    
+
     // Check if it's the start of a table
     if (line.startsWith('|') && line.endsWith('|') && i + 1 < lines.length) {
       const nextLine = lines[i + 1].trim();
@@ -884,7 +884,7 @@ const extractTablesAndText = (text) => {
           segments.push({ type: 'text', content: currentTextLines.join('\n') });
           currentTextLines = [];
         }
-        
+
         // Accumulate all consecutive table rows
         const headerRow = line;
         const separatorRow = nextLine;
@@ -894,7 +894,7 @@ const extractTablesAndText = (text) => {
           dataRows.push(lines[i].trim());
           i++;
         }
-        
+
         segments.push({
           type: 'table',
           headerRow,
@@ -904,15 +904,15 @@ const extractTablesAndText = (text) => {
         continue;
       }
     }
-    
+
     currentTextLines.push(lines[i]);
     i++;
   }
-  
+
   if (currentTextLines.length > 0) {
     segments.push({ type: 'text', content: currentTextLines.join('\n') });
   }
-  
+
   return segments;
 };
 
@@ -923,10 +923,10 @@ const renderTableSegmentHTML = (segment) => {
     if (cells[cells.length - 1] === '') cells.pop();
     return cells;
   };
-  
+
   const headerCells = parseRowCells(segment.headerRow);
   const sepCells = parseRowCells(segment.separatorRow);
-  
+
   const alignments = sepCells.map(cell => {
     const left = cell.startsWith(':');
     const right = cell.endsWith(':');
@@ -934,7 +934,7 @@ const renderTableSegmentHTML = (segment) => {
     if (right) return 'right';
     return 'left';
   });
-  
+
   const headerHtml = `
     <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
       ${headerCells.map((cell, idx) => `
@@ -943,7 +943,7 @@ const renderTableSegmentHTML = (segment) => {
         </th>
       `).join('')}
     </tr>`;
-    
+
   const rowsHtml = segment.dataRows.map((row, rIdx) => {
     const cells = parseRowCells(row);
     const isAlt = rIdx % 2 === 1 ? 'background-color: #f8fafc;' : 'background-color: #ffffff;';
@@ -956,7 +956,7 @@ const renderTableSegmentHTML = (segment) => {
         `).join('')}
       </tr>`;
   }).join('');
-  
+
   return `
     <div style="display: flex; justify-content: center; margin: 2rem 0; width: 100%;">
       <table style="border-collapse: collapse; min-width: 70%; max-width: 100%; border: 1px solid #cbd5e1; font-size: 1.15rem; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04); border-radius: 12px; overflow: hidden; background: #ffffff;">
@@ -977,11 +977,11 @@ const renderMath = (text) => {
   if (!raw.trim()) return '';
 
   const segments = extractTablesAndText(raw);
-  
+
   if (segments.length === 1 && segments[0].type === 'text') {
     return renderMathInternal(segments[0].content);
   }
-  
+
   return segments.map(seg => {
     if (seg.type === 'table') {
       return renderTableSegmentHTML(seg);
@@ -1011,12 +1011,12 @@ const renderMathInternal = (text) => {
   const normalisedTemp = raw
     .replace(/\r\n/g, '\n')                // Windows CRLF → LF
     .replace(/\r/g, '\n');                 // lone CR → LF
-  
+
   const normalised = normalisedTemp.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g)
     .map((part, idx) => {
       if (idx % 2 === 1) return part;
       let cleanedPart = part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n');
-      
+
       // Force line break after period followed by space and uppercase letter/backslash/math delimiter
       // NOTE: exclude when preceded by a digit (numbered list item like "1. Calculer") or single letter (like "A. Calculer")
       cleanedPart = cleanedPart.replace(/(?<!\d|^|\n|\b\d\.[a-zA-Z]|\bex|\betc|\bvs|\b[a-zA-Z])\.\s+([A-ZÀ-ÖØ-ß]|\\|\$)/g, '.\n$1');
@@ -1032,7 +1032,7 @@ const renderMathInternal = (text) => {
         cleanedPart = cleanedPart.replace(/^\s*(\*\*)?(réponse|reponse|attention)\b/gi, '\n$1$2');
       }
       cleanedPart = cleanedPart.replace(/(?<=[.!?$;:\-)\]}»*])\s+(\*\*)?(réponse|reponse|attention)\b/gi, '\n$1$2');
-      
+
       return cleanedPart;
     })
     .join('');
@@ -1057,7 +1057,7 @@ const renderMathInternal = (text) => {
       return `<span>${renderTextWithBold(tokens[0].content)}</span>`;
     }
     return tokens.map((tok) => {
-      if (tok.type === 'block')  return renderBlockKatex(tok.content);
+      if (tok.type === 'block') return renderBlockKatex(tok.content);
       if (tok.type === 'inline') return renderInlineKatex(tok.content);
       return `<span>${renderTextWithBold(tok.content)}</span>`;
     }).join('');
@@ -1242,7 +1242,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const pOpts = ['A', 'B', 'C', 'D', 'E'];
 
   let premiumOmrHtml = '';
-  
+
   premiumOmrHtml += '<div class="omr-column col-1">';
   premiumOmrHtml += `
     <div class="omr-col-header">
@@ -1391,7 +1391,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
 
   return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfSubjectTitle}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>
 @font-face {
@@ -2424,7 +2424,7 @@ async function printWhenReady() {
 printWhenReady();
 </script>
 </body></html>`;
-};export const generateCorrectionHTML = (examTitle, school, year, questions, settings = {}) => {
+}; export const generateCorrectionHTML = (examTitle, school, year, questions, settings = {}) => {
   const cleanTitle = formatExamTitle(examTitle);
   const formattedSchool = formatLevelOrSchool(school);
   const docInfo = getDocTypeInfo(cleanTitle, settings);
@@ -2603,7 +2603,7 @@ printWhenReady();
 
   return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfCorrTitle}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
@@ -3306,7 +3306,7 @@ async function printWhenReady() {
 printWhenReady();
 </script>
 </body></html>`;
-};export const generateEbookHTML = (topic, questionsWithSource, settings = {}) => {
+}; export const generateEbookHTML = (topic, questionsWithSource, settings = {}) => {
   const pdfConf = getPdfSettings(settings);
   const marginCSS = getMarginStyle(pdfConf.pageMargins);
   const fontFamilyCSS = getFontFamilyStyle(pdfConf.fontFamily);
@@ -3405,7 +3405,7 @@ printWhenReady();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${pdfEbookTitle}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -3966,7 +3966,7 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
   const total = corrected.length;
   let correctCount = 0;
   let wrongCount = 0;
-  
+
   corrected.forEach(row => {
     if (row.result === 'correct') correctCount++;
     else if (row.result === 'wrong') wrongCount++;
@@ -3974,7 +3974,7 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
 
   const successRate = total > 0 ? Math.round((correctCount / total) * 100) : 0;
   const grade20 = total > 0 ? ((score.pts / total) * 20) : 0;
-  
+
   // Format Date
   const dateStr = new Date().toLocaleDateString('fr-FR', {
     day: '2-digit',
@@ -4002,16 +4002,16 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
         </thead>
         <tbody>
           ${rows.map(row => {
-            let statusClass = 'status-empty';
-            let statusText = 'Vide';
-            if (row.result === 'correct') {
-              statusClass = 'status-correct';
-              statusText = 'Ok';
-            } else if (row.result === 'wrong') {
-              statusClass = 'status-wrong';
-              statusText = 'Faux';
-            }
-            return `
+      let statusClass = 'status-empty';
+      let statusText = 'Vide';
+      if (row.result === 'correct') {
+        statusClass = 'status-correct';
+        statusText = 'Ok';
+      } else if (row.result === 'wrong') {
+        statusClass = 'status-wrong';
+        statusText = 'Faux';
+      }
+      return `
               <tr>
                 <td style="font-weight:bold; text-align:center; font-size: 8pt;">Q${row.q}</td>
                 <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; font-size: 8pt;">${row.topic}</td>
@@ -4020,7 +4020,7 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
                 <td style="text-align:center;"><span class="status-badge ${statusClass}">${statusText}</span></td>
               </tr>
             `;
-          }).join('')}
+    }).join('')}
         </tbody>
       </table>
     `;
@@ -4303,7 +4303,7 @@ printWhenReady();
 
 export const openPrintWindow = (html, title, targetWindow) => {
   const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
-  
+
   if (isMobile) {
     // Close target window if it was opened pre-emptively on mobile
     if (targetWindow) {
@@ -4321,7 +4321,7 @@ export const openPrintWindow = (html, title, targetWindow) => {
     URL.revokeObjectURL(url);
     return;
   }
-  
+
   if (targetWindow) {
     openHtmlPrintWindow(html, { existingWindow: targetWindow });
   } else {
@@ -4369,7 +4369,7 @@ export const generateCompilationEbookHTML = (config, examsData, settings = {}) =
     const pOpts = ['A', 'B', 'C', 'D', 'E'];
 
     let premiumOmrHtml = '';
-    
+
     // Column 1
     premiumOmrHtml += '<div class="omr-column col-1">';
     premiumOmrHtml += `
@@ -4583,57 +4583,57 @@ export const generateCompilationEbookHTML = (config, examsData, settings = {}) =
         
         <div class="toc-list">
           ${schoolOrder.map(school => {
-            const schoolExamsList = selectedExams[school] || [];
-            if (schoolExamsList.length === 0) return '';
-            
-            const examItemsHtml = schoolExamsList.map(examId => {
-              const exam = examsData.find(e => e.id === examId);
-              if (!exam) return '';
-              
-              const parts = [];
-              if (includeSubject) {
-                parts.push(`
+      const schoolExamsList = selectedExams[school] || [];
+      if (schoolExamsList.length === 0) return '';
+
+      const examItemsHtml = schoolExamsList.map(examId => {
+        const exam = examsData.find(e => e.id === examId);
+        if (!exam) return '';
+
+        const parts = [];
+        if (includeSubject) {
+          parts.push(`
                   <div class="toc-sub-item toc-item" data-target="exam-${exam.id}-subject">
                     <span class="toc-sub-label">Sujet de l'épreuve</span>
                     <span class="toc-dots"></span>
                     <span class="toc-page-num">${pageMap[`exam-${exam.id}-subject`] || '—'}</span>
                   </div>
                 `);
-              }
-              if (includeOMR) {
-                parts.push(`
+        }
+        if (includeOMR) {
+          parts.push(`
                   <div class="toc-sub-item toc-item" data-target="exam-${exam.id}-omr">
                     <span class="toc-sub-label">Grille de réponses OMR</span>
                     <span class="toc-dots"></span>
                     <span class="toc-page-num">${pageMap[`exam-${exam.id}-omr`] || '—'}</span>
                   </div>
                 `);
-              }
-              if (includeCorrection) {
-                parts.push(`
+        }
+        if (includeCorrection) {
+          parts.push(`
                   <div class="toc-sub-item toc-item" data-target="exam-${exam.id}-correction">
                     <span class="toc-sub-label">Correction détaillée &amp; Solutions</span>
                     <span class="toc-dots"></span>
                     <span class="toc-page-num">${pageMap[`exam-${exam.id}-correction`] || '—'}</span>
                   </div>
                 `);
-              }
-              
-              return `
+        }
+
+        return `
                 <div class="toc-exam-item">
                   <div class="toc-exam-header">${exam.name}${exam.year ? ` — ${exam.year}` : ''}</div>
                   ${parts.join('')}
                 </div>
               `;
-            }).join('');
-            
-            return `
+      }).join('');
+
+      return `
               <div class="toc-section">
                 <div class="toc-part-title">${school.toUpperCase()}</div>
                 ${examItemsHtml}
               </div>
             `;
-          }).join('')}
+    }).join('')}
         </div>
         
         <div style="font-family:'Inter', sans-serif; font-size:7.5pt; text-align:center; color:#94a3b8; margin-top:auto;">
@@ -4752,7 +4752,7 @@ export const generateCompilationEbookHTML = (config, examsData, settings = {}) =
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${pdfCompilationTitle}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }

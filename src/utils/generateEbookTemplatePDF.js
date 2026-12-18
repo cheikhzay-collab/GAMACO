@@ -111,16 +111,16 @@ function autoWrapLatex(text) {
 
   const mathWords = /\b(?:sqrt|pi|theta|infty|sin|cos|tan|ln|log|exp|lim)\b/i;
   const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) ||
-                      /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
-                      /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
-                      /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
+    /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
+    /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
+    /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
 
   if (/[\\^_{}]/.test(candidate) ||
-      LATEX_COMMAND_RE.test(candidate) ||
-      mathWords.test(candidate) ||
-      candidate.includes('*') ||
-      hasDivision ||
-      /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
+    LATEX_COMMAND_RE.test(candidate) ||
+    mathWords.test(candidate) ||
+    candidate.includes('*') ||
+    hasDivision ||
+    /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
       return `${prefix}$${candidate}$`;
     }
@@ -333,23 +333,23 @@ const getSectionTheme = (title = '', type = '') => {
   const ty = (type || '').toLowerCase();
 
   if (ty === 'definition' || t.includes('définition') || t.includes('definition') || t.includes('notation') || t.includes('ensemble') || t.includes('vocabulaire') ||
-      t.includes('تعريف') || t.includes('تعاريف') || t.includes('اصطلاح') || t.includes('مفهوم')) {
+    t.includes('تعريف') || t.includes('تعاريف') || t.includes('اصطلاح') || t.includes('مفهوم')) {
     return { bg: '#e0f2fe', border: '#005086', text: '#005086', icon: '📘' };
   }
   if (ty === 'property' || ty === 'theorem' || ty === 'corollary' || t.includes('propriété') || t.includes('propriete') || t.includes('théorème') || t.includes('theoreme') || t.includes('corollaire') || t.includes('règle') || t.includes('regle') || t.includes('critère') ||
-      t.includes('خاصية') || t.includes('خاصيات') || t.includes('مبرهنة') || t.includes('مبرهنات') || t.includes('قاعدة') || t.includes('قواعد')) {
+    t.includes('خاصية') || t.includes('خاصيات') || t.includes('مبرهنة') || t.includes('مبرهنات') || t.includes('قاعدة') || t.includes('قواعد')) {
     return { bg: '#dcfce7', border: '#16a34a', text: '#15803d', icon: '📗' };
   }
   if (ty === 'example' || ty === 'exercise' || t.includes('exemple') || t.includes('application') || t.includes('exercice') || t.includes('activité') ||
-      t.includes('مثال') || t.includes('أمثلة') || t.includes('تطبيق') || t.includes('تطبيقات') || t.includes('تمرين') || t.includes('تمارين') || t.includes('نشاط')) {
+    t.includes('مثال') || t.includes('أمثلة') || t.includes('تطبيق') || t.includes('تطبيقات') || t.includes('تمرين') || t.includes('تمارين') || t.includes('نشاط')) {
     return { bg: '#fef3c7', border: '#d97706', text: '#92400e', icon: '📙' };
   }
   if (ty === 'method' || t.includes('méthode') || t.includes('methode') || t.includes('comment savoir') || t.includes('démarche') ||
-      t.includes('طريقة') || t.includes('طرائق') || t.includes('منهجية') || t.includes('كيفية')) {
+    t.includes('طريقة') || t.includes('طرائق') || t.includes('منهجية') || t.includes('كيفية')) {
     return { bg: '#ede9fe', border: '#7c3aed', text: '#6d28d9', icon: '💡' };
   }
   if (ty === 'remark' || t.includes('remarque') || t.includes('attention') || t.includes('note') ||
-      t.includes('ملاحظة') || t.includes('ملاحظات') || t.includes('تنبيه') || t.includes('انتباه')) {
+    t.includes('ملاحظة') || t.includes('ملاحظات') || t.includes('تنبيه') || t.includes('انتباه')) {
     return { bg: '#ffedd5', border: '#ea580c', text: '#c2410c', icon: '⚠️' };
   }
   return { bg: '#f1f5f9', border: '#005086', text: '#0f172a', icon: '🔷' };
@@ -627,7 +627,7 @@ export const generateEbookTemplateHTML = (data, qrDataUrl = '', options = {}) =>
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(pdfDocumentTitle)}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.46/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600;1,700&display=swap" rel="stylesheet">
@@ -655,8 +655,8 @@ export const generateEbookTemplateHTML = (data, qrDataUrl = '', options = {}) =>
       background: #ffffff;
       color: #0f172a;
       font-family: ${isArabic
-        ? "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif"
-        : "'STIX Two Text', 'Computer Modern Serif', 'Latin Modern Roman', 'Cambria', 'Times New Roman', serif"};
+      ? "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'STIX Two Text', serif"
+      : "'STIX Two Text', 'Computer Modern Serif', 'Latin Modern Roman', 'Cambria', 'Times New Roman', serif"};
       text-rendering: optimizeLegibility;
       -webkit-font-smoothing: antialiased;
     }
@@ -1256,7 +1256,7 @@ export const openEbookTemplatePrintWindow = async (data, options = {}) => {
           settingsPhone = waParsed.phoneNumber || '';
           customWaMessage = waParsed.message || '';
         }
-      } catch (_) {}
+      } catch (_) { }
       if (!settingsPhone) {
         settingsPhone = localStorage.getItem('profPhone') || '';
       }

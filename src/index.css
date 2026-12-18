@@ -2335,7 +2335,8 @@ b .katex * {
   font-weight: normal !important;
   direction: ltr !important;
 }
-.inline-math-container .katex .base {
+.inline-math-container .katex .base,
+.inline-math-container .katex .katex-base {
   white-space: nowrap !important;
   display: inline-block !important;
   font-weight: normal !important;
@@ -2396,47 +2397,33 @@ b .katex * {
 .exercises-two-columns .katex .base,
 .exercises-three-columns .katex .base,
 .exercises-two-columns-layout .katex .base,
-.exercises-three-columns-layout .katex .base {
+.exercises-three-columns-layout .katex .base,
+.exercises-two-columns .katex .katex-base,
+.exercises-three-columns .katex .katex-base,
+.exercises-two-columns-layout .katex .katex-base,
+.exercises-three-columns-layout .katex .katex-base {
   max-width: 100% !important;
 }
 
 
 
-/* Targeted refined scale for superscripts / powers (الأس) */
+/* Targeted refined scale for superscripts / powers (الأس) — supports KaTeX 0.16 (.sizing/.root) and 0.19 (.katex-sizing/.katex-root) */
 .katex .msupsub {
   font-size: 1.0em !important;
 }
-.katex .msupsub .sizing.size3,
 .katex .msupsub .sizing.reset-size6.size3,
-.katex .msupsub .vlist-t:not(.vlist-t2) .sizing.size3,
-.katex .msupsub .vlist-t:not(.vlist-t2) .sizing.reset-size6.size3,
-.katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.size3,
-.katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.reset-size6.size3,
-.katex .msupsub .vlist-t .sizing.size3,
-.katex .msupsub .vlist-t .sizing.reset-size6.size3 {
+.katex .msupsub .katex-sizing.reset-size6.size3 {
   font-size: 0.70em !important;
 }
-.katex .msupsub .sizing > span,
-.katex .msupsub .sizing .mord,
-.katex .msupsub .sizing .mtight {
-  font-size: inherit !important;
-}
 
-/* N-th root index (الجذر النوني): perfectly proportioned across display and print */
-.katex .sqrt > .root {
+/* N-th root index (الجذر النوني): perfectly proportioned across display and print without disturbing nested exponents */
+.katex .sqrt > .root,
+.katex .sqrt > .katex-root {
   font-size: 1.0em !important;
 }
-.katex .sqrt > .root .sizing,
-.katex .sqrt > .root .sizing.size1,
 .katex .sqrt > .root .sizing.reset-size6.size1,
-.katex .sizing.reset-size6.size1,
-.katex .fontsize-ensurer.reset-size6.size1 {
+.katex .sqrt > .katex-root .katex-sizing.reset-size6.size1 {
   font-size: 0.58em !important;
-}
-.katex .sqrt > .root .sizing > span,
-.katex .sqrt > .root .sizing .mord,
-.katex .sqrt > .root .sizing .mtight {
-  font-size: inherit !important;
 }
 
 /* ─── BADGES & TAGS ──────────────────────────────────────────────── */
