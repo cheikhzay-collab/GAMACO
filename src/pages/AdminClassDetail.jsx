@@ -11,10 +11,11 @@ import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
 import { exportToMassarCSV } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
+import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
 
-import { 
-  ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2, 
-  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronRight, 
+import {
+  ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2,
+  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronRight,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
   BookOpenCheck, Edit3
 } from 'lucide-react';
@@ -85,7 +86,7 @@ export default function AdminClassDetail() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'students'); // 'students', 'homework', 'grades', 'program'
-  
+
   useEffect(() => {
     const tabFromUrl = searchParams.get('tab');
     if (tabFromUrl && ['students', 'homework', 'grades', 'program', 'competitions'].includes(tabFromUrl)) {
@@ -322,9 +323,9 @@ export default function AdminClassDetail() {
       </head>
       <body>
         ${studentList.map((st, idx) => {
-          const massar = st.massarCode || st.cne || st.id || '';
-          const stGrades = compGradesObj[massar] || compGradesObj[massar.toUpperCase()] || compGradesObj[st.id] || {};
-          return `
+      const massar = st.massarCode || st.cne || st.id || '';
+      const stGrades = compGradesObj[massar] || compGradesObj[massar.toUpperCase()] || compGradesObj[st.id] || {};
+      return `
             <div class="bulletin-page">
               <div class="b-header">
                 <div>
@@ -354,15 +355,15 @@ export default function AdminClassDetail() {
                 </thead>
                 <tbody>
                   ${compList.map(comp => {
-                    const scoreVal = stGrades[comp] || 'Non composé';
-                    return `
+        const scoreVal = stGrades[comp] || 'Non composé';
+        return `
                       <tr>
                         <td><strong>${comp}</strong></td>
                         <td><span class="badge">${scoreVal}</span></td>
                         <td>${scoreVal !== 'Non composé' ? 'Épreuve Validée' : 'Absent(e)'}</td>
                       </tr>
                     `;
-                  }).join('')}
+      }).join('')}
                 </tbody>
               </table>
 
@@ -372,7 +373,7 @@ export default function AdminClassDetail() {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
 
         <script>window.print();</script>
       </body>
@@ -390,7 +391,7 @@ export default function AdminClassDetail() {
   const [showAddColumn, setShowAddColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
   const [columnType, setColumnType] = useState('homework'); // 'homework' or 'grades'
-  
+
   // Grade Editing Inline
   const [editingCell, setEditingCell] = useState(null); // { massarCode, controlName }
   const [editValue, setEditValue] = useState('');
@@ -400,7 +401,7 @@ export default function AdminClassDetail() {
   const [allExamsList, setAllExamsList] = useState([]);
   const [selectedExamForOMR, setSelectedExamForOMR] = useState(null);
   const [isGeneratingOMR, setIsGeneratingOMR] = useState(false);
-  
+
   // Programme States
   const [lessons, setLessons] = useState([]);
   const [logbookEntries, setLogbookEntries] = useState([]);
@@ -464,7 +465,7 @@ export default function AdminClassDetail() {
       setStudents(mergedStudents);
 
       if ((cls.students?.length || 0) !== mergedStudents.length) {
-        updateClass(id, { students: mergedStudents, studentCount: mergedStudents.length }).catch(() => {});
+        updateClass(id, { students: mergedStudents, studentCount: mergedStudents.length }).catch(() => { });
       }
 
       // Fetch all lessons (including series and drafts) & exams for admin management
@@ -748,7 +749,7 @@ export default function AdminClassDetail() {
     } else {
       setQuickGraderValue(prev => {
         if (prev === 'ABS') return val;
-        
+
         if (prev.includes('.')) {
           const parts = prev.split('.');
           if (parts[1].length < 2) {
@@ -774,7 +775,7 @@ export default function AdminClassDetail() {
       if (e.target.tagName === 'INPUT' && e.target.type === 'text') {
         return;
       }
-      
+
       const key = e.key;
 
       if (key >= '0' && key <= '9') {
@@ -823,11 +824,11 @@ export default function AdminClassDetail() {
         className: classObj?.name || id,
         massarCode: newStudent.massarCode,
         dob: dobStr,
-        crm: { 
-          stage: 'Lead', 
-          notes: [`Ajouté manuellement à la classe ${id}. Date de Naissance : ${dobStr}`], 
-          reminders: [], 
-          interactions: [] 
+        crm: {
+          stage: 'Lead',
+          notes: [`Ajouté manuellement à la classe ${id}. Date de Naissance : ${dobStr}`],
+          reminders: [],
+          interactions: []
         }
       };
 
@@ -843,7 +844,7 @@ export default function AdminClassDetail() {
       };
 
       const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
-      const updatedStudents = currentStudents.filter(s => 
+      const updatedStudents = currentStudents.filter(s =>
         s.id !== newStudent.massarCode && s.massarCode !== newStudent.massarCode
       );
       updatedStudents.push(studentObj);
@@ -879,7 +880,7 @@ export default function AdminClassDetail() {
     setLoading(true);
     try {
       const currentStudents = Array.isArray(classObj?.students) ? [...classObj.students] : [];
-      const updatedStudents = currentStudents.filter(s => 
+      const updatedStudents = currentStudents.filter(s =>
         s.id !== studentId && s.massarCode !== studentId
       );
 
@@ -935,7 +936,7 @@ export default function AdminClassDetail() {
           if (!gradesData[s.id]) gradesData[s.id] = {};
           gradesData[s.id][colName] = null;
         });
-        await updateClass(id, { 
+        await updateClass(id, {
           controls: controlsList,
           grades: gradesData
         });
@@ -960,7 +961,7 @@ export default function AdminClassDetail() {
       const homeworkData = { ...(classObj.homework || {}) };
       if (!homeworkData[studentId]) homeworkData[studentId] = {};
       homeworkData[studentId][hwName] = !homeworkData[studentId][hwName];
-      
+
       // Optimistic state update
       setClassObj(prev => ({
         ...prev,
@@ -985,7 +986,7 @@ export default function AdminClassDetail() {
     if (!editingCell) return;
     const { massarCode, controlName } = editingCell;
     const parsed = editValue.trim() === '' ? null : parseFloat(editValue.replace(',', '.'));
-    
+
     if (parsed !== null && (isNaN(parsed) || parsed < 0 || parsed > 20)) {
       alert("La note doit être un nombre valide entre 0 et 20.");
       return;
@@ -1013,7 +1014,7 @@ export default function AdminClassDetail() {
   // Calculate statistics for each Control Column
   const controlStats = useMemo(() => {
     if (!classObj || !classObj.controls || students.length === 0) return {};
-    
+
     const stats = {};
     classObj.controls.forEach(col => {
       const gradesList = students
@@ -1069,440 +1070,17 @@ export default function AdminClassDetail() {
 
   // Print generation handler
   const handlePrint = (printType) => {
-    let printHTML = '';
-    const schoolYear = '2025/2026';
-    const dateStr = new Date().toLocaleDateString('fr-FR');
-    const levelLabel = SYSTEM_LEVELS.find(lvl => lvl.id === classObj.level)?.label || classObj.level;
-
-    // Header styling
-    const htmlHeader = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8" />
-        <title>Impression - ${classObj.name}</title>
-        <style>
-          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-          
-          @page {
-            size: A4 portrait;
-            margin: 0.5cm 0.7cm;
-          }
-          
-          body { 
-            font-family: 'Inter', sans-serif; 
-            color: #0f172a; 
-            background: #fff; 
-            margin: 0; 
-            padding: 0;
-            font-size: 11px; 
-            line-height: 1.3; 
-          }
-          
-          .print-header-modern {
-            margin-bottom: 14px;
-          }
-          
-          .header-top-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-bottom: 8px;
-          }
-          
-          .logo-text {
-            font-size: 18px;
-            font-weight: 800;
-            letter-spacing: -0.04em;
-            color: #4f46e5;
-          }
-          
-          .year-badge {
-            font-size: 10px;
-            font-weight: 800;
-            background: #4f46e5;
-            color: #ffffff;
-            padding: 2px 6px;
-            border-radius: 4px;
-            margin-left: 6px;
-            display: inline-block;
-            vertical-align: middle;
-          }
-          
-          .sub-text {
-            font-size: 10px;
-            color: #475569;
-            margin-top: 2px;
-            font-weight: 500;
-          }
-          
-          .header-right {
-            text-align: right;
-          }
-          
-          .header-right strong {
-            font-size: 12px;
-            color: #0f172a;
-          }
-          
-          .gradient-bar {
-            height: 3px;
-            background-color: #4f46e5;
-            border-radius: 2px;
-            margin-top: 4px;
-          }
-
-          .print-title-card {
-            text-align: center;
-            margin: 12px 0;
-            padding: 8px 12px;
-            background: #f8fafc;
-            border: 2px solid #0f172a;
-            border-radius: 6px;
-          }
-          
-          .print-title {
-            font-size: 14px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: 0.05em;
-            margin: 0;
-            text-transform: uppercase;
-          }
-          
-          .print-meta-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-            margin: 10px 0 14px;
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 8px 12px;
-          }
-          
-          .meta-item {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            text-align: center;
-          }
-          
-          .meta-label {
-            font-size: 8px;
-            font-weight: 800;
-            color: #64748b;
-            letter-spacing: 0.06em;
-            margin-bottom: 2px;
-          }
-          
-          .meta-value {
-            font-size: 11px;
-            font-weight: 700;
-            color: #0f172a;
-          }
-          
-          .print-table { 
-            width: 100%; 
-            border-collapse: collapse; 
-            margin-top: 8px; 
-            font-size: 10px;
-          }
-          
-          .print-table th { 
-            background-color: #f1f5f9; 
-            color: #0f172a;
-            font-weight: 800; 
-            text-transform: uppercase;
-            font-size: 9px; 
-            letter-spacing: 0.04em;
-            border: 1.5px solid #0f172a; 
-            padding: 5px 6px; 
-            text-align: left;
-          }
-          
-          .print-table td { 
-            border: 1px solid #cbd5e1; 
-            padding: 4px 6px; 
-            color: #0f172a;
-            line-height: 1.15;
-          }
-          
-          .print-table tr:nth-child(even) {
-            background-color: #f8fafc;
-          }
-          
-          .text-center { text-align: center !important; }
-          .text-right { text-align: right !important; }
-          
-          .print-signature {
-            margin-top: 15px;
-            display: flex;
-            justify-content: flex-end;
-          }
-          
-          .signature-card {
-            border: 1px dashed #cbd5e1;
-            border-radius: 6px;
-            padding: 8px 15px;
-            width: 200px;
-            text-align: center;
-            font-size: 9.5px;
-            font-weight: 700;
-            color: #475569;
-          }
-          
-          @media print {
-            body { margin: 0; }
-            .no-print { display: none; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="print-header-modern">
-          <div class="header-top-row">
-            <div class="header-left">
-              <span class="logo-text">L'CONQ</span> <span class="year-badge">2026</span>
-              <div class="sub-text">Plateforme de Suivi Pédagogique</div>
-            </div>
-            <div class="header-right" style="text-align: right;">
-              <strong>Lycée Qualifiant 18 Novembre</strong>
-              <div class="sub-text">Année Scolaire : 2025/2026</div>
-            </div>
-          </div>
-          <div class="gradient-bar"></div>
-        </div>
-    `;
-
-    const teacherName = user?.name || 'Enseignant';
-
-    const htmlFooter = `
-        <div class="print-signature">
-          <div class="signature-card">
-            Signature de l'Enseignant<br/>
-            <span style="font-weight: 800; font-size: 11px; color: #0f172a; display: block; margin-top: 5px;">${teacherName}</span>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    if (printType === 'list') {
-      printHTML += htmlHeader;
-      printHTML += `
-        <div class="print-title-card">
-          <h2 class="print-title">Liste Officielle des Élèves</h2>
-        </div>
-        <div class="print-meta-grid">
-          <div class="meta-item">
-            <span class="meta-label">CLASSE</span>
-            <span class="meta-value">${classObj.name}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">NIVEAU</span>
-            <span class="meta-value">${levelLabel}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">EFFECTIF</span>
-            <span class="meta-value">${students.length} Élèves</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">DATE D'ÉDITION</span>
-            <span class="meta-value">${dateStr}</span>
-          </div>
-        </div>
-        <table class="print-table">
-          <thead>
-            <tr>
-              <th style="width: 5%;" class="text-center">N°</th>
-              <th style="width: 25%;">Code Massar</th>
-              <th style="width: 40%;">Nom & Prénom</th>
-              <th style="width: 15%;" class="text-center">Né(e) le</th>
-              <th style="width: 15%;" class="text-center">Émargement</th>
-            </tr>
-          </thead>
-          <tbody>
-      `;
-      students.forEach((s, idx) => {
-        const dob = s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009';
-        printHTML += `
-          <tr>
-            <td class="text-center">${idx + 1}</td>
-            <td><strong>${s.massarCode || s.id}</strong></td>
-            <td>${s.name}</td>
-            <td class="text-center">${dob}</td>
-            <td></td>
-          </tr>
-        `;
-      });
-      printHTML += `
-          </tbody>
-        </table>
-      `;
-      printHTML += htmlFooter;
-    } else if (printType === 'homework') {
-      printHTML += htmlHeader;
-      printHTML += `
-        <div class="print-title-card">
-          <h2 class="print-title">Fiche de Suivi des Devoirs de Maison</h2>
-        </div>
-        <div class="print-meta-grid">
-          <div class="meta-item">
-            <span class="meta-label">CLASSE</span>
-            <span class="meta-value">${classObj.name}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">NIVEAU</span>
-            <span class="meta-value">${levelLabel}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">MATIÈRE</span>
-            <span class="meta-value">Physique-Chimie</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">DATE DE SUIVI</span>
-            <span class="meta-value">${dateStr}</span>
-          </div>
-        </div>
-        <table class="print-table">
-          <thead>
-            <tr>
-              <th style="width: 5%;" class="text-center">N°</th>
-              <th style="width: 30%;">Nom & Prénom</th>
-      `;
-      homeworkList.forEach(hw => {
-        printHTML += `<th class="text-center">${hw}</th>`;
-      });
-      printHTML += `
-              <th style="width: 25%;">Observations</th>
-            </tr>
-          </thead>
-          <tbody>
-      `;
-      students.forEach((s, idx) => {
-        printHTML += `
-          <tr>
-            <td class="text-center">${idx + 1}</td>
-            <td><strong>${s.name}</strong></td>
-        `;
-        homeworkList.forEach(hw => {
-          const isDone = classObj.homework?.[s.id]?.[hw] || false;
-          printHTML += `<td class="text-center" style="font-weight: bold; font-size: 11px;">${isDone ? '✓' : '☐'}</td>`;
-        });
-        printHTML += `
-            <td></td>
-          </tr>
-        `;
-      });
-      printHTML += `
-          </tbody>
-        </table>
-      `;
-      printHTML += htmlFooter;
-    } else if (printType === 'grades') {
-      printHTML += htmlHeader;
-      printHTML += `
-        <div class="print-title-card">
-          <h2 class="print-title">Bulletin de Notes des Contrôles Continus</h2>
-        </div>
-        <div class="print-meta-grid">
-          <div class="meta-item">
-            <span class="meta-label">CLASSE</span>
-            <span class="meta-value">${classObj.name}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">NIVEAU</span>
-            <span class="meta-value">${levelLabel}</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">MATIÈRE</span>
-            <span class="meta-value">Physique-Chimie</span>
-          </div>
-          <div class="meta-item">
-            <span class="meta-label">MISE À JOUR</span>
-            <span class="meta-value">${dateStr}</span>
-          </div>
-        </div>
-        <table class="print-table">
-          <thead>
-            <tr>
-              <th style="width: 5%;" class="text-center">N°</th>
-              <th style="width: 35%;">Nom & Prénom</th>
-      `;
-      (classObj.controls || []).forEach(col => {
-        printHTML += `<th class="text-center">${col}</th>`;
-      });
-      printHTML += `
-              <th class="text-center" style="width: 15%;">Moyenne</th>
-            </tr>
-          </thead>
-          <tbody>
-      `;
-      students.forEach((s, idx) => {
-        printHTML += `
-          <tr>
-            <td class="text-center">${idx + 1}</td>
-            <td><strong>${s.name}</strong></td>
-        `;
-        let sum = 0;
-        let count = 0;
-        (classObj.controls || []).forEach(col => {
-          const studentKey = s.id?.toUpperCase();
-          const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
-          const studentGrades = classObj.grades?.[s.id] || 
-                                classObj.grades?.[studentKey] || 
-                                classObj.grades?.[emailPrefix] || 
-                                {};
-          const grade = studentGrades[col];
-          const hasGrade = grade !== null && grade !== undefined && !isNaN(grade);
-          printHTML += `<td class="text-center">${hasGrade ? grade : '-'}</td>`;
-          if (hasGrade) {
-            sum += grade;
-            count++;
-          }
-        });
-        const avg = count > 0 ? (sum / count).toFixed(2) : '-';
-        printHTML += `<td class="text-center" style="font-weight: bold; background-color: #f8fafc;">${avg}</td>`;
-        printHTML += `</tr>`;
-      });
-
-      // Stats row
-      printHTML += `
-        <tr style="background-color: #f1f5f9; font-weight: 700;">
-          <td colspan="2" class="text-right">Moyenne de Classe :</td>
-      `;
-      (classObj.controls || []).forEach(col => {
-        const stat = controlStats[col];
-        printHTML += `<td class="text-center" style="color: #4f46e5;">${stat?.avg !== '-' ? stat?.avg : '-'}</td>`;
-      });
-      printHTML += `
-          <td style="background-color: #e2e8f0;"></td>
-        </tr>
-        <tr style="background-color: #f8fafc; font-size: 8px; color: #475569; font-weight: 600;">
-          <td colspan="2" class="text-right">Note Min / Max :</td>
-      `;
-      (classObj.controls || []).forEach(col => {
-        const stat = controlStats[col];
-        printHTML += `<td class="text-center">${stat?.min !== '-' ? `${stat?.min} / ${stat?.max}` : '-'}</td>`;
-      });
-      printHTML += `
-          <td></td>
-        </tr>
-      `;
-
-      printHTML += `
-          </tbody>
-        </table>
-      `;
-      printHTML += htmlFooter;
-    }
-
     try {
-      localStorage.setItem('print_html', printHTML);
-      window.open('/print', '_blank');
+      const profile = getInstitutionProfile({ teacher: user?.name || 'Enseignant' });
+      openClassDocumentPrintWindow(
+        printType,
+        { ...(classObj || {}), homeworkColumns: homeworkList },
+        students,
+        profile
+      );
     } catch (err) {
       console.error('Printing error:', err);
-      alert('Impossible d\'ouvrir la page d\'impression.');
+      alert("Impossible d'ouvrir l'aperçu d'impression.");
     }
   };
 
@@ -1518,10 +1096,10 @@ export default function AdminClassDetail() {
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', paddingBottom: '3rem', position: 'relative' }}>
-      
+
       {/* Back button */}
-      <button 
-        onClick={goBack} 
+      <button
+        onClick={goBack}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
           background: 'none', border: 'none', color: 'var(--text-muted)',
@@ -1538,24 +1116,24 @@ export default function AdminClassDetail() {
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.3rem', flexWrap: 'wrap' }}>
-            <span style={{ 
-              background: 'linear-gradient(135deg, var(--violet), var(--emerald))', 
-              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px' 
+            <span style={{
+              background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px'
             }}>
               SECTION
             </span>
-            <span style={{ 
-              background: classObj.language === 'ar' ? 'var(--warning)' : 'var(--violet)', 
-              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px' 
+            <span style={{
+              background: classObj.language === 'ar' ? 'var(--warning)' : 'var(--violet)',
+              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px'
             }}>
               {classObj.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}
             </span>
             <h1 style={{ fontSize: '1.85rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{classObj.name}</h1>
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            Niveau : <strong>{SYSTEM_LEVELS.find(lvl => lvl.id === classObj.level)?.label || classObj.level}</strong> 
+            Niveau : <strong>{SYSTEM_LEVELS.find(lvl => lvl.id === classObj.level)?.label || classObj.level}</strong>
             • Effectif : <strong>{students.length} élèves</strong>
-            • Langue : 
+            • Langue :
             <select
               value={classObj.language || 'fr'}
               onChange={async (e) => {
@@ -1595,7 +1173,7 @@ export default function AdminClassDetail() {
         <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
           {activeTab === 'students' && (
             <>
-              <button 
+              <button
                 onClick={async () => {
                   setShowOMRModal(true);
                   if (allExamsList.length === 0) {
@@ -1612,7 +1190,7 @@ export default function AdminClassDetail() {
               >
                 <FileSpreadsheet size={15} /> Grilles de réponses OMR
               </button>
-              <button 
+              <button
                 onClick={() => handlePrint('list')}
                 className="btn-outline"
                 style={{
@@ -1622,7 +1200,7 @@ export default function AdminClassDetail() {
               >
                 <Printer size={15} /> Imprimer la Liste
               </button>
-              <button 
+              <button
                 onClick={() => {
                   try {
                     exportToMassarCSV(students, [], classObj?.name || 'Classe');
@@ -1640,13 +1218,13 @@ export default function AdminClassDetail() {
               >
                 <FileSpreadsheet size={15} /> Exporter Massar (CSV)
               </button>
-              <button 
+              <button
                 onClick={() => {
-                  openStudentProgressPrintWindow(students, classObj, {
-                    teacher: user?.name || 'Professeur de Mathématiques',
-                    school: 'Lycée Qualifiant 18 Novembre',
-                    subject: 'Mathématiques'
-                  });
+                  openStudentProgressPrintWindow(
+                    students,
+                    classObj,
+                    getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' })
+                  );
                 }}
                 className="btn-outline"
                 style={{
@@ -1658,7 +1236,7 @@ export default function AdminClassDetail() {
               >
                 <Printer size={15} /> Bilans Individuels (PDF)
               </button>
-              <button 
+              <button
                 onClick={() => setShowAddStudent(true)}
                 className="btn"
                 style={{
@@ -1674,7 +1252,7 @@ export default function AdminClassDetail() {
 
           {activeTab === 'homework' && (
             <>
-              <button 
+              <button
                 onClick={() => handlePrint('homework')}
                 className="btn-outline"
                 style={{
@@ -1684,7 +1262,7 @@ export default function AdminClassDetail() {
               >
                 <Printer size={15} /> Imprimer Suivi Devoirs
               </button>
-              <button 
+              <button
                 onClick={() => {
                   setColumnType('homework');
                   setShowAddColumn(true);
@@ -1702,7 +1280,7 @@ export default function AdminClassDetail() {
 
           {activeTab === 'grades' && (
             <>
-              <button 
+              <button
                 onClick={() => setShowDiagnosticModal(true)}
                 className="btn"
                 style={{
@@ -1716,13 +1294,13 @@ export default function AdminClassDetail() {
               >
                 <Sparkles size={15} /> Diagnostic & Soutien (IA)
               </button>
-              <button 
+              <button
                 onClick={() => {
-                  openStudentProgressPrintWindow(students, classObj, {
-                    teacher: user?.name || 'Professeur de Mathématiques',
-                    school: 'Lycée Qualifiant 18 Novembre',
-                    subject: 'Mathématiques'
-                  });
+                  openStudentProgressPrintWindow(
+                    students,
+                    classObj,
+                    getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' })
+                  );
                 }}
                 className="btn-outline"
                 style={{
@@ -1734,7 +1312,7 @@ export default function AdminClassDetail() {
               >
                 <Printer size={15} /> Bilans Individuels (PDF)
               </button>
-              <button 
+              <button
                 onClick={() => handlePrint('grades')}
                 className="btn-outline"
                 style={{
@@ -1744,7 +1322,7 @@ export default function AdminClassDetail() {
               >
                 <Printer size={15} /> Imprimer les Notes
               </button>
-              <button 
+              <button
                 onClick={() => {
                   setColumnType('grades');
                   setShowAddColumn(true);
@@ -1757,7 +1335,7 @@ export default function AdminClassDetail() {
               >
                 <Plus size={16} /> Ajouter un contrôle
               </button>
-              <button 
+              <button
                 onClick={() => {
                   setShowQuickGrader(true);
                   if (classObj.controls && classObj.controls.length > 0) {
@@ -1878,13 +1456,13 @@ export default function AdminClassDetail() {
         <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', width: '100%', maxWidth: '350px' }}>
             <Search size={17} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input 
-              type="text" 
-              placeholder="Rechercher par nom ou code Massar..." 
+            <input
+              type="text"
+              placeholder="Rechercher par nom ou code Massar..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ 
-                width: '100%', padding: '0.65rem 1rem 0.65rem 2.8rem', background: 'var(--bg-glass)', 
+              style={{
+                width: '100%', padding: '0.65rem 1rem 0.65rem 2.8rem', background: 'var(--bg-glass)',
                 border: '1px solid var(--border)', borderRadius: '10px', color: 'var(--text-main)', outline: 'none',
                 fontSize: '0.85rem'
               }}
@@ -1921,8 +1499,8 @@ export default function AdminClassDetail() {
                     <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                          <div style={{ 
-                            width: '32px', height: '32px', borderRadius: '50%', 
+                          <div style={{
+                            width: '32px', height: '32px', borderRadius: '50%',
                             background: 'linear-gradient(45deg, var(--violet), var(--emerald))',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, color: 'white', fontSize: '0.82rem'
                           }}>
@@ -1947,7 +1525,7 @@ export default function AdminClassDetail() {
                         </div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                        <button 
+                        <button
                           onClick={() => handleRemoveStudent(s.id)}
                           style={{ background: 'none', border: 'none', color: 'var(--danger-hover)', cursor: 'pointer', padding: '0.25rem' }}
                           title="Retirer de la classe"
@@ -1999,11 +1577,11 @@ export default function AdminClassDetail() {
                       const isChecked = classObj.homework?.[s.id]?.[hw] || false;
                       return (
                         <td key={idx} style={{ padding: '1rem 1.25rem', textAlign: 'center' }}>
-                          <input 
+                          <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => handleToggleHomework(s.id, hw)}
-                            style={{ 
+                            style={{
                               width: '18px', height: '18px', cursor: 'pointer',
                               accentColor: 'var(--violet)'
                             }}
@@ -2059,23 +1637,23 @@ export default function AdminClassDetail() {
                       // Fetch grades by s.id, uppercase ID, or email prefix
                       const studentKey = s.id?.toUpperCase();
                       const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
-                      const studentGrades = classObj.grades?.[s.id] || 
-                                            (s.massarCode && classObj.grades?.[s.massarCode]) ||
-                                            classObj.grades?.[studentKey] || 
-                                            classObj.grades?.[emailPrefix] || 
-                                            {};
+                      const studentGrades = classObj.grades?.[s.id] ||
+                        (s.massarCode && classObj.grades?.[s.massarCode]) ||
+                        classObj.grades?.[studentKey] ||
+                        classObj.grades?.[emailPrefix] ||
+                        {};
                       const grade = studentGrades[col];
-                      
+
                       const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
 
                       return (
-                        <td 
-                          key={idx} 
+                        <td
+                          key={idx}
                           style={{ padding: '0.8rem 1rem', textAlign: 'center' }}
                         >
                           {isEditing ? (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                              <input 
+                              <input
                                 type="text"
                                 value={editValue}
                                 onChange={(e) => setEditValue(e.target.value)}
@@ -2094,9 +1672,9 @@ export default function AdminClassDetail() {
                               <button onClick={() => setEditingCell(null)} style={{ background: 'var(--border)', border: 'none', color: 'var(--text-muted)', padding: '0.25rem', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><X size={12} /></button>
                             </div>
                           ) : (
-                            <div 
+                            <div
                               onClick={() => startEditCell(s.id, col, grade)}
-                              style={{ 
+                              style={{
                                 display: 'inline-block',
                                 padding: '0.4rem 0.8rem',
                                 borderRadius: '8px',
@@ -2174,7 +1752,7 @@ export default function AdminClassDetail() {
       {/* Tab 4: Programme */}
       {activeTab === 'program' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          
+
           {/* Progress Header Panel */}
           {(() => {
             const programItems = classObj.program || [];
@@ -2183,7 +1761,7 @@ export default function AdminClassDetail() {
               return status.isDone;
             }).length;
             const progressPct = programItems.length > 0 ? Math.round((completedCount / programItems.length) * 100) : 0;
-            
+
             return (
               <div className="glass-panel" style={{ padding: isMobile ? '1.25rem' : '2rem', display: 'flex', alignItems: 'center', gap: isMobile ? '1rem' : '2.5rem', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: isMobile ? '100%' : '220px' }}>
@@ -2204,11 +1782,11 @@ export default function AdminClassDetail() {
 
           {/* List and Plan Section Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 340px', gap: isMobile ? '1.25rem' : '2rem', alignItems: 'flex-start' }}>
-            
+
             {/* 1. Ordered Program Timeline */}
             <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.5rem', border: '1px solid var(--border)', margin: 0 }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 1.5rem 0' }}>Liste Ordonnée des Activités</h3>
-              
+
               {(!classObj.program || classObj.program.length === 0) ? (
                 <div style={{ padding: '3.5rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                   <FileSpreadsheet size={40} style={{ margin: '0 auto 1rem', opacity: 0.3, display: 'block' }} />
@@ -2220,8 +1798,8 @@ export default function AdminClassDetail() {
                   {classObj.program.map((item, idx) => {
                     const status = getProgramItemStatus(item);
                     return (
-                      <div 
-                        key={item.id} 
+                      <div
+                        key={item.id}
                         style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                           background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)',
@@ -2240,7 +1818,7 @@ export default function AdminClassDetail() {
                           }}>
                             {idx + 1}
                           </div>
-                          
+
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
                             <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {formatPlainSelectTitle(item.title)}
@@ -2261,7 +1839,7 @@ export default function AdminClassDetail() {
                                   </span>
                                 );
                               })()}
-                              
+
                               {/* Status Badge */}
                               <span style={{
                                 fontSize: '0.68rem', fontWeight: 800,
@@ -2325,7 +1903,7 @@ export default function AdminClassDetail() {
             {/* 2. Planning Form */}
             <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid var(--border)', margin: 0 }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 1.25rem 0' }}>Planifier une Activité</h3>
-              
+
               <form onSubmit={handleAddProgramItem} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 <div className="input-group">
                   <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>Sélectionner une fiche de cours</label>
@@ -2550,13 +2128,13 @@ export default function AdminClassDetail() {
                 <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
                   <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-muted)', textTransform: 'uppercase', minWidth: '220px' }}>Nom & Prénom de l'élève</th>
                   <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-muted)', textTransform: 'uppercase', minWidth: '120px', textAlign: 'center' }}>Code Massar</th>
-                  
+
                   {/* Competitions Columns */}
                   {(() => {
                     const compList = (classObj.competitions && classObj.competitions.length > 0)
                       ? classObj.competitions
                       : (classObj.controls || []).filter(c => c.toLowerCase().includes('مباراة') || c.toLowerCase().includes('concours') || c.toLowerCase().includes('ensa') || c.toLowerCase().includes('medecine') || c.toLowerCase().includes('fst'));
-                    
+
                     if (compList.length === 0) {
                       return <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-subtle)', fontStyle: 'italic', textAlign: 'center' }}>Aucun résultat de concours enregistré pour le moment</th>;
                     }
@@ -2700,7 +2278,7 @@ export default function AdminClassDetail() {
       {showAddStudent && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifycontent: 'center', zIndex: 9999 }}>
           <div className="glass-panel animate-scale-in" style={{ padding: '2rem', maxWidth: '440px', width: '95%', border: '1px solid var(--border)', position: 'relative', margin: 'auto' }}>
-            <button 
+            <button
               onClick={() => setShowAddStudent(false)}
               style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
             >
@@ -2714,9 +2292,9 @@ export default function AdminClassDetail() {
             <form onSubmit={handleAddStudent} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div className="input-group">
                 <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem' }}>Code Massar (Identifiant)</label>
-                <input 
-                  type="text" 
-                  className="input-control" 
+                <input
+                  type="text"
+                  className="input-control"
                   placeholder="Ex: N152008459"
                   value={newStudent.massarCode}
                   onChange={(e) => setNewStudent({ ...newStudent, massarCode: e.target.value.toUpperCase() })}
@@ -2726,9 +2304,9 @@ export default function AdminClassDetail() {
 
               <div className="input-group">
                 <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem' }}>Nom Complet</label>
-                <input 
-                  type="text" 
-                  className="input-control" 
+                <input
+                  type="text"
+                  className="input-control"
                   placeholder="Ex: Yassine Belkadi"
                   value={newStudent.name}
                   onChange={(e) => setNewStudent({ ...newStudent, name: e.target.value })}
@@ -2738,9 +2316,9 @@ export default function AdminClassDetail() {
 
               <div className="input-group">
                 <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem' }}>Date de Naissance</label>
-                <input 
-                  type="text" 
-                  className="input-control" 
+                <input
+                  type="text"
+                  className="input-control"
                   placeholder="Ex: 14/08/2009"
                   value={newStudent.dob}
                   onChange={(e) => setNewStudent({ ...newStudent, dob: e.target.value })}
@@ -2760,7 +2338,7 @@ export default function AdminClassDetail() {
       {showAddColumn && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifycontent: 'center', zIndex: 9999 }}>
           <div className="glass-panel animate-scale-in" style={{ padding: '2rem', maxWidth: '420px', width: '95%', border: '1px solid var(--border)', position: 'relative', margin: 'auto' }}>
-            <button 
+            <button
               onClick={() => setShowAddColumn(false)}
               style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
             >
@@ -2774,9 +2352,9 @@ export default function AdminClassDetail() {
             <form onSubmit={handleAddColumn} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div className="input-group">
                 <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem' }}>Nom de l'évaluation</label>
-                <input 
-                  type="text" 
-                  className="input-control" 
+                <input
+                  type="text"
+                  className="input-control"
                   placeholder={columnType === 'homework' ? "Ex: Devoir Maison 2" : "Ex: Contrôle Continu 4"}
                   value={newColumnName}
                   onChange={(e) => setNewColumnName(e.target.value)}
@@ -2849,7 +2427,7 @@ export default function AdminClassDetail() {
                   const classNorm = normalizeLevel(classObj?.level);
                   const matching = allExamsList.filter(ex => {
                     const exNorm = normalizeLevel(ex.level || ex.school);
-                    return exNorm === classNorm || 
+                    return exNorm === classNorm ||
                       ((classNorm === '2bac_pc_svt' || classNorm === '2bac_sm') && (exNorm === '2bac_pc_svt' || exNorm === '2bac_sm'));
                   });
                   const others = allExamsList.filter(ex => !matching.includes(ex));
@@ -2924,12 +2502,12 @@ export default function AdminClassDetail() {
                     const compName = fullExam.name;
                     const currentComps = Array.isArray(classObj.competitions) ? [...classObj.competitions] : [];
                     const currentControls = Array.isArray(classObj.controls) ? [...classObj.controls] : [];
-                    
+
                     let updatedComps = [...currentComps];
                     if (!updatedComps.includes(compName)) {
                       updatedComps.push(compName);
                     }
-                    
+
                     let updatedControls = [...currentControls];
                     if (!updatedControls.includes(compName)) {
                       updatedControls.push(compName);
@@ -2940,7 +2518,7 @@ export default function AdminClassDetail() {
 
                     // 2. Generate and download PDF
                     await generateBatchAnswerSheets(fullExam, classObj, students);
-                    
+
                     setShowOMRModal(false);
                     setSuccess(`Le concours "${compName}" a été attribué avec succès à la classe ${classObj.name} !`);
                     setActiveTab('competitions');
@@ -2966,7 +2544,7 @@ export default function AdminClassDetail() {
         </div>
       )}
 
-               {/* Quick Grader (Numpad) Modal */}
+      {/* Quick Grader (Numpad) Modal */}
       {showQuickGrader && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: isMobile ? '0.5rem' : '1rem' }}>
           <div className="glass-panel animate-scale-in" style={{
@@ -2975,7 +2553,7 @@ export default function AdminClassDetail() {
             overflow: 'hidden', borderRadius: isMobile ? '16px' : '24px', background: '#18181b'
           }}>
             {/* Close Button */}
-            <button 
+            <button
               onClick={() => setShowQuickGrader(false)}
               style={{ position: 'absolute', top: '1.25rem', right: '1.25rem', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.25rem', transition: 'color 0.2s' }}
               onMouseEnter={e => e.currentTarget.style.color = '#fff'}
@@ -2994,7 +2572,7 @@ export default function AdminClassDetail() {
                   Saisissez les notes de la classe {classObj?.name} rapidement à l'aide du pavé numérique.
                 </p>
               </div>
-              
+
               {/* Header Actions */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginRight: '2.5rem' }}>
                 <button
@@ -3060,7 +2638,7 @@ export default function AdminClassDetail() {
                     <div style={{ flex: 1, height: '1px', background: 'var(--border)' }}></div>
                   </div>
 
-                  <form 
+                  <form
                     onSubmit={async (e) => {
                       e.preventDefault();
                       const val = newColumnName.trim();
@@ -3077,12 +2655,12 @@ export default function AdminClassDetail() {
                           if (!gradesData[s.id]) gradesData[s.id] = {};
                           gradesData[s.id][val] = null;
                         });
-                        
-                        await updateClass(id, { 
+
+                        await updateClass(id, {
                           controls: controlsList,
                           grades: gradesData
                         });
-                        
+
                         setClassObj(prev => ({
                           ...prev,
                           controls: controlsList,
@@ -3100,7 +2678,7 @@ export default function AdminClassDetail() {
                     }}
                     style={{ display: 'flex', gap: '0.5rem', width: '100%' }}
                   >
-                    <input 
+                    <input
                       type="text"
                       placeholder="Nom du nouveau contrôle..."
                       className="input-control"
@@ -3116,7 +2694,7 @@ export default function AdminClassDetail() {
             ) : (
               /* Step 2: The Grader Dashboard */
               <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '320px 1fr', gap: isMobile ? '1rem' : '2rem', overflow: isMobile ? 'auto' : 'hidden' }}>
-                
+
                 {/* Left Column: Student Detail & Selector */}
                 <div style={{
                   display: 'flex', flexDirection: 'column', gap: isMobile ? '1rem' : '1.5rem',
@@ -3126,14 +2704,14 @@ export default function AdminClassDetail() {
                   paddingBottom: isMobile ? '1rem' : 0,
                   overflowY: isMobile ? 'visible' : 'auto'
                 }}>
-                  
+
                   {/* Select Control Dropdown & change button */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '0.75rem 1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
                     <div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase' }}>Évaluation Active</div>
                       <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--violet)' }}>{quickGraderControl}</div>
                     </div>
-                    <button 
+                    <button
                       onClick={() => setQuickGraderControl('')}
                       className="btn-outline"
                       style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700 }}
@@ -3186,7 +2764,7 @@ export default function AdminClassDetail() {
                         }}>
                           {student.name?.charAt(0) || '?'}
                         </div>
-                        
+
                         <div>
                           <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#fff' }}>{student.name}</div>
                           <div style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', marginTop: '0.2rem' }}>Code Massar: <strong>{student.massarCode || student.id}</strong></div>
@@ -3210,7 +2788,7 @@ export default function AdminClassDetail() {
 
                 {/* Right Column: Score Display & Numpad */}
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', paddingBottom: '0.5rem' }}>
-                  
+
                   {/* Huge Score Screen */}
                   <div style={{
                     background: 'rgba(0,0,0,0.4)', borderRadius: '16px', border: '1px solid var(--border)',
@@ -3227,7 +2805,7 @@ export default function AdminClassDetail() {
 
                     {/* Auto-advance Option */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.4rem 0.8rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
-                      <input 
+                      <input
                         type="checkbox"
                         id="autoAdvanceCheck"
                         checked={quickGraderAutoAdvance}
@@ -3375,7 +2953,7 @@ export default function AdminClassDetail() {
                     >
                       ← Élève Précédent
                     </button>
-                    
+
                     <button
                       type="button"
                       disabled={quickGraderStudentIdx === sortedStudents.length - 1}

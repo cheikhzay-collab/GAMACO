@@ -1,12 +1,13 @@
 // src/utils/generateStudentProgressPDF.js
-// Standalone high-fidelity HTML & PDF generator for Moroccan Student Progress & Diagnostic Reports
-// (Bilan Individuel de l'Élève & Fiche de Suivi Pédagogique)
+// Executive A4 printable HTML & PDF generator for Moroccan Student Progress & Diagnostic Reports
+// (Bilan Pédagogique Individuel — بطاقة التتبع والتقييم الفردي للتلميذ)
 
-import { getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
+import { normalizeLevel, getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
+import { getInstitutionProfile, resolveStudentGradeMap, parseValidGrade } from './generateClassDocumentsPDF.js';
 
 const esc = (s) => {
-  if (typeof s !== 'string') return String(s ?? '');
-  return s
+  if (s === null || s === undefined) return '';
+  return String(s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -14,259 +15,323 @@ const esc = (s) => {
 };
 
 /**
- * Returns color and badge for grade /20
+ * Returns semantic tier styling & appreciation for a grade /20
  */
 const getGradeBadge = (note) => {
-  const n = parseFloat(note);
-  if (isNaN(n)) return { label: 'Non noté', bg: '#f1f5f9', color: '#64748b' };
-  if (n >= 16) return { label: 'Très Bien', bg: '#dcfce7', color: '#15803d' };
-  if (n >= 14) return { label: 'Bien', bg: '#ecfccb', color: '#4d7c0f' };
-  if (n >= 12) return { label: 'Assez Bien', bg: '#e0f2fe', color: '#0369a1' };
-  if (n >= 10) return { label: 'Moyen (Validé)', bg: '#fef3c7', color: '#b45309' };
-  if (n >= 8)  return { label: 'Fragile (À soutenir)', bg: '#ffedd5', color: '#c2410c' };
-  return { label: 'Insuffisant (Urgent)', bg: '#fee2e2', color: '#b91c1c' };
+  const n = parseValidGrade(note);
+  if (n === null) return { label: 'Non noté', bg: '#f1f5f9', color: '#64748b', border: '#cbd5e1', bar: '#94a3b8' };
+  if (n >= 16) return { label: 'Très Bien', bg: '#dcfce7', color: '#15803d', border: '#86efac', bar: '#16a34a' };
+  if (n >= 14) return { label: 'Bien', bg: '#d1fae5', color: '#047857', border: '#6ee7b7', bar: '#10b981' };
+  if (n >= 12) return { label: 'Assez Bien', bg: '#e0f2fe', color: '#0369a1', border: '#7dd3fc', bar: '#0284c7' };
+  if (n >= 10) return { label: 'Passable', bg: '#fef3c7', color: '#b45309', border: '#fcd34d', bar: '#d97706' };
+  if (n >= 8)  return { label: 'Fragile (À soutenir)', bg: '#ffedd5', color: '#c2410c', border: '#fdba74', bar: '#ea580c' };
+  return { label: 'Insuffisant (Urgent)', bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5', bar: '#dc2626' };
+};
+
+/**
+ * Selects level-appropriate mathematical competencies (no raw LaTeX delimiters)
+ */
+const getCompetenciesForLevel = (rawLevel) => {
+  const lvl = normalizeLevel(rawLevel);
+  if (lvl === 'common_core_sci') {
+    return [
+      { name: 'Arithmétique & Ensembles de nombres', desc: 'Divisibilité, nombres premiers, ensembles ℕ, ℤ, ℚ et ℝ' },
+      { name: 'Calcul vectoriel & Projection dans le plan', desc: 'Colinéarité, repère, relation de Chasles et barycentre' },
+      { name: 'Ordre dans ℝ & Valeur absolue', desc: 'Encadrements, intervalles, inéquations et valeur absolue' },
+      { name: 'Polynômes, Équations & Trigonométrie', desc: 'Factorisation, second degré, cercle trigonométrique' },
+      { name: 'Rigueur de la rédaction mathématique', desc: 'Enchaînement logique (⇔ et ⇒) et justification claire' },
+    ];
+  }
+  if (lvl.startsWith('1bac') && lvl !== '1bac_arts') {
+    return [
+      { name: 'Logique mathématique & Raisonnements', desc: 'Quantificateurs, absurde, contraposée et récurrence' },
+      { name: 'Généralités sur les fonctions numériques', desc: 'Parité, monotonie, extrema et représentations graphiques' },
+      { name: 'Suites numériques & Trigonométrie', desc: 'Suites arithmétiques/géométriques, formules de transformation' },
+      { name: 'Limites & Dérivation des fonctions', desc: 'Opérations sur les limites, nombre dérivé et variations' },
+      { name: 'Rigueur de la rédaction mathématique', desc: 'Usage précis des symboles (⇔ et ⇒) et justification' },
+    ];
+  }
+  if (lvl.endsWith('arts')) {
+    return [
+      { name: 'Calcul algébrique & Proportionnalité', desc: 'Équations, inéquations, pourcentages et systèmes' },
+      { name: 'Logique & Dénombrement', desc: 'Propositions logiques, cardinal et principes de comptage' },
+      { name: 'Suites numériques de base', desc: 'Terme général et somme des termes d’une suite' },
+      { name: 'Étude élémentaire des fonctions', desc: 'Dérivée simple, signe et tableau de variations' },
+      { name: 'Clarté de présentation & justification', desc: 'Structuration soignée des étapes de résolution' },
+    ];
+  }
+  return [
+    { name: 'Limites & Continuité d’une fonction', desc: 'Théorème des valeurs intermédiaires, branches infinies, bijection' },
+    { name: 'Dérivation & Étude complète des fonctions', desc: 'Dérivées usuelles/composées, convexité et courbes' },
+    { name: 'Suites numériques & Convergence', desc: 'Raisonnement par récurrence, monotonie et limites' },
+    { name: 'Primitives, Logarithmes & Intégration', desc: 'Fonctions ln / exp, calcul intégral et équations' },
+    { name: 'Rigueur de la rédaction mathématique', desc: 'Usage précis de l’équivalence (⇔) et de l’implication (⇒)' },
+  ];
+};
+
+const renderEmblemSvg = (ministryLogo) => {
+  if (ministryLogo) {
+    return `<img src="${esc(ministryLogo)}" alt="Logo" style="height:34px;width:auto;object-fit:contain;display:block;margin:0 auto 3px;" />`;
+  }
+  return `
+    <svg width="30" height="30" viewBox="0 0 40 40" fill="none" style="display:block;margin:0 auto 2px;">
+      <circle cx="20" cy="20" r="18" fill="#f0f9ff" stroke="#004475" stroke-width="1.5"/>
+      <polygon points="20,6 23.6,15.4 33.5,15.4 25.5,21.2 28.5,31 20,25.1 11.5,31 14.5,21.2 6.5,15.4 16.4,15.4" fill="#b8862d" fill-opacity="0.18" stroke="#004475" stroke-width="1.3" stroke-linejoin="round"/>
+      <circle cx="20" cy="20" r="3.5" fill="#0284c7"/>
+    </svg>
+  `;
 };
 
 /**
  * Generates the HTML for a single student's progress report
  */
 export function generateSingleStudentHTML(student, classObj = {}, options = {}) {
-  const teacherName = options.teacher || classObj.teacher || 'Professeur de Mathématiques';
-  const schoolName = options.school || classObj.school || 'Lycée Qualifiant 18 Novembre';
-  const schoolYear = options.year || '2025/2026';
-  const subject = options.subject || 'Mathématiques';
-  const levelLabel = getLevelDisplayName(classObj.level || student.level || '2bac_pc_svt');
+  const profile = getInstitutionProfile(options);
+  const levelLabel = getLevelDisplayName(classObj.level || student.level || '2bac_pc_svt', false);
   const className = classObj.name || student.className || 'Classe';
+  const dateStr = new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-  // Extract student controls & grades
   const controls = classObj.controls || [];
-  const gradesMap = (classObj.grades?.[student.id]) || (classObj.grades?.[student.massarCode]) || {};
-  
-  // Calculate class averages for each control
   const allStudents = classObj.students || [];
+  const gradesMap = resolveStudentGradeMap(classObj, student);
+
+  // Per-control class averages
   const controlAverages = {};
-  controls.forEach(ctrl => {
+  controls.forEach((ctrl) => {
     const validGrades = allStudents
-      .map(s => {
-        const val = classObj.grades?.[s.id]?.[ctrl] ?? classObj.grades?.[s.massarCode]?.[ctrl];
-        return parseFloat(val);
-      })
-      .filter(n => !isNaN(n));
-    
+      .map((s) => parseValidGrade(resolveStudentGradeMap(classObj, s)[ctrl]))
+      .filter((n) => n !== null);
     if (validGrades.length > 0) {
       const sum = validGrades.reduce((a, b) => a + b, 0);
       controlAverages[ctrl] = {
-        avg: (sum / validGrades.length).toFixed(2),
-        max: Math.max(...validGrades).toFixed(2),
-        min: Math.min(...validGrades).toFixed(2)
+        avg: sum / validGrades.length,
+        max: Math.max(...validGrades),
+        min: Math.min(...validGrades),
       };
     } else {
-      controlAverages[ctrl] = { avg: '-', max: '-', min: '-' };
+      controlAverages[ctrl] = { avg: null, max: null, min: null };
     }
   });
 
-  // Calculate student average
-  const studentGradesList = controls
-    .map(c => parseFloat(gradesMap[c]))
-    .filter(n => !isNaN(n));
-  
-  const studentAvg = studentGradesList.length > 0
-    ? (studentGradesList.reduce((a, b) => a + b, 0) / studentGradesList.length).toFixed(2)
-    : null;
+  // Compute class ranking & student average
+  const computeStudentAvg = (st) => {
+    const gMap = resolveStudentGradeMap(classObj, st);
+    const vals = controls.map((c) => parseValidGrade(gMap[c])).filter((n) => n !== null);
+    return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  };
 
-  const badge = studentAvg !== null ? getGradeBadge(studentAvg) : { label: 'En cours', bg: '#f1f5f9', color: '#64748b' };
+  const studentAvgNum = computeStudentAvg(student);
+  const studentAvg = studentAvgNum !== null ? studentAvgNum.toFixed(2) : null;
+  const badge = getGradeBadge(studentAvgNum);
 
-  // Determine standard competencies based on level
-  const competencies = [
-    { name: "Maîtrise du calcul algébrique & factorisation", desc: "Identités remarquables, polynômes, simplifications" },
-    { name: "Étude des fonctions & Dérivation", desc: "Domaine de définition, calcul des dérivées, tableau de variations" },
-    { name: "Nombres réels, Limites & Continuité", desc: "Théorème des valeurs intermédiaires, limites usuelles" },
-    { name: "Suites numériques & Récurrence", desc: "Monotonie, convergence, suites arithmétiques et géométriques" },
-    { name: "Rigueur de la rédaction mathématique", desc: "Usage précis de l'équivalence ($\\iff$) et de l'implication ($\\implies$)" }
-  ];
+  let rankText = '—';
+  if (studentAvgNum !== null && allStudents.length > 0) {
+    const rankedAvgs = allStudents
+      .map((s) => computeStudentAvg(s))
+      .filter((v) => v !== null)
+      .sort((a, b) => b - a);
+    const rankIdx = rankedAvgs.findIndex((v) => Math.abs(v - studentAvgNum) < 0.0001);
+    if (rankIdx >= 0) {
+      rankText = `${rankIdx + 1}${rankIdx === 0 ? 'er' : 'ème'} / ${rankedAvgs.length}`;
+    }
+  }
 
-  // Auto-rate competencies from studentAvg
+  const competencies = getCompetenciesForLevel(classObj.level || student.level);
+
   const getCompetencyStatus = (idx) => {
-    if (studentAvg === null) return { icon: '⚪', label: 'Non évalué', color: '#94a3b8' };
-    const avg = parseFloat(studentAvg);
-    if (avg >= 14) return { icon: '✅', label: 'Très bien acquis', color: '#15803d' };
-    if (avg >= 11) {
-      if (idx === 4) return { icon: '🟡', label: 'En cours d\'acquisition', color: '#b45309' };
-      return { icon: '✅', label: 'Acquis', color: '#16a34a' };
+    if (studentAvgNum === null) return { icon: '○', label: 'Non évalué', color: '#64748b', bg: '#f1f5f9' };
+    if (studentAvgNum >= 14) return { icon: '✓', label: 'Très bien acquis', color: '#15803d', bg: '#dcfce7' };
+    if (studentAvgNum >= 11) {
+      if (idx === 4) return { icon: '◐', label: 'En cours d’acquisition', color: '#b45309', bg: '#fef3c7' };
+      return { icon: '✓', label: 'Acquis', color: '#047857', bg: '#d1fae5' };
     }
-    if (avg >= 8) {
-      if (idx < 2) return { icon: '🟡', label: 'En cours d\'acquisition', color: '#b45309' };
-      return { icon: '🔴', label: 'À renforcer en priorité', color: '#dc2626' };
+    if (studentAvgNum >= 8) {
+      if (idx < 2) return { icon: '◐', label: 'En cours d’acquisition', color: '#b45309', bg: '#fef3c7' };
+      return { icon: '!', label: 'À renforcer en priorité', color: '#dc2626', bg: '#fee2e2' };
     }
-    return { icon: '🔴', label: 'Non acquis (Besoin de soutien)', color: '#dc2626' };
+    return { icon: '!', label: 'Soutien indispensable', color: '#b91c1c', bg: '#fee2e2' };
   };
 
   return `
     <div class="student-page">
-      <!-- HEADER OFFICIEL MAROCAIN -->
-      <div class="header-official">
-        <div class="header-side left">
-          <div class="header-royaume">المملكة المغربية</div>
-          <div class="header-min">وزارة التربية الوطنية والتعليم الأولي والرياضة</div>
-          <div class="header-acad">الأكاديمية الجهوية للتربية والتكوين</div>
-          <div class="header-dir">المديرية الإقليمية</div>
-        </div>
-        <div class="header-center">
-          <div class="brand-title">L'CONQ</div>
-          <div class="doc-badge">BILAN PÉDAGOGIQUE INDIVIDUEL</div>
-          <div class="doc-title-ar">بطاقة التتبع والتقييم الفردي للتلميذ</div>
-          <div class="school-year">Année Scolaire : ${esc(schoolYear)}</div>
-        </div>
-        <div class="header-side right">
-          <div class="header-lycee">${esc(schoolName)}</div>
-          <div class="header-mat">Matière : <strong>${esc(subject)}</strong></div>
-          <div class="header-prof">Enseignant : <strong>${esc(teacherName)}</strong></div>
-          <div class="header-date">Date : ${new Date().toLocaleDateString('fr-FR')}</div>
-        </div>
-      </div>
+      <div>
+        <!-- HEADER OFFICIEL -->
+        <header class="header-official">
+          <div class="header-side left">
+            <div class="header-royaume">المملكة المغربية</div>
+            <div class="header-min">وزارة التربية الوطنية والتعليم الأولي والرياضة</div>
+            <div class="header-acad">${esc(profile.academy)}</div>
+            <div class="header-dir">${esc(profile.direction)}</div>
+          </div>
+          <div class="header-center">
+            ${renderEmblemSvg(profile.ministryLogo)}
+            <div class="doc-badge">BILAN PÉDAGOGIQUE INDIVIDUEL</div>
+            <div class="doc-title-ar">بطاقة التتبع والتقييم الفردي للتلميذ</div>
+            <div class="school-year">Année Scolaire : ${esc(profile.academicYear)}</div>
+          </div>
+          <div class="header-side right">
+            <div class="header-lycee">${esc(profile.school)}</div>
+            <div>Matière : <strong>${esc(profile.subject)}</strong></div>
+            <div>Enseignant : <strong>${esc(profile.teacher)}</strong></div>
+            <div>Édité le : <strong>${esc(dateStr)}</strong></div>
+          </div>
+        </header>
 
-      <!-- CARTE D'IDENTITÉ DE L'ÉLÈVE -->
-      <div class="student-id-card">
-        <div class="id-item">
-          <span class="id-label">NOM & PRÉNOM (الاسم والنسب) :</span>
-          <span class="id-val name">${esc(student.name || 'Élève')}</span>
-        </div>
-        <div class="id-item">
-          <span class="id-label">CODE MASSAR (رقم مسار) :</span>
-          <span class="id-val massar">${esc(student.massarCode || student.id || '-')}</span>
-        </div>
-        <div class="id-item">
-          <span class="id-label">CLASSE (القسم) :</span>
-          <span class="id-val">${esc(className)}</span>
-        </div>
-        <div class="id-item">
-          <span class="id-label">NIVEAU (المستوى) :</span>
-          <span class="id-val">${esc(levelLabel)}</span>
-        </div>
-        <div class="id-item highlight">
-          <span class="id-label">MOYENNE GÉNÉRALE :</span>
-          <span class="id-val avg" style="color: ${badge.color};">
-            ${studentAvg !== null ? `${studentAvg} / 20` : 'En cours'}
-          </span>
-          <span class="appreciation-tag" style="background: ${badge.bg}; color: ${badge.color};">
-            ${badge.label}
-          </span>
-        </div>
-      </div>
+        <!-- CARTE D'IDENTITÉ ET PERFORMANCE -->
+        <section class="student-hero">
+          <div class="hero-identity">
+            <div class="id-grid">
+              <div class="id-item span-2">
+                <span class="id-label">NOM &amp; PRÉNOM (الاسم والنسب)</span>
+                <span class="id-val name">${esc(student.name || 'Élève')}</span>
+              </div>
+              <div class="id-item">
+                <span class="id-label">CODE MASSAR</span>
+                <span class="id-val massar">${esc(student.massarCode || student.id || '—')}</span>
+              </div>
+              <div class="id-item">
+                <span class="id-label">CLASSE</span>
+                <span class="id-val">${esc(className)}</span>
+              </div>
+              <div class="id-item span-2">
+                <span class="id-label">NIVEAU &amp; FILIÈRE</span>
+                <span class="id-val">${esc(levelLabel)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="hero-score" style="border-color: ${badge.border}; background: ${badge.bg};">
+            <div class="score-cap" style="color: ${badge.color};">MOYENNE GÉNÉRALE</div>
+            <div class="score-num" style="color: ${badge.color};">${studentAvg !== null ? `${studentAvg}` : '—'}<span class="score-den"> / 20</span></div>
+            <div class="score-meta-row">
+              <span class="score-pill" style="background: #ffffff; color: ${badge.color}; border: 1px solid ${badge.border};">${esc(badge.label)}</span>
+              <span class="rank-pill">Rang : <strong>${esc(rankText)}</strong></span>
+            </div>
+          </div>
+        </section>
 
-      <!-- TABLEAU DES CONTRÔLES CONTINUS -->
-      <div class="section-title-box">
-        <span class="sec-num">1</span>
-        <span class="sec-text">Résultats aux Devoirs Surveillés & Contrôles Continus (عناصر المراقبة المستمرة)</span>
-      </div>
+        <!-- 1. CONTRÔLES CONTINUS -->
+        <div class="section-title-box">
+          <span class="sec-num">1</span>
+          <span class="sec-text">Résultats aux Contrôles Continus (عناصر المراقبة المستمرة)</span>
+        </div>
 
-      <table class="grades-table">
-        <thead>
-          <tr>
-            <th style="width: 28%;">Évaluation / Devoir</th>
-            <th style="width: 18%;" class="text-center">Note Élève / 20</th>
-            <th style="width: 18%;" class="text-center">Moyenne Classe</th>
-            <th style="width: 18%;" class="text-center">Min / Max Classe</th>
-            <th style="width: 18%;" class="text-center">Appréciation</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${controls.length === 0 ? `
+        <table class="grades-table">
+          <thead>
             <tr>
-              <td colspan="5" style="text-align: center; color: #64748b; padding: 12px;">Aucun contrôle n'a encore été saisi pour cette classe.</td>
+              <th style="width: 26%;">Évaluation / Devoir</th>
+              <th style="width: 22%;" class="text-center">Note Élève / 20</th>
+              <th style="width: 15%;" class="text-center">Moy. Classe</th>
+              <th style="width: 12%;" class="text-center">Écart</th>
+              <th style="width: 11%;" class="text-center">Min / Max</th>
+              <th style="width: 14%;" class="text-center">Appréciation</th>
             </tr>
-          ` : controls.map(ctrl => {
-            const grade = gradesMap[ctrl];
-            const hasGrade = grade !== undefined && grade !== null && grade !== '';
-            const gBadge = hasGrade ? getGradeBadge(grade) : { label: '-', bg: '#f8fafc', color: '#94a3b8' };
-            const classStats = controlAverages[ctrl] || { avg: '-', min: '-', max: '-' };
-
-            return `
+          </thead>
+          <tbody>
+            ${controls.length === 0 ? `
               <tr>
-                <td><strong>${esc(ctrl)}</strong></td>
-                <td class="text-center note-cell">
-                  ${hasGrade ? `<strong>${parseFloat(grade).toFixed(2)}</strong> / 20` : '<span style="color:#94a3b8;">Non noté</span>'}
-                </td>
-                <td class="text-center" style="color: #475569;">${classStats.avg} / 20</td>
-                <td class="text-center" style="font-size: 10px; color: #64748b;">
-                  ${classStats.min} / ${classStats.max}
-                </td>
-                <td class="text-center">
-                  <span class="status-pill" style="background: ${gBadge.bg}; color: ${gBadge.color};">
-                    ${gBadge.label}
-                  </span>
-                </td>
+                <td colspan="6" style="text-align: center; color: #64748b; padding: 12px;">Aucun contrôle n'a encore été saisi pour cette classe.</td>
               </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
+            ` : controls.map((ctrl) => {
+              const n = parseValidGrade(gradesMap[ctrl]);
+              const gBadge = getGradeBadge(n);
+              const stats = controlAverages[ctrl] || { avg: null, min: null, max: null };
+              const pct = n !== null ? Math.max(0, Math.min(100, (n / 20) * 100)) : 0;
+              const delta = (n !== null && stats.avg !== null) ? (n - stats.avg) : null;
+              const deltaHtml = delta !== null
+                ? `<span style="font-weight:700;color:${delta >= 0 ? '#15803d' : '#dc2626'};">${delta >= 0 ? '+' : ''}${delta.toFixed(2)}</span>`
+                : '<span style="color:#94a3b8;">—</span>';
 
-      <!-- MATRICE DES COMPÉTENCES DU PROGRAMME -->
-      <div class="section-title-box">
-        <span class="sec-num">2</span>
-        <span class="sec-text">Bilan d'Acquisition des Compétences Pédagogiques (شبكة تقييم الكفايات)</span>
-      </div>
+              return `
+                <tr>
+                  <td><strong>${esc(ctrl)}</strong></td>
+                  <td class="text-center">
+                    ${n !== null ? `
+                      <div class="grade-bar-wrap">
+                        <span class="note-strong" style="color:${gBadge.color};">${n.toFixed(2)}</span>
+                        <div class="mini-track"><div class="mini-fill" style="width:${pct.toFixed(0)}%;background:${gBadge.bar};"></div></div>
+                      </div>
+                    ` : '<span style="color:#94a3b8;">Non noté</span>'}
+                  </td>
+                  <td class="text-center" style="color:#475569;">${stats.avg !== null ? `${stats.avg.toFixed(2)}` : '—'}</td>
+                  <td class="text-center">${deltaHtml}</td>
+                  <td class="text-center" style="font-size:9px;color:#64748b;">
+                    ${stats.min !== null ? `${stats.min.toFixed(1)} / ${stats.max.toFixed(1)}` : '—'}
+                  </td>
+                  <td class="text-center">
+                    <span class="status-pill" style="background:${gBadge.bg};color:${gBadge.color};border:1px solid ${gBadge.border};">${esc(gBadge.label)}</span>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
 
-      <table class="competency-table">
-        <thead>
-          <tr>
-            <th style="width: 45%;">Compétence & Capacité Attendue</th>
-            <th style="width: 35%;">Précision Pédagogique</th>
-            <th style="width: 20%;" class="text-center">Niveau de Maîtrise</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${competencies.map((comp, idx) => {
-            const status = getCompetencyStatus(idx);
-            return `
-              <tr>
-                <td><strong>${comp.name}</strong></td>
-                <td style="font-size: 10px; color: #64748b;">${comp.desc}</td>
-                <td class="text-center">
-                  <span class="comp-badge" style="color: ${status.color};">
-                    ${status.icon} ${status.label}
-                  </span>
-                </td>
-              </tr>
-            `;
-          }).join('')}
-        </tbody>
-      </table>
+        <!-- 2. COMPÉTENCES -->
+        <div class="section-title-box">
+          <span class="sec-num">2</span>
+          <span class="sec-text">Bilan d'Acquisition des Compétences Pédagogiques (شبكة تقييم الكفايات)</span>
+        </div>
 
-      <!-- REMARQUES & CONSEILS DE L'ENSEIGNANT -->
-      <div class="section-title-box">
-        <span class="sec-num">3</span>
-        <span class="sec-text">Observations de l'Enseignant & Recommandations (توجيهات وملاحظات الأستاذ)</span>
-      </div>
+        <table class="competency-table">
+          <thead>
+            <tr>
+              <th style="width: 42%;">Compétence &amp; Capacité Attendue</th>
+              <th style="width: 36%;">Indicateurs d'évaluation</th>
+              <th style="width: 22%;" class="text-center">Degré de Maîtrise</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${competencies.map((comp, idx) => {
+              const status = getCompetencyStatus(idx);
+              return `
+                <tr>
+                  <td><strong>${esc(comp.name)}</strong></td>
+                  <td style="font-size:9.5px;color:#475569;">${esc(comp.desc)}</td>
+                  <td class="text-center">
+                    <span class="comp-pill" style="color:${status.color};background:${status.bg};">
+                      <strong>${status.icon}</strong> ${esc(status.label)}
+                    </span>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
 
-      <div class="teacher-remarks-box">
-        <div class="remark-content">
-          ${studentAvg !== null && parseFloat(studentAvg) >= 14 ? `
-            <strong>🌟 Félicitations pour le travail fourni et l'assiduité :</strong> L'élève montre d'excellentes capacités d'analyse et une rigueur mathématique remarquable. Il est encouragé à aborder les exercices de synthèse de niveau concours (ENSA, ENSAM, Médecine) et à perfectionner la rapidité des calculs.
-          ` : studentAvg !== null && parseFloat(studentAvg) >= 10 ? `
-            <strong>👍 Bon investissement avec une marge de progression :</strong> Le travail est sérieux et les notions fondamentales sont comprises. Il convient d'approfondir la rédaction formelle des démonstrations et d'éviter les fautes d'inattention dans les calculs algébriques.
-          ` : `
-            <strong>⚠️ Plan de remédiation et soutien impératif :</strong> Des lacunes subsistent sur les prérequis fondamentaux (techniques de factorisation, étude des signes et limites). Un travail régulier sur les fiches de remédiation et la participation active aux séances de soutien sont vivement recommandés pour réussir l'examen.
-          `}
+        <!-- 3. REMARQUES -->
+        <div class="section-title-box">
+          <span class="sec-num">3</span>
+          <span class="sec-text">Observations de l'Enseignant &amp; Plan de Progression (توجيهات وملاحظات الأستاذ)</span>
+        </div>
+
+        <div class="teacher-remarks-box">
+          <div class="remark-content">
+            ${studentAvgNum !== null && studentAvgNum >= 14 ? `
+              <strong>Excellent niveau &amp; régularité :</strong> L'élève fait preuve de solides capacités d'analyse et d'une rigueur appréciable dans la rédaction. Encouragé(e) à approfondir les exercices de synthèse et d'approfondissement pour viser l'excellence.
+            ` : studentAvgNum !== null && studentAvgNum >= 10 ? `
+              <strong>Travail satisfaisant avec potentiel de progression :</strong> Les notions essentielles sont acquises. Il convient de consolider la rapidité d'exécution, la maîtrise des techniques de calcul et la précision des justifications écrites.
+            ` : `
+              <strong>Plan de soutien et remédiation recommandé :</strong> Des difficultés persistent sur les bases méthodologiques et le calcul algébrique. Un entraînement régulier sur les exercices types et un suivi attentif des séances de soutien permettront de combler ces lacunes.
+            `}
+          </div>
         </div>
       </div>
 
       <!-- VISAS ET SIGNATURES -->
-      <div class="signatures-grid">
+      <footer class="signatures-grid">
         <div class="sig-box">
-          <div class="sig-title">Signature de l'Élève & Tuteur</div>
+          <div class="sig-title">Signature de l'Élève &amp; Tuteur</div>
           <div class="sig-space">توقيع ولي الأمر</div>
         </div>
         <div class="sig-box">
-          <div class="sig-title">Visa de l'Enseignant</div>
-          <div class="sig-prof-name">${esc(teacherName)}</div>
+          <div class="sig-title">Visa de l'Enseignant (${esc(profile.subject)})</div>
+          <div class="sig-prof-name">${esc(profile.teacher)}</div>
         </div>
         <div class="sig-box">
           <div class="sig-title">Cachet de l'Établissement</div>
           <div class="sig-space">خاتم الإدارة التربوية</div>
         </div>
-      </div>
+      </footer>
     </div>
   `;
 }
@@ -276,341 +341,488 @@ export function generateSingleStudentHTML(student, classObj = {}, options = {}) 
  */
 export function buildStudentProgressDocumentHTML(students = [], classObj = {}, options = {}) {
   const isBulk = students.length > 1;
+  const profile = getInstitutionProfile(options);
   const docTitle = buildPdfDocumentTitle({
     level: classObj?.name || classObj?.level || '',
     docType: isBulk ? 'Bilans Individuels' : 'Bilan Élève',
-    title: isBulk ? `Promotion ${new Date().getFullYear()}` : (students[0]?.name || 'Élève'),
+    title: isBulk ? profile.academicYear.replace('/', '-') : (students[0]?.name || 'Élève'),
     fallbackTitle: isBulk ? 'Bilans Individuels' : 'Bilan Élève',
   });
 
   const pagesHTML = students
-    .map(st => generateSingleStudentHTML(st, classObj, options))
+    .map((st) => generateSingleStudentHTML(st, classObj, options))
     .join('\n');
 
-  return `
-    <!DOCTYPE html>
-    <html lang="fr" dir="ltr">
-    <head>
-      <meta charset="utf-8" />
-      <title>${esc(docTitle)}</title>
-      <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Kufi+Arabic:wght@400;600;700;800;900&display=swap');
+  return `<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(docTitle)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 8mm 9mm;
+    }
 
-        @page {
-          size: A4 portrait;
-          margin: 0.6cm 0.7cm;
-        }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
 
-        * {
-          box-sizing: border-box;
-        }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #0f172a;
+      background: #e2e8f0;
+      font-size: 10.5px;
+      line-height: 1.38;
+      -webkit-font-smoothing: antialiased;
+    }
 
-        body {
-          margin: 0;
-          padding: 0;
-          font-family: 'Inter', 'Noto Kufi Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
-          color: #0f172a;
-          background: #ffffff;
-          font-size: 11px;
-          line-height: 1.35;
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-        }
+    #spToolbar {
+      position: sticky;
+      top: 0;
+      z-index: 9999;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 9px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    }
 
-        .student-page {
-          page-break-after: always;
-          height: 100%;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          padding-bottom: 5px;
-        }
+    .sp-print-btn {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 16px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
+    }
 
-        .student-page:last-child {
-          page-break-after: avoid;
-        }
+    .student-page {
+      width: 210mm;
+      min-height: 280mm;
+      max-width: calc(100% - 24px);
+      margin: 14px auto;
+      background: #ffffff;
+      padding: 8mm 9mm;
+      border-radius: 6px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+    }
 
-        /* HEADER OFFICIEL */
-        .header-official {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          border-bottom: 2px solid #0284c7;
-          padding-bottom: 8px;
-          margin-bottom: 12px;
-        }
+    .student-page:last-child {
+      page-break-after: avoid;
+    }
 
-        .header-side {
-          font-size: 9.5px;
-          color: #334155;
-          line-height: 1.3;
-        }
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      #spToolbar {
+        display: none !important;
+      }
+      .student-page {
+        width: 100% !important;
+        min-height: 277mm;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+    }
 
-        .header-side.left {
-          text-align: right;
-          direction: rtl;
-          font-family: 'Noto Kufi Arabic', sans-serif;
-          font-weight: 600;
-          width: 32%;
-        }
+    /* HEADER OFFICIEL */
+    .header-official {
+      border: 1.5px solid #004475;
+      border-top: 3.5px solid #004475;
+      border-radius: 7px;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+      padding: 8px 12px;
+      display: grid;
+      grid-template-columns: 1.15fr 1.35fr 1.1fr;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
 
-        .header-side.right {
-          text-align: right;
-          width: 32%;
-        }
+    .header-side {
+      font-size: 9px;
+      color: #334155;
+      line-height: 1.42;
+    }
 
-        .header-center {
-          text-align: center;
-          width: 36%;
-        }
+    .header-side.left {
+      text-align: right;
+      direction: rtl;
+      font-family: 'Cairo', sans-serif;
+      font-weight: 600;
+      border-right: 1px solid #bae6fd;
+      padding-right: 10px;
+    }
 
-        .brand-title {
-          font-size: 16px;
-          font-weight: 900;
-          color: #0284c7;
-          letter-spacing: -0.03em;
-        }
+    .header-royaume {
+      color: #004475;
+      font-weight: 800;
+      font-size: 10px;
+    }
 
-        .doc-badge {
-          display: inline-block;
-          background: #0284c7;
-          color: #ffffff;
-          font-size: 9px;
-          font-weight: 800;
-          padding: 2px 8px;
-          border-radius: 4px;
-          margin: 3px 0;
-          letter-spacing: 0.05em;
-        }
+    .header-min {
+      color: #1e293b;
+      font-weight: 700;
+    }
 
-        .doc-title-ar {
-          font-family: 'Noto Kufi Arabic', sans-serif;
-          font-size: 11px;
-          font-weight: 800;
-          color: #0f172a;
-        }
+    .header-side.right {
+      text-align: right;
+      border-left: 1px solid #bae6fd;
+      padding-left: 10px;
+    }
 
-        .school-year {
-          font-size: 9px;
-          color: #64748b;
-          font-weight: 600;
-        }
+    .header-side.right strong {
+      color: #004475;
+    }
 
-        /* CARTE D'IDENTITÉ ÉLÈVE */
-        .student-id-card {
-          display: grid;
-          grid-template-columns: 1.5fr 1fr 1fr;
-          gap: 8px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 8px;
-          padding: 8px 12px;
-          margin-bottom: 10px;
-        }
+    .header-lycee {
+      font-weight: 800;
+      color: #004475;
+      font-size: 9.5px;
+      margin-bottom: 1px;
+    }
 
-        .id-item {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
+    .header-center {
+      text-align: center;
+    }
 
-        .id-item.highlight {
-          grid-column: span 2;
-          flex-direction: row;
-          align-items: center;
-          gap: 8px;
-          background: #ffffff;
-          padding: 4px 8px;
-          border-radius: 6px;
-          border: 1px dashed #cbd5e1;
-        }
+    .doc-badge {
+      display: inline-block;
+      background: #004475;
+      color: #ffffff;
+      font-size: 8.5px;
+      font-weight: 800;
+      padding: 2.5px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
+      margin-bottom: 2px;
+    }
 
-        .id-label {
-          font-size: 8.5px;
-          font-weight: 800;
-          color: #64748b;
-          letter-spacing: 0.03em;
-        }
+    .doc-title-ar {
+      font-family: 'Cairo', sans-serif;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #004475;
+    }
 
-        .id-val {
-          font-size: 11px;
-          font-weight: 700;
-          color: #0f172a;
-        }
+    .school-year {
+      font-size: 8.5px;
+      color: #0369a1;
+      font-weight: 700;
+    }
 
-        .id-val.name {
-          font-size: 13px;
-          color: #0284c7;
-          font-weight: 800;
-        }
+    /* STUDENT HERO BANNER */
+    .student-hero {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
 
-        .id-val.massar {
-          font-family: monospace;
-          letter-spacing: 0.05em;
-        }
+    .hero-identity {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 3.5px solid #0284c7;
+      border-radius: 6px;
+      padding: 8px 11px;
+    }
 
-        .id-val.avg {
-          font-size: 14px;
-          font-weight: 900;
-        }
+    .id-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+    }
 
-        .appreciation-tag {
-          font-size: 9px;
-          font-weight: 800;
-          padding: 2px 8px;
-          border-radius: 12px;
-          margin-left: auto;
-        }
+    .id-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
 
-        /* SECTION TITLES */
-        .section-title-box {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          background: #f1f5f9;
-          border-left: 3px solid #0284c7;
-          padding: 4px 8px;
-          border-radius: 0 4px 4px 0;
-          margin-top: 6px;
-          margin-bottom: 6px;
-        }
+    .id-item.span-2 {
+      grid-column: span 2;
+    }
 
-        .sec-num {
-          background: #0284c7;
-          color: white;
-          width: 16px;
-          height: 16px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 9px;
-          font-weight: 800;
-        }
+    .id-label {
+      font-size: 7.5px;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
 
-        .sec-text {
-          font-size: 10px;
-          font-weight: 800;
-          color: #0f172a;
-        }
+    .id-val {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #0f172a;
+    }
 
-        /* TABLES */
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          margin-bottom: 8px;
-        }
+    .id-val.name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #004475;
+    }
 
-        th {
-          background: #f8fafc;
-          border: 1px solid #cbd5e1;
-          color: #334155;
-          font-size: 9.5px;
-          font-weight: 800;
-          padding: 5px 6px;
-          text-align: left;
-        }
+    .id-val.massar {
+      font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      font-weight: 700;
+      color: #0369a1;
+    }
 
-        td {
-          border: 1px solid #e2e8f0;
-          padding: 4px 6px;
-          font-size: 10px;
-          color: #1e293b;
-        }
+    .hero-score {
+      border: 1.5px solid;
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
 
-        .text-center {
-          text-align: center !important;
-        }
+    .score-cap {
+      font-size: 7.8px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin-bottom: 2px;
+    }
 
-        .note-cell {
-          font-size: 11px;
-        }
+    .score-num {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
 
-        .status-pill {
-          font-size: 8.5px;
-          font-weight: 700;
-          padding: 2px 6px;
-          border-radius: 8px;
-          display: inline-block;
-        }
+    .score-den {
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.75;
+    }
 
-        .comp-badge {
-          font-size: 9.5px;
-          font-weight: 700;
-        }
+    .score-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
 
-        /* TEACHER REMARKS */
-        .teacher-remarks-box {
-          background: #ffffff;
-          border: 1px solid #cbd5e1;
-          border-radius: 6px;
-          padding: 8px 10px;
-          margin-bottom: 10px;
-        }
+    .score-pill {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 1.5px 8px;
+      border-radius: 999px;
+    }
 
-        .remark-content {
-          font-size: 10px;
-          line-height: 1.45;
-          color: #334155;
-        }
+    .rank-pill {
+      font-size: 8.5px;
+      color: #334155;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 1.5px 8px;
+    }
 
-        /* SIGNATURES */
-        .signatures-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr 1fr;
-          gap: 10px;
-          margin-top: 5px;
-        }
+    /* SECTION TITLES */
+    .section-title-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-left: 3.5px solid #004475;
+      padding: 4.5px 9px;
+      border-radius: 4px;
+      margin: 8px 0 6px 0;
+    }
 
-        .sig-box {
-          border: 1px dashed #cbd5e1;
-          border-radius: 6px;
-          padding: 6px 8px;
-          text-align: center;
-          height: 65px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-        }
+    .sec-num {
+      background: #004475;
+      color: #ffffff;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
 
-        .sig-title {
-          font-size: 8.5px;
-          font-weight: 800;
-          color: #64748b;
-          border-bottom: 1px solid #f1f5f9;
-          padding-bottom: 2px;
-        }
+    .sec-text {
+      font-size: 10px;
+      font-weight: 700;
+      color: #004475;
+    }
 
-        .sig-prof-name {
-          font-size: 9.5px;
-          font-weight: 800;
-          color: #0f172a;
-        }
+    /* TABLES */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      border: 1.2px solid #cbd5e1;
+    }
 
-        .sig-space {
-          font-size: 8px;
-          color: #94a3b8;
-        }
+    th {
+      background: #004475;
+      color: #ffffff;
+      border: 1px solid #0369a1;
+      font-size: 8.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 5px 7px;
+      text-align: left;
+    }
 
-        @media print {
-          body {
-            margin: 0;
-          }
-          .no-print {
-            display: none !important;
-          }
-        }
-      </style>
-    </head>
-    <body>
-      ${pagesHTML}
-    </body>
-    </html>
-  `;
+    td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 7px;
+      font-size: 9.8px;
+      color: #0f172a;
+      vertical-align: middle;
+    }
+
+    tbody tr:nth-child(even) td {
+      background: #f8fbff;
+    }
+
+    .text-center {
+      text-align: center !important;
+    }
+
+    .grade-bar-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .note-strong {
+      font-size: 10.5px;
+      font-weight: 800;
+      min-width: 34px;
+    }
+
+    .mini-track {
+      width: 54px;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mini-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .status-pill, .comp-pill {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      display: inline-block;
+      white-space: nowrap;
+    }
+
+    /* TEACHER REMARKS */
+    .teacher-remarks-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-left: 3.5px solid #d97706;
+      border-radius: 5px;
+      padding: 8px 11px;
+      margin-bottom: 10px;
+    }
+
+    .remark-content {
+      font-size: 9.8px;
+      line-height: 1.48;
+      color: #1e293b;
+    }
+
+    /* SIGNATURES */
+    .signatures-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .sig-box {
+      border: 1px solid #cbd5e1;
+      border-top: 2px solid #004475;
+      border-radius: 5px;
+      padding: 7px 9px;
+      height: 62px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: center;
+      background: #f8fafc;
+    }
+
+    .sig-title {
+      font-size: 8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #475569;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 2px;
+    }
+
+    .sig-prof-name {
+      font-size: 10px;
+      font-weight: 700;
+      color: #004475;
+    }
+
+    .sig-space {
+      font-family: 'Cairo', sans-serif;
+      font-size: 8px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div id="spToolbar">
+    <strong style="font-size: 12.5px;">Aperçu des Bilans Individuels — ${esc(classObj?.name || 'Classe')} (${students.length} ${students.length > 1 ? 'élèves' : 'élève'})</strong>
+    <button type="button" class="sp-print-btn" onclick="window.print()">🖨️ Imprimer / Enregistrer PDF</button>
+  </div>
+
+  ${pagesHTML}
+</body>
+</html>`;
 }
 
 /**
- * Triggers the browser print dialog for student progress PDF
+ * Triggers the preview & print window for student progress PDF
  */
 export function openStudentProgressPrintWindow(students = [], classObj = {}, options = {}) {
   const studentList = Array.isArray(students) ? students : [students];
@@ -622,7 +834,6 @@ export function openStudentProgressPrintWindow(students = [], classObj = {}, opt
   const html = buildStudentProgressDocumentHTML(studentList, classObj, options);
   openHtmlPrintWindow(html, {
     fallbackAlert: "Veuillez autoriser les fenêtres pop-up dans votre navigateur pour imprimer le bilan.",
-    autoPrint: true,
-    autoPrintDelayMs: 600,
+    autoPrint: false,
   });
 }
