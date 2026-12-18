@@ -447,6 +447,8 @@ export function openSelfLearningPrintWindow({
   solutionToggleLabels = ['Avec Corrigé', 'Sans Corrigé'],
   hasToggleableHints = false,
   initialShowHints = true,
+  hasPageBreakToggle = false,
+  initialPageBreaks = true,
 }) {
   const profile = getInstitutionProfile();
   const safeEsc = (s) =>
@@ -471,6 +473,7 @@ export function openSelfLearningPrintWindow({
   const bodyInitClasses = [
     hasToggleableSolutions && !initialShowSolutions ? 'hide-solutions' : '',
     hasToggleableHints && !initialShowHints ? 'hide-hints' : '',
+    hasPageBreakToggle && initialPageBreaks ? 'dossier-breaks' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -894,6 +897,119 @@ export function openSelfLearningPrintWindow({
     }
     .sl-coach-user .sl-coach-role { color: #475569; }
 
+    /* Compiled Module Dossier (Sommaire / Index & Chapter Sections) */
+    .sl-dossier-toc {
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 12px 15px;
+      background: #f8fafc;
+      margin-bottom: 18px;
+      break-inside: avoid;
+    }
+    .sl-dossier-toc-title {
+      font-family: 'Inter', sans-serif;
+      font-size: 11pt;
+      font-weight: 800;
+      color: #0f294a;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px;
+      padding-bottom: 6px;
+      border-bottom: 1.5px solid #cbd5e1;
+    }
+    .sl-dossier-stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-family: 'Inter', sans-serif;
+      font-size: 8pt;
+      font-weight: 700;
+    }
+    .sl-dossier-stat-pill {
+      padding: 2px 9px;
+      border-radius: 99px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #0f294a;
+    }
+    .sl-dossier-toc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .sl-dossier-toc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      text-decoration: none;
+      color: #0f172a;
+      font-family: 'Inter', sans-serif;
+      font-size: 8.6pt;
+    }
+    .sl-dossier-toc-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .sl-dossier-num {
+      font-weight: 800;
+      color: #ffffff;
+      background: #0f294a;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 7.8pt;
+      flex-shrink: 0;
+    }
+    .sl-dossier-type-tag {
+      font-weight: 800;
+      font-size: 7.4pt;
+      padding: 1px 7px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+    .sl-dossier-section {
+      margin-top: 16px;
+    }
+    body.dossier-breaks .sl-dossier-section {
+      break-before: page;
+      page-break-before: always;
+    }
+    .sl-dossier-doc-banner {
+      border: 1px solid #cbd5e1;
+      border-left: 5px solid #0f294a;
+      border-radius: 6px;
+      background: #f1f5f9;
+      padding: 8px 13px;
+      margin-bottom: 12px;
+      break-after: avoid;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sl-dossier-doc-kicker {
+      font-family: 'Inter', sans-serif;
+      font-size: 7.6pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .sl-dossier-doc-title {
+      margin: 2px 0 0;
+      font-family: 'Inter', sans-serif;
+      font-size: 12pt;
+      font-weight: 800;
+      color: #0f294a;
+    }
+
     /* KaTeX 0.19.1 Strict Box-Sizing & Display Alignment */
     .katex, .katex *, .katex *::before, .katex *::after {
       box-sizing: content-box !important;
@@ -934,6 +1050,11 @@ export function openSelfLearningPrintWindow({
       <div class="sl-bar-group">
         <button type="button" id="slBtnHintOn" class="sl-bar-btn ${initialShowHints ? 'active' : ''}" onclick="setSlHints(true)">Indices ✓</button>
         <button type="button" id="slBtnHintOff" class="sl-bar-btn ${!initialShowHints ? 'active' : ''}" onclick="setSlHints(false)">Sans indices</button>
+      </div>` : ''}
+      ${hasPageBreakToggle ? `
+      <div class="sl-bar-group">
+        <button type="button" id="slBtnBreakOn" class="sl-bar-btn ${initialPageBreaks ? 'active' : ''}" onclick="setSlBreaks(true)">1 doc/page</button>
+        <button type="button" id="slBtnBreakOff" class="sl-bar-btn ${!initialPageBreaks ? 'active' : ''}" onclick="setSlBreaks(false)">Continu</button>
       </div>` : ''}
       <div class="sl-bar-group">
         <button type="button" class="sl-bar-btn" onclick="stepSlFont(-0.4)">A-</button>
@@ -989,6 +1110,13 @@ export function openSelfLearningPrintWindow({
       var h2 = document.getElementById('slBtnHintOff');
       if (h1) h1.classList.toggle('active', on);
       if (h2) h2.classList.toggle('active', !on);
+    }
+    function setSlBreaks(on) {
+      document.body.classList.toggle('dossier-breaks', on);
+      var p1 = document.getElementById('slBtnBreakOn');
+      var p2 = document.getElementById('slBtnBreakOff');
+      if (p1) p1.classList.toggle('active', on);
+      if (p2) p2.classList.toggle('active', !on);
     }
     function stepSlFont(delta) {
       _slFontPt = Math.max(8, Math.min(13, Math.round((_slFontPt + delta) * 10) / 10));

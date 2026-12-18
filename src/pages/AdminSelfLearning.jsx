@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
     BookOpen, PenTool, Target, MessageSquare, Sparkles, Search, Star,
     Trash2, Eye, FileDown, X, Award, CheckCircle2, Clock, Circle,
-    ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark
+    ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark, Printer
 } from 'lucide-react';
 import AdminSLSummaryGenerator from './AdminSLSummaryGenerator';
 import AdminSLExercisesGenerator, { extractExercises } from './AdminSLExercisesGenerator';
@@ -274,6 +274,127 @@ export default function AdminSelfLearning() {
             initialShowSolutions: true,
             hasToggleableHints: hasHints,
             initialShowHints: true,
+        });
+    };
+
+    const getModuleNotes = useCallback((mod, cycleKey) => {
+        const modLower = (mod?.name || '').trim().toLowerCase();
+        const topicOrder = new Map((mod?.topics || []).map((t, idx) => [t.trim().toLowerCase(), idx]));
+        const typeOrder = { summary: 0, exercises: 1, quiz: 2, coach: 3 };
+
+        return notes
+            .filter((n) => {
+                if ((n.module || '').trim().toLowerCase() !== modLower) return false;
+                return !n.cycle || n.cycle === cycleKey;
+            })
+            .sort((a, b) => {
+                const ta = topicOrder.has((a.topic || '').trim().toLowerCase())
+                    ? topicOrder.get((a.topic || '').trim().toLowerCase())
+                    : 9999;
+                const tb = topicOrder.has((b.topic || '').trim().toLowerCase())
+                    ? topicOrder.get((b.topic || '').trim().toLowerCase())
+                    : 9999;
+                if (ta !== tb) return ta - tb;
+                const pa = typeOrder[a.type] ?? 9;
+                const pb = typeOrder[b.type] ?? 9;
+                if (pa !== pb) return pa - pb;
+                return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+            });
+    }, [notes]);
+
+    const handlePrintModuleDossier = (mod, moduleNotes) => {
+        if (!moduleNotes || moduleNotes.length === 0) {
+            window.alert(`Aucun fichier sauvegardé pour « ${mod.name} ». Générez d'abord un Résumé, un TD, un Quiz ou une session Coach sur un thème de ce module.`);
+            return;
+        }
+
+        const safeEsc = (s) =>
+            String(s ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+
+        const counts = { summary: 0, exercises: 0, quiz: 0, coach: 0 };
+        moduleNotes.forEach((n) => {
+            if (counts[n.type] !== undefined) counts[n.type] += 1;
+        });
+
+        const statPills = [
+            `<span class="sl-dossier-stat-pill">${moduleNotes.length} Document(s) indexé(s)</span>`,
+            counts.summary ? `<span class="sl-dossier-stat-pill">${counts.summary} Résumé(s)</span>` : '',
+            counts.exercises ? `<span class="sl-dossier-stat-pill">${counts.exercises} Série(s) TD</span>` : '',
+            counts.quiz ? `<span class="sl-dossier-stat-pill">${counts.quiz} Quiz QCM</span>` : '',
+            counts.coach ? `<span class="sl-dossier-stat-pill">${counts.coach} Session(s) Coach</span>` : '',
+        ]
+            .filter(Boolean)
+            .join('');
+
+        const tocRowsHtml = moduleNotes
+            .map((note, idx) => {
+                const meta = TYPE_META[note.type] || TYPE_META.summary;
+                const num = String(idx + 1).padStart(2, '0');
+                const dateStr = note.created_at ? new Date(note.created_at).toLocaleDateString('fr-FR') : '';
+                return `<a class="sl-dossier-toc-row" href="#sl-doc-${idx + 1}">
+                    <div class="sl-dossier-toc-left">
+                        <span class="sl-dossier-num">${num}</span>
+                        <span class="sl-dossier-type-tag" style="background:${meta.color}18;color:${meta.color};border:1px solid ${meta.color}40;">${safeEsc(meta.label)}</span>
+                        <span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safeEsc(note.title || note.topic)}</span>
+                    </div>
+                    <span style="font-size:7.6pt;color:#64748b;flex-shrink:0;">${safeEsc(dateStr)}</span>
+                </a>`;
+            })
+            .join('');
+
+        const tocCardHtml = `<section class="sl-dossier-toc">
+            <h2 class="sl-dossier-toc-title">Sommaire &amp; Index du Module — ${safeEsc(mod.name)}</h2>
+            <div class="sl-dossier-stats">${statPills}</div>
+            <div class="sl-dossier-toc-list">${tocRowsHtml}</div>
+        </section>`;
+
+        let anySols = false;
+        let anyHints = false;
+        const sectionsHtml = moduleNotes
+            .map((note, idx) => {
+                const meta = TYPE_META[note.type] || TYPE_META.summary;
+                const num = String(idx + 1).padStart(2, '0');
+                const dateStr = note.created_at ? new Date(note.created_at).toLocaleDateString('fr-FR') : '';
+                const { bodyHtml, hasSols, hasHints } = buildSavedNotePrintBody(note);
+                if (hasSols) anySols = true;
+                if (hasHints) anyHints = true;
+                return `<article id="sl-doc-${idx + 1}" class="sl-dossier-section">
+                    <div class="sl-dossier-doc-banner" style="border-left-color:${meta.color};">
+                        <div>
+                            <div class="sl-dossier-doc-kicker" style="color:${meta.color};">
+                                Document ${num} · ${safeEsc(meta.docLabel)}
+                            </div>
+                            <h2 class="sl-dossier-doc-title" style="background:none;border:none;padding:0;margin:2px 0 0;">
+                                ${safeEsc(note.title || note.topic)}
+                            </h2>
+                        </div>
+                        <span style="font-family:'Inter',sans-serif;font-size:8pt;color:#475569;font-weight:600;">
+                            ${safeEsc(note.topic || '')}${dateStr ? ` · ${safeEsc(dateStr)}` : ''}
+                        </span>
+                    </div>
+                    ${bodyHtml}
+                </article>`;
+            })
+            .join('');
+
+        openSelfLearningPrintWindow({
+            docTypeLabel: 'DOSSIER COMPLET DU MODULE',
+            title: mod.name,
+            moduleName: mod.name,
+            cycleLabel: SL_CURRICULA[roadmapCycle]?.label || roadmapCycle,
+            subtitle: `${moduleNotes.length} fichier(s) compilé(s) et indexé(s)`,
+            bodyHtml: `${tocCardHtml}${sectionsHtml}`,
+            accentColor: '#1e3a8a',
+            hasToggleableSolutions: anySols,
+            initialShowSolutions: true,
+            hasToggleableHints: anyHints,
+            initialShowHints: true,
+            hasPageBreakToggle: true,
+            initialPageBreaks: true,
         });
     };
 
@@ -556,6 +677,7 @@ export default function AdminSelfLearning() {
                         const modMastered = mod.topics.filter(
                             (t) => mastery[makeTopicKey(roadmapCycle, mod.name, t)]?.status === 'mastered'
                         ).length;
+                        const moduleNotes = getModuleNotes(mod, roadmapCycle);
 
                         return (
                             <div
@@ -565,11 +687,19 @@ export default function AdminSelfLearning() {
                                     background: 'var(--bg-glass)', overflow: 'hidden',
                                 }}
                             >
-                                <button
+                                <div
+                                    role="button"
+                                    tabIndex={0}
                                     onClick={() => setExpandedModuleIds((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setExpandedModuleIds((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }));
+                                        }
+                                    }}
                                     style={{
-                                        width: '100%', padding: '14px 16px', background: 'transparent', border: 'none',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        width: '100%', padding: '14px 16px', background: 'transparent',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px',
                                         cursor: 'pointer', color: 'var(--text-main)', textAlign: 'left',
                                     }}
                                 >
@@ -580,15 +710,46 @@ export default function AdminSelfLearning() {
                                             ({mod.topics.length} thèmes)
                                         </span>
                                     </div>
-                                    <span style={{
-                                        padding: '4px 10px', borderRadius: '99px', fontSize: '12px', fontWeight: 700,
-                                        background: modMastered === mod.topics.length ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
-                                        color: modMastered === mod.topics.length ? '#10B981' : 'var(--text-muted)',
-                                        border: '1px solid var(--border)',
-                                    }}>
-                                        {modMastered} / {mod.topics.length} maîtrisés
-                                    </span>
-                                </button>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handlePrintModuleDossier(mod, moduleNotes);
+                                            }}
+                                            title={
+                                                moduleNotes.length > 0
+                                                    ? `Compiler et imprimer les ${moduleNotes.length} fichier(s) de ce module en un PDF indexé`
+                                                    : 'Générez d’abord des fiches/exercices/QCM dans ce module pour imprimer le dossier complet'
+                                            }
+                                            style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                padding: '5px 12px', borderRadius: '99px', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
+                                                background: moduleNotes.length > 0 ? '#0F172A' : 'var(--bg-card)',
+                                                color: moduleNotes.length > 0 ? '#FFFFFF' : 'var(--text-muted)',
+                                                border: moduleNotes.length > 0 ? '1px solid #0F172A' : '1px solid var(--border)',
+                                            }}
+                                        >
+                                            <Printer size={13} />
+                                            Imprimer le dossier
+                                            <span style={{
+                                                padding: '0 6px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
+                                                background: moduleNotes.length > 0 ? 'rgba(255,255,255,0.18)' : 'var(--bg-glass)',
+                                                color: moduleNotes.length > 0 ? '#FFFFFF' : 'var(--text-muted)',
+                                            }}>
+                                                {moduleNotes.length}
+                                            </span>
+                                        </button>
+                                        <span style={{
+                                            padding: '4px 10px', borderRadius: '99px', fontSize: '12px', fontWeight: 700,
+                                            background: modMastered === mod.topics.length ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                                            color: modMastered === mod.topics.length ? '#10B981' : 'var(--text-muted)',
+                                            border: '1px solid var(--border)',
+                                        }}>
+                                            {modMastered} / {mod.topics.length} maîtrisés
+                                        </span>
+                                    </div>
+                                </div>
 
                                 {isExpanded && (
                                     <div style={{ borderTop: '1px solid var(--border)', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
