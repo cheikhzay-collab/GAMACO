@@ -1,471 +1,752 @@
-// src/pages/AdminSelfLearning.jsx
-// Hub — Formation continue du professeur : Résumés & Séries d'exercices
-// Licence Mathématiques Appliquées — Maroc | 100 % Français
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  BrainCircuit, BookOpenText, PenLine,
-  Sparkles, Clock, Trash2, BookOpen, Layers,
-  Printer, Copy, CheckCircle2
+    BookOpen, PenTool, Target, MessageSquare, Sparkles, Search, Star,
+    Trash2, Eye, FileDown, X, Award, CheckCircle2, Clock, Circle,
+    ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark
 } from 'lucide-react';
 import AdminSLSummaryGenerator from './AdminSLSummaryGenerator';
 import AdminSLExercisesGenerator from './AdminSLExercisesGenerator';
-import { getSelfLearningNotes, deleteSelfLearningNote } from '../services/selfLearningService';
+import AdminSLQuizMode from './AdminSLQuizMode';
+import AdminSLCoachMode from './AdminSLCoachMode';
+import {
+    SL_CURRICULA,
+    makeTopicKey,
+    openSelfLearningPrintWindow,
+} from '../utils/selfLearningData';
+import {
+    getSelfLearningNotes,
+    deleteSelfLearningNote,
+    updateSelfLearningNote,
+    getSelfLearningMastery,
+    updateTopicMastery,
+} from '../services/selfLearningService';
 import { renderToHtmlString } from '../utils/mathRenderer';
 
-// ─── Carte note sauvegardée ───────────────────────────────────────────────────
-function NoteCard({ note, onDelete, onView }) {
-  const meta = note.type === 'summary'
-    ? { label: 'Résumé',    icon: BookOpenText, color: '#8B5CF6' }
-    : { label: 'Exercices', icon: PenLine,      color: '#10B981' };
-  const Icon = meta.icon;
+const TYPE_META = {
+    summary: { label: 'Résumé', color: '#8B5CF6', docLabel: 'RÉSUMÉ DE COURS', icon: BookOpen },
+    exercises: { label: 'TD & Exercices', color: '#10B981', docLabel: 'SÉRIE D’EXERCICES', icon: PenTool },
+    quiz: { label: 'Quiz QCM', color: '#6366F1', docLabel: 'QCM AUTO-ÉVALUATION', icon: Target },
+    coach: { label: 'Coach IA', color: '#F59E0B', docLabel: 'STUDIO PREUVES & COACH', icon: MessageSquare },
+};
 
-  return (
-    <div
-      className="card animate-fade-in"
-      style={{
-        padding: '1.1rem 1.25rem',
-        display: 'flex', flexDirection: 'column', gap: '0.6rem',
-        borderLeft: `3px solid ${meta.color}`,
-        cursor: 'pointer', transition: 'box-shadow 0.2s',
-      }}
-      onClick={() => onView(note)}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Icon size={15} style={{ color: meta.color }} />
-          <span style={{
-            fontSize: '0.72rem', fontWeight: 700, color: meta.color,
-            background: `${meta.color}18`, padding: '2px 8px', borderRadius: '20px'
-          }}>
-            {meta.label}
-          </span>
-          <span style={{
-            fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)',
-            background: 'var(--surface-2, #27272A)', padding: '2px 8px', borderRadius: '20px'
-          }}>
-            {note.cycle}
-          </span>
-        </div>
-        <button
-          onClick={e => { e.stopPropagation(); onDelete(note.id); }}
-          style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            color: 'var(--text-muted)', padding: '2px', borderRadius: '4px', transition: 'color 0.2s',
-          }}
-          title="Supprimer"
-          onMouseEnter={e => e.currentTarget.style.color = '#EF4444'}
-          onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
+const MASTERY_CYCLE = {
+    not_started: { next: 'in_progress', label: 'À étudier', color: 'var(--text-muted)', bg: 'var(--bg-glass)', icon: Circle },
+    in_progress: { next: 'mastered', label: 'En cours', color: '#D97706', bg: 'rgba(245, 158, 11, 0.14)', icon: Clock },
+    mastered: { next: 'not_started', label: 'Maîtrisé ✓', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)', icon: CheckCircle2 },
+};
+
+const VALID_MODES = ['summary', 'exercises', 'quiz', 'coach'];
+
+function NoteViewModal({ note, onClose, onToggleFavorite }) {
+    const htmlContent = useMemo(() => renderToHtmlString(note?.content || ''), [note?.content]);
+    if (!note) return null;
+    const meta = TYPE_META[note.type] || TYPE_META.summary;
+
+    const handleExportPdf = () => {
+        openSelfLearningPrintWindow({
+            docTypeLabel: meta.docLabel,
+            title: note.title || note.topic || 'Document Auto-Formation',
+            moduleName: note.module || '',
+            cycleLabel: SL_CURRICULA[note.cycle]?.label || note.cycle || '',
+            subtitle: note.topic || '',
+            bodyHtml: htmlContent,
+            accentColor: meta.color,
+        });
+    };
+
+    return (
+        <div
+            onClick={onClose}
+            style={{
+                position: 'fixed', inset: 0, zIndex: 1200,
+                background: 'rgba(15, 23, 42, 0.62)', backdropFilter: 'blur(6px)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px',
+            }}
         >
-          <Trash2 size={14} />
-        </button>
-      </div>
-
-      <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)', lineHeight: 1.4 }}>
-        {note.topic}
-      </div>
-      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-        {note.module}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-        <Clock size={11} />
-        {new Date(note.created_at).toLocaleDateString('fr-MA', { year: 'numeric', month: 'short', day: 'numeric' })}
-      </div>
-    </div>
-  );
-}
-
-// ─── Modal de prévisualisation ────────────────────────────────────────────────
-function NoteViewModal({ note, onClose }) {
-  const [copied, setCopied] = useState(false);
-  if (!note) return null;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(note.content || '').then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
-  const handlePrint = () => {
-    const bodyHtml = renderToHtmlString(note.content || '');
-    const win = window.open('', '_blank');
-    win.document.write(`<!DOCTYPE html><html lang="fr">
-<head>
-  <meta charset="UTF-8">
-  <title>${note.topic} — ${note.module}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-  <style>
-    body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 800px; margin: 2rem auto; line-height: 1.9; color: #111; }
-    h1 { font-size: 1.35rem; border-bottom: 2px solid #7C3AED; padding-bottom: .5rem; margin-bottom: .5rem; }
-    h2 { font-size: 1.08rem; color: #059669; border-left: 3px solid #059669; padding-left: .6rem; margin-top: 1.5rem; }
-    h3 { font-size: .97rem; color: #7C3AED; margin-top: 1rem; }
-    .subtitle { color: #666; font-size: .82rem; margin-bottom: 1.5rem; }
-    ul { padding-left: 1.4rem; }
-    li { margin: .22rem 0; }
-    @media print { body { margin: 0; } }
-  </style>
-</head>
-<body>
-  <h1>${note.type === 'summary' ? '📖' : '📝'} ${note.topic}</h1>
-  <p class="subtitle">${note.module} — ${note.cycle} — Licence Mathématiques Appliquées, Maroc</p>
-  ${bodyHtml}
-</body></html>`);
-    win.document.close();
-    setTimeout(() => win.print(), 800);
-  };
-
-  return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.25rem',
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          background: 'var(--surface-1, #18181B)', borderRadius: '16px',
-          maxWidth: '860px', width: '100%', maxHeight: '90vh',
-          overflow: 'hidden', display: 'flex', flexDirection: 'column',
-          boxShadow: '0 25px 80px rgba(0,0,0,0.6)', border: '1px solid rgba(255, 255, 255, 0.1)',
-        }}
-        onClick={e => e.stopPropagation()}
-      >
-        <div style={{
-          padding: '1.1rem 1.5rem', borderBottom: '1px solid var(--border)',
-          background: 'var(--surface-2, #27272A)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem',
-          flexWrap: 'wrap'
-        }}>
-          <div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>{note.topic}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-              {note.module} — {note.cycle}
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <button
-              onClick={handleCopy}
-              className="btn btn-ghost"
-              style={{
-                padding: '6px 14px',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                display: 'flex',
-                gap: '0.4rem',
-                alignItems: 'center',
-                color: 'var(--text-main)',
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
-              }}
-            >
-              {copied ? <CheckCircle2 size={14} style={{ color: '#10B981' }} /> : <Copy size={14} style={{ color: 'var(--violet)' }} />}
-              <span style={{ color: 'var(--text-main)' }}>{copied ? 'Copié' : 'Copier'}</span>
-            </button>
-            <button
-              onClick={handlePrint}
-              className="btn btn-ghost"
-              style={{
-                padding: '6px 14px',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                display: 'flex',
-                gap: '0.4rem',
-                alignItems: 'center',
-                color: 'var(--text-main)',
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
-              }}
-            >
-              <Printer size={14} style={{ color: '#059669' }} />
-              <span style={{ color: 'var(--text-main)' }}>PDF</span>
-            </button>
-            <button
-              onClick={onClose}
-              style={{
-                background: 'rgba(120, 120, 128, 0.15)', border: 'none', cursor: 'pointer',
-                width: '32px', height: '32px', borderRadius: '8px', fontSize: '1rem',
-                color: 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'background 0.2s',
-              }}
-              onMouseEnter={e => e.currentTarget.style.background = 'rgba(120, 120, 128, 0.25)'}
-              onMouseLeave={e => e.currentTarget.style.background = 'rgba(120, 120, 128, 0.15)'}
-            >✕</button>
-          </div>
-        </div>
-        <div style={{ padding: '1.75rem', overflow: 'auto', flex: 1, background: 'var(--surface-1, #18181B)' }}>
-          <div
-            className="math-content lesson-body"
-            style={{ fontSize: '0.92rem', lineHeight: 1.85, color: 'var(--text-main)' }}
-            dangerouslySetInnerHTML={{ __html: renderToHtmlString(note.content || '') }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Cartes de sélection du mode ──────────────────────────────────────────────
-const MODE_CARDS = [
-  {
-    id: 'summary',
-    icon: BookOpenText,
-    gradient: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)',
-    shadowColor: 'rgba(124, 58, 237, 0.3)',
-    title: 'Résumé de Cours',
-    subtitle: 'Résumé Universitaire — Mathématiques Appliquées',
-    desc: 'Générez un résumé structuré (définitions, théorèmes, exemples, formules) pour n\'importe quel sujet de la Licence MA au Maroc.',
-    tags: ['Définitions', 'Théorèmes', 'Exemples', 'Export PDF'],
-    cta: 'Générer un résumé',
-  },
-  {
-    id: 'exercises',
-    icon: PenLine,
-    gradient: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-    shadowColor: 'rgba(16, 185, 129, 0.3)',
-    title: 'Série d\'Exercices',
-    subtitle: 'Exercices Universitaires — Mathématiques Appliquées',
-    desc: 'Générez une série d\'exercices au niveau choisi, avec ou sans corrigé détaillé — idéal pour les TDs, les contrôles et l\'auto-formation.',
-    tags: ['Basique', 'Intermédiaire', 'Avancé', 'Avec corrigé'],
-    cta: 'Générer une série',
-  },
-];
-
-// ─── Composant principal ──────────────────────────────────────────────────────
-export default function AdminSelfLearning() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [mode,         setMode]         = useState(null);
-  const [notes,        setNotes]        = useState([]);
-  const [loadingNotes, setLoadingNotes] = useState(false);
-  const [filterType,   setFilterType]   = useState('all');
-  const [viewNote,     setViewNote]     = useState(null);
-
-  // Sync mode avec URL param
-  useEffect(() => {
-    const m = searchParams.get('mode');
-    if (m === 'summary' || m === 'exercises') setMode(m);
-    else setMode(null);
-  }, [searchParams]);
-
-  // Charger notes sauvegardées (hub uniquement)
-  useEffect(() => {
-    if (mode !== null) return;
-    let mounted = true;
-    setLoadingNotes(true);
-    getSelfLearningNotes()
-      .then(data => { if (mounted) setNotes(data); })
-      .catch(() => {})
-      .finally(() => { if (mounted) setLoadingNotes(false); });
-    return () => { mounted = false; };
-  }, [mode]);
-
-  const handleSelect = (m) => { setMode(m); setSearchParams({ mode: m }); };
-  const handleBack   = () => {
-    setMode(null); setSearchParams({});
-    getSelfLearningNotes().then(setNotes).catch(() => {});
-  };
-  const handleDelete = async (id) => {
-    await deleteSelfLearningNote(id);
-    setNotes(prev => prev.filter(n => n.id !== id));
-  };
-
-  if (mode === 'summary')   return <AdminSLSummaryGenerator onBack={handleBack} />;
-  if (mode === 'exercises') return <AdminSLExercisesGenerator onBack={handleBack} />;
-
-  const filteredNotes = filterType === 'all' ? notes : notes.filter(n => n.type === filterType);
-
-  return (
-    <div className="animate-fade-in" style={{ padding: '2rem 1.5rem', maxWidth: '1060px', margin: '0 auto' }}>
-
-      {/* ── En-tête ── */}
-      <header style={{ marginBottom: '3rem', textAlign: 'center' }}>
-        <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: '0.6rem',
-          marginBottom: '1.25rem', padding: '0.5rem 1.25rem', borderRadius: '30px',
-          background: 'rgba(124, 58, 237, 0.08)', border: '1px solid rgba(124, 58, 237, 0.2)'
-        }}>
-          <BrainCircuit size={17} style={{ color: 'var(--violet)' }} />
-          <span style={{
-            color: 'var(--violet)', fontSize: '0.82rem', fontWeight: 800,
-            letterSpacing: '0.05em', textTransform: 'uppercase'
-          }}>
-            Formation Continue — Licence Mathématiques Appliquées, Maroc
-          </span>
-        </div>
-
-        <h1 style={{
-          fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', fontWeight: 900,
-          color: 'var(--text-main)', margin: '0 0 0.8rem 0', lineHeight: 1.2
-        }}>
-          Auto-Formation du Professeur
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '1rem', maxWidth: '560px', margin: '0 auto', lineHeight: 1.75 }}>
-          Générez des résumés de cours et des séries d'exercices adaptés au programme officiel de la
-          Licence <strong>Mathématiques Appliquées</strong> au Maroc, propulsé par l'IA Gemini.
-        </p>
-      </header>
-
-      {/* ── Cartes de sélection ── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-        gap: '1.5rem',
-        marginBottom: '3.5rem',
-      }}>
-        {MODE_CARDS.map(card => {
-          const Icon = card.icon;
-          return (
-            <button
-              key={card.id}
-              onClick={() => handleSelect(card.id)}
-              style={{
-                background: 'var(--surface-1)', border: '1px solid var(--border)',
-                borderRadius: '20px', padding: '2rem',
-                cursor: 'pointer', textAlign: 'left', transition: 'all 0.25s',
-                position: 'relative', overflow: 'hidden',
-              }}
-              onMouseEnter={e => {
-                e.currentTarget.style.transform = 'translateY(-4px)';
-                e.currentTarget.style.boxShadow = `0 16px 48px ${card.shadowColor}`;
-                e.currentTarget.style.borderColor = 'transparent';
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = 'none';
-                e.currentTarget.style.borderColor = 'var(--border)';
-              }}
-            >
-              {/* Lueur de fond */}
-              <div style={{
-                position: 'absolute', top: '-30px', right: '-30px',
-                width: '130px', height: '130px', borderRadius: '50%',
-                background: card.gradient, opacity: 0.07, filter: 'blur(30px)',
-                pointerEvents: 'none'
-              }} />
-
-              {/* Icône */}
-              <div style={{
-                width: '56px', height: '56px', borderRadius: '16px',
-                background: card.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                marginBottom: '1.25rem', boxShadow: `0 8px 24px ${card.shadowColor}`,
-              }}>
-                <Icon size={26} color="white" />
-              </div>
-
-              {/* Titre */}
-              <div style={{ marginBottom: '0.75rem' }}>
-                <div style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--text-main)', marginBottom: '3px' }}>
-                  {card.title}
-                </div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                  {card.subtitle}
-                </div>
-              </div>
-
-              {/* Description */}
-              <p style={{ fontSize: '0.87rem', color: 'var(--text-sub)', lineHeight: 1.65, margin: '0 0 1.25rem 0' }}>
-                {card.desc}
-              </p>
-
-              {/* Tags */}
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
-                {card.tags.map(tag => (
-                  <span key={tag} style={{
-                    fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px',
-                    borderRadius: '20px', background: 'var(--surface-2)',
-                    color: 'var(--text-muted)', border: '1px solid var(--border)'
-                  }}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              {/* CTA */}
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
-                fontSize: '0.85rem', fontWeight: 800,
-                background: card.gradient, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-              }}>
-                <Sparkles size={14} style={{ color: card.id === 'summary' ? '#A855F7' : '#10B981' }} />
-                {card.cta}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── Bibliothèque de notes ── */}
-      <section>
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          marginBottom: '1.25rem', gap: '1rem', flexWrap: 'wrap'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <BookOpen size={18} style={{ color: 'var(--violet)' }} />
-            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
-              Bibliothèque sauvegardée
-            </h2>
-            <span style={{
-              fontSize: '0.72rem', fontWeight: 700,
-              background: 'var(--surface-2)', color: 'var(--text-muted)',
-              padding: '2px 9px', borderRadius: '20px', border: '1px solid var(--border)'
-            }}>
-              {filteredNotes.length}
-            </span>
-          </div>
-
-          {/* Filtres */}
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            {[
-              { id: 'all',       label: 'Tout'       },
-              { id: 'summary',   label: 'Résumés'    },
-              { id: 'exercises', label: 'Exercices'  },
-            ].map(f => (
-              <button
-                key={f.id}
-                onClick={() => setFilterType(f.id)}
+            <div
+                onClick={(e) => e.stopPropagation()}
                 style={{
-                  padding: '5px 14px', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 700,
-                  cursor: 'pointer', border: '1px solid var(--border)', transition: 'all 0.18s',
-                  background: filterType === f.id ? 'var(--violet)' : 'var(--surface-2)',
-                  color: filterType === f.id ? '#fff' : 'var(--text-muted)',
+                    width: '100%', maxWidth: '920px', maxHeight: '88vh',
+                    background: 'var(--bg-card)', color: 'var(--text-main)',
+                    border: '1px solid var(--border)', borderRadius: '20px',
+                    display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                    boxShadow: '0 24px 60px rgba(0,0,0,0.28)',
                 }}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            >
+                {/* Header */}
+                <div style={{
+                    padding: '18px 24px', borderBottom: '1px solid var(--border)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap',
+                    background: 'var(--bg-glass)',
+                }}>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                            <span style={{
+                                padding: '3px 10px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
+                                background: `${meta.color}1F`, color: meta.color,
+                            }}>
+                                {meta.label}
+                            </span>
+                            {note.cycle && (
+                                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                                    {note.cycle} • {note.module}
+                                </span>
+                            )}
+                        </div>
+                        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
+                            {note.title || note.topic}
+                        </h3>
+                    </div>
 
-        {loadingNotes ? (
-          <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Chargement…
-          </div>
-        ) : filteredNotes.length === 0 ? (
-          <div style={{
-            textAlign: 'center', padding: '3rem 2rem',
-            border: '2px dashed var(--border)', borderRadius: '16px', color: 'var(--text-muted)'
-          }}>
-            <Layers size={32} style={{ marginBottom: '0.75rem', opacity: 0.35 }} />
-            <div style={{ fontSize: '0.92rem', fontWeight: 600 }}>Aucune note sauvegardée</div>
-            <div style={{ fontSize: '0.8rem', marginTop: '0.35rem', opacity: 0.7 }}>
-              Générez un résumé ou une série d'exercices — ils apparaîtront ici automatiquement.
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                            onClick={() => onToggleFavorite(note)}
+                            title={note.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                padding: '8px 11px', borderRadius: '10px', cursor: 'pointer',
+                                background: note.isFavorite ? 'rgba(245, 158, 11, 0.14)' : 'var(--bg-card)',
+                                border: note.isFavorite ? '1px solid #F59E0B' : '1px solid var(--border)',
+                                color: note.isFavorite ? '#F59E0B' : 'var(--text-muted)', fontSize: '12.5px', fontWeight: 700,
+                            }}
+                        >
+                            <Star size={15} fill={note.isFavorite ? '#F59E0B' : 'none'} />
+                            {note.isFavorite ? 'Favori' : 'Favoris'}
+                        </button>
+                        <button
+                            onClick={handleExportPdf}
+                            style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                padding: '8px 14px', borderRadius: '10px', border: 'none', cursor: 'pointer',
+                                background: '#0F172A', color: '#FFFFFF', fontSize: '12.5px', fontWeight: 700,
+                            }}
+                        >
+                            <FileDown size={15} /> PDF Pro
+                        </button>
+                        <button
+                            onClick={onClose}
+                            style={{
+                                width: '36px', height: '36px', borderRadius: '10px', cursor: 'pointer',
+                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-muted)',
+                            }}
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                </div>
+
+                {/* Body */}
+                <div
+                    className="sl-markdown-body"
+                    style={{ padding: '24px', overflowY: 'auto', fontSize: '14.5px', lineHeight: 1.7 }}
+                    dangerouslySetInnerHTML={{ __html: htmlContent }}
+                />
             </div>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-            {filteredNotes.map(note => (
-              <NoteCard key={note.id} note={note} onDelete={handleDelete} onView={setViewNote} />
-            ))}
-          </div>
-        )}
-      </section>
+        </div>
+    );
+}
 
-      {/* ── Modal de prévisualisation ── */}
-      {viewNote && <NoteViewModal note={viewNote} onClose={() => setViewNote(null)} />}
-    </div>
-  );
+export default function AdminSelfLearning() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const urlMode = searchParams.get('mode');
+    const [activeMode, setActiveMode] = useState(VALID_MODES.includes(urlMode) ? urlMode : null);
+    const [activeContext, setActiveContext] = useState(null);
+
+    const [notes, setNotes] = useState([]);
+    const [mastery, setMastery] = useState({});
+    const [loadingData, setLoadingData] = useState(true);
+
+    // Library filters
+    const [filterType, setFilterType] = useState('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedNote, setSelectedNote] = useState(null);
+
+    // Curriculum Roadmap explorer
+    const [roadmapCycle, setRoadmapCycle] = useState('S1');
+    const [expandedModuleIds, setExpandedModuleIds] = useState(() => {
+        const firstId = SL_CURRICULA.S1?.modules?.[0]?.id;
+        return firstId ? { [firstId]: true } : {};
+    });
+
+    const loadHubData = useCallback(async () => {
+        setLoadingData(true);
+        try {
+            const [fetchedNotes, fetchedMastery] = await Promise.all([
+                getSelfLearningNotes(),
+                getSelfLearningMastery(),
+            ]);
+            setNotes(Array.isArray(fetchedNotes) ? fetchedNotes : []);
+            setMastery(fetchedMastery && typeof fetchedMastery === 'object' ? fetchedMastery : {});
+        } finally {
+            setLoadingData(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadHubData();
+    }, [loadHubData]);
+
+    useEffect(() => {
+        const m = searchParams.get('mode');
+        setActiveMode(VALID_MODES.includes(m) ? m : null);
+    }, [searchParams]);
+
+    const openMode = (mode, context = null) => {
+        setActiveContext(context);
+        setActiveMode(mode);
+        setSearchParams({ mode });
+    };
+
+    const handleBack = () => {
+        setActiveMode(null);
+        setActiveContext(null);
+        setSearchParams({});
+        loadHubData();
+    };
+
+    // Computed KPIs
+    const totalCurriculumTopics = useMemo(() => {
+        return Object.values(SL_CURRICULA).reduce(
+            (sum, cur) => sum + cur.modules.reduce((mSum, m) => mSum + (m.topics?.length || 0), 0),
+            0
+        );
+    }, []);
+
+    const masteryEntries = useMemo(() => Object.values(mastery || {}), [mastery]);
+    const masteredCount = useMemo(
+        () => masteryEntries.filter((entry) => entry?.status === 'mastered').length,
+        [masteryEntries]
+    );
+    const masteryPct = totalCurriculumTopics > 0
+        ? Math.round((masteredCount / totalCurriculumTopics) * 100)
+        : 0;
+
+    const avgQuizScore = useMemo(() => {
+        const scores = masteryEntries
+            .map((e) => e?.quizScore)
+            .filter((s) => typeof s === 'number' && !Number.isNaN(s));
+        if (scores.length === 0) return null;
+        return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    }, [masteryEntries]);
+
+    const favoritesCount = useMemo(
+        () => notes.filter((n) => n.isFavorite).length,
+        [notes]
+    );
+
+    const handleCycleMastery = async (cycleKey, moduleName, topic) => {
+        const topicKey = makeTopicKey(cycleKey, moduleName, topic);
+        const currentStatus = mastery[topicKey]?.status || 'not_started';
+        const nextStatus = MASTERY_CYCLE[currentStatus]?.next || 'in_progress';
+        const updatedMap = await updateTopicMastery(topicKey, { status: nextStatus });
+        setMastery({ ...updatedMap });
+    };
+
+    const handleToggleFavorite = async (note) => {
+        const nextFav = !note.isFavorite;
+        setNotes((prev) => prev.map((n) => (n.id === note.id ? { ...n, isFavorite: nextFav } : n)));
+        if (selectedNote?.id === note.id) {
+            setSelectedNote((prev) => (prev ? { ...prev, isFavorite: nextFav } : null));
+        }
+        await updateSelfLearningNote(note.id, { isFavorite: nextFav });
+    };
+
+    const handleDeleteNote = async (noteId) => {
+        if (!window.confirm('Supprimer définitivement cette ressource sauvegardée ?')) return;
+        const ok = await deleteSelfLearningNote(noteId);
+        if (ok) {
+            setNotes((prev) => prev.filter((n) => n.id !== noteId));
+            if (selectedNote?.id === noteId) setSelectedNote(null);
+        }
+    };
+
+    const filteredNotes = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return notes.filter((n) => {
+            if (filterType === 'favorites' && !n.isFavorite) return false;
+            if (filterType !== 'all' && filterType !== 'favorites' && n.type !== filterType) return false;
+            if (!q) return true;
+            return (
+                (n.title || '').toLowerCase().includes(q) ||
+                (n.module || '').toLowerCase().includes(q) ||
+                (n.topic || '').toLowerCase().includes(q) ||
+                (n.content || '').toLowerCase().includes(q)
+            );
+        });
+    }, [notes, filterType, searchQuery]);
+
+    // Render sub-modes
+    if (activeMode === 'summary') {
+        return <AdminSLSummaryGenerator onBack={handleBack} initialContext={activeContext} />;
+    }
+    if (activeMode === 'exercises') {
+        return <AdminSLExercisesGenerator onBack={handleBack} initialContext={activeContext} />;
+    }
+    if (activeMode === 'quiz') {
+        return <AdminSLQuizMode onBack={handleBack} initialContext={activeContext} />;
+    }
+    if (activeMode === 'coach') {
+        return <AdminSLCoachMode onBack={handleBack} initialContext={activeContext} />;
+    }
+
+    const roadmapCurriculum = SL_CURRICULA[roadmapCycle] || SL_CURRICULA.S1;
+
+    return (
+        <div style={{ padding: '24px', maxWidth: '1220px', margin: '0 auto', color: 'var(--text-main)' }}>
+            {/* Hero Header */}
+            <div style={{
+                background: 'var(--bg-card)', border: '1px solid var(--border)',
+                borderRadius: '22px', padding: '28px', marginBottom: '24px',
+                boxShadow: '0 8px 30px rgba(0,0,0,0.04)',
+            }}>
+                <div style={{ textAlign: 'center', maxWidth: '760px', margin: '0 auto 24px' }}>
+                    <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '7px',
+                        padding: '6px 14px', borderRadius: '99px',
+                        background: 'rgba(99, 102, 241, 0.12)', color: '#6366F1',
+                        fontSize: '12px', fontWeight: 800, letterSpacing: '0.04em', marginBottom: '12px',
+                    }}>
+                        <Sparkles size={14} /> FORMATION CONTINUE — LICENCE MA, CRMEF, AGRÉGATION & BIOF
+                    </span>
+                    <h1 style={{ margin: '0 0 10px', fontSize: '30px', fontWeight: 900, letterSpacing: '-0.02em' }}>
+                        Auto-Formation du Professeur
+                    </h1>
+                    <p style={{ margin: 0, fontSize: '15px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                        Un studio complet d’apprentissage actif : fiches de cours rigoureuses, séries TD avec indices progressifs,
+                        quiz QCM auto-corrigés, coach IA de démonstrations et feuille de route interactive.
+                    </p>
+                </div>
+
+                {/* KPI Stats Strip */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+                    <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Ressources sauvées</div>
+                        <div style={{ fontSize: '22px', fontWeight: 900, color: '#6366F1' }}>{notes.length}</div>
+                    </div>
+                    <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Chapitres maîtrisés</div>
+                        <div style={{ fontSize: '22px', fontWeight: 900, color: '#10B981' }}>
+                            {masteredCount} <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-muted)' }}>/ {totalCurriculumTopics} ({masteryPct}%)</span>
+                        </div>
+                    </div>
+                    <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Score moyen QCM</div>
+                        <div style={{ fontSize: '22px', fontWeight: 900, color: '#F59E0B' }}>
+                            {avgQuizScore !== null ? `${avgQuizScore}%` : '—'}
+                        </div>
+                    </div>
+                    <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>Favoris épinglés</div>
+                        <div style={{ fontSize: '22px', fontWeight: 900, color: '#EC4899' }}>{favoritesCount}</div>
+                    </div>
+                </div>
+            </div>
+
+            {/* 4 Active Learning Modes */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(255px, 1fr))', gap: '16px', marginBottom: '28px' }}>
+                {[
+                    {
+                        id: 'summary',
+                        title: 'Résumé de Cours Pro',
+                        desc: 'Définitions, théorèmes exacts, pièges classiques, exemples et passerelle didactique.',
+                        tags: ['Théorèmes', 'Pièges', 'PDF Pro'],
+                        cta: 'Créer une fiche',
+                        color: '#8B5CF6',
+                        icon: BookOpen,
+                    },
+                    {
+                        id: 'exercises',
+                        title: 'Série TD & Indices',
+                        desc: 'Exercices gradués avec indices progressifs révélables et corrigés détaillés.',
+                        tags: ['Indices', 'Corrigé', 'PDF Pro'],
+                        cta: 'Générer une série',
+                        color: '#10B981',
+                        icon: PenTool,
+                    },
+                    {
+                        id: 'quiz',
+                        title: 'Quiz QCM Auto-Test',
+                        desc: 'Évaluation interactive chronométrée avec explications et validation de maîtrise.',
+                        tags: ['QCM', 'Score auto', 'Maîtrise'],
+                        cta: 'Lancer un QCM',
+                        color: '#6366F1',
+                        icon: Target,
+                    },
+                    {
+                        id: 'coach',
+                        title: 'Coach & Preuves IA',
+                        desc: 'Studio interactif pour démontrer un théorème, trouver des contre-exemples ou adapter au BIOF.',
+                        tags: ['Preuves', 'Contre-exemples', 'Multi-tours'],
+                        cta: 'Ouvrir le studio',
+                        color: '#F59E0B',
+                        icon: MessageSquare,
+                    },
+                ].map((card) => {
+                    const Icon = card.icon;
+                    return (
+                        <div
+                            key={card.id}
+                            onClick={() => openMode(card.id)}
+                            style={{
+                                background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                borderRadius: '18px', padding: '20px', cursor: 'pointer',
+                                display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+                                transition: 'transform 0.18s ease, box-shadow 0.18s ease',
+                                boxShadow: '0 4px 16px rgba(0,0,0,0.04)',
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-3px)'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
+                        >
+                            <div>
+                                <div style={{
+                                    width: '44px', height: '44px', borderRadius: '12px',
+                                    background: `${card.color}1C`, color: card.color,
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '14px',
+                                }}>
+                                    <Icon size={22} />
+                                </div>
+                                <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: 800 }}>{card.title}</h3>
+                                <p style={{ margin: '0 0 14px', fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                                    {card.desc}
+                                </p>
+                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
+                                    {card.tags.map((t) => (
+                                        <span
+                                            key={t}
+                                            style={{
+                                                padding: '3px 9px', borderRadius: '7px', fontSize: '11.5px', fontWeight: 700,
+                                                background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-muted)',
+                                            }}
+                                        >
+                                            {t}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', fontWeight: 800, color: card.color }}>
+                                <Sparkles size={15} /> {card.cta} <ArrowRight size={14} />
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Interactive Curriculum Roadmap */}
+            <div style={{
+                background: 'var(--bg-card)', border: '1px solid var(--border)',
+                borderRadius: '20px', padding: '22px', marginBottom: '28px',
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Layers size={20} color="#6366F1" />
+                        <div>
+                            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
+                                Feuille de route du Programme Officiel
+                            </h2>
+                            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                                Suivez votre progression par chapitre et lancez directement un Résumé, un TD, un Quiz ou le Coach.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Cycle Tabs */}
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+                    {Object.entries(SL_CURRICULA).map(([key, cur]) => (
+                        <button
+                            key={key}
+                            onClick={() => {
+                                setRoadmapCycle(key);
+                                const firstId = cur.modules?.[0]?.id;
+                                if (firstId) setExpandedModuleIds((prev) => ({ ...prev, [firstId]: true }));
+                            }}
+                            style={{
+                                padding: '7px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 700, cursor: 'pointer',
+                                border: roadmapCycle === key ? '1px solid #6366F1' : '1px solid var(--border)',
+                                background: roadmapCycle === key ? '#6366F1' : 'var(--bg-glass)',
+                                color: roadmapCycle === key ? '#FFFFFF' : 'var(--text-main)',
+                            }}
+                        >
+                            {cur.shortLabel || key}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Modules Accordion */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {roadmapCurriculum.modules.map((mod) => {
+                        const isExpanded = !!expandedModuleIds[mod.id];
+                        const modMastered = mod.topics.filter(
+                            (t) => mastery[makeTopicKey(roadmapCycle, mod.name, t)]?.status === 'mastered'
+                        ).length;
+
+                        return (
+                            <div
+                                key={mod.id}
+                                style={{
+                                    borderRadius: '14px', border: '1px solid var(--border)',
+                                    background: 'var(--bg-glass)', overflow: 'hidden',
+                                }}
+                            >
+                                <button
+                                    onClick={() => setExpandedModuleIds((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+                                    style={{
+                                        width: '100%', padding: '14px 16px', background: 'transparent', border: 'none',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                        cursor: 'pointer', color: 'var(--text-main)', textAlign: 'left',
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        {isExpanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                                        <span style={{ fontSize: '15px', fontWeight: 800 }}>{mod.name}</span>
+                                        <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                            ({mod.topics.length} thèmes)
+                                        </span>
+                                    </div>
+                                    <span style={{
+                                        padding: '4px 10px', borderRadius: '99px', fontSize: '12px', fontWeight: 700,
+                                        background: modMastered === mod.topics.length ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                                        color: modMastered === mod.topics.length ? '#10B981' : 'var(--text-muted)',
+                                        border: '1px solid var(--border)',
+                                    }}>
+                                        {modMastered} / {mod.topics.length} maîtrisés
+                                    </span>
+                                </button>
+
+                                {isExpanded && (
+                                    <div style={{ borderTop: '1px solid var(--border)', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                        {mod.topics.map((topicName) => {
+                                            const key = makeTopicKey(roadmapCycle, mod.name, topicName);
+                                            const entry = mastery[key] || {};
+                                            const statusKey = entry.status || 'not_started';
+                                            const statusMeta = MASTERY_CYCLE[statusKey] || MASTERY_CYCLE.not_started;
+                                            const StatusIcon = statusMeta.icon;
+                                            const ctx = { cycle: roadmapCycle, moduleId: mod.id, topic: topicName };
+
+                                            return (
+                                                <div
+                                                    key={topicName}
+                                                    style={{
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                        flexWrap: 'wrap', gap: '10px',
+                                                        padding: '10px 12px', borderRadius: '11px',
+                                                        background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 260px' }}>
+                                                        <button
+                                                            onClick={() => handleCycleMastery(roadmapCycle, mod.name, topicName)}
+                                                            title="Cliquer pour changer l’état de maîtrise"
+                                                            style={{
+                                                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                padding: '4px 10px', borderRadius: '99px', border: '1px solid var(--border)',
+                                                                background: statusMeta.bg, color: statusMeta.color,
+                                                                fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+                                                            }}
+                                                        >
+                                                            <StatusIcon size={13} /> {statusMeta.label}
+                                                        </button>
+                                                        <span style={{ fontSize: '13.5px', fontWeight: 600 }}>{topicName}</span>
+                                                        {typeof entry.quizScore === 'number' && (
+                                                            <span style={{
+                                                                padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 800,
+                                                                background: 'rgba(99, 102, 241, 0.12)', color: '#6366F1',
+                                                            }}>
+                                                                QCM {entry.quizScore}%
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                                        <button
+                                                            onClick={() => openMode('summary', ctx)}
+                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#8B5CF6', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                                                        >
+                                                            Résumé
+                                                        </button>
+                                                        <button
+                                                            onClick={() => openMode('exercises', ctx)}
+                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#10B981', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                                                        >
+                                                            TD
+                                                        </button>
+                                                        <button
+                                                            onClick={() => openMode('quiz', ctx)}
+                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#6366F1', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                                                        >
+                                                            Quiz
+                                                        </button>
+                                                        <button
+                                                            onClick={() => openMode('coach', ctx)}
+                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#D97706', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                                                        >
+                                                            Coach
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Saved Library Section */}
+            <div style={{
+                background: 'var(--bg-card)', border: '1px solid var(--border)',
+                borderRadius: '20px', padding: '22px',
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '18px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Bookmark size={20} color="#6366F1" />
+                        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
+                            Bibliothèque sauvegardée ({filteredNotes.length})
+                        </h2>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <div style={{ position: 'relative' }}>
+                            <Search size={15} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Rechercher un titre, module..."
+                                style={{
+                                    padding: '8px 12px 8px 34px', borderRadius: '10px', width: '230px',
+                                    background: 'var(--bg-glass)', border: '1px solid var(--border)',
+                                    color: 'var(--text-main)', fontSize: '13px',
+                                }}
+                            />
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            {[
+                                { id: 'all', label: 'Tout' },
+                                { id: 'summary', label: 'Résumés' },
+                                { id: 'exercises', label: 'TD / Exos' },
+                                { id: 'quiz', label: 'QCM' },
+                                { id: 'coach', label: 'Coach' },
+                                { id: 'favorites', label: '★ Favoris' },
+                            ].map((pill) => (
+                                <button
+                                    key={pill.id}
+                                    onClick={() => setFilterType(pill.id)}
+                                    style={{
+                                        padding: '7px 12px', borderRadius: '9px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer',
+                                        border: filterType === pill.id ? '1px solid #6366F1' : '1px solid var(--border)',
+                                        background: filterType === pill.id ? '#6366F1' : 'var(--bg-glass)',
+                                        color: filterType === pill.id ? '#FFFFFF' : 'var(--text-muted)',
+                                    }}
+                                >
+                                    {pill.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {loadingData ? (
+                    <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '14px' }}>
+                        Chargement de votre bibliothèque...
+                    </div>
+                ) : filteredNotes.length === 0 ? (
+                    <div style={{
+                        padding: '44px 20px', textAlign: 'center',
+                        border: '1.5px dashed var(--border)', borderRadius: '14px', color: 'var(--text-muted)',
+                    }}>
+                        <Award size={28} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+                        <div style={{ fontWeight: 700, marginBottom: '4px' }}>Aucune ressource trouvée</div>
+                        <div style={{ fontSize: '13px' }}>
+                            Générez un résumé, une série TD, un quiz ou une session Coach puis cliquez sur « Sauvegarder ».
+                        </div>
+                    </div>
+                ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '14px' }}>
+                        {filteredNotes.map((note) => {
+                            const meta = TYPE_META[note.type] || TYPE_META.summary;
+                            return (
+                                <div
+                                    key={note.id}
+                                    style={{
+                                        padding: '16px', borderRadius: '14px',
+                                        background: 'var(--bg-glass)', border: '1px solid var(--border)',
+                                        display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px',
+                                    }}
+                                >
+                                    <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                            <span style={{
+                                                padding: '3px 9px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
+                                                background: `${meta.color}1F`, color: meta.color,
+                                            }}>
+                                                {meta.label}
+                                            </span>
+                                            <button
+                                                onClick={() => handleToggleFavorite(note)}
+                                                title={note.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: note.isFavorite ? '#F59E0B' : 'var(--text-muted)', padding: '2px' }}
+                                            >
+                                                <Star size={16} fill={note.isFavorite ? '#F59E0B' : 'none'} />
+                                            </button>
+                                        </div>
+
+                                        <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: 800, lineHeight: 1.35 }}>
+                                            {note.title || note.topic}
+                                        </h4>
+                                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                                            {note.cycle ? `${note.cycle} • ` : ''}{note.module || 'Auto-formation'}
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '10px', borderTop: '1px solid var(--border)' }}>
+                                        <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                                            {note.created_at ? new Date(note.created_at).toLocaleDateString('fr-FR') : ''}
+                                        </span>
+                                        <div style={{ display: 'flex', gap: '6px' }}>
+                                            <button
+                                                onClick={() => setSelectedNote(note)}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                    padding: '6px 11px', borderRadius: '8px', cursor: 'pointer',
+                                                    background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                    color: 'var(--text-main)', fontSize: '12px', fontWeight: 700,
+                                                }}
+                                            >
+                                                <Eye size={13} /> Ouvrir
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteNote(note.id)}
+                                                title="Supprimer"
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                    padding: '6px 9px', borderRadius: '8px', cursor: 'pointer',
+                                                    background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)',
+                                                    color: '#EF4444',
+                                                }}
+                                            >
+                                                <Trash2 size={13} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            {/* Preview Modal */}
+            <NoteViewModal
+                note={selectedNote}
+                onClose={() => setSelectedNote(null)}
+                onToggleFavorite={handleToggleFavorite}
+            />
+        </div>
+    );
 }

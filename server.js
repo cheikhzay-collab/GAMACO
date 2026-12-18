@@ -538,6 +538,20 @@ const initMySQL = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_self_learning (
+        id VARCHAR(64) PRIMARY KEY,
+        type VARCHAR(32) DEFAULT 'summary',
+        cycle VARCHAR(32) DEFAULT '',
+        module TEXT,
+        topic TEXT,
+        data LONGTEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_sl_type (type)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     // Run safe column migrations to upgrade existing tables without dropping data
     const safeAlters = [
       "ALTER TABLE tbl_lessons MODIFY COLUMN title TEXT",
@@ -563,6 +577,7 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_grades ADD INDEX idx_grades_updated (updated_at)",
       "ALTER TABLE tbl_devoir_prime ADD INDEX idx_dp_updated (updated_at)",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_text LONGTEXT",
+      "ALTER TABLE tbl_self_learning MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT"
     ];
     for (const alt of safeAlters) {
@@ -1768,6 +1783,7 @@ export const handleApiRequest = async (req, res, next) => {
       pathname === '/api/grades' || pathname.startsWith('/api/grades/') ||
       pathname === '/api/devoir-prime' || pathname.startsWith('/api/devoir-prime/') ||
       pathname === '/api/solutions' || pathname.startsWith('/api/solutions/') ||
+      pathname === '/api/self-learning' || pathname.startsWith('/api/self-learning/') ||
       pathname === '/api/assets' ||
       pathname === '/api/config'
     )
@@ -2707,6 +2723,83 @@ export const handleApiRequest = async (req, res, next) => {
       flushPendingWritesSync();
       invalidateApiCache();
       return sendJSON(res, 200, { success: true });
+    }
+  }
+
+  if (pathname === '/api/self-learning' || pathname.startsWith('/api/self-learning/')) {
+    if (!isAdminSession) {
+      return sendJSON(res, 401, { error: 'Authentification administrateur requise.' });
+    }
+    const rawId = pathname.startsWith('/api/self-learning/') ? pathname.replace('/api/self-learning/', '').trim() : null;
+    const singleId = rawId ? decodeURIComponent(rawId).trim() : null;
+
+    if (req.method === 'GET') {
+      if (isMySqlActive) {
+        try {
+          const [rows] = await dbPool.query('SELECT data FROM tbl_self_learning ORDER BY updated_at DESC');
+          const items = rows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
+          if (items.length > 0) return sendJSON(res, 200, items);
+        } catch (dbErr) {
+          console.warn('[Server] GET /api/self-learning MySQL error:', dbErr.message);
+        }
+      }
+      return sendJSON(res, 200, readDataFile('self_learning.json', []));
+    }
+
+    if (req.method === 'POST' || req.method === 'PUT') {
+      try {
+        const incoming = await getBody(req);
+        const targetId = incoming.id || singleId || ('sl_' + crypto.randomBytes(6).toString('hex'));
+        let existingItem = null;
+        if (isMySqlActive) {
+          try {
+            const [rows] = await dbPool.query('SELECT data FROM tbl_self_learning WHERE id = ?', [targetId]);
+            if (rows.length > 0) existingItem = safeJsonParse(rows[0].data, null);
+          } catch (_) { }
+        }
+        const fileList = readDataFile('self_learning.json', []);
+        const fileIdx = fileList.findIndex(x => x.id === targetId);
+        if (!existingItem && fileIdx > -1) existingItem = fileList[fileIdx];
+
+        const nowIso = new Date().toISOString();
+        const note = {
+          ...(existingItem || {}),
+          ...incoming,
+          id: targetId,
+          created_at: existingItem?.created_at || incoming.created_at || nowIso,
+          updated_at: nowIso,
+        };
+
+        if (isMySqlActive) {
+          await dbPool.query(
+            'INSERT INTO tbl_self_learning (id, type, cycle, module, topic, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE type = VALUES(type), cycle = VALUES(cycle), module = VALUES(module), topic = VALUES(topic), data = VALUES(data), updated_at = NOW()',
+            [note.id, note.type || 'summary', note.cycle || '', note.module || '', note.topic || '', JSON.stringify(note)]
+          );
+        }
+        if (fileIdx > -1) fileList[fileIdx] = note;
+        else fileList.unshift(note);
+        writeDataFile('self_learning.json', fileList);
+        flushPendingWritesSync();
+        return sendJSON(res, 200, { success: true, note });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+
+    if (req.method === 'DELETE') {
+      try {
+        const id = singleId || (parsedUrl.searchParams.get('id') ? decodeURIComponent(parsedUrl.searchParams.get('id')).trim() : '');
+        if (!id) return sendJSON(res, 400, { error: 'Missing id' });
+        if (isMySqlActive) {
+          await dbPool.query('DELETE FROM tbl_self_learning WHERE id = ?', [id]);
+        }
+        const nextList = readDataFile('self_learning.json', []).filter(x => x.id !== id);
+        writeDataFile('self_learning.json', nextList);
+        flushPendingWritesSync();
+        return sendJSON(res, 200, { success: true, id });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
     }
   }
 
