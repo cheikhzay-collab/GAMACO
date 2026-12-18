@@ -331,7 +331,7 @@ const renderMarkdownTableHtml = (lines) => {
   }
 
   return `
-    <div class="cs-table-wrapper">
+    <div class="cs-table-wrapper ${rows.length > 7 ? 'cs-table-long' : ''}">
       <table class="cs-mini-table">
         <thead>
           <tr>
@@ -461,7 +461,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     const rawTitle = (sec.title || '').replace(/^([•\-*]\s*)+/, '').replace(/\*\*/g, '').trim();
     const theme = getSectionTheme(rawTitle, sec.type);
     const titleHtml = rawTitle ? renderLatexToHtml(escapeHtml(rawTitle)) : '';
-    const pointsHtml = (sec.points != null && sec.points !== '')
+    const pointsHtml = (sec.points != null && sec.points !== '' && Number(sec.points) > 0)
       ? `<span class="cs-points-badge" style="margin-${isArabic ? 'right' : 'left'}: auto;">(${sec.points} ${isArabic ? 'ن' : 'pts'})</span>`
       : '';
 
@@ -501,7 +501,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
           } else if (tbl && tbl.headers && tbl.rows) {
             const headersHtml = tbl.headers.map(h => `<th>${renderLatexToHtml(escapeHtml(h))}</th>`).join('');
             const rowsHtml = tbl.rows.map(row => `<tr>${row.map(c => `<td>${renderLatexToHtml(escapeHtml(c))}</td>`).join('')}</tr>`).join('');
-            bodyHtml += `<div class="cs-table-wrapper"><table class="cs-mini-table"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+            bodyHtml += `<div class="cs-table-wrapper ${tbl.rows.length > 7 ? 'cs-table-long' : ''}"><table class="cs-mini-table"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
           }
           return;
         }
@@ -564,11 +564,13 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
               cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
             }
 
+            const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
+            const tallCls = hasTallMath ? ' cs-math-tall' : '';
             const formatted = renderLatexToHtml(escapeHtml(cleanLine));
             if (isBullet) {
-              return `<div class="cs-bullet-item"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`;
+              return `<div class="cs-bullet-item${tallCls}"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`;
             }
-            return `<div class="cs-text-line">${formatted}</div>`;
+            return `<div class="cs-text-line${tallCls}">${formatted}</div>`;
           }).filter(Boolean).join('');
 
           if (isHighlight) {
@@ -639,10 +641,12 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
           cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
         }
 
+        const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
+        const tallCls = hasTallMath ? ' cs-math-tall' : '';
         const formatted = renderLatexToHtml(escapeHtml(cleanLine));
         const lineHtml = isBullet
-          ? `<div class="cs-bullet-item"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`
-          : `<div class="cs-text-line">${formatted}</div>`;
+          ? `<div class="cs-bullet-item${tallCls}"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`
+          : `<div class="cs-text-line${tallCls}">${formatted}</div>`;
 
         if (inHighlight) {
           highlightLines.push(lineHtml);
@@ -971,7 +975,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       column-rule: ${activeCols === 1 ? 'none' : '1.5px solid #005086'};
       border: 1.5px solid #005086;
       border-radius: 4px;
-      padding: 6px 8px;
+      padding: 8px 10px 10px 10px;
       background: #ffffff;
       column-fill: balance;
       box-decoration-break: clone;
@@ -984,7 +988,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       }
     }
     .cs-columns-container .cs-section {
-      margin-bottom: 7px;
+      margin-bottom: 8px;
       break-inside: auto;
     }
     .cs-columns-container .cs-badge-header {
@@ -997,25 +1001,26 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       background-color: #fffbeb !important;
       border: 1px solid #fde68a;
       border-left: 3px solid #f59e0b;
-      padding: 4px 6px;
+      padding: 5px 7px;
       margin: 4px 0;
       border-radius: 3px;
       font-family: inherit;
       font-size: 0.86rem;
       font-weight: 500;
       color: #0f172a;
-      line-height: 1.45;
+      line-height: 1.55;
       overflow-wrap: anywhere;
     }
     .cs-columns-container .cs-bullet-item {
       display: flex;
       align-items: flex-start;
       gap: 4px;
-      margin-bottom: 2.5px;
+      margin-bottom: 4.5px;
+      padding: 1px 0;
       break-inside: avoid;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.42;
+      line-height: 1.62;
       font-weight: 500;
       color: #0f172a;
       overflow-wrap: anywhere;
@@ -1026,27 +1031,30 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       flex-shrink: 0;
     }
     .cs-columns-container .cs-text-line {
-      margin-bottom: 2.5px;
+      margin-bottom: 4.5px;
+      padding: 1px 0;
       break-inside: avoid;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.42;
+      line-height: 1.62;
       font-weight: 500;
       color: #0f172a;
       overflow-wrap: anywhere;
     }
+    .cs-columns-container .cs-text-line.cs-math-tall,
+    .cs-columns-container .cs-bullet-item.cs-math-tall {
+      line-height: 1.94;
+      margin-bottom: 6px;
+      padding: 2px 0;
+    }
     .cs-columns-container .cs-text-p {
       break-inside: auto;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
       font-family: inherit;
       font-size: 0.86rem;
-      line-height: 1.45;
+      line-height: 1.55;
       font-weight: 500;
       color: #0f172a;
-    }
-    .cs-table-wrapper {
-      margin: 4px 0;
-      break-inside: avoid;
     }
     /* ── Accent Sub-Badge for Key Rules / Definitions ── */
     .cs-accent-box {
@@ -1107,11 +1115,14 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       font-weight: 700;
     }
     .cs-table-wrapper {
-      margin: 4px 0;
+      margin: 5px 0;
       width: 100%;
       max-width: 100%;
       overflow: visible;
       break-inside: avoid;
+    }
+    .cs-table-wrapper.cs-table-long {
+      break-inside: auto;
     }
     .cs-mini-table {
       width: 100%;
@@ -1122,6 +1133,15 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       border-radius: 3px;
       margin: 2px 0;
       table-layout: auto;
+    }
+    .cs-mini-table thead {
+      display: table-header-group;
+      break-inside: avoid;
+      break-after: avoid;
+    }
+    .cs-mini-table tr {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
     }
     .cs-mini-table th, .cs-mini-table td {
       border: 1px solid #7dd3fc;
@@ -1396,12 +1416,11 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
         var targets = container.querySelectorAll('.cs-mini-table, .cs-grid-container, .katex-display');
         for (var i = 0; i < targets.length; i++) {
           var el = targets[i];
-          el.style.zoom = '';
           el.style.fontSize = '';
           var sw = el.scrollWidth || el.getBoundingClientRect().width;
           if (sw > colW - 2) {
-            var ratio = Math.max(0.62, (colW - 4) / sw);
-            el.style.zoom = ratio.toFixed(3);
+            var ratio = Math.max(0.68, (colW - 4) / sw);
+            el.style.fontSize = (ratio * 100).toFixed(1) + '%';
           }
         }
       }

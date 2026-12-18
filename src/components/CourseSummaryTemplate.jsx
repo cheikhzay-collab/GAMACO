@@ -727,7 +727,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           border-radius: 4px;
           box-sizing: border-box;
           background: #ffffff;
-          padding: 6px 8px;
+          padding: 8px 10px 10px 10px;
           box-shadow: 0 2px 8px rgba(0, 80, 134, 0.05);
           column-fill: balance;
           box-decoration-break: clone;
@@ -736,7 +736,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
         }
 
         .cs-columns-container .cs-section {
-          margin-bottom: 7px;
+          margin-bottom: 8px;
           break-inside: auto;
         }
 
@@ -749,30 +749,32 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
         .cs-columns-container .cs-yellow-box {
           break-inside: auto;
           margin: 4px 0;
-          padding: 4px 6px;
+          padding: 5px 7px;
         }
 
         .cs-columns-container .cs-bullet-item {
           break-inside: avoid;
-          margin-bottom: 2.5px;
-          line-height: 1.42;
+          margin-bottom: 4.5px;
+          padding: 1px 0;
+          line-height: 1.62;
         }
 
         .cs-columns-container .cs-text-line {
           break-inside: avoid;
-          margin-bottom: 2.5px;
-          line-height: 1.42;
+          margin-bottom: 4.5px;
+          padding: 1px 0;
+          line-height: 1.62;
         }
 
         .cs-columns-container .cs-text-p {
           break-inside: auto;
-          margin-bottom: 4px;
+          margin-bottom: 5px;
         }
 
         .cs-table-wrapper {
-          margin: 4px 0;
+          margin: 5px 0;
           max-width: 100%;
-          break-inside: avoid;
+          break-inside: auto;
         }
 
         /* Compact SmartTableRenderer sizing inside narrow 2/3-col summary columns so formulas never clip */
@@ -783,6 +785,15 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
           box-shadow: none !important;
           max-width: 100% !important;
           width: 100% !important;
+        }
+        .cs-columns-container .smart-table-wrapper thead {
+          display: table-header-group;
+          break-inside: avoid;
+          break-after: avoid;
+        }
+        .cs-columns-container .smart-table-wrapper tr {
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
         }
         .cs-columns-container .smart-table-wrapper > div:first-child {
           padding: 3px 7px !important;
@@ -1249,7 +1260,7 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                 >
                   <span style={{ fontSize: '0.9rem' }}>{theme.icon}</span>
                   <span>{renderWithMath(cleanTitle)}</span>
-                  {sec.points != null && sec.points !== '' && (
+                  {sec.points != null && sec.points !== '' && Number(sec.points) > 0 && (
                     <span className="cs-points-badge" style={{ marginLeft: isArabic ? 0 : 'auto', marginRight: isArabic ? 'auto' : 0 }}>
                       ({sec.points} {isArabic ? 'ن' : 'pts'})
                     </span>
