@@ -5,6 +5,7 @@ import './styles/mobile-app.css'
 import App from './App.jsx'
 import { logError } from './services/logger'
 import { queryCache } from './services/queryCache'
+import { normalizeKatexPrintSvgs } from './utils/levelHelpers'
 
 // ── Automatic Same-Origin Auth Header Attachment for /api/* ────────────────
 // Ensures every API request across all services sends the HMAC Bearer token
@@ -80,6 +81,13 @@ requestAnimationFrame(() => {
     }
   });
 });
+
+// ── Global KaTeX Print SVG Guard ───────────────────────────────────────────
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeprint', () => {
+    normalizeKatexPrintSvgs(document);
+  });
+}
 
 // ── Auto-reload once when a new PWA Service Worker takes control ───────────
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {

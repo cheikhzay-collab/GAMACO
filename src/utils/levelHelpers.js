@@ -367,6 +367,108 @@ export const buildPdfDocumentTitle = ({
   return joined.length > 140 ? joined.slice(0, 140).replace(/[\s.\-]+$/g, '') : joined;
 };
 
+export function normalizeKatexPrintSvgs(rootDoc = typeof document !== 'undefined' ? document : null) {
+  if (!rootDoc || !rootDoc.querySelectorAll) return 0;
+  let updated = 0;
+  const svgs = rootDoc.querySelectorAll('.katex svg');
+  svgs.forEach((svg) => {
+    try {
+      const origVb = svg.dataset.katexOrigVb || svg.getAttribute('viewBox') || '';
+      if (!origVb) return;
+      const vbParts = origVb.trim().split(/\s+/);
+      if (vbParts.length !== 4) return;
+      const vbW = Number(vbParts[2]);
+      const vbH = vbParts[3];
+      const origWidthAttr = svg.dataset.katexOrigW || svg.getAttribute('width') || '';
+      const pathEl = svg.querySelector('path');
+      const origD = pathEl ? (pathEl.dataset.katexOrigD || pathEl.getAttribute('d') || '') : '';
+      const isInfiniteKatexSvg =
+        vbW >= 30000 ||
+        /^400em$/i.test(origWidthAttr.trim()) ||
+        /(?:399\d{3}|400000|40000)/.test(origD);
+      if (!isInfiniteKatexSvg) return;
+
+      if (!svg.dataset.katexOrigVb) svg.dataset.katexOrigVb = origVb;
+      if (!svg.dataset.katexOrigW && origWidthAttr) svg.dataset.katexOrigW = origWidthAttr;
+      if (pathEl && !pathEl.dataset.katexOrigD) pathEl.dataset.katexOrigD = origD;
+
+      const box = svg.parentElement?.getBoundingClientRect?.();
+      const win = typeof window !== 'undefined' ? window : null;
+      const fs = parseFloat(win?.getComputedStyle?.(svg)?.fontSize || '') || 13.33;
+      const pxWidth = box && box.width > 1 ? box.width : 0;
+      const targetUnits = pxWidth > 0
+        ? Math.max(1500, Math.min(60000, Math.ceil((pxWidth / fs) * 1000) + 600))
+        : 24000;
+
+      svg.setAttribute('width', `${(targetUnits / 1000).toFixed(3)}em`);
+      svg.setAttribute('viewBox', `${vbParts[0]} ${vbParts[1]} ${targetUnits} ${vbH}`);
+
+      if (pathEl && origD) {
+        const nextD = origD
+          .replace(/(?<!\d)-400000(?!\d)/g, `-${targetUnits}`)
+          .replace(/(?<!\d)(399\d{3}|400000)(?!\d)/g, (_, num) => String(Math.max(0, targetUnits - (400000 - Number(num)))))
+          .replace(/(?<!\d)40000(?!\d)/g, String(targetUnits));
+        pathEl.setAttribute('d', nextD);
+      }
+      updated += 1;
+    } catch (_) {}
+  });
+  return updated;
+}
+
+const KATEX_SVG_FIX_RUNTIME_FN = `
+  function normalizeKatexPrintSvgs() {
+    try {
+      var svgs = document.querySelectorAll('.katex svg');
+      for (var i = 0; i < svgs.length; i++) {
+        var svg = svgs[i];
+        var origVb = svg.getAttribute('data-katex-orig-vb') || svg.getAttribute('viewBox') || '';
+        if (!origVb) continue;
+        var vbParts = origVb.trim().split(/\\s+/);
+        if (vbParts.length !== 4) continue;
+        var vbW = Number(vbParts[2]);
+        var vbH = vbParts[3];
+        var origWidthAttr = svg.getAttribute('data-katex-orig-w') || svg.getAttribute('width') || '';
+        var pathEl = svg.querySelector('path');
+        var origD = pathEl ? (pathEl.getAttribute('data-katex-orig-d') || pathEl.getAttribute('d') || '') : '';
+        var isInf = vbW >= 30000 || /^400em$/i.test(origWidthAttr.trim()) || /(?:399\\d{3}|400000|40000)/.test(origD);
+        if (!isInf) continue;
+
+        if (!svg.getAttribute('data-katex-orig-vb')) svg.setAttribute('data-katex-orig-vb', origVb);
+        if (!svg.getAttribute('data-katex-orig-w') && origWidthAttr) svg.setAttribute('data-katex-orig-w', origWidthAttr);
+        if (pathEl && !pathEl.getAttribute('data-katex-orig-d')) pathEl.setAttribute('data-katex-orig-d', origD);
+
+        var parent = svg.parentElement;
+        var box = parent && parent.getBoundingClientRect ? parent.getBoundingClientRect() : null;
+        var cs = window.getComputedStyle ? window.getComputedStyle(svg) : null;
+        var fs = (cs && parseFloat(cs.fontSize)) || 13.33;
+        var pxWidth = (box && box.width > 1) ? box.width : 0;
+        var targetUnits = pxWidth > 0
+          ? Math.max(1500, Math.min(60000, Math.ceil((pxWidth / fs) * 1000) + 600))
+          : 24000;
+
+        svg.setAttribute('width', (targetUnits / 1000).toFixed(3) + 'em');
+        svg.setAttribute('viewBox', vbParts[0] + ' ' + vbParts[1] + ' ' + targetUnits + ' ' + vbH);
+
+        if (pathEl && origD) {
+          var nextD = origD
+            .replace(/(-?)400000(?!\\d)/g, function (_, sign) {
+              return sign + targetUnits;
+            })
+            .replace(/(^|[^\\d])(399\\d{3}|400000)(?!\\d)/g, function (_, pre, m) {
+              return pre + String(Math.max(0, targetUnits - (400000 - Number(m))));
+            })
+            .replace(/(^|[^\\d])40000(?!\\d)/g, function (_, pre) {
+              return pre + String(targetUnits);
+            });
+          pathEl.setAttribute('d', nextD);
+        }
+      }
+    } catch (_) {}
+  }
+  window.__lconqFixKatexPrintSvgs = normalizeKatexPrintSvgs;
+`;
+
 const buildPrintFilenameHelperSnippet = () => `
 <style id="lconq-pdf-helper-style">
   #lconq-pdf-helper {
@@ -467,21 +569,47 @@ const buildPrintFilenameHelperSnippet = () => `
     }
   }
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'p') copyTitle();
+    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'p') {
+      copyTitle();
+      normalizeKatexPrintSvgs();
+    }
   });
   document.addEventListener('pointerdown', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
     if (btn && /print|imprim|طباعة/i.test((btn.getAttribute('onclick') || '') + ' ' + (btn.textContent || ''))) {
       copyTitle();
+      normalizeKatexPrintSvgs();
     }
   });
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountHelper);
+    document.addEventListener('DOMContentLoaded', function () {
+      mountHelper();
+      normalizeKatexPrintSvgs();
+    });
   } else {
     mountHelper();
+    normalizeKatexPrintSvgs();
   }
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(normalizeKatexPrintSvgs).catch(function () {});
+  }
+  window.addEventListener('load', normalizeKatexPrintSvgs);
+  window.addEventListener('beforeprint', normalizeKatexPrintSvgs);
+  window.addEventListener('resize', normalizeKatexPrintSvgs);
+${KATEX_SVG_FIX_RUNTIME_FN}
 })();
 </script>`;
+
+export function injectKatexPrintFixHtml(html) {
+  let finalHtml = String(html || '');
+  if (!finalHtml.includes('id="lconq-pdf-helper-script"')) {
+    const snippet = buildPrintFilenameHelperSnippet();
+    finalHtml = /<\/body>/i.test(finalHtml)
+      ? finalHtml.replace(/<\/body>/i, () => `${snippet}\n</body>`)
+      : `${finalHtml}\n${snippet}`;
+  }
+  return finalHtml;
+}
 
 /**
  * Opens generated printable HTML via a same-origin Blob URL (never raw about:blank)
@@ -518,12 +646,7 @@ export const openHtmlPrintWindow = (
     }
   } catch (_) {}
 
-  if (!finalHtml.includes('id="lconq-pdf-helper-script"')) {
-    const snippet = buildPrintFilenameHelperSnippet();
-    finalHtml = /<\/body>/i.test(finalHtml)
-      ? finalHtml.replace(/<\/body>/i, () => `${snippet}\n</body>`)
-      : `${finalHtml}\n${snippet}`;
-  }
+  finalHtml = injectKatexPrintFixHtml(finalHtml);
 
   const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);

@@ -1,6 +1,6 @@
 import katex from 'katex';
 import katexCss from 'katex/dist/katex.min.css?inline';
-import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
+import { buildPdfDocumentTitle, openHtmlPrintWindow, injectKatexPrintFixHtml } from './levelHelpers.js';
 import {
   normalizeMathEnvironments,
   resolveSectionContentVsItems,
@@ -2699,7 +2699,8 @@ body.hide-solutions .modern-solution-block {
 }
 
 /* KaTeX base spans: must remain inline-block with relative positioning for radical clipping */
-.inline-math-container .katex .base {
+.inline-math-container .katex .base,
+.inline-math-container .katex .katex-base {
   white-space: nowrap !important;
   display: inline-block !important;
   font-weight: normal !important;
@@ -2740,20 +2741,25 @@ body.hide-solutions .modern-solution-block {
   font-size: inherit !important;
 }
 
-/* N-th root index (الجذر النوني): perfectly proportioned in radical hook */
-.katex .sqrt > .root {
+/* N-th root index (الجذر النوني): perfectly proportioned in radical hook (KaTeX 0.19.1 + legacy) */
+.katex .sqrt > .root,
+.katex .sqrt > .katex-root {
   font-size: 1.0em !important;
 }
 .katex .sqrt > .root .sizing,
 .katex .sqrt > .root .sizing.size1,
 .katex .sqrt > .root .sizing.reset-size6.size1,
-.katex .sizing.reset-size6.size1,
-.katex .fontsize-ensurer.reset-size6.size1 {
+.katex .sqrt > .katex-root .katex-sizing,
+.katex .sqrt > .katex-root .katex-sizing.size1,
+.katex .sqrt > .katex-root .katex-sizing.reset-size6.size1 {
   font-size: 0.58em !important;
 }
 .katex .sqrt > .root .sizing > span,
 .katex .sqrt > .root .sizing .mord,
-.katex .sqrt > .root .sizing .mtight {
+.katex .sqrt > .root .sizing .mtight,
+.katex .sqrt > .katex-root .katex-sizing > span,
+.katex .sqrt > .katex-root .katex-sizing .mord,
+.katex .sqrt > .katex-root .katex-sizing .mtight {
   font-size: inherit !important;
 }
 
@@ -2844,17 +2850,14 @@ b .katex * {
 .exercise-banner,
 .modern-exercise-banner,
 .solution-title,
-.fiche-pedagogique-header,
-.fiche-pedagogique-compact-header,
-h1, h2, h3, h4 {
-  break-inside: avoid !important;
-  break-after: avoid !important;
-  page-break-after: avoid !important;
-  -webkit-column-break-after: avoid !important;
-}
-  page-break-after: avoid !important;
-  -webkit-column-break-after: avoid !important;
-}
+  .fiche-pedagogique-header,
+  .fiche-pedagogique-compact-header,
+  h1, h2, h3, h4 {
+    break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    -webkit-column-break-after: avoid !important;
+  }
 
 /* Solution title attached to solution content */
 .solution-title {
@@ -4169,13 +4172,13 @@ function _applyPrintStyles() {
     '.katex, .homework-table .katex, .homework-content-cell .katex, .homework-subq-item .katex, .katex-inline .katex {',
     '  font-size: 1.0em !important;',
     '}',
-    '/* KaTeX root index & exponent protection in dynamic print styles */',
-    '.katex .sqrt > .root { font-size: 1.0em !important; }',
-    '.katex .sqrt > .root .sizing, .katex .sqrt > .root .sizing.size1, .katex .sqrt > .root .sizing.reset-size6.size1, .katex .sizing.reset-size6.size1, .katex .fontsize-ensurer.reset-size6.size1 { font-size: 0.58em !important; }',
-    '.katex .sqrt > .root .sizing > span, .katex .sqrt > .root .sizing .mord, .katex .sqrt > .root .sizing .mtight { font-size: inherit !important; }',
+    '/* KaTeX root index & exponent protection in dynamic print styles (KaTeX 0.19.1 + legacy) */',
+    '.katex .sqrt > .root, .katex .sqrt > .katex-root { font-size: 1.0em !important; }',
+    '.katex .sqrt > .root .sizing, .katex .sqrt > .root .sizing.size1, .katex .sqrt > .root .sizing.reset-size6.size1, .katex .sqrt > .katex-root .katex-sizing, .katex .sqrt > .katex-root .katex-sizing.size1, .katex .sqrt > .katex-root .katex-sizing.reset-size6.size1 { font-size: 0.58em !important; }',
+    '.katex .sqrt > .root .sizing > span, .katex .sqrt > .root .sizing .mord, .katex .sqrt > .root .sizing .mtight, .katex .sqrt > .katex-root .katex-sizing > span, .katex .sqrt > .katex-root .katex-sizing .mord, .katex .sqrt > .katex-root .katex-sizing .mtight { font-size: inherit !important; }',
     '.katex .msupsub { font-size: 1.0em !important; }',
-    '.katex .msupsub .sizing.size3, .katex .msupsub .sizing.reset-size6.size3, .katex .msupsub .vlist-t .sizing.size3, .katex .msupsub .vlist-t .sizing.reset-size6.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.reset-size6.size3, .katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.size3, .katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.reset-size6.size3 { font-size: 0.70em !important; }',
-    '.katex .msupsub .sizing > span, .katex .msupsub .sizing .mord, .katex .msupsub .sizing .mtight { font-size: inherit !important; }',
+    '.katex .msupsub .sizing.size3, .katex .msupsub .sizing.reset-size6.size3, .katex .msupsub .katex-sizing.size3, .katex .msupsub .katex-sizing.reset-size6.size3, .katex .msupsub .vlist-t .sizing.size3, .katex .msupsub .vlist-t .katex-sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .katex-sizing.size3 { font-size: 0.70em !important; }',
+    '.katex .msupsub .sizing > span, .katex .msupsub .sizing .mord, .katex .msupsub .sizing .mtight, .katex .msupsub .katex-sizing > span, .katex .msupsub .katex-sizing .mord, .katex .msupsub .katex-sizing .mtight { font-size: inherit !important; }',
     '@media print {',
     '  ' + contentSelectors + ' {',
     '    font-size: ' + _currentFontSize + 'pt !important;',
@@ -4184,12 +4187,12 @@ function _applyPrintStyles() {
     '  .katex, .homework-table .katex, .homework-content-cell .katex, .homework-subq-item .katex, .katex-inline .katex {',
     '    font-size: 1.0em !important;',
     '  }',
-    '  .katex .sqrt > .root { font-size: 1.0em !important; }',
-    '  .katex .sqrt > .root .sizing, .katex .sqrt > .root .sizing.size1, .katex .sqrt > .root .sizing.reset-size6.size1, .katex .sizing.reset-size6.size1, .katex .fontsize-ensurer.reset-size6.size1 { font-size: 0.58em !important; }',
-    '  .katex .sqrt > .root .sizing > span, .katex .sqrt > .root .sizing .mord, .katex .sqrt > .root .sizing .mtight { font-size: inherit !important; }',
+    '  .katex .sqrt > .root, .katex .sqrt > .katex-root { font-size: 1.0em !important; }',
+    '  .katex .sqrt > .root .sizing, .katex .sqrt > .root .sizing.size1, .katex .sqrt > .root .sizing.reset-size6.size1, .katex .sqrt > .katex-root .katex-sizing, .katex .sqrt > .katex-root .katex-sizing.size1, .katex .sqrt > .katex-root .katex-sizing.reset-size6.size1 { font-size: 0.58em !important; }',
+    '  .katex .sqrt > .root .sizing > span, .katex .sqrt > .root .sizing .mord, .katex .sqrt > .root .sizing .mtight, .katex .sqrt > .katex-root .katex-sizing > span, .katex .sqrt > .katex-root .katex-sizing .mord, .katex .sqrt > .katex-root .katex-sizing .mtight { font-size: inherit !important; }',
     '  .katex .msupsub { font-size: 1.0em !important; }',
-    '  .katex .msupsub .sizing.size3, .katex .msupsub .sizing.reset-size6.size3, .katex .msupsub .vlist-t .sizing.size3, .katex .msupsub .vlist-t .sizing.reset-size6.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.reset-size6.size3, .katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.size3, .katex .msupsub .vlist-t.vlist-t2 span[style*="top:-3"] .sizing.reset-size6.size3 { font-size: 0.70em !important; }',
-    '  .katex .msupsub .sizing > span, .katex .msupsub .sizing .mord, .katex .msupsub .sizing .mtight { font-size: inherit !important; }',
+    '  .katex .msupsub .sizing.size3, .katex .msupsub .sizing.reset-size6.size3, .katex .msupsub .katex-sizing.size3, .katex .msupsub .katex-sizing.reset-size6.size3, .katex .msupsub .vlist-t .sizing.size3, .katex .msupsub .vlist-t .katex-sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .sizing.size3, .katex .msupsub .vlist-t:not(.vlist-t2) .katex-sizing.size3 { font-size: 0.70em !important; }',
+    '  .katex .msupsub .sizing > span, .katex .msupsub .sizing .mord, .katex .msupsub .sizing .mtight, .katex .msupsub .katex-sizing > span, .katex .msupsub .katex-sizing .mord, .katex .msupsub .katex-sizing .mtight { font-size: inherit !important; }',
     '}',
     '.exercises-one-column { column-count: 1 !important; display: block !important; width: 100% !important; column-rule: none !important; }',
     '.homework-sections-container, .sections-container.homework-sections-container, .sections-container:has(.homework-table), .sections-list-container:has(.homework-table) { column-count: 1 !important; display: block !important; width: 100% !important; column-rule: none !important; }',
@@ -4276,6 +4279,7 @@ function _fitFormulasToColumns() {
         }
       }
     });
+    if (window.__lconqFixKatexPrintSvgs) window.__lconqFixKatexPrintSvgs();
   } catch(e) {}
 }
 
@@ -4286,6 +4290,7 @@ async function printNow() {
   await document.fonts.ready;
   await new Promise(r => setTimeout(r, 600));
   _fitFormulasToColumns();
+  if (window.__lconqFixKatexPrintSvgs) window.__lconqFixKatexPrintSvgs();
   var hint = document.getElementById('printHint');
   if (hint) hint.style.display = 'none';
   window.print();
@@ -4369,7 +4374,8 @@ export const openLessonPrintWindow = (lesson, settings = {}) => {
   const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
 
   if (isMobile) {
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const mobileHtml = injectKatexPrintFixHtml(html);
+    const blob = new Blob([mobileHtml], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
