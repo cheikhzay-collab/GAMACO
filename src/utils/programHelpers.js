@@ -397,3 +397,45 @@ export const computeProgramItemStatus = (item, { lessons = [], entries = [], cla
   }
   return { ...notStarted, total: sections.length };
 };
+
+/**
+ * Canonical storage key for a level-scoped Programme (e.g. "2bac_pc_svt__fr" or "2bac_pc_svt__ar").
+ * Returns '' if the class/level input has no assigned level.
+ */
+export const getClassProgramKey = (classOrLevel, languageOverride = null) => {
+  const isObj = Boolean(classOrLevel && typeof classOrLevel === 'object');
+  const rawLevel = String(isObj ? (classOrLevel.level || '') : (classOrLevel || '')).trim();
+  if (!rawLevel) return '';
+  const normLevel = normalizeLevel(rawLevel);
+  const rawLang = languageOverride ?? (isObj ? classOrLevel.language : 'fr');
+  const lang = String(rawLang || 'fr').toLowerCase().trim() === 'ar' ? 'ar' : 'fr';
+  return `${normLevel}__${lang}`;
+};
+
+/**
+ * One-time migration helper: picks the richest legacy class program list and appends any unique
+ * items from peer classes of the same level+language without losing any planned activities.
+ */
+export const mergeLegacyProgramLists = (lists = []) => {
+  const validLists = (lists || [])
+    .filter((arr) => Array.isArray(arr) && arr.length > 0)
+    .sort((a, b) => b.length - a.length);
+  if (validLists.length === 0) return [];
+
+  const result = [];
+  const seenKeys = new Set();
+
+  for (const list of validLists) {
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const dedupeKey = item.lessonId
+        ? `lesson:${String(item.lessonId)}`
+        : `title:${formatPlainSelectTitle(item.title || '').toLowerCase()}`;
+      if (!dedupeKey || seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      result.push(item);
+    }
+  }
+
+  return result;
+};

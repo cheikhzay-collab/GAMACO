@@ -113,12 +113,14 @@ const request = async (endpoint, options = {}) => {
   }
 };
 
-const get = (endpoint) => {
-  const cached = getCache.get(endpoint);
-  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+const get = (endpoint, { fresh = false } = {}) => {
+  if (!fresh) {
+    const cached = getCache.get(endpoint);
+    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
 
-  const pending = inFlightGets.get(endpoint);
-  if (pending) return pending;
+    const pending = inFlightGets.get(endpoint);
+    if (pending) return pending;
+  }
 
   const getRequest = request(endpoint, { method: 'GET' })
     .then((value) => {
@@ -129,7 +131,9 @@ const get = (endpoint) => {
       inFlightGets.delete(endpoint);
     });
 
-  inFlightGets.set(endpoint, getRequest);
+  if (!fresh) {
+    inFlightGets.set(endpoint, getRequest);
+  }
   return getRequest;
 };
 

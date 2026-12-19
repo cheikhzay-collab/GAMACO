@@ -7,7 +7,7 @@ import {
   User, ArrowLeft, FileText, CheckCircle2, ClipboardList, X, Check, Save, Sparkles,
   Eye, EyeOff, Settings, ListOrdered, RefreshCw, Search, Download, ArrowUpDown
 } from 'lucide-react';
-import { getAllClasses, updateClass, syncLocalClassProgramsToCloud } from '../services/classService';
+import { getAllClasses, updateClass, saveClassLevelProgram, syncLocalClassProgramsToCloud } from '../services/classService';
 import { getAllLessons } from '../services/lessonService';
 import { getAllExams } from '../services/examService';
 import { 
@@ -38,6 +38,7 @@ import {
   getNormalizedLessonSections,
   computeLessonCoverage,
   computeProgramItemStatus,
+  getClassProgramKey,
 } from '../utils/programHelpers';
 import { 
   ORDERED_TIME_SLOTS,
@@ -1741,11 +1742,16 @@ export default function AdminLogbook() {
     });
 
     try {
-      await updateClass(selectedClass.id, { program: generated });
+      await saveClassLevelProgram(selectedClass, generated);
+      const targetKey = getClassProgramKey(selectedClass);
       const updatedCls = { ...selectedClass, program: generated };
       setSelectedClass(updatedCls);
-      setClasses(prev => prev.map(c => c.id === selectedClass.id ? updatedCls : c));
-      setSuccess(isArMode ? 'تم توليد برنامج القسم بنجاح وتعيينه لدفتر النصوص!' : 'Programme de la classe généré avec succès !');
+      setClasses(prev => prev.map(c => (
+        (targetKey && getClassProgramKey(c) === targetKey) || c.id === selectedClass.id
+          ? { ...c, program: generated }
+          : c
+      )));
+      setSuccess(isArMode ? 'تم توليد برنامج المستوى بنجاح وربطه بدفتر النصوص لجميع أقسام هذا المستوى!' : 'Programme du niveau généré avec succès et lié au cahier de textes !');
       setTimeout(() => setSuccess(''), 3500);
     } catch (err) {
       console.error(err);
@@ -3536,12 +3542,12 @@ export default function AdminLogbook() {
                 </div>
                 <div>
                   <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                    {isArMode ? 'تنبيه: لم يتم بعد تعيين برنامج هذا القسم (Programme)' : 'Programme de la classe non configuré'}
+                    {isArMode ? 'تنبيه: لم يتم بعد تعيين برنامج هذا المستوى (Programme)' : 'Programme du niveau non configuré'}
                   </h4>
                   <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                     {isArMode 
-                      ? 'ملء وتتبع دفتر النصوص يتم انطلاقاً من البرنامج المخصص للقسم. يمكنك توليد البرنامج الرسمي للمستوى تلقائياً، أو ضبطه يدوياً.' 
-                      : 'Le remplissage du cahier de textes se base sur le programme de la classe. Vous pouvez initialiser le programme type du niveau ou le personnaliser.'}
+                      ? 'ملء وتتبع دفتر النصوص يتم انطلاقاً من البرنامج الموحد للمستوى (المشترك بين أقسام نفس المستوى واللغة مع تتبع مستقل لإنجاز كل قسم). يمكنك توليده تلقائياً أو ضبطه يدوياً.' 
+                      : 'Le remplissage du cahier de textes s\'appuie sur le programme partagé du niveau (avec progression individuelle par classe). Vous pouvez initialiser le programme type ou le personnaliser.'}
                   </p>
                 </div>
               </div>
@@ -4538,7 +4544,7 @@ export default function AdminLogbook() {
                   {isArMode ? 'برنامج وتقدم المقرر' : 'Programme & Progression'}
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  {selectedClass ? `${selectedClass.name} • ${selectedClass.program?.length || 0} ${isArMode ? 'عناصر مقررة' : 'activités'}` : ''}
+                  {selectedClass ? `${selectedClass.name} • ${selectedClassLevelLabel} • ${selectedClass.program?.length || 0} ${isArMode ? 'عناصر ببرنامج المستوى' : 'activités (programme du niveau)'}` : ''}
                 </p>
               </div>
               <button 

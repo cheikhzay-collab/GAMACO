@@ -5,9 +5,186 @@
 import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
+import { getClassProgramKey, mergeLegacyProgramLists } from '../utils/programHelpers';
 import initialClassesData from '../../data/classes.json';
 
 const STORAGE_KEY = 'lconq_classes_db';
+const LEVEL_PROGRAMS_STORAGE_KEY = 'lconq_level_programs_v1';
+
+const getLocalLevelPrograms = () => {
+  try {
+    const raw = localStorage.getItem(LEVEL_PROGRAMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+};
+
+const saveLocalLevelPrograms = (map) => {
+  try {
+    const safe = map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+    localStorage.setItem(LEVEL_PROGRAMS_STORAGE_KEY, JSON.stringify(safe));
+  } catch (e) {
+    console.warn('[LocalStorage] Failed to save level programs:', e);
+  }
+};
+
+/**
+ * Fetch all level-scoped Programmes from /config (level_programs), with localStorage fallback.
+ */
+export const getAllLevelPrograms = async (options = {}) => {
+  const { forceRefresh = false } = options;
+
+  return queryCache.fetchWithCache('level_programs_all', async () => {
+    try {
+      const config = await localDb.get('/config', { fresh: forceRefresh });
+      const rawMap = config?.level_programs;
+      if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+        const cleaned = {};
+        for (const [k, v] of Object.entries(rawMap)) {
+          if (k && Array.isArray(v)) cleaned[k] = v;
+        }
+        const mergedLocal = { ...getLocalLevelPrograms(), ...cleaned };
+        saveLocalLevelPrograms(mergedLocal);
+        return mergedLocal;
+      }
+    } catch (err) {
+      console.warn('[classService] Failed to fetch level_programs from /config:', err?.message || err);
+    }
+    return getLocalLevelPrograms();
+  }, {
+    forceRefresh,
+    staleTime: 1000 * 60 * 3,
+    cacheTime: 1000 * 60 * 30
+  });
+};
+
+/**
+ * Fetch the shared Programme array for a specific level + language.
+ */
+export const getProgramForLevel = async (level, language = 'fr', options = {}) => {
+  const key = getClassProgramKey(level, language);
+  if (!key) return [];
+  const all = await getAllLevelPrograms(options);
+  return Array.isArray(all[key]) ? all[key] : [];
+};
+
+/**
+ * Persist a level-scoped Programme (shared by all classes of the same level + language)
+ * independently of class roster/grades edits.
+ */
+export const saveLevelProgram = async (level, language = 'fr', programItems = []) => {
+  const key = getClassProgramKey(level, language);
+  if (!key) {
+    throw new Error('Niveau scolaire manquant pour enregistrer le programme.');
+  }
+  const items = Array.isArray(programItems) ? programItems : [];
+
+  const currentMap = { ...getLocalLevelPrograms(), [key]: items };
+  saveLocalLevelPrograms(currentMap);
+  queryCache.set('level_programs_all', currentMap);
+
+  try {
+    await localDb.post('/config', { level_programs: { [key]: items } });
+  } catch (err) {
+    console.error(`[classService] saveLevelProgram(${key}) MySQL save failed:`, err);
+    if (err?.status === 401 || err?.status === 403) {
+      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer le programme dans la base de données.', { cause: err });
+    }
+    throw new Error(err?.message || 'Impossible d\'enregistrer le programme du niveau dans la base de données.', { cause: err });
+  }
+
+  // Keep cached class list and class details in sync with the new level Programme
+  const cachedClasses = getLocalStorageClasses();
+  if (Array.isArray(cachedClasses) && cachedClasses.length > 0) {
+    const updatedCache = cachedClasses.map((c) =>
+      getClassProgramKey(c) === key ? { ...c, program: items, programLevelKey: key } : c
+    );
+    saveLocalStorageClasses(updatedCache);
+  }
+  queryCache.invalidate('classes_all');
+  queryCache.invalidate('class_detail_');
+
+  return items;
+};
+
+/**
+ * Save Programme for a class by writing to its Level+Language Programme (Source of Truth).
+ * Falls back to per-class storage only if the class has no assigned level.
+ */
+export const saveClassLevelProgram = async (classObj, programItems = []) => {
+  const key = getClassProgramKey(classObj);
+  if (!key) {
+    if (!classObj?.id) throw new Error('Classe invalide.');
+    const updated = await updateClass(classObj.id, { program: programItems });
+    return updated?.program || programItems;
+  }
+  return saveLevelProgram(classObj.level, classObj.language || 'fr', programItems);
+};
+
+/**
+ * Attach authoritative Level Programmes to a list of classes, automatically migrating any legacy
+ * class-level `program` arrays into `level_programs` when a level has not yet been initialized.
+ */
+const hydrateClassesWithLevelPrograms = async (classesList = [], levelProgramsMap = null) => {
+  const list = Array.isArray(classesList) ? classesList : [];
+  if (list.length === 0) return list;
+
+  const baseMap = levelProgramsMap && typeof levelProgramsMap === 'object'
+    ? { ...levelProgramsMap }
+    : { ...(await getAllLevelPrograms()) };
+
+  // Group non-empty legacy programs by canonical level+language key
+  const legacyByKey = new Map();
+  for (const cls of list) {
+    const key = getClassProgramKey(cls);
+    if (!key) continue;
+    if (Array.isArray(cls.program) && cls.program.length > 0) {
+      if (!legacyByKey.has(key)) legacyByKey.set(key, []);
+      legacyByKey.get(key).push(cls.program);
+    }
+  }
+
+  const newlySeeded = {};
+  for (const [key, legacyLists] of legacyByKey.entries()) {
+    // Seed only if this level+language key has never been initialized in level_programs
+    if (baseMap[key] === undefined) {
+      const merged = mergeLegacyProgramLists(legacyLists);
+      if (merged.length > 0) {
+        baseMap[key] = merged;
+        newlySeeded[key] = merged;
+      }
+    }
+  }
+
+  if (Object.keys(newlySeeded).length > 0) {
+    saveLocalLevelPrograms(baseMap);
+    queryCache.set('level_programs_all', baseMap);
+    if (hasAdminSession()) {
+      localDb.post('/config', { level_programs: newlySeeded }).catch((err) => {
+        console.warn('[classService] Auto-migration of legacy class programs failed:', err?.message || err);
+      });
+    }
+  }
+
+  return list.map((cls) => {
+    const key = getClassProgramKey(cls);
+    if (key && Array.isArray(baseMap[key])) {
+      return {
+        ...cls,
+        program: baseMap[key],
+        programLevelKey: key,
+      };
+    }
+    return {
+      ...cls,
+      program: Array.isArray(cls.program) ? cls.program : [],
+      ...(key ? { programLevelKey: key } : {}),
+    };
+  });
+};
 
 const getLocalStorageClasses = () => {
   try {
@@ -162,12 +339,16 @@ export const getAllClasses = async (options = {}) => {
 
     // 2. Try MySQL / LocalDB companion server
     try {
-      const data = await localDb.get('/classes');
+      const [data, levelPrograms] = await Promise.all([
+        localDb.get('/classes', { fresh: forceRefresh }),
+        getAllLevelPrograms({ forceRefresh })
+      ]);
       if (Array.isArray(data)) {
         const mapped = data.map(normalizeClass);
-        const reconciled = await rescueLocalProgramsIfNeeded(mapped);
-        saveLocalStorageClasses(reconciled);
-        return reconciled;
+        const rescued = await rescueLocalProgramsIfNeeded(mapped);
+        const hydrated = await hydrateClassesWithLevelPrograms(rescued, levelPrograms);
+        saveLocalStorageClasses(hydrated);
+        return hydrated;
       }
     } catch (err) {
       console.warn('[classService] Failed to fetch classes from API:', err.message || err);
@@ -193,17 +374,18 @@ export const getAllClasses = async (options = {}) => {
         });
         if (needsResave) {
           saveLocalStorageClasses(enriched);
-          return enriched;
+          return hydrateClassesWithLevelPrograms(enriched, getLocalLevelPrograms());
         }
       }
-      return cache;
+      return hydrateClassesWithLevelPrograms(cache, getLocalLevelPrograms());
     }
 
     // 4. Seed fallback
     if (Array.isArray(initialClassesData) && initialClassesData.length > 0) {
       const mapped = initialClassesData.map(normalizeClass);
-      saveLocalStorageClasses(mapped);
-      return mapped;
+      const hydrated = await hydrateClassesWithLevelPrograms(mapped, getLocalLevelPrograms());
+      saveLocalStorageClasses(hydrated);
+      return hydrated;
     }
 
     return [];
@@ -241,18 +423,22 @@ export const getClassById = async (classId, options = {}) => {
 
     // 2. MySQL / LocalDB
     try {
-      const data = await localDb.get(`/classes/${encodeURIComponent(classId)}`);
+      const [data, levelPrograms] = await Promise.all([
+        localDb.get(`/classes/${encodeURIComponent(classId)}`, { fresh: forceRefresh }),
+        getAllLevelPrograms({ forceRefresh })
+      ]);
       if (data) {
         const normalized = normalizeClass(data);
         const [reconciled] = await rescueLocalProgramsIfNeeded([normalized]);
+        const [hydrated] = await hydrateClassesWithLevelPrograms([reconciled], levelPrograms);
         // Sync updated class into localStorage list
         const cache = getLocalStorageClasses() || [];
         const cIdx = cache.findIndex(c => c.id === classId);
         if (cIdx > -1) {
-          cache[cIdx] = reconciled;
+          cache[cIdx] = hydrated;
           saveLocalStorageClasses(cache);
         }
-        return reconciled;
+        return hydrated;
       }
     } catch (err) {
       console.warn(`[classService] Failed to fetch class ${classId} from API:`, err.message || err);
@@ -276,6 +462,12 @@ export const getClassById = async (classId, options = {}) => {
 export const addClass = async (classData) => {
   const id = classData.id || `class_${Date.now()}`;
   const now = new Date().toISOString();
+  const levelKey = getClassProgramKey(classData.level || '', classData.language || 'fr');
+  const levelPrograms = await getAllLevelPrograms().catch(() => getLocalLevelPrograms());
+  const inheritedProgram =
+    Array.isArray(classData.program) && classData.program.length > 0
+      ? classData.program
+      : (levelKey && Array.isArray(levelPrograms[levelKey]) ? levelPrograms[levelKey] : []);
 
   const newClass = {
     id,
@@ -289,7 +481,8 @@ export const addClass = async (classData) => {
     grades: classData.grades || {},
     homework: classData.homework || {},
     language: classData.language || 'fr',
-    program: classData.program || [],
+    program: inheritedProgram,
+    ...(levelKey ? { programLevelKey: levelKey } : {}),
     createdAt: now,
     updatedAt: now
   };
@@ -299,19 +492,20 @@ export const addClass = async (classData) => {
   queryCache.set(`class_detail_${id}`, newClass);
 
   // 2. Save to localStorage
-  const current = getLocalStorageClasses() || [];
+  const current = (getLocalStorageClasses() || []).filter(c => c.id !== id);
   current.unshift(newClass);
   saveLocalStorageClasses(current);
 
   // 3. MySQL / Companion API (strict persistence)
   try {
-    await localDb.post('/classes', newClass);
+    const serverPayload = classData._fromImport ? { ...newClass, _fromImport: true } : newClass;
+    await localDb.post('/classes', serverPayload);
   } catch (err) {
     console.error('[classService] addClass MySQL save failed:', err);
     if (err?.status === 401 || err?.status === 403) {
-      throw new Error('Session expirée — veuillez vous reconnecter pour créer la classe dans la base de données.');
+      throw new Error('Session expirée — veuillez vous reconnecter pour créer la classe dans la base de données.', { cause: err });
     }
-    throw new Error(err?.message || 'Impossible d\'enregistrer la classe dans la base de données.');
+    throw new Error(err?.message || 'Impossible d\'enregistrer la classe dans la base de données.', { cause: err });
   }
 
   // 4. Supabase
@@ -398,12 +592,12 @@ export const updateClass = async (classId, updates) => {
     }
   }
 
-  // 3. MySQL / Companion API (always merge with server or local base, never silently fail)
+  // 3. MySQL / Companion API (always read fresh server state before merge; never wipe program on partial updates)
   let savedMerged = null;
   try {
     let baseClass = null;
     try {
-      baseClass = await localDb.get(`/classes/${encodeURIComponent(classId)}`);
+      baseClass = await localDb.get(`/classes/${encodeURIComponent(classId)}`, { fresh: true });
     } catch (_) {
       // Class may not exist on server yet (e.g. seeded locally); fall back to local record
       baseClass = idx !== -1 ? rawCurrent[idx] : { id: classId };
@@ -421,14 +615,28 @@ export const updateClass = async (classId, updates) => {
       studentCount,
       updatedAt: now
     };
+    // Protect existing server-side program when updates did not intentionally modify `program`
+    if (updates.program === undefined && (!Array.isArray(baseClass?.program) || baseClass.program.length === 0)) {
+      delete merged.program;
+    }
+
     const res = await localDb.post(`/classes/${encodeURIComponent(classId)}`, merged);
-    savedMerged = normalizeClass(res?.class || merged);
+    const normalizedSaved = normalizeClass(res?.class || merged);
+
+    // Keep level_programs synchronized if a caller updated `program` via updateClass
+    if (updates.program !== undefined && getClassProgramKey(normalizedSaved)) {
+      await saveLevelProgram(normalizedSaved.level, normalizedSaved.language, updates.program);
+    }
+
+    const levelPrograms = await getAllLevelPrograms().catch(() => getLocalLevelPrograms());
+    const [hydratedSaved] = await hydrateClassesWithLevelPrograms([normalizedSaved], levelPrograms);
+    savedMerged = hydratedSaved || normalizedSaved;
   } catch (err) {
     console.error('[classService] updateClass MySQL save failed:', err);
     if (err?.status === 401 || err?.status === 403) {
-      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer les modifications de la classe.');
+      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer les modifications de la classe.', { cause: err });
     }
-    throw new Error(err?.message || 'Impossible d\'enregistrer les données de la classe dans la base de données.');
+    throw new Error(err?.message || 'Impossible d\'enregistrer les données de la classe dans la base de données.', { cause: err });
   }
 
   // 4. Update caches cleanly with server-confirmed record
@@ -447,13 +655,17 @@ export const updateClass = async (classId, updates) => {
  * Force-sync all local class programs to MySQL (for manual sync button).
  */
 export const syncLocalClassProgramsToCloud = async () => {
-  const data = await localDb.get('/classes');
+  const [data, levelPrograms] = await Promise.all([
+    localDb.get('/classes', { fresh: true }),
+    getAllLevelPrograms({ forceRefresh: true })
+  ]);
   if (!Array.isArray(data)) return { synced: false, classesCount: 0 };
   const mapped = data.map(normalizeClass);
   const reconciled = await rescueLocalProgramsIfNeeded(mapped);
-  saveLocalStorageClasses(reconciled);
-  queryCache.set('classes_all', reconciled);
-  return { synced: true, classesCount: reconciled.length, classes: reconciled };
+  const hydrated = await hydrateClassesWithLevelPrograms(reconciled, levelPrograms);
+  saveLocalStorageClasses(hydrated);
+  queryCache.set('classes_all', hydrated);
+  return { synced: true, classesCount: hydrated.length, classes: hydrated };
 };
 
 /**
@@ -467,9 +679,9 @@ export const deleteClass = async (classId) => {
   } catch (err) {
     console.error('[classService] deleteClass MySQL delete failed:', err);
     if (err?.status === 401 || err?.status === 403) {
-      throw new Error('Session expirée — veuillez vous reconnecter pour supprimer la classe de la base de données.');
+      throw new Error('Session expirée — veuillez vous reconnecter pour supprimer la classe de la base de données.', { cause: err });
     }
-    throw new Error(err?.message || 'Impossible de supprimer la classe de la base de données.');
+    throw new Error(err?.message || 'Impossible de supprimer la classe de la base de données.', { cause: err });
   }
 
   queryCache.invalidate('classes_all');

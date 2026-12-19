@@ -429,17 +429,31 @@ export default function AdminClasses() {
     if (!parsedClassInfo) return;
     setLoading(true);
     try {
-      // 1. Create Class with students, controls, and grades metadata
+      const existingClass = classes.find(c => c.id === parsedClassInfo.name || c.name === parsedClassInfo.name);
+      const targetId = existingClass?.id || parsedClassInfo.name;
+      const newControlNames = parsedClassInfo.controls.map(c => c.name);
+      const mergedControls = existingClass
+        ? Array.from(new Set([...(existingClass.controls || []), ...newControlNames]))
+        : newControlNames;
+      const mergedGrades = existingClass
+        ? { ...(existingClass.grades || {}), ...(parsedClassInfo.grades || {}) }
+        : parsedClassInfo.grades;
+
+      // 1. Create or update Class preserving existing program, homework & competitions
       await addClass({
-        id: parsedClassInfo.name,
+        id: targetId,
         name: parsedClassInfo.name,
         level: parsedClassInfo.level,
-        language: parsedClassInfo.language || 'fr',
+        language: parsedClassInfo.language || existingClass?.language || 'fr',
         students: parsedClassInfo.students,
         studentCount: parsedClassInfo.students.length,
-        controls: parsedClassInfo.controls.map(c => c.name),
-        grades: parsedClassInfo.grades,
-        homework: {}
+        controls: mergedControls,
+        grades: mergedGrades,
+        homework: existingClass?.homework || {},
+        competitions: existingClass?.competitions || [],
+        competitionGrades: existingClass?.competitionGrades || {},
+        program: existingClass?.program,
+        _fromImport: Boolean(existingClass)
       });
 
       // 2. Create/update Student Profiles

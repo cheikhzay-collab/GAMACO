@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useLocation, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getClassById, updateClass, removeCompetitionFromClass, updateCompetitionGrade } from '../services/classService';
+import { getClassById, getAllClasses, updateClass, saveClassLevelProgram, removeCompetitionFromClass, updateCompetitionGrade } from '../services/classService';
 import { getAllUsers, createUserDoc, updateUserDoc } from '../services/userService';
 import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
@@ -31,13 +31,14 @@ const SYSTEM_LEVELS = [
   { id: '2bac_arts', label: '2ème Bac Lettres & Sciences Humaines' }
 ];
 
-import { normalizeLevel } from '../utils/levelHelpers';
+import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
 import {
   matchesClassLevel,
   classifyDocumentKind,
   getProgramItemBadge,
   formatPlainSelectTitle,
   computeProgramItemStatus,
+  getClassProgramKey,
 } from '../utils/programHelpers';
 
 function useIsMobile() {
@@ -420,6 +421,7 @@ export default function AdminClassDetail() {
   const [logbookEntries, setLogbookEntries] = useState([]);
   const [selectedProgramLessonId, setSelectedProgramLessonId] = useState('');
   const [customProgramTitle, setCustomProgramTitle] = useState('');
+  const [peerSameLevelNames, setPeerSameLevelNames] = useState([]);
 
 
   const fetchData = async () => {
@@ -523,6 +525,21 @@ export default function AdminClassDetail() {
       // Fetch logbook entries for the class
       const entries = await getLogbookEntries(id);
       setLogbookEntries(entries);
+      // Load sibling classes sharing the exact same Level+Language Programme
+      getAllClasses()
+        .then((allCls) => {
+          const targetKey = getClassProgramKey(updatedCls);
+          if (!targetKey || !Array.isArray(allCls)) {
+            setPeerSameLevelNames([]);
+            return;
+          }
+          const peers = allCls
+            .filter(c => getClassProgramKey(c) === targetKey)
+            .map(c => c.name || c.id)
+            .filter(Boolean);
+          setPeerSameLevelNames(peers);
+        })
+        .catch(() => {});
     } catch (err) {
       console.error(err);
       setError('Erreur lors du chargement des détails de la classe.');
@@ -575,10 +592,10 @@ export default function AdminClassDetail() {
         const nextProgram = [...previousProgram, newItem];
         setClassObj(prev => ({ ...prev, program: nextProgram }));
         try {
-          await updateClass(id, { program: nextProgram });
+          await saveClassLevelProgram(classObj, nextProgram);
           setSelectedProgramLessonId('');
           setCustomProgramTitle('');
-          setSuccess("Élément ajouté au programme et enregistré dans MySQL.");
+          setSuccess("Élément ajouté au programme du niveau et synchronisé avec le cahier de textes.");
           setTimeout(() => setSuccess(''), 3000);
         } catch (saveErr) {
           setClassObj(prev => ({ ...prev, program: previousProgram }));
@@ -606,7 +623,7 @@ export default function AdminClassDetail() {
 
     setClassObj(prev => ({ ...prev, program: nextProgram }));
     try {
-      await updateClass(id, { program: nextProgram });
+      await saveClassLevelProgram(classObj, nextProgram);
     } catch (err) {
       console.error(err);
       setClassObj(prev => ({ ...prev, program: previousProgram }));
@@ -623,8 +640,8 @@ export default function AdminClassDetail() {
 
     setClassObj(prev => ({ ...prev, program: nextProgram }));
     try {
-      await updateClass(id, { program: nextProgram });
-      setSuccess("Élément retiré du programme et synchronisé avec MySQL.");
+      await saveClassLevelProgram(classObj, nextProgram);
+      setSuccess("Élément retiré du programme du niveau et synchronisé avec le cahier de textes.");
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       console.error(err);
@@ -1346,7 +1363,15 @@ export default function AdminClassDetail() {
                 const newLang = e.target.value;
                 try {
                   setClassObj(prev => ({ ...prev, language: newLang }));
-                  await updateClass(id, { language: newLang });
+                  const updated = await updateClass(id, { language: newLang });
+                  if (updated) {
+                    setClassObj(prev => ({
+                      ...prev,
+                      ...updated,
+                      students: prev?.students || updated.students,
+                      studentCount: prev?.studentCount ?? updated.studentCount
+                    }));
+                  }
                   setSuccess("La langue de la classe a été mise à jour.");
                   setTimeout(() => setSuccess(''), 3000);
                 } catch (err) {
@@ -2054,6 +2079,33 @@ export default function AdminClassDetail() {
       {/* Tab 4: Programme */}
       {activeTab === 'program' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+
+          {/* Level-Linked Programme Info Banner */}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem',
+            padding: '0.9rem 1.2rem', borderRadius: '14px',
+            background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(16, 185, 129, 0.08) 100%)',
+            border: '1px solid rgba(99, 102, 241, 0.25)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0, flex: 1 }}>
+              <ShieldCheck size={20} style={{ color: 'var(--emerald)', flexShrink: 0 }} />
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.45 }}>
+                <strong>Programme lié au niveau ({getLevelDisplayName(classObj.level, false)} • {classObj.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}) :</strong>{' '}
+                <span style={{ color: 'var(--text-muted)' }}>
+                  partagé automatiquement avec toutes les sections de ce niveau et synchronisé avec le Cahier de Textes (le suivi de progression reste propre à <strong>{classObj.name}</strong>, indépendamment des modifications d&apos;élèves ou de notes).
+                </span>
+              </div>
+            </div>
+            {peerSameLevelNames.length > 0 && (
+              <span style={{
+                fontSize: '0.74rem', fontWeight: 800, padding: '0.3rem 0.7rem', borderRadius: '999px',
+                background: 'rgba(16, 185, 129, 0.14)', color: 'var(--emerald)', border: '1px solid rgba(16, 185, 129, 0.25)',
+                whiteSpace: 'nowrap'
+              }}>
+                Sections liées : {peerSameLevelNames.join(' • ')}
+              </span>
+            )}
+          </div>
 
           {/* Progress Header Panel */}
           {(() => {

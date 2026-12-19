@@ -2291,9 +2291,36 @@ export const handleApiRequest = async (req, res, next) => {
         const fileIdx = classes.findIndex(c => c.id === targetId);
         if (!existingClass && fileIdx > -1) existingClass = classes[fileIdx];
 
+        const existingSafe = existingClass || {};
+        const fromImport = incoming._fromImport === true;
+        const incomingClean = { ...incoming };
+        delete incomingClean._fromImport;
+
+        // Protect existing class program, homework & competition data unless explicitly replaced
+        const preservedProgram =
+          fromImport || incomingClean.program === undefined
+            ? existingSafe.program
+            : incomingClean.program;
+        const preservedHomework =
+          fromImport && existingSafe.homework && Object.keys(existingSafe.homework).length > 0
+            ? existingSafe.homework
+            : (incomingClean.homework !== undefined ? incomingClean.homework : existingSafe.homework);
+        const preservedCompetitions =
+          fromImport && Array.isArray(existingSafe.competitions) && existingSafe.competitions.length > 0
+            ? existingSafe.competitions
+            : (incomingClean.competitions !== undefined ? incomingClean.competitions : existingSafe.competitions);
+        const preservedCompGrades =
+          fromImport && existingSafe.competitionGrades && Object.keys(existingSafe.competitionGrades).length > 0
+            ? existingSafe.competitionGrades
+            : (incomingClean.competitionGrades !== undefined ? incomingClean.competitionGrades : existingSafe.competitionGrades);
+
         const cls = {
-          ...(existingClass || {}),
-          ...incoming,
+          ...existingSafe,
+          ...incomingClean,
+          ...(preservedProgram !== undefined ? { program: preservedProgram } : {}),
+          ...(preservedHomework !== undefined ? { homework: preservedHomework } : {}),
+          ...(preservedCompetitions !== undefined ? { competitions: preservedCompetitions } : {}),
+          ...(preservedCompGrades !== undefined ? { competitionGrades: preservedCompGrades } : {}),
           id: targetId,
           updatedAt: new Date().toISOString()
         };
@@ -2840,7 +2867,8 @@ export const handleApiRequest = async (req, res, next) => {
           'whatsapp_settings',
           'exam_settings',
           'security_settings',
-          'classes_settings'
+          'classes_settings',
+          'level_programs'
         ]);
 
         for (const [k, v] of Object.entries(payload || {})) {
