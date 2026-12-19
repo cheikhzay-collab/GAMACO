@@ -2700,23 +2700,30 @@ export default function AdminLogbook() {
     };
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', padding: '2px 0' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0px', padding: '0' }}>
         {lines.map((raw, idx) => {
           const { type, text, numLabel, color, bg } = getLineStyle(raw, idx);
 
           if (type === 'empty') {
-            return <div key={idx} style={{ minHeight: `${gridLineHeight}px`, height: `${gridLineHeight}px` }} />;
+            return <div key={idx} style={{ minHeight: `${Math.max(4, Math.round(gridLineHeight * 0.25))}px`, height: `${Math.max(4, Math.round(gridLineHeight * 0.25))}px` }} />;
           }
 
           const isArabic = isArMode || startsWithArabic(text);
           const lineDirection = isArabic ? 'rtl' : 'ltr';
           const lineTextAlign = isArabic ? 'right' : 'left';
+          const editorialFont = isArabic
+            ? "'Cairo', 'Noto Naskh Arabic', sans-serif"
+            : "'Plus Jakarta Sans', 'Outfit', sans-serif";
+          const bodyFontFamily = `'${isArabic ? arFont : frFont}', ${editorialFont}`;
+          const blockRadius = lineDirection === 'ltr' ? '0 4px 4px 0' : '4px 0 0 4px';
 
-          const commonStyle = {
+          const commonBodyStyle = {
             direction: lineDirection,
             textAlign: lineTextAlign,
             boxSizing: 'border-box',
-            fontFamily: `'${isArabic ? arFont : frFont}', cursive, 'Outfit', 'Cairo', sans-serif`,
+            fontFamily: bodyFontFamily,
+            fontWeight: 400,
+            fontStyle: 'normal',
             margin: '0',
             lineHeight: `${gridLineHeight}px`,
             minHeight: `${gridLineHeight}px`,
@@ -2724,18 +2731,32 @@ export default function AdminLogbook() {
             fontSize: baseFontSize
           };
 
+          const commonEditorialStyle = {
+            direction: lineDirection,
+            textAlign: lineTextAlign,
+            boxSizing: 'border-box',
+            fontFamily: editorialFont,
+            fontStyle: 'normal',
+            margin: '0',
+            lineHeight: `${gridLineHeight}px`,
+            minHeight: `${gridLineHeight}px`,
+            fontSize: baseFontSize
+          };
+
           if (type === 'chapter') {
             return (
-              <div key={idx} style={{
-                ...commonStyle,
-                fontSize: `calc(${baseFontSize} * 1.25)`,
+              <div key={idx} className="logbook-keep-bg" style={{
+                ...commonEditorialStyle,
+                fontSize: `calc(${baseFontSize} * 1.12)`,
                 fontWeight: 800,
                 color: colorChapter,
-                letterSpacing: '-0.01em',
+                background: hexToRgba(colorChapter, 0.06),
+                borderLeft: lineDirection === 'ltr' ? `3.5px solid ${colorChapter}` : 'none',
+                borderRight: lineDirection === 'rtl' ? `3.5px solid ${colorChapter}` : 'none',
+                borderRadius: blockRadius,
+                letterSpacing: '0.015em',
                 textTransform: 'uppercase',
-                borderBottom: `1.5px solid ${hexToRgba(colorChapter, 0.2)}`,
-                paddingBottom: '2px',
-                marginBottom: '4px',
+                padding: '0 0.55rem',
                 display: 'block'
               }}>
                 {renderWithMath(text)}
@@ -2744,24 +2765,31 @@ export default function AdminLogbook() {
           }
 
           if (type === 'exercise') {
+            const colonIdx = text.indexOf(':');
+            const hasSplit = colonIdx !== -1 && colonIdx < 28;
+            const exPrefix = hasSplit ? text.slice(0, colonIdx + 1) : text;
+            const exBody = hasSplit ? text.slice(colonIdx + 1).trim() : '';
             return (
-              <div key={idx} style={{
-                ...commonStyle,
-                fontSize: baseFontSize,
-                fontWeight: 700,
+              <div key={idx} className="logbook-keep-bg" style={{
+                ...commonEditorialStyle,
                 color: colorExercise,
-                background: hexToRgba(colorExercise, 0.08),
+                background: hexToRgba(colorExercise, 0.07),
                 borderLeft: lineDirection === 'ltr' ? `3px solid ${colorExercise}` : 'none',
                 borderRight: lineDirection === 'rtl' ? `3px solid ${colorExercise}` : 'none',
-                borderRadius: '4px',
+                borderRadius: blockRadius,
                 padding: '0 0.55rem',
-                margin: '3px 0 2px 0',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem'
+                display: 'block'
               }}>
-                <span style={{ fontSize: '0.85em' }}>✏️</span>
-                <span>{renderWithMath(text)}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: colorExercise }}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: '-1.5px', flexShrink: 0 }}>
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                  <span>{renderWithMath(exPrefix)}</span>
+                </span>
+                {exBody && (
+                  <span style={{ fontWeight: 600, color: '#1e293b' }}> {renderWithMath(exBody)}</span>
+                )}
               </div>
             );
           }
@@ -2769,15 +2797,14 @@ export default function AdminLogbook() {
           if (type === 'section') {
             return (
               <div key={idx} style={{
-                ...commonStyle,
-                fontSize: `calc(${baseFontSize} * 1.05)`,
+                ...commonEditorialStyle,
+                fontSize: `calc(${baseFontSize} * 1.02)`,
                 fontWeight: 700,
-                color: '#4f46e5',
+                color: '#4338ca',
                 borderLeft: lineDirection === 'ltr' ? '2.5px solid #6366f1' : 'none',
                 borderRight: lineDirection === 'rtl' ? '2.5px solid #6366f1' : 'none',
                 paddingLeft: lineDirection === 'ltr' ? '0.5rem' : '0',
                 paddingRight: lineDirection === 'rtl' ? '0.5rem' : '0',
-                margin: '3px 0 1px 0',
                 display: 'block'
               }}>
                 {renderWithMath(text)}
@@ -2787,15 +2814,16 @@ export default function AdminLogbook() {
 
           if (type === 'axis') {
             return (
-              <div key={idx} style={{
-                ...commonStyle,
-                fontSize: `calc(${baseFontSize} * 1.1)`,
+              <div key={idx} className="logbook-keep-bg" style={{
+                ...commonEditorialStyle,
+                fontSize: `calc(${baseFontSize} * 1.06)`,
                 fontWeight: 700,
                 color: colorAxis,
+                background: hexToRgba(colorAxis, 0.045),
                 borderLeft: lineDirection === 'ltr' ? `3px solid ${colorAxis}` : 'none',
                 borderRight: lineDirection === 'rtl' ? `3px solid ${colorAxis}` : 'none',
-                paddingLeft: lineDirection === 'ltr' ? '0.55rem' : '0',
-                paddingRight: lineDirection === 'rtl' ? '0.55rem' : '0',
+                borderRadius: blockRadius,
+                padding: '0 0.55rem',
                 display: 'block'
               }}>
                 {renderWithMath(text)}
@@ -2806,16 +2834,14 @@ export default function AdminLogbook() {
           if (type === 'numbered') {
             return (
               <div key={idx} style={{
-                ...commonStyle,
-                fontSize: baseFontSize,
-                fontWeight: 500,
-                paddingLeft: lineDirection === 'ltr' ? '0.75rem' : '0',
-                paddingRight: lineDirection === 'rtl' ? '0.75rem' : '0',
+                ...commonBodyStyle,
+                paddingLeft: lineDirection === 'ltr' ? '0.65rem' : '0',
+                paddingRight: lineDirection === 'rtl' ? '0.65rem' : '0',
                 display: 'flex',
                 alignItems: 'baseline',
-                gap: '0.45rem'
+                gap: '0.42rem'
               }}>
-                <span style={{ fontWeight: 800, color: '#2563eb', flexShrink: 0 }}>{numLabel}</span>
+                <span style={{ fontFamily: editorialFont, fontWeight: 700, color: '#2563eb', flexShrink: 0, minWidth: '16px' }}>{numLabel}</span>
                 <span style={{ flex: 1 }}>{renderWithMath(text)}</span>
               </div>
             );
@@ -2824,12 +2850,10 @@ export default function AdminLogbook() {
           if (type === 'formula') {
             return (
               <div key={idx} style={{
-                ...commonStyle,
-                fontSize: baseFontSize,
+                ...commonBodyStyle,
                 display: 'flex',
                 justifyContent: 'center',
-                padding: '2px 0',
-                margin: '2px 0'
+                padding: '0'
               }}>
                 {renderWithMath(text)}
               </div>
@@ -2839,9 +2863,7 @@ export default function AdminLogbook() {
           if (type === 'intro_text') {
             return (
               <div key={idx} style={{
-                ...commonStyle,
-                fontSize: baseFontSize,
-                fontWeight: 500,
+                ...commonBodyStyle,
                 paddingLeft: lineDirection === 'ltr' ? '0.35rem' : '0',
                 paddingRight: lineDirection === 'rtl' ? '0.35rem' : '0',
                 display: 'block'
@@ -2852,20 +2874,24 @@ export default function AdminLogbook() {
           }
 
           if (type === 'block') {
+            const colonIdx = text.indexOf(':');
+            const hasSplit = colonIdx !== -1 && colonIdx < 36;
+            const kwPrefix = hasSplit ? text.slice(0, colonIdx + 1) : text;
+            const restText = hasSplit ? text.slice(colonIdx + 1).trim() : '';
             return (
-              <div key={idx} style={{
-                ...commonStyle,
-                fontSize: baseFontSize,
-                fontWeight: 600,
-                color: color,
+              <div key={idx} className="logbook-keep-bg" style={{
+                ...commonBodyStyle,
                 background: bg,
-                borderLeft: lineDirection === 'ltr' ? `2px solid ${color}` : 'none',
-                borderRight: lineDirection === 'rtl' ? `2px solid ${color}` : 'none',
-                borderRadius: '4px',
+                borderLeft: lineDirection === 'ltr' ? `2.5px solid ${color}` : 'none',
+                borderRight: lineDirection === 'rtl' ? `2.5px solid ${color}` : 'none',
+                borderRadius: blockRadius,
                 padding: '0 0.55rem',
                 display: 'block'
               }}>
-                {renderWithMath(text)}
+                <span style={{ fontFamily: editorialFont, fontWeight: 700, color }}>{renderWithMath(kwPrefix)}</span>
+                {restText && (
+                  <span style={{ fontFamily: bodyFontFamily, fontWeight: 400, color: colorInk }}> {renderWithMath(restText)}</span>
+                )}
               </div>
             );
           }
@@ -2873,7 +2899,7 @@ export default function AdminLogbook() {
           if (type === 'bullet') {
             return (
               <div key={idx} className="notebook-line-text" style={{ 
-                ...commonStyle,
+                ...commonBodyStyle,
                 display: 'flex', 
                 alignItems: 'baseline', 
                 gap: '0.4rem',
@@ -2889,7 +2915,7 @@ export default function AdminLogbook() {
           // Default text
           return (
             <div key={idx} className="notebook-line-text" style={{ 
-              ...commonStyle,
+              ...commonBodyStyle,
               display: 'block'
             }}>
               {renderWithMath(text)}
@@ -2909,10 +2935,10 @@ export default function AdminLogbook() {
         .squared-grid-cell {
           background-color: #fafbfd;
           background-image: 
-            linear-gradient(#e2e8f0 1px, transparent 1px),
-            linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+            linear-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
           background-size: ${gridLineHeight}px ${gridLineHeight}px;
-          padding: ${gridLineHeight}px !important;
+          padding: 8px 12px !important;
           vertical-align: top;
           min-height: 100px;
         }
@@ -2977,11 +3003,11 @@ export default function AdminLogbook() {
         }
 
         .notebook-line-text {
-          font-family: '${isArMode ? arFont : frFont}', cursive, 'Outfit', 'Cairo', sans-serif;
+          font-family: '${isArMode ? arFont : frFont}', ${isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif"};
           font-size: ${baseFontSize};
           line-height: ${gridLineHeight}px; /* Aligns text with grid size */
           color: ${colorInk};
-          font-weight: 500;
+          font-weight: 400;
           white-space: pre-wrap;
         }
 
@@ -3081,7 +3107,7 @@ export default function AdminLogbook() {
             -webkit-print-color-adjust: exact !important;
           }
 
-          .squared-grid-cell * {
+          .squared-grid-cell *:not(.logbook-keep-bg):not(.katex):not(.katex *) {
             background: transparent !important;
           }
 
@@ -3868,7 +3894,7 @@ export default function AdminLogbook() {
                   {/* Center Brand & Document Title Banner */}
                   <div style={{ textAlign: 'center', padding: '0 10px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <span style={{ fontSize: '1.85rem', fontWeight: 950, color: '#1e1b4b', letterSpacing: '-0.04em', lineHeight: 1, fontFamily: 'Outfit, sans-serif' }}>
+                      <span style={{ fontSize: '1.85rem', fontWeight: 900, color: '#1e1b4b', letterSpacing: '-0.04em', lineHeight: 1, fontFamily: 'Outfit, sans-serif' }}>
                         L'CONQ
                       </span>
                       <span style={{ fontSize: '0.55rem', fontWeight: 900, letterSpacing: '0.2em', color: '#6366f1', textTransform: 'uppercase', marginTop: '1px' }}>
@@ -4324,7 +4350,7 @@ export default function AdminLogbook() {
                           <span style={{ color: '#4f46e5', fontWeight: 900, fontSize: '1rem', letterSpacing: '-0.02em' }}>L'CONQ</span>
                           <span style={{ color: '#64748b', fontSize: '0.75rem', fontWeight: 600 }}>| دفتر النصوص المنجزة</span>
                         </div>
-                        <div style={{ display: 'flex', gap: '24px', fontSize: '0.8rem', fontWeight: 850 }}>
+                        <div style={{ display: 'flex', gap: '24px', fontSize: '0.8rem', fontWeight: 700 }}>
                           <div>
                             <span style={{ color: '#64748b', fontWeight: 700 }}>القسم:</span>
                             <span style={{ marginRight: '6px', color: '#0f172a', background: 'rgba(79, 70, 229, 0.08)', padding: '2px 8px', borderRadius: '6px', border: '1px solid rgba(79, 70, 229, 0.15)' }}>{selectedClass.name}</span>
@@ -4349,11 +4375,11 @@ export default function AdminLogbook() {
                 <tbody>
                   {displayedEntries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
-                      <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
+                      <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif", fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : '0.84rem' }}>
                         {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
                       </td>
                       {showHoraireCol && (
-                        <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif", fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                           {e.time || '—'}
                         </td>
                       )}
@@ -4412,7 +4438,22 @@ export default function AdminLogbook() {
                         {e.isHolidayEntry || e.isAbsenceEntry ? (
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>—</span>
                         ) : (
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Signé</span>
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 8px',
+                            borderRadius: '99px',
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            color: '#047857',
+                            fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif",
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {isArMode ? '✓ موقّع' : '✓ Signé'}
+                          </span>
                         )}
                       </td>
                       <td className="no-print" style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', verticalAlign: 'middle' }}>
@@ -4473,7 +4514,7 @@ export default function AdminLogbook() {
                           <span style={{ color: '#4f46e5', fontWeight: 900, fontSize: '1rem', letterSpacing: '-0.02em' }}>L'CONQ</span>
                           <span style={{ color: '#64748b', fontSize: '0.75rem', fontWeight: 600 }}>| Cahier de Textes</span>
                         </div>
-                        <div style={{ display: 'flex', gap: '24px', fontSize: '0.8rem', fontWeight: 850 }}>
+                        <div style={{ display: 'flex', gap: '24px', fontSize: '0.8rem', fontWeight: 700 }}>
                           <div>
                             <span style={{ color: '#64748b', fontWeight: 700 }}>Classe :</span>
                             <span style={{ marginLeft: '6px', color: '#0f172a', background: 'rgba(79, 70, 229, 0.08)', padding: '2px 8px', borderRadius: '6px', border: '1px solid rgba(79, 70, 229, 0.15)' }}>{selectedClass.name}</span>
@@ -4498,11 +4539,11 @@ export default function AdminLogbook() {
                 <tbody>
                   {displayedEntries.map(e => (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)', background: e.isHolidayEntry ? 'rgba(22, 163, 74, 0.02)' : 'transparent' }}>
-                      <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 700, color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : 'inherit' }}>
+                      <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif", fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-main)', fontSize: e.displayDate ? '0.8rem' : '0.84rem' }}>
                         {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
                       </td>
                       {showHoraireCol && (
-                        <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        <td style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif", fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: 'var(--text-muted)' }}>
                           {e.time || '—'}
                         </td>
                       )}
@@ -4561,7 +4602,22 @@ export default function AdminLogbook() {
                         {e.isHolidayEntry || e.isAbsenceEntry ? (
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>—</span>
                         ) : (
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Signé</span>
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 8px',
+                            borderRadius: '99px',
+                            background: 'rgba(16, 185, 129, 0.1)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            color: '#047857',
+                            fontFamily: isArMode ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif",
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {isArMode ? '✓ موقّع' : '✓ Signé'}
+                          </span>
                         )}
                       </td>
                       <td className="no-print" style={{ padding: '0.75rem', border: '1px solid var(--border)', textAlign: 'center', verticalAlign: 'middle' }}>

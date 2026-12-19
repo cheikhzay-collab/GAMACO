@@ -319,6 +319,9 @@ export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig)
 
   const lines = cleanedLines;
   const gridLineHeight = styleConfig.gridLineHeight || 20;
+  const arBodyFont = styleConfig.arFont || 'Cairo';
+  const frBodyFont = styleConfig.frFont || 'Plus Jakarta Sans';
+  const exerciseSvgIcon = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1.5px;flex-shrink:0;"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
 
   let html = `<div class="activities-wrapper" style="display:block;padding:0;">`;
 
@@ -326,51 +329,61 @@ export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig)
     const { type, text, numLabel, color, bg } = getLineStyle(raw, isHeader, idx);
 
     if (type === 'empty') {
-      html += `<div style="height:3px;"></div>`;
+      html += `<div style="height:${Math.max(4, Math.round(gridLineHeight * 0.25))}px;"></div>`;
       return;
     }
 
     const isArabic = isArMode || startsWithArabic(text);
     const direction = isArabic ? 'rtl' : 'ltr';
     const align = isArabic ? 'right' : 'left';
-    const font = isArabic ? styleConfig.arFont : styleConfig.frFont;
+    const bodyFont = isArabic ? arBodyFont : frBodyFont;
+    const editorialFont = isArabic ? "'Cairo', 'Noto Naskh Arabic', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif";
+    // Keep body font at weight 400 so single-weight handwriting fonts never trigger browser serif/Times fallback
+    const bodyFontFamily = `'${bodyFont}', ${editorialFont}`;
+    const accentSide = direction === 'ltr' ? 'border-left' : 'border-right';
+    const blockRadius = direction === 'ltr' ? '0 4px 4px 0' : '4px 0 0 4px';
 
-    const commonStyle = `direction:${direction};text-align:${align};font-family:'${font}',cursive,sans-serif;margin:0;line-height:${gridLineHeight}px;min-height:${gridLineHeight}px;box-sizing:border-box;color:${styleConfig.colorInk};font-size:${styleConfig.baseFontSize};`;
+    const commonBodyStyle = `direction:${direction};text-align:${align};font-family:${bodyFontFamily};font-weight:400;font-style:normal;margin:0;line-height:${gridLineHeight}px;min-height:${gridLineHeight}px;box-sizing:border-box;color:${styleConfig.colorInk};font-size:${styleConfig.baseFontSize};`;
+    const commonEditorialStyle = `direction:${direction};text-align:${align};font-family:${editorialFont};font-style:normal;margin:0;line-height:${gridLineHeight}px;min-height:${gridLineHeight}px;box-sizing:border-box;`;
 
     if (type === 'chapter') {
-      html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.25);font-weight:800;color:${styleConfig.colorChapter};letter-spacing:-0.01em;text-transform:uppercase;border-bottom:1.5px solid rgba(15,23,42,0.15);padding-bottom:1px;margin-bottom:3px;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div class="logbook-keep-bg" style="${commonEditorialStyle}font-size:calc(${styleConfig.baseFontSize} * 1.12);font-weight:800;color:${styleConfig.colorChapter};background:rgba(30,58,138,0.055);${accentSide}:3.5px solid ${styleConfig.colorChapter};border-radius:${blockRadius};letter-spacing:0.015em;text-transform:uppercase;padding:0 0.55rem;margin:0;display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
     else if (type === 'exercise') {
-      const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:700;color:${styleConfig.colorExercise};background:rgba(217,119,6,0.06);${borderSide}:3px solid ${styleConfig.colorExercise};border-radius:4px;padding:1px 0.5rem;margin:2px 0;display:block;"><span style="display:inline-block;margin-${direction === 'ltr' ? 'right' : 'left'}:4px;">✏️</span><span>${renderLineContent(text, isArabic)}</span></div>`;
+      const colonIdx = text.indexOf(':');
+      const hasSplit = colonIdx !== -1 && colonIdx < 28;
+      const exPrefix = hasSplit ? text.slice(0, colonIdx + 1) : text;
+      const exBody = hasSplit ? text.slice(colonIdx + 1).trim() : '';
+      html += `<div class="logbook-keep-bg" style="${commonEditorialStyle}font-size:${styleConfig.baseFontSize};color:${styleConfig.colorExercise};background:rgba(217,119,6,0.07);${accentSide}:3px solid ${styleConfig.colorExercise};border-radius:${blockRadius};padding:0 0.55rem;margin:0;display:block;"><span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${styleConfig.colorExercise};">${exerciseSvgIcon}<span>${renderLineContent(exPrefix, isArabic)}</span></span>${exBody ? ` <span style="font-weight:600;color:#1e293b;">${renderLineContent(exBody, isArabic)}</span>` : ''}</div>`;
     }
     else if (type === 'section') {
-      const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
-      html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.05);font-weight:700;color:#4f46e5;${borderSide}:2.5px solid #6366f1;padding-left:${direction === 'ltr' ? '0.5rem' : '0'};padding-right:${direction === 'rtl' ? '0.5rem' : '0'};margin:2px 0 1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div style="${commonEditorialStyle}font-size:calc(${styleConfig.baseFontSize} * 1.02);font-weight:700;color:#4338ca;${accentSide}:2.5px solid #6366f1;padding-${direction === 'ltr' ? 'left' : 'right'}:0.5rem;margin:0;display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
     else if (type === 'axis') {
-      const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
-      html += `<div style="${commonStyle}font-size:calc(${styleConfig.baseFontSize} * 1.1);font-weight:700;color:${styleConfig.colorAxis};${borderSide}:3px solid ${styleConfig.colorAxis};padding-left:${direction === 'ltr' ? '0.55rem' : '0'};padding-right:${direction === 'rtl' ? '0.55rem' : '0'};margin:2px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div class="logbook-keep-bg" style="${commonEditorialStyle}font-size:calc(${styleConfig.baseFontSize} * 1.06);font-weight:700;color:${styleConfig.colorAxis};background:rgba(37,99,235,0.04);${accentSide}:3px solid ${styleConfig.colorAxis};border-radius:${blockRadius};padding:0 0.55rem;margin:0;display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
     else if (type === 'numbered') {
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:500;padding-${direction === 'ltr' ? 'left' : 'right'}:0.4rem;margin:1px 0;display:block;"><span style="font-weight:800;color:#2563eb;display:inline-block;min-width:18px;">${esc(numLabel)}</span> <span>${renderLineContent(text, isArabic)}</span></div>`;
+      html += `<div style="${commonBodyStyle}padding-${direction === 'ltr' ? 'left' : 'right'}:0.45rem;display:flex;align-items:baseline;gap:0.4rem;"><span style="font-family:${editorialFont};font-weight:700;color:#2563eb;flex-shrink:0;min-width:16px;">${esc(numLabel)}</span><span style="flex:1;">${renderLineContent(text, isArabic)}</span></div>`;
     }
     else if (type === 'formula') {
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};text-align:center;padding:1px 0;margin:1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div style="${commonBodyStyle}text-align:center;display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
     else if (type === 'intro_text') {
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:500;padding-left:${direction === 'ltr' ? '0.35rem' : '0'};padding-right:${direction === 'rtl' ? '0.35rem' : '0'};margin:1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div style="${commonBodyStyle}padding-${direction === 'ltr' ? 'left' : 'right'}:0.35rem;display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
     else if (type === 'block') {
-      const borderSide = direction === 'ltr' ? 'border-left' : 'border-right';
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};font-weight:600;color:${color};background:${bg};${borderSide}:2px solid ${color};border-radius:4px;padding:1px 0.55rem;margin:1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      const colonIdx = text.indexOf(':');
+      const hasSplit = colonIdx !== -1 && colonIdx < 36;
+      const kwPrefix = hasSplit ? text.slice(0, colonIdx + 1) : text;
+      const restText = hasSplit ? text.slice(colonIdx + 1).trim() : '';
+      html += `<div class="logbook-keep-bg" style="${commonBodyStyle}background:${bg};${accentSide}:2.5px solid ${color};border-radius:${blockRadius};padding:0 0.55rem;display:block;"><span style="font-family:${editorialFont};font-weight:700;color:${color};">${renderLineContent(kwPrefix, isArabic)}</span>${restText ? ` <span style="font-family:${bodyFontFamily};font-weight:400;color:${styleConfig.colorInk};">${renderLineContent(restText, isArabic)}</span>` : ''}</div>`;
     }
     else if (type === 'bullet') {
-      html += `<div style="${commonStyle}font-size:${styleConfig.baseFontSize};padding-${direction === 'ltr' ? 'left' : 'right'}:0.4rem;margin:1px 0;display:block;"><span style="color:#64748b;font-size:0.5rem;display:inline-block;vertical-align:middle;margin-${direction === 'ltr' ? 'right' : 'left'}:4px;">■</span> <span>${renderLineContent(text, isArabic)}</span></div>`;
+      html += `<div style="${commonBodyStyle}padding-${direction === 'ltr' ? 'left' : 'right'}:0.45rem;display:flex;align-items:baseline;gap:0.4rem;"><span style="color:#64748b;font-size:0.45rem;flex-shrink:0;transform:translateY(-1px);">■</span><span style="flex:1;">${renderLineContent(text, isArabic)}</span></div>`;
     }
     else {
       // Default clean paragraph
-      html += `<div style="${commonStyle}margin:1px 0;display:block;">${renderLineContent(text, isArabic)}</div>`;
+      html += `<div style="${commonBodyStyle}display:block;">${renderLineContent(text, isArabic)}</div>`;
     }
   });
 
@@ -475,8 +488,8 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
   const profSubject = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('profSubject') || '') : '';
 
   const arFont = styleConfig.arFont || 'Cairo';
-  const frFont = styleConfig.frFont || 'Outfit';
-  const mainFont = isArMode ? arFont : frFont;
+  const frFont = styleConfig.frFont || 'Plus Jakarta Sans';
+  const editorialFont = isArMode ? "'Cairo', 'Noto Naskh Arabic', sans-serif" : "'Plus Jakarta Sans', 'Outfit', sans-serif";
 
   const gridLineHeight = styleConfig.gridLineHeight || 20;
   const showHoraire = styleConfig.showHoraire !== false;
@@ -489,8 +502,10 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
 
     // Determine cell borders and background for grid
     const cellClass = isHolidayOrAbsence ? 'normal-cell' : 'seyes-grid-cell';
-    const signatureText = isHolidayOrAbsence ? '—' : (isArMode ? 'موقّع' : 'Signé');
-    const signatureStyle = isHolidayOrAbsence ? 'color:#94a3b8;font-style:italic;' : 'color:#10b981;font-weight:bold;font-size:0.75rem;';
+    const checkSvg = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1px;"><polyline points="20 6 9 17 4 12"/></svg>`;
+    const signatureHtml = isHolidayOrAbsence
+      ? `<span style="color:#94a3b8;font-size:0.8rem;">—</span>`
+      : `<span class="sig-pill">${checkSvg} ${isArMode ? 'موقّع' : 'Signé'}</span>`;
 
     const componentText = getTranslatedComponent(e.component, isArMode);
     const dateText = e.displayDate
@@ -502,20 +517,20 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
     if (isHolidayOrAbsence) {
       return `
         <tr>
-          <td style="width:11%;text-align:center;font-weight:800;color:#0f172a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.8rem;vertical-align:middle;">
+          <td style="width:11%;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;color:#0f172a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.78rem;vertical-align:middle;">
             ${dateText}
           </td>
-          <td class="col-horaire" style="width:11%;text-align:center;font-weight:600;color:#475569;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.8rem;vertical-align:middle;">
+          <td class="col-horaire" style="width:11%;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;color:#475569;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.76rem;vertical-align:middle;">
             ${esc(e.time || '—')}
           </td>
-          <td class="col-composant" style="width:12%;text-align:center;font-weight:700;color:#1e3a8a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.82rem;vertical-align:middle;">
+          <td class="col-composant" style="width:12%;text-align:center;font-weight:600;color:#1e3a8a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.78rem;vertical-align:middle;">
             <span class="comp-badge holiday">${esc(componentText)}</span>
           </td>
           <td class="${cellClass} col-activity" style="width:54%;border:1px solid #cbd5e1;vertical-align:middle;position:relative;text-align:${alignment};padding:6px 10px;">
             <div class="holiday-absence-banner ${e.isHolidayEntry ? 'holiday' : 'absence'}">${esc(e.customContent.replace(/===/g, '').trim())}</div>
           </td>
-          <td style="width:12%;text-align:center;border:1px solid #cbd5e1;vertical-align:middle;padding:6px 4px;${signatureStyle}">
-            ${signatureText}
+          <td style="width:12%;text-align:center;border:1px solid #cbd5e1;vertical-align:middle;padding:6px 4px;">
+            ${signatureHtml}
           </td>
         </tr>
       `;
@@ -535,23 +550,23 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       const cellCompHtml = isFirst
         ? `<span class="comp-badge ${e.component && e.component.toLowerCase().includes('contrôle') ? 'contrôle' : ''}">${esc(componentText)}</span>`
         : '';
-      const cellSigHtml = isFirst ? signatureText : '';
+      const cellSigHtml = isFirst ? signatureHtml : '';
 
       return `
         <tr class="${rowClasses}">
-          <td style="width:11%;text-align:center;font-weight:800;color:#0f172a;padding:6px 4px;font-size:0.8rem;vertical-align:top;">
+          <td style="width:11%;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;color:#0f172a;padding:5px 4px;font-size:0.78rem;vertical-align:top;">
             ${cellDateHtml}
           </td>
-          <td class="col-horaire" style="width:11%;text-align:center;font-weight:600;color:#475569;padding:6px 4px;font-size:0.8rem;vertical-align:top;">
+          <td class="col-horaire" style="width:11%;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;color:#475569;padding:5px 4px;font-size:0.76rem;vertical-align:top;">
             ${cellTimeHtml}
           </td>
-          <td class="col-composant" style="width:12%;text-align:center;font-weight:700;color:#1e3a8a;padding:6px 4px;font-size:0.82rem;vertical-align:top;">
+          <td class="col-composant" style="width:12%;text-align:center;font-weight:600;color:#1e3a8a;padding:5px 4px;font-size:0.78rem;vertical-align:top;">
             ${cellCompHtml}
           </td>
-          <td class="${cellClass} col-activity" style="width:54%;vertical-align:top;position:relative;text-align:${alignment};padding:5px 10px;">
-            ${renderActivityCellHTML(chunk, isFirst ? e.isHeaderSéance : false, isArMode, styleConfig)}
+          <td class="${cellClass} col-activity" style="width:54%;vertical-align:top;position:relative;text-align:${alignment};padding:4px 10px;">
+            ${renderActivityCellHTML(chunk, isFirst ? e.isHeaderSéance : false, isArMode, { ...styleConfig, arFont, frFont })}
           </td>
-          <td style="width:12%;text-align:center;vertical-align:top;padding:6px 4px;${signatureStyle}">
+          <td style="width:12%;text-align:center;vertical-align:top;padding:5px 4px;">
             ${cellSigHtml}
           </td>
         </tr>
@@ -569,7 +584,7 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
   <!-- Modern fonts & French handwriting cursive fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Noto+Naskh+Arabic:wght@400;700&family=Architects+Daughter&family=Caveat:wght@400;500;600;700&family=Dancing+Script:wght@400;600;700&family=Indie+Flower&family=Kalam:wght@400;700&family=Marck+Script&family=Patrick+Hand&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,400;0,700;1,400&family=Noto+Naskh+Arabic:wght@400;700&family=Architects+Daughter&family=Caveat:wght@400;500;600;700&family=Dancing+Script:wght@400;600;700&family=Indie+Flower&family=Kalam:wght@400;700&family=Marck+Script&family=Patrick+Hand&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
   
   <!-- KaTeX CSS -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
@@ -619,7 +634,7 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: '${mainFont}', cursive, 'Cairo', 'Outfit', sans-serif;
+      font-family: ${editorialFont};
       font-size: 13px;
       line-height: 1.4;
       -webkit-print-color-adjust: exact !important;
@@ -709,19 +724,19 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
        PREMIUM OFFICIAL HEADER (رأس وثيقة رسمية رفيع المستوى)
        ========================================================================= */
     .header-top-container {
-      border-top: 4px solid #1e3a8a;
+      border-top: 3.5px solid #1e3a8a;
       background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-      border-radius: 12px;
-      padding: 14px 18px 12px;
-      border: 1px solid #e2e8f0;
-      margin-bottom: 14px;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      border-radius: 10px;
+      padding: 12px 16px 10px;
+      border: 1px solid #cbd5e1;
+      margin-bottom: 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
     }
 
     .official-header {
       width: 100%;
       border-collapse: collapse;
-      font-family: 'Cairo', 'Outfit', sans-serif;
+      font-family: ${editorialFont};
       direction: ${dir};
     }
     
@@ -784,8 +799,8 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       margin-bottom: 4px;
     }
     .header-emblem-text {
-      font-size: 1.9rem;
-      font-weight: 950;
+      font-size: 1.75rem;
+      font-weight: 900;
       line-height: 1;
       letter-spacing: -0.04em;
       color: #1e1b4b;
@@ -793,25 +808,25 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
     }
     .brand-subtext {
       font-size: 7px;
-      font-weight: 900;
-      letter-spacing: 0.22em;
-      color: #6366f1;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      color: #4f46e5;
       text-transform: uppercase;
-      margin-top: 1px;
+      margin-top: 2px;
     }
     .header-document-title {
-      font-size: 11.5px;
-      font-weight: 900;
+      font-size: 11px;
+      font-weight: 800;
       color: #ffffff;
       background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-      padding: 6px 16px;
-      border-radius: 8px;
+      padding: 5px 15px;
+      border-radius: 7px;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.07em;
       display: inline-block;
       white-space: nowrap !important;
-      box-shadow: 0 3px 8px rgba(15, 23, 42, 0.18);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.18);
     }
     .header-document-sub {
       font-size: 7.5px;
@@ -836,22 +851,25 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       margin-bottom: 3px;
     }
     .coord-badge {
-      font-weight: 900;
-      color: #1e40af;
-      background: #dbeafe;
+      font-weight: 800;
+      color: #1e3a8a;
+      background: #eff6ff;
       border: 1px solid #bfdbfe;
       padding: 1px 8px;
       border-radius: 5px;
       font-size: 9.5px;
+      font-variant-numeric: tabular-nums;
     }
     .coord-value {
-      font-weight: 800;
+      font-weight: 700;
       color: #0f172a;
+      font-variant-numeric: tabular-nums;
     }
     .coord-system {
-      font-weight: 900;
-      color: #059669;
-      background: #d1fae5;
+      font-weight: 700;
+      color: #047857;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
       padding: 1px 7px;
       border-radius: 4px;
       font-size: 8.5px;
@@ -862,31 +880,31 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
-      margin-top: 8px;
-      margin-bottom: 12px;
+      margin-top: 0;
+      margin-bottom: 10px;
       font-size: 11px;
+      font-family: ${editorialFont};
       direction: ${dir};
     }
     .coords-badge-cell {
-      background: #ffffff;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
       padding: 5px 8px;
       text-align: center;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
     }
     .coords-badge-label {
-      font-size: 8px;
+      font-size: 7.5px;
       color: #64748b;
-      font-weight: 800;
+      font-weight: 700;
       display: block;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       margin-bottom: 2px;
     }
     .coords-badge-val {
-      font-size: 11.5px;
-      font-weight: 900;
+      font-size: 11px;
+      font-weight: 800;
       color: #0f172a;
     }
 
@@ -897,28 +915,56 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       width: 100%;
       border-collapse: collapse;
       border: 1.5px solid #0f172a !important;
-      font-family: inherit;
+      font-family: ${editorialFont};
     }
 
     .logbook-table th {
-      border: 1.5px solid #0f172a !important;
-      background: #0f172a !important;
+      border: 1px solid #1e293b !important;
+      background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%) !important;
       color: #ffffff !important;
-      padding: 10px 8px !important;
-      font-size: 11px;
-      font-weight: 800;
+      padding: 8px 8px !important;
+      font-size: 10px;
+      font-weight: 700;
       text-transform: uppercase;
+      letter-spacing: 0.06em;
       text-align: center;
+      font-family: ${editorialFont};
       print-color-adjust: exact !important;
       -webkit-print-color-adjust: exact !important;
     }
 
-    /* Repeating print page header row inside thead */
+    /* Compact repeating print page header row (hidden on screen to avoid duplication with header card) */
+    .print-page-header-row {
+      display: none;
+    }
+    @media print {
+      .print-page-header-row {
+        display: table-row !important;
+      }
+    }
     .print-page-header-row th {
       background: #f8fafc !important;
       color: #0f172a !important;
-      border-bottom: 1.5px solid #0f172a !important;
-      padding: 10px 16px !important;
+      border: 1px solid #0f172a !important;
+      border-bottom: 1px solid #cbd5e1 !important;
+      padding: 5px 12px !important;
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+    }
+
+    .sig-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #047857;
+      font-family: ${editorialFont};
+      font-weight: 600;
+      font-size: 9.5px;
+      white-space: nowrap;
     }
 
     .logbook-table td {
@@ -956,19 +1002,19 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       color: #b91c1c;
     }
 
-    /* Seyes-like squared notebook lines background */
+    /* Seyes-like fine ruled notebook lines background */
     .seyes-grid-cell {
       background-color: #ffffff;
       background-image: 
-        linear-gradient(rgba(186, 230, 253, 0.5) 1px, transparent 1px);
+        linear-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px);
       background-size: 100% ${gridLineHeight}px;
-      padding: 5px 10px !important;
+      padding: 4px 10px !important;
       line-height: ${gridLineHeight}px !important;
       vertical-align: top;
       position: relative;
     }
-    .seyes-grid-cell * {
-      background: transparent !important;
+    .seyes-grid-cell *:not(.logbook-keep-bg):not(.katex):not(.katex *) {
+      background: transparent;
     }
     .seyes-grid-cell .katex {
       font-size: 1.04em !important;
@@ -1196,19 +1242,19 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
         <!-- Print-only page header repeating row inside table -->
         <tr class="print-page-header-row">
           <th id="printHeaderTh" colspan="${initialColSpan}">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;font-family:'Outfit','Cairo',sans-serif;direction:${dir};">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;font-family:${editorialFont};direction:${dir};">
               <div style="display:flex;align-items:center;gap:6px;">
-                <span style="color:#ffffff;background:#4f46e5;font-weight:900;font-size:0.8rem;padding:2px 6px;border-radius:4px;">${logoText}</span>
-                <span style="color:#334155;font-size:0.75rem;font-weight:700;margin-left:5px;">| ${isArMode ? 'دفتر النصوص المنجزة' : 'Cahier de Textes'}</span>
+                <span style="color:#ffffff;background:#1e3a8a;font-weight:800;font-size:0.72rem;padding:1px 6px;border-radius:4px;">${logoText}</span>
+                <span style="color:#475569;font-size:0.72rem;font-weight:600;">${isArMode ? 'دفتر النصوص الإلكتروني' : 'Cahier de Textes'}</span>
               </div>
-              <div style="display:flex;gap:20px;font-size:0.78rem;font-weight:800;color:#0f172a;">
+              <div style="display:flex;gap:14px;font-size:0.72rem;font-weight:700;color:#0f172a;">
                 <div>
-                  <span style="color:#64748b;font-weight:700;">${isArMode ? 'القسم:' : 'Classe :'}</span>
-                  <span style="${isArMode ? 'margin-right:4px;' : 'margin-left:4px;'}color:#1e3a8a;background:rgba(30,58,138,0.06);padding:1px 6px;border-radius:4px;">${esc(selectedClass.name)}</span>
+                  <span style="color:#64748b;font-weight:600;">${isArMode ? 'القسم:' : 'Classe :'}</span>
+                  <span style="${isArMode ? 'margin-right:4px;' : 'margin-left:4px;'}color:#1e3a8a;">${esc(selectedClass.name)}</span>
                 </div>
                 <div>
-                  <span style="color:#64748b;font-weight:700;">${isArMode ? 'المادة:' : 'Matière :'}</span>
-                  <span style="${isArMode ? 'margin-right:4px;' : 'margin-left:4px;'}color:#10b981;background:rgba(16,185,129,0.06);padding:1px 6px;border-radius:4px;">${esc(selectedClass.subject || (isArMode ? 'الرياضيات' : 'Mathématiques'))}</span>
+                  <span style="color:#64748b;font-weight:600;">${isArMode ? 'المادة:' : 'Matière :'}</span>
+                  <span style="${isArMode ? 'margin-right:4px;' : 'margin-left:4px;'}color:#047857;">${esc(selectedClass.subject || (isArMode ? 'الرياضيات' : 'Mathématiques'))}</span>
                 </div>
               </div>
             </div>
@@ -1271,7 +1317,7 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
     flex-wrap: wrap;
   ">
     <div style="display:flex;align-items:center;gap:10px;">
-      <span style="font-size:1.3rem;font-weight:950;letter-spacing:-0.04em;color:#fff;">L'CONQ</span>
+      <span style="font-size:1.3rem;font-weight:900;letter-spacing:-0.04em;color:#fff;">L'CONQ</span>
       <span style="font-size:0.8rem;color:rgba(255,255,255,0.7);font-weight:600;">
         ${isArMode ? '| معاينة دفتر النصوص — اضغط "طباعة" عند الاستعداد' : '| Aperçu du Cahier de Textes — Cliquez sur "Imprimer" quand vous êtes prêt'}
       </span>
