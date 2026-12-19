@@ -52,45 +52,45 @@
 /* ─── DESIGN TOKENS — DARK (default) ────────────────────────────── */
 :root {
   /* Colors */
-  --navy-950: #09090B;               /* Matte Obsidian Background */
-  --navy-900: #121214;               /* Muted Obsidian Card Base */
-  --navy-800: #18181B;               /* Zinc 900 - dark layout blocks */
-  --navy-700: #27272A;               /* Zinc 800 - dark hover / elements */
-  --navy-600: #3F3F46;               /* Zinc 700 - borders / active items */
+  --navy-950: #0D1117;               /* Soft Obsidian Background (Eye Comfort) */
+  --navy-900: #131820;               /* Muted Obsidian Card Base */
+  --navy-800: #1A212C;               /* Soft Slate Surface */
+  --navy-700: #252E3D;               /* Elevated Hover Surface */
+  --navy-600: #364152;               /* Subtle Borders / Active Items */
 
   --emerald:       #10B981;
-  --emerald-glow:  rgba(16, 185, 129, 0.15);
+  --emerald-glow:  rgba(16, 185, 129, 0.14);
   --emerald-soft:  rgba(16, 185, 129, 0.08);
 
-  --violet:        #716DF2;          /* Soft Indigo 500 for eye comfort */
-  --violet-glow:   rgba(113, 109, 242, 0.15);
-  --violet-soft:   rgba(113, 109, 242, 0.08);
+  --violet:        #7C78F2;          /* Soft Indigo 450 for dark eye comfort */
+  --violet-glow:   rgba(124, 120, 242, 0.15);
+  --violet-soft:   rgba(124, 120, 242, 0.09);
 
   --danger:        #EF4444;
   --danger-soft:   rgba(239, 68, 68, 0.08);
   --warning:       #F59E0B;
   --warning-soft:  rgba(245, 158, 11, 0.08);
 
-  --text-main:   #FAFAFA;            /* Zinc 50 - Crisp, clear white text for maximum readability */
-  --text-muted:  #D4D4D8;            /* Zinc 300 - High contrast secondary text */
-  --text-subtle: #A1A1AA;            /* Zinc 400 - Sharp, legible labels & metadata */
+  --text-main:   #EAECEF;            /* Soft Warm Off-White - High legibility without harsh halation */
+  --text-muted:  #B8C2D0;            /* Balanced Secondary Slate */
+  --text-subtle: #8B95A5;            /* Clear Metadata Gray */
 
-  --btn-primary-bg: linear-gradient(135deg, #716DF2 0%, #4F46E5 100%); /* Soft Indigo to Indigo-deep matte gradient */
+  --btn-primary-bg: linear-gradient(135deg, #716DF2 0%, #4F46E5 100%);
   --btn-primary-hover: linear-gradient(135deg, #5F5AF6 0%, #4338CA 100%);
   --btn-primary-shadow: 0 4px 12px rgba(113, 109, 242, 0.2);
 
   /* Backgrounds */
-  --bg-base:   #09090B;              /* Matte Obsidian */
-  --bg-card:   rgba(24, 24, 27, 0.7); /* Translucent Zinc-900 cards */
-  --bg-glass:  rgba(255, 255, 255, 0.025);
-  --bg-hover:  rgba(255, 255, 255, 0.04);
-  --surface-1: #18181B;              /* Opaque Zinc 900 for modals & elevated cards */
-  --surface-2: #27272A;              /* Zinc 800 for chips & secondary surfaces */
-  --surface-3: #3F3F46;              /* Zinc 700 */
+  --bg-base:   #0D1117;              /* Soft Obsidian */
+  --bg-card:   rgba(22, 28, 36, 0.78);
+  --bg-glass:  rgba(255, 255, 255, 0.03);
+  --bg-hover:  rgba(255, 255, 255, 0.05);
+  --surface-1: #161C24;              /* Opaque elevated surface for modals & sheets */
+  --surface-2: #202834;              /* Secondary surface for chips & controls */
+  --surface-3: #2E3848;
 
   /* Borders */
-  --border:       rgba(255, 255, 255, 0.05); /* Extremely thin matte borders */
-  --border-hover: rgba(255, 255, 255, 0.1);
+  --border:       rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.14);
 
   /* Legacy aliases (for components not yet updated) */
   --primary:       var(--violet);
@@ -117,8 +117,8 @@
 /* ─── LIGHT MODE ─────────────────────────────────────────────────── */
 body.light-theme {
   /* ── Backgrounds ── */
-  --bg-base:  #F5F7FB;
-  --bg-card:  rgba(255, 255, 255, 0.88);
+  --bg-base:  #F6F8FC;
+  --bg-card:  rgba(255, 255, 255, 0.90);
   --bg-glass: rgba(255, 255, 255, 0.68);
   --bg-hover: rgba(84, 81, 214, 0.075);
   --surface-1: #FFFFFF;
@@ -2764,12 +2764,17 @@ b .katex * {
   }
   }
 
+@media (max-width: 1024px) {
   /* Prevent iOS tap highlight & auto-zoom on inputs */
   button, a, [role="button"] {
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
   }
-  input, textarea, select { font-size: 16px !important; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 
   /* Subtle press animation for all buttons */
   button:active:not(:disabled) {
@@ -2777,20 +2782,16 @@ b .katex * {
     transition: transform 0.08s ease;
   }
 
-  /* Hide scrollbar */
-  ::-webkit-scrollbar { display: none; }
-  * { scrollbar-width: none; }
-
   /* Mobile page animation */
   .animate-fade-in {
-    animation: mobileFadeIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mobileFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Toast - full width on mobile */
   .mobile-toast {
     left: 1rem !important;
     right: 1rem !important;
-    bottom: calc(80px + env(safe-area-inset-bottom)) !important;
+    bottom: calc(82px + env(safe-area-inset-bottom)) !important;
     max-width: none !important;
   }
 
@@ -2799,9 +2800,10 @@ b .katex * {
 
   /* Badge compact */
   .badge { font-size: 0.65rem; padding: 0.18rem 0.55rem; }
+}
 
 @keyframes mobileFadeIn {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -2815,148 +2817,12 @@ b .katex * {
   .hide-xs { display: none !important; }
 }
 
-/* ── Bottom Nav Bar ──────────────────────────────────────────────────────── */
-@media (max-width: 768px) {
-
-  .mobile-bottom-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 200;
-    background: #09090b; /* Solid dark obsidian background matching --bg-base */
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow: 0 -1px 0 rgba(255,255,255,0.04),
-                0 -16px 48px rgba(2, 6, 23, 0.6);
-    padding-bottom: env(safe-area-inset-bottom);
-    padding-left:   env(safe-area-inset-left);
-    padding-right:  env(safe-area-inset-right);
-  }
-
-  body.light-theme .mobile-bottom-nav {
-    background: #ffffff; /* Solid white background matching --bg-card */
-    border-top-color: var(--border);
-    box-shadow: 0 -1px 0 var(--border), 0 -12px 40px rgba(15,23,42,0.08);
-  }
-
-  /* Items row */
-  .mob-nav-items {
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    padding: 0.4rem 0.5rem 0.45rem;
-    position: relative;
-  }
-
-  /* Sliding gradient pill */
-  .mob-nav-indicator {
-    position: absolute;
-    top: 0.4rem;
-    left: 0;
-    width: 40px;
-    height: 40px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, var(--violet) 0%, #818cf8 100%);
-    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.5);
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
-    opacity: 0;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  /* Each tab */
-  .mob-nav-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.22rem;
-    flex: 1;
-    padding: 0.2rem 0;
-    background: none;
-    border: none;
-    color: var(--text-subtle);
-    text-decoration: none;
-    cursor: pointer;
-    font-family: inherit;
-    transition: color 0.2s ease;
-    position: relative;
-    z-index: 1;
-    min-height: 56px;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  /* Icon container */
-  .mob-nav-icon-wrap {
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 14px;
-    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-
-  /* Label */
-  .mob-nav-label {
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    transition: color 0.2s ease;
-    white-space: nowrap;
-  }
-
-  /* Active */
-  .mob-nav-item.active { color: #fff; }
-  body.light-theme .mob-nav-item.active { color: #fff; }
-  .mob-nav-item.active .mob-nav-icon-wrap {
-    transform: translateY(-3px) scale(1.08);
-  }
-  .mob-nav-item.active .mob-nav-label { color: rgba(255,255,255,0.9); }
-
-  /* Press effect on inactive */
-  .mob-nav-item:not(.active):active .mob-nav-icon-wrap {
-    transform: scale(0.88);
-    background: var(--bg-hover);
-    border-radius: 14px;
-  }
-
-  body.light-theme .mob-nav-item:not(.active) { color: var(--text-muted); }
-}
-
-/* ── Mobile shifting navigation (screens ≤ 480px) ── */
-@media (max-width: 480px) {
-  .mob-nav-item:not(.active) .mob-nav-label {
-    display: none !important;
-  }
-  .mob-nav-item {
-    min-height: 52px;
-  }
-  .mob-nav-item.active .mob-nav-label {
-    font-size: 0.62rem;
-  }
-}
+/* ── Bottom Nav Bar rules moved to src/styles/mobile-app.css (unified 1024px layer) ── */
 
 /* ── XS screens (≤ 400px) ────────────────────────────────────────────────── */
 @media (max-width: 400px) {
-  .main-content {
-    padding: calc(56px + 1rem + env(safe-area-inset-top)) 0.75rem calc(80px + env(safe-area-inset-bottom)) 0.75rem;
-  }
-  .mob-nav-label { font-size: 0.58rem; }
-  .mob-nav-items { padding: 0.4rem 0; }
-  .mob-nav-item  { min-height: 54px; }
-  .mob-nav-icon-wrap { width: 42px; height: 42px; }
   h1 { font-size: 1.25rem !important; }
   .glass-panel, .glass-card { padding: 0.875rem !important; }
-}
-
-/* ── Very small screens (≤ 360px — iPhone SE, Galaxy A) ─── */
-@media (max-width: 360px) {
-  .main-content {
-    padding: calc(56px + 0.875rem + env(safe-area-inset-top)) 0.625rem calc(78px + env(safe-area-inset-bottom)) 0.625rem;
-  }
-  .mob-nav-label { display: none; }
-  .mob-nav-icon-wrap { width: 44px; height: 44px; border-radius: 12px; }
 }
 
 /* ── Premium Responsive Layout Additions ──────────────────────────────── */

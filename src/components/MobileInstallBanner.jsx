@@ -73,7 +73,7 @@ export default function MobileInstallBanner() {
   if (!deferredPrompt && !isIos) return null;
 
   return (
-    <div className="mobile-install-banner" dir="rtl">
+    <div className="mobile-install-banner" dir="ltr">
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flex: 1, minWidth: 0 }}>
         <div
           style={{

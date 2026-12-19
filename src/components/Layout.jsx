@@ -84,7 +84,7 @@ export default function Layout() {
       <div style={{
         position: 'fixed',
         inset: 0,
-        background: 'radial-gradient(circle at center, #18181B 0%, #09090B 100%)',
+        background: 'var(--bg-base)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -92,12 +92,12 @@ export default function Layout() {
         zIndex: 9999
       }}>
         {/* Animated glowing spinner */}
-        <div style={{ position: 'relative', width: '80px', height: '80px', marginBottom: '1.5rem' }}>
+        <div style={{ position: 'relative', width: '76px', height: '76px', marginBottom: '1.35rem' }}>
           <div style={{
             position: 'absolute',
             inset: 0,
             borderRadius: '50%',
-            border: '3px solid rgba(113, 109, 242, 0.15)',
+            border: '3px solid rgba(113, 109, 242, 0.16)',
             borderTop: '3px solid var(--violet)',
             borderRight: '3px solid var(--emerald)',
             animation: 'spin 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite'
@@ -106,11 +106,11 @@ export default function Layout() {
             position: 'absolute',
             inset: '6px',
             borderRadius: '50%',
-            background: 'var(--bg-card)',
+            background: 'var(--surface-1)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: 'inset 0 0 12px rgba(0,0,0,0.5)'
+            border: '1px solid var(--border)'
           }}>
             <div style={{
               width: '12px',
@@ -125,16 +125,14 @@ export default function Layout() {
         {/* Branding text */}
         <h2 style={{
           fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif",
-          fontSize: '1.8rem',
+          fontSize: '1.75rem',
           fontWeight: 900,
           letterSpacing: '-0.03em',
-          background: 'linear-gradient(135deg, #ffffff 30%, #a1a1aa 100%)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-          margin: '0 0 0.5rem 0',
+          color: 'var(--text-main)',
+          margin: '0 0 0.4rem 0',
           animation: 'pulse 2.2s ease-in-out infinite'
         }}>
-          L'CONQ
+          GAMACO
         </h2>
         
         <p style={{
@@ -170,7 +168,7 @@ export default function Layout() {
 
   if (isFocusMode) {
     return (
-      <div className="focus-layout" style={{ minHeight: '100vh', width: '100%', maxWidth: '100vw', background: 'var(--bg-base)', color: 'var(--text-main)', transition: 'background 0.3s, color 0.3s', paddingTop: '1rem' }}>
+      <div className="focus-layout" style={{ minHeight: '100dvh', width: '100%', maxWidth: '100vw', background: 'var(--bg-base)', color: 'var(--text-main)', transition: 'background 0.3s, color 0.3s', paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <PWAUpdateBanner />
         <Suspense fallback={<LayoutLoadingFallback />}>
           <Outlet />

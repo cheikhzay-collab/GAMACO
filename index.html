@@ -14,8 +14,7 @@
 
     <!-- ── PWA / Manifest ─────────────────────────────────────────────── -->
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" id="meta-theme-color" content="#F6F8FC" />
 
     <!-- ── iOS PWA (Safari) ───────────────────────────────────────────── -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,8 +24,21 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
 
-    <!-- iOS Splash Screens (portrait) -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Immediate zero-flash theme & status-bar sync before CSS/React -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('theme') || 'light';
+          var ec = localStorage.getItem('eye_comfort_mode') === 'true';
+          document.documentElement.dataset.theme = t;
+          if (ec) document.documentElement.classList.add('eye-comfort');
+          var meta = document.getElementById('meta-theme-color');
+          if (meta) {
+            meta.setAttribute('content', t === 'light' ? (ec ? '#F5F0E4' : '#F6F8FC') : '#0D1117');
+          }
+        } catch (e) {}
+      })();
+    </script>
 
     <!-- ── Android / Chrome ───────────────────────────────────────────── -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -106,6 +118,8 @@
       }
       /* Hide body until React mounts to avoid FOUC */
       body { margin: 0; background: #0D1117; }
+      html[data-theme="light"] body { background: #F6F8FC; }
+      html[data-theme="light"].eye-comfort body { background: #F5F0E4; }
 
       /* Splash screen shown before #root is hydrated */
       #splash {
@@ -117,29 +131,38 @@
         align-items: center;
         justify-content: center;
         z-index: 9999;
-        transition: opacity 0.5s ease, transform 0.5s ease;
+        transition: opacity 0.45s ease, transform 0.45s ease;
+      }
+      html[data-theme="light"] #splash {
+        background: linear-gradient(180deg, #F9FAFD 0%, #F4F7FB 100%);
+      }
+      html[data-theme="light"].eye-comfort #splash {
+        background: linear-gradient(180deg, #FBF7EC 0%, #F4EFE1 100%);
       }
       #splash.hidden {
         opacity: 0;
-        transform: scale(1.05);
+        transform: scale(1.03);
         pointer-events: none;
       }
       #splash svg {
-        width: 80px;
+        width: 76px;
         height: auto;
         animation: splashPulse 1.8s ease-in-out infinite;
-        filter: drop-shadow(0 0 24px rgba(82, 84, 240, 0.6));
+        filter: drop-shadow(0 0 24px rgba(82, 84, 240, 0.45));
       }
       #splash-name {
-        margin-top: 1.5rem;
+        margin-top: 1.35rem;
         font-family: 'Plus Jakarta Sans', sans-serif;
-        font-size: 1.6rem;
+        font-size: 1.55rem;
         font-weight: 900;
         letter-spacing: -0.02em;
-        color: rgba(255,255,255,0.9);
+        color: rgba(234, 236, 239, 0.94);
+      }
+      html[data-theme="light"] #splash-name {
+        color: #172033;
       }
       #splash-name .brand-accent {
-        background: linear-gradient(135deg, #818cf8, #34d399);
+        background: linear-gradient(135deg, #6366f1, #10b981);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         background-clip: text;
@@ -147,10 +170,13 @@
       #splash-tagline {
         margin-top: 0.4rem;
         font-family: 'Plus Jakarta Sans', sans-serif;
-        font-size: 0.78rem;
-        color: rgba(255,255,255,0.35);
-        letter-spacing: 0.12em;
+        font-size: 0.76rem;
+        color: rgba(255,255,255,0.45);
+        letter-spacing: 0.1em;
         text-transform: uppercase;
+      }
+      html[data-theme="light"] #splash-tagline {
+        color: #64748B;
       }
       #splash-dots {
         margin-top: 2.5rem;
@@ -202,8 +228,8 @@
         <circle cx="20" cy="21" r="0.6" fill="#34D399" stroke="none" />
         <circle cx="20" cy="8" r="0.6" fill="#818CF8" stroke="none" />
       </svg>
-      <div id="splash-name">L'<span class="brand-accent">CONQ</span></div>
-      <div id="splash-tagline">Concours Médecine · Maroc</div>
+      <div id="splash-name">GA<span class="brand-accent">MACO</span></div>
+      <div id="splash-tagline">Mathématiques · Maroc</div>
       <div id="splash-dots">
         <span></span><span></span><span></span>
       </div>

@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, BookOpen, Trophy, GraduationCap,
   Library, Users, UploadCloud, LogOut, Sun, Moon, Camera, Zap, Settings,
-  ClipboardList, Sparkles, FileText, BookMarked, Layers, Award
+  ClipboardList, Sparkles, FileText, BookMarked, Layers, Award, BrainCircuit, Eye
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function BottomNav() {
-  const { user, logout, theme, toggleTheme, dueTodayCount } = useAuth();
+  const { user, logout, theme, toggleTheme, eyeComfort, toggleEyeComfort, dueTodayCount } = useAuth();
   const navigate  = useNavigate();
   const location  = useLocation();
-  const indicatorRef = useRef(null);
-  const navRef       = useRef(null);
   const [showSheet, setShowSheet] = useState(false);
+  const [dragStartY, setDragStartY] = useState(null);
+  const [sheetOffsetY, setSheetOffsetY] = useState(0);
 
   const isStudent = user?.role === 'student';
   const isAdmin   = user?.role === 'admin' || user?.role === 'prof' || user?.role === 'teacher';
@@ -40,21 +40,46 @@ export default function BottomNav() {
 
   const items = !user ? guestItems : (isStudent ? studentItems : adminItems);
 
-  /* Sliding pill indicator */
   useEffect(() => {
-    const nav = navRef.current;
-    const indicator = indicatorRef.current;
-    if (!nav || !indicator) return;
-    const activeEl = nav.querySelector('.mob-nav-item.active');
-    if (!activeEl) {
-      indicator.style.opacity = '0';
-      return;
-    }
-    indicator.style.opacity = '1';
-    const navRect  = nav.getBoundingClientRect();
-    const itemRect = activeEl.getBoundingClientRect();
-    indicator.style.transform = `translateX(${itemRect.left - navRect.left + (itemRect.width - 40) / 2}px)`;
+    setShowSheet(false);
+    setSheetOffsetY(0);
+    setDragStartY(null);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!showSheet) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowSheet(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showSheet]);
+
+  const handleSheetTouchStart = (e) => {
+    if (e.currentTarget.scrollTop > 4) return;
+    setDragStartY(e.touches[0].clientY);
+  };
+
+  const handleSheetTouchMove = (e) => {
+    if (dragStartY === null) return;
+    const deltaY = e.touches[0].clientY - dragStartY;
+    if (deltaY > 0) {
+      setSheetOffsetY(Math.min(deltaY, 260));
+    }
+  };
+
+  const handleSheetTouchEnd = () => {
+    if (sheetOffsetY > 75) {
+      setShowSheet(false);
+    }
+    setDragStartY(null);
+    setSheetOffsetY(0);
+  };
 
   const handleLogout = () => { logout(); navigate('/'); setShowSheet(false); };
 
@@ -62,22 +87,23 @@ export default function BottomNav() {
   const initial = (user?.name || user?.email || '?')[0].toUpperCase();
 
   const adminTools = [
-    { label: 'Examens Nationaux', icon: Award, to: '/admin/national-exams', color: '#D97706', bg: 'rgba(217, 119, 6, 0.15)' },
-    { label: 'Upload PDF', icon: UploadCloud, to: '/admin/upload', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
-    { label: 'Import IA', icon: Sparkles, to: '/admin/ai-generator', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)' },
-    { label: 'Leçons', icon: FileText, to: '/admin/lessons', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
+    { label: 'Examens Nat.', icon: Award, to: '/admin/national-exams', color: '#D97706', bg: 'rgba(217, 119, 6, 0.14)' },
+    { label: 'Upload QCM', icon: UploadCloud, to: '/admin/upload', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
+    { label: 'Générateur IA', icon: Sparkles, to: '/admin/ai-generator', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)' },
+    { label: 'Fiches & Cours', icon: FileText, to: '/admin/lessons', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
     { label: 'Classes', icon: Users, to: '/admin/classes', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
     { label: 'Cahier Textes', icon: ClipboardList, to: '/admin/logbook', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.12)' },
     { label: 'Banque QCM', icon: GraduationCap, to: '/admin/exams', color: '#EC4899', bg: 'rgba(236, 72, 153, 0.12)' },
     { label: 'Scanner OMR', icon: Camera, to: '/scanner', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
-    { label: 'E-books', icon: BookMarked, to: '/admin/ebooks', color: '#F43F5E', bg: 'rgba(244, 63, 94, 0.12)' },
+    { label: 'E-Books', icon: BookMarked, to: '/admin/ebooks', color: '#F43F5E', bg: 'rgba(244, 63, 94, 0.12)' },
+    { label: 'Auto-Form.', icon: BrainCircuit, to: '/admin/self-learning', color: '#0EA5E9', bg: 'rgba(14, 165, 233, 0.12)' },
     { label: 'Niveaux', icon: Layers, to: '/levels', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.12)' },
-    { label: 'Settings', icon: Settings, to: '/admin/settings', color: '#64748B', bg: 'rgba(100, 116, 139, 0.12)' },
+    { label: 'Paramètres', icon: Settings, to: '/admin/settings', color: '#64748B', bg: 'rgba(100, 116, 139, 0.12)' },
   ];
 
   const studentTools = [
     { label: 'Accueil', icon: LayoutDashboard, to: '/dashboard', color: '#716DF2', bg: 'rgba(113, 109, 242, 0.12)' },
-    { label: 'Examens Nationaux', icon: Award, to: '/national-exams', color: '#D97706', bg: 'rgba(217, 119, 6, 0.15)' },
+    { label: 'Nationaux', icon: Award, to: '/national-exams', color: '#D97706', bg: 'rgba(217, 119, 6, 0.14)' },
     { label: 'Cours', icon: Layers, to: '/levels', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.12)' },
     { label: 'Scanner OMR', icon: Camera, to: '/scanner', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
     { label: 'Révision SRS', icon: BookOpen, to: '/study', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
@@ -89,9 +115,7 @@ export default function BottomNav() {
     <>
       {/* ── Bottom navigation bar ── */}
       <nav className="mobile-bottom-nav" aria-label="Navigation principale">
-        <div className="mob-nav-indicator" ref={indicatorRef} />
-
-        <div className="mob-nav-items" ref={navRef}>
+        <div className="mob-nav-items">
           {items.map(({ to, icon: Icon, label }) => {
             const showBadge = to === '/study' && isStudent && dueToday > 0;
             return (
@@ -167,19 +191,27 @@ export default function BottomNav() {
             }}
           />
 
-          {/* Sheet */}
+          {/* Sheet (swipe-down to dismiss) */}
           <div
+            onTouchStart={handleSheetTouchStart}
+            onTouchMove={handleSheetTouchMove}
+            onTouchEnd={handleSheetTouchEnd}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Outils et préférences"
             style={{
               position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 460,
-              background: 'var(--bg-card)',
+              background: 'var(--surface-1)',
               borderRadius: '1.75rem 1.75rem 0 0',
               border: '1px solid var(--border)',
               borderBottom: 'none',
               paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
-              maxHeight: '85vh',
+              maxHeight: '86dvh',
               overflowY: 'auto',
-              boxShadow: '0 -12px 48px rgba(0,0,0,0.4)',
-              animation: 'sheetSlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+              boxShadow: '0 -12px 48px rgba(0,0,0,0.38)',
+              transform: `translateY(${sheetOffsetY}px)`,
+              transition: dragStartY !== null ? 'none' : 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)',
+              animation: 'sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             {/* Drag handle */}
@@ -334,37 +366,68 @@ export default function BottomNav() {
                   })}
                 </div>
 
-                {/* ── Actions (Common to both student and admin) ── */}
+                {/* ── Actions (Theme, Eye Comfort & Logout) ── */}
                 <div style={{ padding: '0.875rem 1.25rem 0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
 
-                  {/* Theme toggle */}
-                  <button
-                    onClick={toggleTheme}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '0.875rem',
-                      padding: '0.875rem 1rem',
-                      background: 'var(--bg-glass)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-lg)',
-                      cursor: 'pointer', width: '100%',
-                      fontFamily: 'inherit', textAlign: 'left',
-                      transition: 'background 0.15s',
-                    }}
-                  >
-                    <div style={{
-                      width: 38, height: 38, borderRadius: 11, flexShrink: 0,
-                      background: 'var(--bg-hover)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      {theme === 'dark'
-                        ? <Sun  size={19} color="var(--warning)" />
-                        : <Moon size={19} color="var(--violet)"  />
-                      }
-                    </div>
-                    <span style={{ fontWeight: 700, fontSize: '0.93rem', color: 'var(--text-main)', flex: 1 }}>
-                      {theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-                    </span>
-                  </button>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    {/* Theme toggle */}
+                    <button
+                      onClick={toggleTheme}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '0.6rem',
+                        padding: '0.78rem 0.85rem',
+                        background: 'var(--bg-glass)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 'var(--radius-lg)',
+                        cursor: 'pointer', width: '100%',
+                        fontFamily: 'inherit', textAlign: 'left',
+                      }}
+                    >
+                      <div style={{
+                        width: 34, height: 34, borderRadius: 10, flexShrink: 0,
+                        background: 'var(--bg-hover)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        {theme === 'dark'
+                          ? <Sun size={17} color="var(--warning)" />
+                          : <Moon size={17} color="var(--violet)" />
+                        }
+                      </div>
+                      <span style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                        {theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
+                      </span>
+                    </button>
+
+                    {/* Eye Comfort toggle */}
+                    <button
+                      onClick={toggleEyeComfort}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '0.6rem',
+                        padding: '0.78rem 0.85rem',
+                        background: eyeComfort ? 'var(--emerald-soft)' : 'var(--bg-glass)',
+                        border: `1px solid ${eyeComfort ? 'rgba(16, 185, 129, 0.35)' : 'var(--border)'}`,
+                        borderRadius: 'var(--radius-lg)',
+                        cursor: 'pointer', width: '100%',
+                        fontFamily: 'inherit', textAlign: 'left',
+                      }}
+                    >
+                      <div style={{
+                        width: 34, height: 34, borderRadius: 10, flexShrink: 0,
+                        background: eyeComfort ? 'rgba(16, 185, 129, 0.18)' : 'var(--bg-hover)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        <Eye size={17} color={eyeComfort ? 'var(--emerald)' : 'var(--text-muted)'} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.15 }}>
+                          Confort
+                        </div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: eyeComfort ? 'var(--emerald)' : 'var(--text-subtle)' }}>
+                          {eyeComfort ? 'Activé' : 'Standard'}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
 
                   {/* ── Logout ── */}
                   <button

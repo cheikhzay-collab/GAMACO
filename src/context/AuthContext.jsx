@@ -769,9 +769,12 @@ export function AuthProvider({ children }) {
 
 
   
-  // Theme Management
+  // Theme & Eye Comfort Management
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('theme') || 'light';
+  });
+  const [eyeComfort, setEyeComfort] = useState(() => {
+    return localStorage.getItem('eye_comfort_mode') === 'true';
   });
 
   useEffect(() => {
@@ -780,11 +783,30 @@ export function AuthProvider({ children }) {
     } else {
       document.body.classList.remove('light-theme');
     }
+    document.documentElement.dataset.theme = theme;
     localStorage.setItem('theme', theme);
-  }, [theme]);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        theme === 'light' ? (eyeComfort ? '#F5F0E4' : '#F6F8FC') : '#0D1117'
+      );
+    }
+  }, [theme, eyeComfort]);
+
+  useEffect(() => {
+    document.body.classList.toggle('eye-comfort', eyeComfort);
+    document.documentElement.classList.toggle('eye-comfort', eyeComfort);
+    localStorage.setItem('eye_comfort_mode', String(eyeComfort));
+  }, [eyeComfort]);
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+  };
+
+  const toggleEyeComfort = () => {
+    setEyeComfort(prev => !prev);
   };
 
 
@@ -2051,7 +2073,7 @@ export function AuthProvider({ children }) {
       plans, getPlans: getPlansConfig, getPlansConfig, activateSubscription, cancelSubscription, updateStudentCRM, deleteStudent, addPlan, removePlan, updatePlan,
       activationCodes, generateActivationCodes, redeemActivationCode,
       progress, updateCardProgress, getStudentStats, dueTodayCount,
-      theme, toggleTheme,
+      theme, toggleTheme, eyeComfort, toggleEyeComfort,
       schools, addSchool, removeSchool, renameSchool,
       schoolBranding, updateSchoolBranding,
       mockExamHistory, saveMockExamResult,

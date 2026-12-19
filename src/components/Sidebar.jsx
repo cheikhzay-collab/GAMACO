@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, ClipboardList, Sparkles, FileText,
   BookMarked, Camera, GraduationCap, FileUp, Layers, Settings,
   Trophy, BookOpen, Sun, Moon, LogOut, Menu, X, ChevronLeft, ChevronRight,
-  BrainCircuit, ArrowLeft, Award
+  BrainCircuit, ArrowLeft, Award, Eye
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from './LconqLogo';
@@ -13,8 +13,9 @@ function getMobileRouteMeta(pathname) {
   if (pathname === '/admin/dashboard') return { title: 'Tableau de bord', isRoot: true };
   if (pathname === '/dashboard') return { title: 'Accueil', isRoot: true };
   if (pathname === '/admin/lessons') return { title: 'Fiches & Cours', isRoot: true };
+  if (pathname.startsWith('/admin/lessons/')) return { title: 'Édition fiche', isRoot: false };
+  if (pathname.startsWith('/lessons/')) return { title: 'Lecteur de cours', isRoot: false };
   if (pathname === '/admin/national-exams' || pathname === '/national-exams') return { title: 'Examens Nationaux', isRoot: true };
-  if (pathname.startsWith('/admin/lessons/') || pathname.startsWith('/lessons/')) return { title: 'Document', isRoot: false };
   if (pathname === '/admin/logbook') return { title: 'Cahier de textes', isRoot: true };
   if (pathname === '/admin/classes') return { title: 'Classes & Élèves', isRoot: true };
   if (pathname.startsWith('/admin/classes/')) return { title: 'Détails de la classe', isRoot: false };
@@ -28,7 +29,11 @@ function getMobileRouteMeta(pathname) {
   if (pathname === '/admin/settings') return { title: 'Paramètres', isRoot: false };
   if (pathname === '/levels') return { title: 'Niveaux & Cours', isRoot: true };
   if (pathname === '/scanner' || pathname === '/scan') return { title: 'Scanner OMR', isRoot: true };
+  if (pathname === '/study/suites-numeriques') return { title: 'Suites Numériques', isRoot: false };
+  if (pathname.startsWith('/study')) return { title: 'Révision SRS', isRoot: false };
+  if (pathname.startsWith('/exam')) return { title: 'Examen Blanc', isRoot: false };
   if (pathname === '/ranking') return { title: 'Classement général', isRoot: false };
+  if (pathname === '/schools' || pathname.startsWith('/schools/')) return { title: 'Concours & Écoles', isRoot: true };
   return { title: 'GAMACO', isRoot: true };
 }
 
@@ -67,12 +72,30 @@ const SidebarNavItem = ({ to, icon: Icon, label, collapsed, badge }) => (
 
 // ─── MAIN VERTICAL SIDEBAR COMPONENT ──────────────────────────────────────────
 export default function Sidebar() {
-  const { user, logout, theme, toggleTheme } = useAuth();
+  const { user, logout, theme, toggleTheme, eyeComfort, toggleEyeComfort } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileMeta = getMobileRouteMeta(location.pathname);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
   const isStudent = user?.role === 'student';
@@ -141,9 +164,19 @@ export default function Sidebar() {
           <span className="mobile-header__subtitle">GAMACO</span>
         </div>
 
-        <button className="mobile-header__icon-btn" onClick={toggleTheme} aria-label="Changer de thème">
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
+        <div className="mobile-header__actions">
+          <button
+            className={`mobile-header__icon-btn${eyeComfort ? ' mobile-header__icon-btn--active' : ''}`}
+            onClick={toggleEyeComfort}
+            aria-label={eyeComfort ? 'Désactiver le confort oculaire' : 'Activer le confort oculaire'}
+            title={eyeComfort ? 'Confort oculaire activé' : 'Confort oculaire (filtre doux)'}
+          >
+            <Eye size={17} />
+          </button>
+          <button className="mobile-header__icon-btn" onClick={toggleTheme} aria-label="Changer de thème">
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Backdrop */}

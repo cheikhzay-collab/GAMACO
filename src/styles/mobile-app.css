@@ -1,12 +1,44 @@
 /* ==========================================================================
    src/styles/mobile-app.css
    Native Mobile App (iOS / Android PWA) Experience Layer — All Pages
-   Applies cleanly on viewports <= 768px without altering desktop layouts.
+   Applies cleanly on viewports <= 1024px without altering desktop layouts,
+   plus global Eye Comfort warm reading mode tokens.
    ========================================================================== */
 
 /* Global touch feel & standalone PWA polish */
 * {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* ── EYE COMFORT READING MODE (Low Blue Light / Soft Contrast) ─────────── */
+body.light-theme.eye-comfort {
+  --bg-base: #F5F0E4;
+  --bg-card: rgba(252, 249, 240, 0.92);
+  --bg-glass: rgba(248, 242, 228, 0.78);
+  --surface-1: #FCF9F0;
+  --surface-2: #F2ECDC;
+  --surface-3: #E6DEC8;
+  --border: rgba(120, 102, 74, 0.18);
+  --border-hover: rgba(120, 102, 74, 0.3);
+  --text-main: #2A241B;
+  --text-muted: #5A5041;
+  --text-subtle: #7B705E;
+  background-color: #F5F0E4 !important;
+  background-image: linear-gradient(180deg, #FBF7EC 0%, #F4EFE1 100%) !important;
+}
+
+body:not(.light-theme).eye-comfort {
+  --bg-base: #111318;
+  --bg-card: rgba(26, 29, 36, 0.88);
+  --bg-glass: rgba(255, 248, 232, 0.03);
+  --surface-1: #1A1D24;
+  --surface-2: #242832;
+  --surface-3: #323846;
+  --border: rgba(255, 244, 220, 0.08);
+  --text-main: #E8E2D5;
+  --text-muted: #BDB4A3;
+  --text-subtle: #8F8777;
+  background-color: #111318 !important;
 }
 
 @keyframes mobilePageEnter {
@@ -31,6 +63,19 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Avoid GPU rasterization stutter on mobile/iOS Safari */
+  body.light-theme {
+    background-attachment: scroll !important;
+  }
+
+  /* Hide noisy outer scrollbars while keeping math/table scroll indicators subtle & clear */
+  body::-webkit-scrollbar {
+    display: none;
+  }
+  body {
+    scrollbar-width: none;
+  }
+
   /* Prevent iOS Safari auto-zoom when focusing inputs */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
   textarea,
@@ -41,13 +86,14 @@
   /* Enhanced mobile editor touch experience */
   textarea {
     min-height: 100px;
-    line-height: 1.5;
-    scroll-margin-bottom: 90px;
+    line-height: 1.55;
+    scroll-margin-bottom: 96px;
   }
 
-  /* Prevent virtual keyboard overlap on scroll */
+  /* Prevent virtual keyboard & sticky header overlap on anchor/focus scroll */
   html {
-    scroll-padding-bottom: 90px;
+    scroll-padding-top: calc(68px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: 96px;
   }
 
   /* Comfortable touch targets & instant tactile press feedback */
@@ -63,6 +109,12 @@
     transition: transform 0.1s ease;
   }
 
+  /* Safe-area protection inside mobile slide-out drawer */
+  .sidebar {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+
   /* ── 1. NATIVE FROSTED-GLASS TOP APP BAR ── */
   .mobile-header {
     position: fixed !important;
@@ -76,17 +128,29 @@
     align-items: center !important;
     justify-content: space-between !important;
     gap: 0.5rem !important;
-    background: rgba(15, 23, 42, 0.88) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    background: rgba(13, 17, 23, 0.88) !important;
+    backdrop-filter: blur(22px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
     box-shadow: 0 2px 16px rgba(0, 0, 0, 0.14) !important;
   }
 
   body.light-theme .mobile-header {
-    background: rgba(255, 255, 255, 0.9) !important;
+    background: rgba(246, 248, 252, 0.9) !important;
     border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
-    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.06) !important;
+    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.05) !important;
+  }
+
+  body.light-theme.eye-comfort .mobile-header {
+    background: rgba(245, 240, 228, 0.92) !important;
+    border-bottom-color: rgba(120, 102, 74, 0.16) !important;
+  }
+
+  .mobile-header__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
   }
 
   .mobile-header__toggle,
@@ -94,6 +158,7 @@
     width: 40px !important;
     height: 40px !important;
     min-width: 40px !important;
+    min-height: 40px !important;
     border-radius: 12px !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -102,6 +167,13 @@
     background: var(--bg-glass) !important;
     color: var(--text-main) !important;
     cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+
+  .mobile-header__icon-btn--active {
+    background: var(--emerald-soft) !important;
+    border-color: rgba(16, 185, 129, 0.38) !important;
+    color: var(--emerald) !important;
   }
 
   .mobile-header__title-wrap {
@@ -166,18 +238,23 @@
     right: 0 !important;
     bottom: 0 !important;
     z-index: 350 !important;
-    background: rgba(15, 23, 42, 0.92) !important;
+    background: rgba(13, 17, 23, 0.92) !important;
     backdrop-filter: blur(22px) saturate(180%) !important;
     -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
     box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.22) !important;
-    padding: 0.35rem 0.4rem calc(0.4rem + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0.35rem 0.45rem calc(0.42rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   body.light-theme .mobile-bottom-nav {
     background: rgba(255, 255, 255, 0.94) !important;
     border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
-    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08) !important;
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.07) !important;
+  }
+
+  body.light-theme.eye-comfort .mobile-bottom-nav {
+    background: rgba(252, 249, 240, 0.95) !important;
+    border-top-color: rgba(120, 102, 74, 0.16) !important;
   }
 
   .mob-nav-items {
@@ -185,8 +262,8 @@
     grid-auto-flow: column !important;
     grid-auto-columns: 1fr !important;
     align-items: center !important;
-    gap: 2px !important;
-    max-width: 540px;
+    gap: 4px !important;
+    max-width: 560px;
     margin: 0 auto;
   }
 
@@ -196,27 +273,51 @@
     align-items: center !important;
     justify-content: center !important;
     gap: 3px !important;
-    min-height: 50px !important;
-    padding: 0.28rem 0.2rem !important;
+    min-height: 52px !important;
+    padding: 0.3rem 0.2rem !important;
     border-radius: 14px !important;
     border: none !important;
     background: transparent !important;
-    color: var(--text-muted) !important;
+    color: var(--text-subtle) !important;
     text-decoration: none !important;
     cursor: pointer !important;
     transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease !important;
   }
 
+  .mob-nav-icon-wrap {
+    width: 36px;
+    height: 30px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+
   .mob-nav-item.active {
     color: var(--violet) !important;
-    background: rgba(99, 102, 241, 0.13) !important;
+  }
+
+  .mob-nav-item.active .mob-nav-icon-wrap {
+    background: rgba(113, 109, 242, 0.16) !important;
+    transform: translateY(-1px);
+  }
+
+  body.light-theme .mob-nav-item.active {
+    color: #4F46E5 !important;
+  }
+
+  body.light-theme .mob-nav-item.active .mob-nav-icon-wrap {
+    background: rgba(84, 81, 214, 0.12) !important;
   }
 
   .mob-nav-label {
+    display: block !important;
     font-size: 0.67rem !important;
     font-weight: 800 !important;
-    line-height: 1.1 !important;
+    line-height: 1.15 !important;
     white-space: nowrap !important;
+    color: inherit !important;
   }
 
   .mob-nav-badge {
@@ -264,15 +365,22 @@
     padding: 0.85rem !important;
   }
 
-  /* 2x2 Compact Native KPI Stat Cards */
-  .admin-kpi-grid {
+  /* 2x2 Compact Native KPI Stat Cards (AdminOverview + AdminDashboard) */
+  .admin-kpi-grid,
+  .dash-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 0.65rem !important;
     margin-bottom: 1.15rem !important;
   }
-  .admin-kpi-grid > .glass-panel {
-    padding: 0.85rem 0.75rem !important;
-    gap: 0.6rem !important;
+  .admin-kpi-grid > .glass-panel,
+  .dash-stat {
+    padding: 0.9rem 0.85rem !important;
+    gap: 0.55rem !important;
+  }
+  .dash-stat {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
   }
 
   /* Full-width iOS-style Segmented Switcher */
@@ -362,7 +470,18 @@
     overflow-x: auto !important;
     overflow-y: hidden !important;
     -webkit-overflow-scrolling: touch !important;
-    padding: 0.25rem 0 !important;
+    scrollbar-width: thin !important;
+    padding: 0.35rem 0.15rem !important;
+  }
+  .katex-display::-webkit-scrollbar,
+  .markdown-table-wrapper::-webkit-scrollbar {
+    height: 3px;
+    display: block;
+  }
+  .katex-display::-webkit-scrollbar-thumb,
+  .markdown-table-wrapper::-webkit-scrollbar-thumb {
+    background: rgba(113, 109, 242, 0.35);
+    border-radius: 99px;
   }
 
   .main-content .katex {
@@ -412,12 +531,12 @@
   /* ── 7. FULL-SCREEN SAFE MODALS ON PHONES ── */
   .modal-overlay,
   .modal-backdrop {
-    padding: 0.65rem !important;
+    padding: 0.65rem 0.65rem calc(0.65rem + env(safe-area-inset-bottom, 0px)) !important;
     align-items: flex-end !important;
   }
   .modal-overlay > div,
   .modal-backdrop > div {
-    max-height: calc(100dvh - 1.5rem) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1.25rem) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     border-radius: 20px !important;

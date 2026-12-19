@@ -156,10 +156,20 @@ export default function WhatsAppButton() {
           }
         }
 
-        /* Adjust bottom position on mobile screens with navigation bar */
-        @media (max-width: 768px) {
+        /* Adjust bottom position on mobile/tablet screens with navigation bar */
+        @media (max-width: 1024px) {
+          .whatsapp-floating-btn {
+            width: 48px;
+            height: 48px;
+          }
+          .whatsapp-floating-btn.pos-right {
+            right: 14px;
+          }
+          .whatsapp-floating-btn.pos-left {
+            left: 14px;
+          }
           .whatsapp-floating-btn.has-mobile-nav {
-            bottom: calc(76px + env(safe-area-inset-bottom));
+            bottom: calc(78px + env(safe-area-inset-bottom));
           }
           .whatsapp-tooltip-bubble.has-mobile-nav {
             bottom: calc(84px + env(safe-area-inset-bottom));
