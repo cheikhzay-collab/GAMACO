@@ -3335,19 +3335,17 @@ export default function AdminLogbook() {
 
       {/* ── Smart Missing Sessions Alert Banner ── */}
       {schedule && Object.keys(schedule).length > 0 && (
-        <div className="no-print animate-fade-in" style={{ 
+        <div className="no-print" style={{ 
           background: displayMissingSessions.length === 0
-            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(16, 185, 129, 0.09) 100%)'
-            : 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.12) 100%)', 
+            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(16, 185, 129, 0.08) 100%)'
+            : 'linear-gradient(135deg, rgba(245, 158, 11, 0.07) 0%, rgba(217, 119, 6, 0.1) 100%)', 
           border: displayMissingSessions.length === 0
-            ? '1px solid rgba(16, 185, 129, 0.4)'
-            : '1px solid var(--warning)', 
-          borderRadius: '16px', 
-          padding: '1.25rem', 
-          marginBottom: '1.5rem',
-          boxShadow: displayMissingSessions.length === 0
-            ? '0 4px 20px rgba(16, 185, 129, 0.06)'
-            : '0 4px 20px rgba(245, 158, 11, 0.1)'
+            ? '1px solid rgba(16, 185, 129, 0.35)'
+            : '1px solid rgba(217, 119, 6, 0.45)', 
+          borderRadius: '14px', 
+          padding: '0.85rem 1.15rem', 
+          marginBottom: '0.85rem',
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -3550,73 +3548,73 @@ export default function AdminLogbook() {
           {/* Missing Program Notice Banner */}
           {selectedClass && (!selectedClass.program || selectedClass.program.length === 0) && (
             <div className="no-print" style={{ 
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(217, 119, 6, 0.12) 100%)', 
-              border: '1.5px solid rgba(245, 158, 11, 0.35)', 
-              borderRadius: '16px', 
-              padding: '1.25rem 1.5rem', 
-              marginBottom: '1.5rem',
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.06) 0%, rgba(217, 119, 6, 0.09) 100%)', 
+              border: '1px solid rgba(217, 119, 6, 0.35)', 
+              borderRadius: '14px', 
+              padding: '0.85rem 1.15rem', 
+              marginBottom: '0.9rem',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: '1rem',
+              gap: '0.85rem',
               direction: isArMode ? 'rtl' : 'ltr'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: 1, minWidth: '280px' }}>
-                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Sparkles size={22} color="#d97706" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: '260px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Sparkles size={18} color="#d97706" />
                 </div>
                 <div>
-                  <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h4 style={{ margin: '0 0 0.15rem 0', fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)' }}>
                     {isArMode ? 'تنبيه: لم يتم بعد تعيين برنامج هذا المستوى (Programme)' : 'Programme du niveau non configuré'}
                   </h4>
-                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
                     {isArMode 
-                      ? 'ملء وتتبع دفتر النصوص يتم انطلاقاً من البرنامج الموحد للمستوى (المشترك بين أقسام نفس المستوى واللغة مع تتبع مستقل لإنجاز كل قسم). يمكنك توليده تلقائياً أو ضبطه يدوياً.' 
-                      : 'Le remplissage du cahier de textes s\'appuie sur le programme partagé du niveau (avec progression individuelle par classe). Vous pouvez initialiser le programme type ou le personnaliser.'}
+                      ? 'يعتمد دفتر النصوص على البرنامج الموحد للمستوى مع تتبع مستقل لكل قسم.' 
+                      : 'Le cahier s\'appuie sur le programme partagé du niveau avec suivi par classe.'}
                   </p>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={handleAutoGenerateProgram}
                   className="btn"
                   style={{
-                    display: 'flex', alignItems: 'center', gap: '0.45rem',
-                    fontSize: '0.84rem', padding: '0.55rem 1.15rem', borderRadius: '10px',
+                    display: 'flex', alignItems: 'center', gap: '0.4rem',
+                    fontSize: '0.8rem', padding: '0.48rem 0.95rem', borderRadius: '9px',
                     background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
                     border: 'none', color: 'white', fontWeight: 700
                   }}
                 >
-                  <Sparkles size={15} />
-                  {isArMode ? 'توليد برنامج القسم تلقائياً' : 'Générer le programme du niveau'}
+                  <Sparkles size={14} />
+                  {isArMode ? 'توليد برنامج المستوى' : 'Générer le programme'}
                 </button>
                 <Link
                   to={`/admin/classes/${selectedClass.id}?tab=program`}
                   className="btn-outline"
                   style={{
-                    display: 'flex', alignItems: 'center', gap: '0.45rem',
-                    fontSize: '0.84rem', padding: '0.55rem 1.15rem', borderRadius: '10px',
-                    color: 'var(--text-main)', borderColor: 'var(--border)'
+                    display: 'flex', alignItems: 'center', gap: '0.4rem',
+                    fontSize: '0.8rem', padding: '0.48rem 0.95rem', borderRadius: '9px',
+                    color: 'var(--text-main)', borderColor: 'var(--border)',
+                    background: 'rgba(255,255,255,0.55)'
                   }}
                 >
-                  <Settings size={15} />
-                  {isArMode ? 'إعداد وتخصيص البرنامج' : 'Gérer le programme'}
+                  <Settings size={14} />
+                  {isArMode ? 'إعداد البرنامج' : 'Gérer le programme'}
                 </Link>
               </div>
             </div>
           )}
           
           {/* ── Class Header Block (Dotted print style at top) ── */}
-          <div className="glass-panel logbook-header-card">
+          <div className="glass-panel logbook-static-card logbook-header-card">
             <style dangerouslySetInnerHTML={{__html: `
               .logbook-header-card {
-                padding: 1.5rem 2rem;
-                border-radius: 20px;
-                margin-bottom: 2rem;
+                padding: 1.25rem 1.5rem;
+                border-radius: 18px;
+                margin-bottom: 1rem;
                 border: 1px solid var(--border);
-                transition: all 0.3s ease;
               }
               .logbook-toolbar-row {
                 display: flex;
@@ -3830,16 +3828,6 @@ export default function AdminLogbook() {
                   <Printer size={16} /> 
                   <span>{isArMode ? 'طباعة القسم' : 'Imprimer'}</span>
                 </button>
-
-                <button
-                  onClick={triggerMasterBookPrint}
-                  className="logbook-action-btn logbook-btn-master-book"
-                  title={isArMode ? 'تجميع دفتر النصوص كاملاً لجميع الأقسام في كتاب رسمي شامل ومنظم' : 'Générer le livre complet du cahier de textes pour toutes les classes'}
-                >
-                  <BookOpen size={16} /> 
-                  <span className="logbook-btn-label-long">{isArMode ? '📚 دفتر نصوص جميع الأقسام (الكتاب الشامل)' : '📚 Livre Toutes Classes'}</span>
-                  <span className="logbook-btn-label-short">{isArMode ? 'الكتاب الشامل' : 'Livre Complet'}</span>
-                </button>
               </div>
             </div>
 
@@ -3983,59 +3971,57 @@ export default function AdminLogbook() {
             className="no-print"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
-              gap: '0.85rem',
-              marginBottom: '1.25rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              gap: '0.75rem',
+              marginBottom: '1rem',
               direction: isArMode ? 'rtl' : 'ltr'
             }}
           >
-            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'الحصص والساعات المنجزة' : 'Séances & Volume horaire'}
               </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', marginTop: '0.2rem' }}>
+              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
                 {logbookStats.sessionsCount} {isArMode ? 'حصة' : 'séances'} • <span style={{ color: 'var(--violet)' }}>{logbookStats.totalHours}h</span>
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'نسبة تقدم البرنامج' : 'Progression du programme'}
               </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', marginTop: '0.2rem' }}>
-                {logbookStats.programPct}% <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>({logbookStats.programDoneCount}/{logbookStats.programTotalCount})</span>
+              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
+                {logbookStats.programPct}% <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>({logbookStats.programDoneCount}/{logbookStats.programTotalCount})</span>
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'توزيع الحصص (درس / تمارين)' : 'Répartition Cours / Exos'}
               </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 850, color: 'var(--text-main)', marginTop: '0.3rem' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.28rem', fontVariantNumeric: 'tabular-nums' }}>
                 <span style={{ color: 'var(--violet)' }}>{logbookStats.coursHours}h</span> {isArMode ? 'درس' : 'Cours'} • <span style={{ color: '#d97706' }}>{logbookStats.exercicesHours}h</span> {isArMode ? 'تمارين' : 'Exos'}
               </div>
             </div>
 
-            <div className="glass-panel" style={{ padding: '0.9rem 1.1rem', borderRadius: '16px', border: '1px solid var(--border)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'الفروض والتقويمات المنجزة' : 'Contrôles réalisés'}
               </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--emerald)', marginTop: '0.2rem' }}>
-                {logbookStats.examsCount} <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>({logbookStats.controleHours}h)</span>
+              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--emerald)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
+                {logbookStats.examsCount} <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>({logbookStats.controleHours}h)</span>
               </div>
             </div>
           </div>
 
           {/* ── Timetable Logbook entries table ── */}
-          <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '24px', overflowX: 'auto', border: '1px solid var(--border)' }}>
+          <div className="glass-panel logbook-static-card" style={{ padding: '1.2rem', borderRadius: '20px', overflowX: 'auto', border: '1px solid var(--border)' }}>
             {/* Search, Filter, Sort & Column visibility bar */}
             <div className="no-print" style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.75rem',
+              gap: '0.65rem',
               marginBottom: '0.95rem',
-              paddingBottom: '0.85rem',
-              borderBottom: '1px dashed var(--border)',
               direction: isArMode ? 'rtl' : 'ltr'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
@@ -4154,53 +4140,63 @@ export default function AdminLogbook() {
                 </button>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 750, color: 'var(--text-muted)' }}>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.6rem',
+                background: 'var(--bg-glass)',
+                border: '1px solid var(--border)',
+                borderRadius: '10px',
+                padding: '0.45rem 0.75rem'
+              }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                   {isArMode
-                    ? `عرض ${displayedEntries.length} من أصل ${entries.length} سجل • إظهار/إخفاء الأعمدة (تُطبق على PDF):`
+                    ? `عرض ${displayedEntries.length} من أصل ${entries.length} سجل • الأعمدة الاختيارية (تُطبق على PDF):`
                     : `${displayedEntries.length} / ${entries.length} ligne(s) affichée(s) • Colonnes optionnelles (PDF inclus) :`}
                 </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={toggleHoraireCol}
                   style={{
-                    padding: '0.32rem 0.8rem',
+                    padding: '0.28rem 0.75rem',
                     borderRadius: '99px',
-                    fontSize: '0.78rem',
-                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    border: `1.5px solid ${showHoraireCol ? 'rgba(16, 185, 129, 0.5)' : 'rgba(239, 68, 68, 0.4)'}`,
-                    background: showHoraireCol ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.08)',
-                    color: showHoraireCol ? '#059669' : '#dc2626',
+                    border: `1px solid ${showHoraireCol ? 'rgba(16, 185, 129, 0.45)' : 'var(--border)'}`,
+                    background: showHoraireCol ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+                    color: showHoraireCol ? '#059669' : 'var(--text-muted)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.35rem',
                     transition: 'all 0.15s'
                   }}
                 >
-                  <span>{showHoraireCol ? '✓' : '✕'}</span>
+                  <span>{showHoraireCol ? '✓' : '+'}</span>
                   <span>{isArMode ? 'عمود التوقيت (Horaire)' : 'Horaire'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={toggleComposantCol}
                   style={{
-                    padding: '0.32rem 0.8rem',
+                    padding: '0.28rem 0.75rem',
                     borderRadius: '99px',
-                    fontSize: '0.78rem',
-                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
                     cursor: 'pointer',
-                    border: `1.5px solid ${showComposantCol ? 'rgba(16, 185, 129, 0.5)' : 'rgba(239, 68, 68, 0.4)'}`,
-                    background: showComposantCol ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.08)',
-                    color: showComposantCol ? '#059669' : '#dc2626',
+                    border: `1px solid ${showComposantCol ? 'rgba(16, 185, 129, 0.45)' : 'var(--border)'}`,
+                    background: showComposantCol ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+                    color: showComposantCol ? '#059669' : 'var(--text-muted)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.35rem',
                     transition: 'all 0.15s'
                   }}
                 >
-                  <span>{showComposantCol ? '✓' : '✕'}</span>
+                  <span>{showComposantCol ? '✓' : '+'}</span>
                   <span>{isArMode ? 'عمود المكون (Composant)' : 'Composant'}</span>
                 </button>
               </div>
