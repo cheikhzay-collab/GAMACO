@@ -691,31 +691,411 @@ ${customInstructions ? `Instructions supplémentaires : ${customInstructions}\n\
 /**
  * Parses JSON response robustly from AI output (strips markdown fences and finds the JSON array).
  */
-function parsePrimeJsonArray(rawText) {
+const LATEX_ESCAPE_LOOKAHEAD = {
+  f: /^(?:frac|dfrac|tfrac|forall|fbox|flat|frown)/,
+  t: /^(?:times|tan|tanh|theta|tau|text|textit|textbf|tilde|to(?![a-zA-Z])|top|triangle|therefore)/,
+  r: /^(?:rightarrow|Rightarrow|right(?![a-zA-Z])|rangle|rceil|rfloor|rho|rm(?![a-zA-Z]))/,
+  b: /^(?:beta|bar|begin|binom|big|Big|bigg|Bigg|bmod|bot|bowtie|box|bullet)/,
+  n: /^(?:neq|ne(?![a-zA-Z])|nu|nabla|notin|ni(?![a-zA-Z])|neg|nexists|nmid|not(?![a-zA-Z])|natural)/,
+};
+
+function repairJsonText(rawJson) {
+  if (!rawJson || typeof rawJson !== 'string') return '';
+  let out = '';
+  let inString = false;
+  let i = 0;
+  const len = rawJson.length;
+
+  while (i < len) {
+    const ch = rawJson[i];
+    if (!inString) {
+      if (ch === ',') {
+        // Drop trailing commas before } or ]
+        let j = i + 1;
+        while (j < len && /\s/.test(rawJson[j])) j++;
+        if (j < len && (rawJson[j] === '}' || rawJson[j] === ']')) {
+          i++;
+          continue;
+        }
+      }
+      if (ch === '"') inString = true;
+      out += ch;
+      i++;
+      continue;
+    }
+
+    if (ch === '\\') {
+      const next = rawJson[i + 1];
+      if (next === undefined) {
+        out += '\\\\';
+        i++;
+        continue;
+      }
+      if (next === '\\' || next === '"' || next === '/') {
+        out += '\\' + next;
+        i += 2;
+        continue;
+      }
+      if (next === 'u') {
+        const hex = rawJson.slice(i + 2, i + 6);
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          out += rawJson.slice(i, i + 6);
+          i += 6;
+        } else {
+          out += '\\\\u';
+          i += 2;
+        }
+        continue;
+      }
+      if (LATEX_ESCAPE_LOOKAHEAD[next] && LATEX_ESCAPE_LOOKAHEAD[next].test(rawJson.slice(i + 1))) {
+        out += '\\\\' + next;
+        i += 2;
+        continue;
+      }
+      if (next === 'b' || next === 'f' || next === 'n' || next === 'r' || next === 't') {
+        out += '\\' + next;
+        i += 2;
+        continue;
+      }
+      // Escape unescaped LaTeX backslashes (\sqrt, \alpha, \lim, \mathbb, \{, ...)
+      out += '\\\\' + next;
+      i += 2;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = false;
+      out += '"';
+      i++;
+      continue;
+    }
+
+    const code = ch.charCodeAt(0);
+    if (ch === '\n') {
+      out += '\\n';
+    } else if (ch === '\r') {
+      out += '\\r';
+    } else if (ch === '\t') {
+      out += '\\t';
+    } else if (code < 0x20) {
+      // Strip raw control chars invalid in JSON strings
+    } else {
+      out += ch;
+    }
+    i++;
+  }
+
+  return out;
+}
+
+const WRAPPER_ARRAY_KEYS = ['solutions', 'questions', 'items', 'results', 'corriges', 'answers', 'data'];
+
+function isPrimeSolutionCandidate(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  if (WRAPPER_ARRAY_KEYS.some(k => Array.isArray(obj[k]))) return false;
+  return (
+    typeof obj.id === 'string' ||
+    Array.isArray(obj.steps) ||
+    Array.isArray(obj.leftSteps) ||
+    Array.isArray(obj.rightSteps) ||
+    typeof obj.finalBox === 'string' ||
+    typeof obj.final_box === 'string'
+  );
+}
+
+function unwrapPrimeContainer(value) {
+  if (Array.isArray(value)) {
+    if (value.length === 1 && value[0] && typeof value[0] === 'object' && !Array.isArray(value[0])) {
+      const wrappedKey = WRAPPER_ARRAY_KEYS.find(k => Array.isArray(value[0][k]));
+      if (wrappedKey) return unwrapPrimeContainer(value[0][wrappedKey]);
+    }
+    return value.filter(item => item && typeof item === 'object' && !Array.isArray(item));
+  }
+  if (value && typeof value === 'object') {
+    const wrappedKey = WRAPPER_ARRAY_KEYS.find(k => Array.isArray(value[k]));
+    if (wrappedKey) return unwrapPrimeContainer(value[wrappedKey]);
+    if (isPrimeSolutionCandidate(value)) return [value];
+  }
+  return [];
+}
+
+function tryParsePrimeCandidate(text) {
+  if (!text || typeof text !== 'string') return [];
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed = unwrapPrimeContainer(JSON.parse(trimmed));
+    if (parsed.length > 0) return parsed;
+  } catch {
+    // Retry with JSON string/escape/trailing-comma repair
+  }
+  try {
+    const repaired = repairJsonText(trimmed);
+    const parsed = unwrapPrimeContainer(JSON.parse(repaired));
+    if (parsed.length > 0) return parsed;
+  } catch {
+    // Fall through to balanced object extraction
+  }
+  return [];
+}
+
+function extractBalancedJsonObjects(text) {
+  if (!text || typeof text !== 'string') return [];
+  const repaired = repairJsonText(text);
+  const stack = [];
+  const candidates = [];
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < repaired.length; i++) {
+    const ch = repaired[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      stack.push(i);
+    } else if (ch === '}' && stack.length > 0) {
+      const start = stack.pop();
+      const slice = repaired.slice(start, i + 1);
+      try {
+        const parsed = JSON.parse(slice);
+        if (isPrimeSolutionCandidate(parsed)) {
+          candidates.push({ start, end: i + 1, obj: parsed });
+        }
+      } catch {
+        // Ignore unparseable fragment
+      }
+    }
+  }
+
+  // Keep only outermost solution objects (drop nested sub-objects if any matched)
+  return candidates
+    .filter((c, idx) => !candidates.some((other, oIdx) =>
+      oIdx !== idx && other.start <= c.start && other.end >= c.end
+    ))
+    .sort((a, b) => a.start - b.start)
+    .map(c => c.obj);
+}
+
+/**
+ * Parse robuste d'un tableau JSON retourné par l'IA, tolérant les backslashes LaTeX,
+ * les blocs markdown, les objets enveloppes ({ solutions: [...] }), les virgules finales
+ * et la troncature en fin de réponse longue.
+ */
+export function parsePrimeJsonArray(rawText) {
   if (!rawText || typeof rawText !== 'string') return [];
-  let cleaned = rawText.trim()
+  const trimmed = rawText.trim();
+  const fenceMatches = Array.from(trimmed.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi))
+    .map(m => m[1].trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+
+  const stripped = trimmed
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```\s*$/i, '')
     .trim();
 
-  const firstBracket = cleaned.indexOf('[');
-  const lastBracket = cleaned.lastIndexOf(']');
+  const candidateSlices = [...fenceMatches, stripped];
+  const firstBracket = stripped.indexOf('[');
+  const lastBracket = stripped.lastIndexOf(']');
+  const firstBrace = stripped.indexOf('{');
+  const lastBrace = stripped.lastIndexOf('}');
+
+  if (firstBracket !== -1 && lastBracket > firstBracket && (firstBrace === -1 || firstBracket < firstBrace)) {
+    candidateSlices.push(stripped.slice(firstBracket, lastBracket + 1));
+  }
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidateSlices.push(stripped.slice(firstBrace, lastBrace + 1));
+  }
   if (firstBracket !== -1 && lastBracket > firstBracket) {
-    cleaned = cleaned.slice(firstBracket, lastBracket + 1);
+    candidateSlices.push(stripped.slice(firstBracket, lastBracket + 1));
   }
 
-  try {
-    return JSON.parse(cleaned);
-  } catch (e) {
-    // Attempt fixing single-escaped LaTeX backslashes inside JSON strings
-    try {
-      const fixed = cleaned.replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
-      return JSON.parse(fixed);
-    } catch (e2) {
-      console.warn('[DEVOIR PRIME Solver] Failed to parse AI JSON:', e2.message);
-      return [];
+  for (const candidate of candidateSlices) {
+    const parsed = tryParsePrimeCandidate(candidate);
+    if (parsed.length > 0) return parsed;
+  }
+
+  // Last-resort JSON recovery: extract every complete balanced { ... } object even if truncated
+  for (const source of [stripped, ...fenceMatches]) {
+    const recovered = extractBalancedJsonObjects(source);
+    if (recovered.length > 0) {
+      console.warn(`[DEVOIR PRIME Solver] Recovered ${recovered.length} JSON object(s) from malformed/truncated response.`);
+      return recovered;
     }
   }
+
+  console.warn('[DEVOIR PRIME Solver] Failed to parse structured AI JSON array.');
+  return [];
+}
+
+function normalizeQuestionMatchToken(val) {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[.)(\]:\-_]/g, '');
+}
+
+function extractInlineBoxedFromLines(lines) {
+  let finalBox = '';
+  const kept = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const boxedMatch = line.match(/\\boxed\{([\s\S]*)\}/);
+    if (boxedMatch && boxedMatch[1] && !finalBox) {
+      finalBox = ensureMathDelimiters(`$${boxedMatch[1].trim()}$`);
+    }
+    kept.push(ensureMathDelimiters(line));
+  }
+  return { steps: kept, finalBox };
+}
+
+/**
+ * Secours déterministe lorsque l'IA renvoie du texte / Markdown structuré
+ * au lieu du format JSON demandé.
+ */
+export function parsePrimePlainTextFallback(rawText, questionsToSolve = []) {
+  if (!rawText || typeof rawText !== 'string' || !Array.isArray(questionsToSolve) || questionsToSolve.length === 0) {
+    return [];
+  }
+  const cleanText = rawText
+    .replace(/^```(?:markdown|md|latex|text)?\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+  if (!cleanText) return [];
+
+  if (questionsToSolve.length === 1) {
+    const { steps, finalBox } = extractInlineBoxedFromLines(cleanText.split('\n'));
+    if (steps.length === 0) return [];
+    return [{
+      id: questionsToSolve[0].id,
+      layout: 'single',
+      steps,
+      finalBox,
+      leftTitle: '',
+      leftSteps: [],
+      leftConclusion: '',
+      rightTitle: '',
+      rightSteps: [],
+      rightConclusion: '',
+      graph: null,
+      recommendedLines: questionsToSolve[0].linesCount || 6,
+    }];
+  }
+
+  // Split multi-question prose by explicit question ID or number headers
+  const buckets = new Map();
+  let activeQ = null;
+  const lines = cleanText.split('\n');
+
+  const findHeadingMatch = (line) => {
+    const trimmed = line.trim().replace(/^#{1,6}\s*/, '').replace(/^\*{1,2}/, '').trim();
+    if (!trimmed) return null;
+    for (const q of questionsToSolve) {
+      if (q.id && trimmed.includes(q.id)) return q;
+      const num = String(q.number || '').trim();
+      if (!num) continue;
+      const escapedNum = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const numCore = num.replace(/[.)(\s]+$/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`^(?:Question\\s*)?(?:${escapedNum}|${numCore}\\s*[).:])(?:\\s|\\*|:|$)`, 'i');
+      if (re.test(trimmed)) return q;
+    }
+    return null;
+  };
+
+  for (const line of lines) {
+    const matchedQ = findHeadingMatch(line);
+    if (matchedQ) {
+      activeQ = matchedQ;
+      if (!buckets.has(activeQ.id)) buckets.set(activeQ.id, []);
+      const remainder = line
+        .trim()
+        .replace(/^#{1,6}\s*/, '')
+        .replace(/^\*{1,2}/, '')
+        .replace(new RegExp(`^(?:Question\\s*)?(?:${String(matchedQ.id || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|${String(matchedQ.number || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\s*[:\\-*]*`, 'i'), '')
+        .trim();
+      if (remainder) buckets.get(activeQ.id).push(remainder);
+    } else if (activeQ) {
+      buckets.get(activeQ.id).push(line);
+    }
+  }
+
+  const recovered = [];
+  for (const q of questionsToSolve) {
+    const qLines = buckets.get(q.id);
+    if (!qLines || qLines.length === 0) continue;
+    const { steps, finalBox } = extractInlineBoxedFromLines(qLines);
+    if (steps.length === 0) continue;
+    recovered.push({
+      id: q.id,
+      layout: 'single',
+      steps,
+      finalBox,
+      leftTitle: '',
+      leftSteps: [],
+      leftConclusion: '',
+      rightTitle: '',
+      rightSteps: [],
+      rightConclusion: '',
+      graph: null,
+      recommendedLines: q.linesCount || 6,
+    });
+  }
+  return recovered;
+}
+
+function formatPrimeSolutionItems(parsedItems, targetQuestions) {
+  const remaining = [...targetQuestions];
+  const takeQuestionForItem = (item) => {
+    if (item?.id) {
+      const exactIdx = remaining.findIndex(q => q.id === item.id);
+      if (exactIdx !== -1) return remaining.splice(exactIdx, 1)[0];
+    }
+    const candidateToken = normalizeQuestionMatchToken(item?.number || item?.id);
+    if (candidateToken) {
+      const tokenMatches = remaining
+        .map((q, idx) => ({ q, idx, tok: normalizeQuestionMatchToken(q.number) }))
+        .filter(x => x.tok && (x.tok === candidateToken || x.tok.endsWith(candidateToken)));
+      if (tokenMatches.length === 1) {
+        return remaining.splice(tokenMatches[0].idx, 1)[0];
+      }
+    }
+    return remaining.shift() || null;
+  };
+
+  return parsedItems.map(item => {
+    const matchedQ = takeQuestionForItem(item);
+    const mapped = {
+      id: matchedQ?.id || item.id,
+      layout: item.layout === 'two_columns' ? 'two_columns' : 'single',
+      steps: Array.isArray(item.steps) ? item.steps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      finalBox: ensureMathDelimiters(String(item.finalBox || item.final_box || '')),
+      leftTitle: ensureMathDelimiters(String(item.leftTitle || '')),
+      leftSteps: Array.isArray(item.leftSteps) ? item.leftSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      leftConclusion: ensureMathDelimiters(String(item.leftConclusion || '')),
+      rightTitle: ensureMathDelimiters(String(item.rightTitle || '')),
+      rightSteps: Array.isArray(item.rightSteps) ? item.rightSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
+      rightConclusion: ensureMathDelimiters(String(item.rightConclusion || '')),
+      graph: normalizeGraphSpec(item.graph),
+    };
+    const estSolLines = estimateSolutionLineCount(mapped);
+    const aiRec = Number(item.recommendedLines || item.recommended_lines) || 0;
+    return {
+      ...mapped,
+      recommendedLines: Math.max(4, Math.min(MAX_DP_LINES, Math.max(aiRec, estSolLines) || matchedQ?.linesCount || 6)),
+    };
+  }).filter(item => Boolean(item.id));
 }
 
 /**
@@ -762,6 +1142,11 @@ export async function solveDevoirPrimeWithAI(exercise, metadata = {}) {
         .filter(q => q.text)
         .map(q => `${q.number ? `${q.number} ` : ''}${q.text}${q.finalBox ? `  [Résultat établi : ${q.finalBox}]` : ''}`)
     : [];
+
+  const allQuestionsMap = new Map();
+  enrichedQuestions.forEach((q, idx) => {
+    allQuestionsMap.set(q.id, { q, idx });
+  });
 
   const isAr = language === 'ar' || (
     language !== 'fr' && (
@@ -832,20 +1217,56 @@ RÈGLES STRICTES DE RÉDACTION DÉTAILLÉE (EXIGENCE DU BARÈME OFFICIEL MAROCAI
 10. ENCADRE OBLIGATOIREMENT CHAQUE FORMULE LATEX PAR $...$ (y compris dans finalBox, \\\\dfrac, \\\\overrightarrow, \\\\parallel, \\\\sqrt) — ne laisse JAMAIS une commande LaTeX nue hors des dollars $...$.
 11. RETOURNE UNIQUEMENT UN TABLEAU JSON VALIDE sans aucun texte avant ni après.`;
 
-  const qPayload = questionsToSolve.map(q => ({
-    id: q.id,
-    number: q.number,
-    points: q.points,
-    parentInstruction: q._parentStem || undefined,
-    text: q.text
-  }));
+  const preferredSolverProvider = (metadata.solverProvider || localStorage.getItem('ai_solver_provider') || 'auto').trim();
+  const preferredSolverModel = (metadata.solverModel || localStorage.getItem('ai_solver_model') || '').trim();
+  const provider = preferredSolverProvider !== 'auto' ? preferredSolverProvider : (localStorage.getItem('aiImportProvider') || 'deepseek');
+  const deepseekKey = localStorage.getItem('deepseekApiKey') || '';
+  const deepseekUrl = (localStorage.getItem('deepseekApiUrl') || 'https://api.deepseek.com').replace(/\/$/, '');
+  const geminiKey = localStorage.getItem('geminiApiKey') || '';
+  const claudeKey = localStorage.getItem('claudeApiKey') || '';
+  const openaiKey = localStorage.getItem('openaiApiKey') || '';
 
-  const contextSection = precedingContext.length > 0
-    ? `\nQuestions précédentes de l'énoncé (CONTEXTE UNIQUEMENT pour connaître les données/résultats déjà admis ou démontrés — NE PAS les résoudre dans le JSON) :\n${precedingContext.map(c => `- ${c}`).join('\n')}\n`
-    : '';
+  const engines = [];
+  const pushEng = (e, k) => { if (k && !engines.includes(e)) engines.push(e); };
+  if (provider === 'gemini') pushEng('gemini', geminiKey);
+  if (provider === 'deepseek') pushEng('deepseek', deepseekKey);
+  if (provider === 'openai') pushEng('openai', openaiKey);
+  if (provider === 'claude') pushEng('claude', claudeKey);
+  pushEng('deepseek', deepseekKey);
+  pushEng('gemini', geminiKey);
+  pushEng('openai', openaiKey);
+  pushEng('claude', claudeKey);
 
-  const userPrompt = isAr
-    ? `قدّم الحل النموذجي المفصل والكامل (خطوة بخطوة وبدون أي اختصار أو قفز على المراحل) للأسئلة التالية من الامتحان / الفرض.
+  const buildBatchPrompt = (batchQuestions, establishedBoxes) => {
+    const firstIdxInAll = batchQuestions.reduce((minIdx, bq) => {
+      const entry = allQuestionsMap.get(bq.id);
+      return entry ? Math.min(minIdx, entry.idx) : minIdx;
+    }, enrichedQuestions.length);
+
+    const precedingContext = firstIdxInAll > 0
+      ? enrichedQuestions
+          .slice(0, firstIdxInAll)
+          .filter(q => q.text)
+          .map(q => {
+            const box = establishedBoxes.get(q.id) || q.finalBox;
+            return `${q.number ? `${q.number} ` : ''}${q.text}${box ? `  [Résultat établi : ${box}]` : ''}`;
+          })
+      : [];
+
+    const qPayload = batchQuestions.map(q => ({
+      id: q.id,
+      number: q.number,
+      points: q.points,
+      parentInstruction: q._parentStem || undefined,
+      text: q.text
+    }));
+
+    const contextSection = precedingContext.length > 0
+      ? `\nQuestions précédentes de l'énoncé (CONTEXTE UNIQUEMENT pour connaître les données/résultats déjà admis ou démontrés — NE PAS les résoudre dans le JSON) :\n${precedingContext.map(c => `- ${c}`).join('\n')}\n`
+      : '';
+
+    return isAr
+      ? `قدّم الحل النموذجي المفصل والكامل (خطوة بخطوة وبدون أي اختصار أو قفز على المراحل) للأسئلة التالية من الامتحان / الفرض.
 
 التمرين : ${exercise?.title || 'تمرين'}
 المعطيات / التمهيد : ${exercise?.preamble || '(بدون تمهيد)'}
@@ -873,7 +1294,7 @@ ${JSON.stringify(qPayload, null, 2)}
     "recommendedLines": 8
   }
 ]`
-    : `Résous de manière DÉTAILLÉE, COMPLÈTE et RIGOUREUSE (barème officiel du Baccalauréat marocain — sans aucune étape sautée ni raccourci) les questions suivantes.
+      : `Résous de manière DÉTAILLÉE, COMPLÈTE et RIGOUREUSE (barème officiel du Baccalauréat marocain — sans aucune étape sautée ni raccourci) les questions suivantes.
 
 Exercice : ${exercise?.title || 'Exercice'}
 Données / Préambule : ${exercise?.preamble || '(Aucun préambule)'}
@@ -901,198 +1322,233 @@ Format JSON EXACT attendu (tableau d'objets) :
     "recommendedLines": 8
   }
 ]`;
+  };
 
-  const preferredSolverProvider = (metadata.solverProvider || localStorage.getItem('ai_solver_provider') || 'auto').trim();
-  const preferredSolverModel = (metadata.solverModel || localStorage.getItem('ai_solver_model') || '').trim();
-  const provider = preferredSolverProvider !== 'auto' ? preferredSolverProvider : (localStorage.getItem('aiImportProvider') || 'deepseek');
-  const deepseekKey = localStorage.getItem('deepseekApiKey') || '';
-  const deepseekUrl = (localStorage.getItem('deepseekApiUrl') || 'https://api.deepseek.com').replace(/\/$/, '');
-  const geminiKey = localStorage.getItem('geminiApiKey') || '';
-  const claudeKey = localStorage.getItem('claudeApiKey') || '';
-  const openaiKey = localStorage.getItem('openaiApiKey') || '';
+  const requestPrimeAiBatch = async (batchQuestions, establishedBoxes) => {
+    const userPrompt = buildBatchPrompt(batchQuestions, establishedBoxes);
+    let lastError = null;
+    let firstRawText = '';
 
-  let rawResponseText = '';
-
-  // 1. Try backend /api/ai/solve proxy first
-  try {
-    const res = await fetch('/api/ai/solve', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        exerciseContent: combinedText,
-        level,
-        subject: 'Mathématiques',
-        language: isAr ? 'ar' : 'fr',
-        docTitle,
-        docType: 'devoir_prime',
-        provider: preferredSolverProvider,
-        model: preferredSolverModel || undefined,
-        userPrompt,
-        systemPrompt,
-        apiKey: geminiKey || undefined,
-        deepseekKey: deepseekKey || undefined,
-        claudeKey: claudeKey || undefined,
-        openaiKey: openaiKey || undefined,
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.success && data?.solution) {
-        rawResponseText = data.solution;
-      }
-    }
-  } catch (err) {
-    console.warn('[DEVOIR PRIME Solver] Backend proxy fallback:', err.message);
-  }
-
-  // 2. Direct engine fallback if backend didn't return content
-  const engines = [];
-  const pushEng = (e, k) => { if (k && !engines.includes(e)) engines.push(e); };
-  if (provider === 'gemini') pushEng('gemini', geminiKey);
-  if (provider === 'deepseek') pushEng('deepseek', deepseekKey);
-  if (provider === 'openai') pushEng('openai', openaiKey);
-  if (provider === 'claude') pushEng('claude', claudeKey);
-  pushEng('deepseek', deepseekKey);
-  pushEng('gemini', geminiKey);
-  pushEng('openai', openaiKey);
-  pushEng('claude', claudeKey);
-
-  for (const engine of engines) {
-    if (rawResponseText) break;
+    // 1. Try backend /api/ai/solve proxy first
     try {
-      if (engine === 'deepseek') {
-        const dsModel = preferredSolverModel.startsWith('deepseek') ? preferredSolverModel : 'deepseek-chat';
-        const isReasoner = dsModel.includes('reasoner') || dsModel.includes('r1');
-        const resp = await fetch(`${deepseekUrl}/v1/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${deepseekKey}`,
-          },
-          body: JSON.stringify({
-            model: dsModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-            ...(isReasoner ? { max_tokens: 8000 } : { temperature: 0.15, max_tokens: 8000 }),
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          rawResponseText = data?.choices?.[0]?.message?.content || '';
+      const res = await fetch('/api/ai/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exerciseContent: combinedText,
+          level,
+          subject: 'Mathématiques',
+          language: isAr ? 'ar' : 'fr',
+          docTitle,
+          docType: 'devoir_prime',
+          jsonMode: true,
+          provider: preferredSolverProvider,
+          model: preferredSolverModel || undefined,
+          userPrompt,
+          systemPrompt,
+          apiKey: geminiKey || undefined,
+          deepseekKey: deepseekKey || undefined,
+          claudeKey: claudeKey || undefined,
+          openaiKey: openaiKey || undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const candidateText = data?.success && data?.solution ? String(data.solution) : '';
+        if (candidateText) {
+          if (!firstRawText) firstRawText = candidateText;
+          const parsed = parsePrimeJsonArray(candidateText);
+          if (parsed.length > 0) return { parsed, rawText: candidateText };
+          console.warn('[DEVOIR PRIME Solver] Backend returned non-JSON or empty structure, trying fallback engines.');
         }
-      } else if (engine === 'gemini') {
-        const storedModel = (preferredSolverModel.startsWith('gemini') ? preferredSolverModel : (localStorage.getItem('geminiModel') || 'gemini-2.5-flash')).trim();
-        const model = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'].includes(storedModel) ? 'gemini-2.5-flash' : storedModel;
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey.trim()}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: userPrompt }] }],
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            generationConfig: { temperature: 0.15, maxOutputTokens: 8192 },
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          rawResponseText = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-        }
-      } else if (engine === 'openai') {
-        const oModel = (preferredSolverProvider === 'openai' && preferredSolverModel) ? preferredSolverModel : 'gpt-4o';
-        const isReasoning = /^o[134]/.test(oModel);
-        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${openaiKey}`,
-          },
-          body: JSON.stringify({
-            model: oModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-            ...(isReasoning ? { max_completion_tokens: 10000 } : { temperature: 0.15, max_tokens: 8000 }),
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          rawResponseText = data?.choices?.[0]?.message?.content || '';
-        }
-      } else if (engine === 'claude') {
-        const cModel = preferredSolverModel.startsWith('claude') ? preferredSolverModel : 'claude-3-5-sonnet-20241022';
-        const resp = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': claudeKey,
-            'anthropic-version': '2023-06-01',
-            'dangerously-allow-browser': 'true',
-          },
-          body: JSON.stringify({
-            model: cModel,
-            system: systemPrompt,
-            messages: [{ role: 'user', content: userPrompt }],
-            max_tokens: 8000,
-            temperature: 0.15,
-          }),
-        });
-        if (resp.ok) {
-          const data = await resp.json();
-          rawResponseText = data?.content?.[0]?.text || '';
-        }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.error) lastError = new Error(errData.error);
       }
-    } catch (e) {
-      console.warn(`[DEVOIR PRIME Solver] Engine ${engine} failed:`, e.message);
+    } catch (err) {
+      console.warn('[DEVOIR PRIME Solver] Backend proxy fallback:', err.message);
+      lastError = err;
     }
-  }
 
-  if (!rawResponseText) {
-    throw new Error("Impossible de générer le corrigé DEVOIR PRIME. Vérifiez votre connexion ou vos clés API IA.");
-  }
+    // 2. Direct engine fallback if backend didn't return valid structured JSON
+    for (const engine of engines) {
+      try {
+        let candidateText = '';
+        if (engine === 'deepseek') {
+          const dsModel = preferredSolverModel.startsWith('deepseek') ? preferredSolverModel : 'deepseek-chat';
+          const isReasoner = dsModel.includes('reasoner') || dsModel.includes('r1');
+          const resp = await fetch(`${deepseekUrl}/v1/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${deepseekKey}`,
+            },
+            body: JSON.stringify({
+              model: dsModel,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+              ],
+              ...(isReasoner ? { max_tokens: 8000 } : { temperature: 0.15, max_tokens: 8000 }),
+            }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            candidateText = data?.choices?.[0]?.message?.content || '';
+          }
+        } else if (engine === 'gemini') {
+          const storedModel = (preferredSolverModel.startsWith('gemini') ? preferredSolverModel : (localStorage.getItem('geminiModel') || 'gemini-2.5-flash')).trim();
+          const model = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'].includes(storedModel) ? 'gemini-2.5-flash' : storedModel;
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey.trim()}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: userPrompt }] }],
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              generationConfig: {
+                temperature: 0.15,
+                maxOutputTokens: 16384,
+                ...(/^gemini/i.test(model) ? { responseMimeType: 'application/json' } : {}),
+              },
+            }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            candidateText = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+          }
+        } else if (engine === 'openai') {
+          const oModel = (preferredSolverProvider === 'openai' && preferredSolverModel) ? preferredSolverModel : 'gpt-4o';
+          const isReasoning = /^o[134]/.test(oModel);
+          const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${openaiKey}`,
+            },
+            body: JSON.stringify({
+              model: oModel,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+              ],
+              ...(isReasoning ? { max_completion_tokens: 12000 } : { temperature: 0.15, max_tokens: 8192 }),
+            }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            candidateText = data?.choices?.[0]?.message?.content || '';
+          }
+        } else if (engine === 'claude') {
+          const cModel = preferredSolverModel.startsWith('claude') ? preferredSolverModel : 'claude-3-5-sonnet-20241022';
+          const resp = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': claudeKey,
+              'anthropic-version': '2023-06-01',
+              'dangerously-allow-browser': 'true',
+            },
+            body: JSON.stringify({
+              model: cModel,
+              system: systemPrompt,
+              messages: [{ role: 'user', content: userPrompt }],
+              max_tokens: 8192,
+              temperature: 0.15,
+            }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            candidateText = data?.content?.[0]?.text || '';
+          }
+        }
 
-  const parsed = parsePrimeJsonArray(rawResponseText);
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    // Graceful single-question fallback if AI returned plain text
-    if (questionsToSolve.length === 1) {
-      return [{
-        id: questionsToSolve[0].id,
-        layout: 'single',
-        steps: rawResponseText.split('\n').map(l => ensureMathDelimiters(l.trim())).filter(Boolean),
-        finalBox: '',
-        leftTitle: '',
-        leftSteps: [],
-        leftConclusion: '',
-        rightTitle: '',
-        rightSteps: [],
-        rightConclusion: '',
-        graph: null,
-        recommendedLines: questionsToSolve[0].linesCount || 6,
-      }];
+        if (candidateText) {
+          if (!firstRawText) firstRawText = candidateText;
+          const parsed = parsePrimeJsonArray(candidateText);
+          if (parsed.length > 0) return { parsed, rawText: candidateText };
+        }
+      } catch (e) {
+        console.warn(`[DEVOIR PRIME Solver] Engine ${engine} failed:`, e.message);
+        lastError = e;
+      }
     }
-    throw new Error("Le format de réponse de l'IA n'a pas pu être structuré par question. Veuillez réessayer.");
+
+    return { parsed: [], rawText: firstRawText, lastError };
+  };
+
+  const solveBatchWithRecovery = async (batchQuestions, establishedBoxes) => {
+    const { parsed, rawText, lastError } = await requestPrimeAiBatch(batchQuestions, establishedBoxes);
+
+    if (!rawText && parsed.length === 0) {
+      throw lastError || new Error("Impossible de générer le corrigé DEVOIR PRIME. Vérifiez votre connexion ou vos clés API IA.");
+    }
+
+    let formatted = formatPrimeSolutionItems(parsed, batchQuestions);
+
+    // Sub-split truncated or partial batches cleanly if the AI responded with content
+    if (formatted.length < batchQuestions.length && batchQuestions.length > 1) {
+      const solvedIds = new Set(formatted.map(it => it.id));
+      formatted.forEach(it => {
+        if (it.finalBox) establishedBoxes.set(it.id, it.finalBox);
+      });
+      const missing = batchQuestions.filter(q => !solvedIds.has(q.id));
+      if (missing.length < batchQuestions.length) {
+        // Recover missing questions in smaller sub-batches (handles truncated long JSON responses)
+        const subChunkSize = missing.length > 2 ? 2 : 1;
+        for (let i = 0; i < missing.length; i += subChunkSize) {
+          const sub = missing.slice(i, i + subChunkSize);
+          const subResults = await solveBatchWithRecovery(sub, establishedBoxes);
+          subResults.forEach(r => {
+            if (r.finalBox) establishedBoxes.set(r.id, r.finalBox);
+          });
+          formatted.push(...subResults);
+        }
+        return formatted;
+      }
+
+      // If 0 questions parsed as JSON from a multi-question batch, split in half before plain-text fallback
+      const mid = Math.ceil(batchQuestions.length / 2);
+      try {
+        const leftResults = await solveBatchWithRecovery(batchQuestions.slice(0, mid), establishedBoxes);
+        leftResults.forEach(r => {
+          if (r.finalBox) establishedBoxes.set(r.id, r.finalBox);
+        });
+        const rightResults = await solveBatchWithRecovery(batchQuestions.slice(mid), establishedBoxes);
+        rightResults.forEach(r => {
+          if (r.finalBox) establishedBoxes.set(r.id, r.finalBox);
+        });
+        const combined = [...leftResults, ...rightResults];
+        if (combined.length > 0) return combined;
+      } catch (splitErr) {
+        const plainFallback = parsePrimePlainTextFallback(rawText, batchQuestions);
+        if (plainFallback.length > 0) return plainFallback;
+        throw splitErr;
+      }
+    }
+
+    if (formatted.length === 0) {
+      const plainFallback = parsePrimePlainTextFallback(rawText, batchQuestions);
+      if (plainFallback.length > 0) return plainFallback;
+      throw new Error("Le format de réponse de l'IA n'a pas pu être structuré par question. Veuillez réessayer.");
+    }
+
+    return formatted;
+  };
+
+  // Batch large exercises (e.g., 13.25-pt multi-part Exercice 1) into <= 4 questions per AI request
+  // so long proofs never hit token limits or truncate JSON arrays mid-stream.
+  const BATCH_SIZE = 4;
+  const establishedBoxes = new Map();
+  const allResults = [];
+
+  for (let i = 0; i < questionsToSolve.length; i += BATCH_SIZE) {
+    const batch = questionsToSolve.slice(i, i + BATCH_SIZE);
+    const batchResults = await solveBatchWithRecovery(batch, establishedBoxes);
+    batchResults.forEach(r => {
+      if (r.finalBox) establishedBoxes.set(r.id, r.finalBox);
+    });
+    allResults.push(...batchResults);
   }
 
-  return parsed.map((item, idx) => {
-    const mapped = {
-      id: item.id || questionsToSolve[idx]?.id,
-      layout: item.layout === 'two_columns' ? 'two_columns' : 'single',
-      steps: Array.isArray(item.steps) ? item.steps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-      finalBox: ensureMathDelimiters(String(item.finalBox || item.final_box || '')),
-      leftTitle: ensureMathDelimiters(String(item.leftTitle || '')),
-      leftSteps: Array.isArray(item.leftSteps) ? item.leftSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-      leftConclusion: ensureMathDelimiters(String(item.leftConclusion || '')),
-      rightTitle: ensureMathDelimiters(String(item.rightTitle || '')),
-      rightSteps: Array.isArray(item.rightSteps) ? item.rightSteps.map(s => ensureMathDelimiters(String(s || ''))) : [],
-      rightConclusion: ensureMathDelimiters(String(item.rightConclusion || '')),
-      graph: normalizeGraphSpec(item.graph),
-    };
-    const estSolLines = estimateSolutionLineCount(mapped);
-    const aiRec = Number(item.recommendedLines || item.recommended_lines) || 0;
-    return {
-      ...mapped,
-      recommendedLines: Math.max(4, Math.min(MAX_DP_LINES, Math.max(aiRec, estSolLines) || questionsToSolve[idx]?.linesCount || 6)),
-    };
-  });
+  return allResults;
 }

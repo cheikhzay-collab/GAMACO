@@ -3807,11 +3807,13 @@ export const handleApiRequest = async (req, res, next) => {
         chapterTitle = '',
         sectionTitle = '',
         docType = 'course',
+        jsonMode = false,
         provider: requestedProvider,
         model: requestedModel,
         userPrompt: customUserPrompt,
         systemPrompt: customSystemPrompt
       } = payload;
+      const isJsonMode = Boolean(jsonMode || docType === 'devoir_prime');
 
       const cfg = readDataFile('config.json', {});
       const aiSettings = cfg?.ai_settings || {};
@@ -3959,7 +3961,8 @@ export const handleApiRequest = async (req, res, next) => {
                   systemInstruction: { parts: [{ text: systemText }] },
                   generationConfig: {
                     temperature: 0.15,
-                    maxOutputTokens: 8192
+                    maxOutputTokens: isJsonMode ? 16384 : 8192,
+                    ...(isJsonMode && /^gemini/i.test(gModel) ? { responseMimeType: 'application/json' } : {})
                   }
                 })
               });
