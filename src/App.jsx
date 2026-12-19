@@ -106,9 +106,40 @@ function OAuthRedirectGuard() {
 // ─── App Content ─────────────────────────────────────────────────────────────
 
 function AppContent() {
+  const { user } = useAuth();
   const location = useLocation();
   const [, startTransition] = useTransition();
   const [paletteRequested, setPaletteRequested] = useState(false);
+
+  // Idle route chunk prefetching for instant navigation (respects Data Saver)
+  useEffect(() => {
+    if (!user) return undefined;
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) {
+      return undefined;
+    }
+
+    const prefetchRoutes = () => {
+      if (user.role === 'admin') {
+        import('./pages/AdminOverview').catch(() => {});
+        import('./pages/AdminLogbook').catch(() => {});
+        import('./pages/AdminClasses').catch(() => {});
+        import('./pages/AdminLessons').catch(() => {});
+      } else {
+        import('./pages/StudentDashboard').catch(() => {});
+        import('./pages/LevelsPage').catch(() => {});
+        import('./pages/StudyMode').catch(() => {});
+        import('./pages/LessonViewerPage').catch(() => {});
+      }
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(prefetchRoutes, { timeout: 2500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = setTimeout(prefetchRoutes, 1500);
+    return () => clearTimeout(timer);
+  }, [user]);
 
   useEffect(() => {
     if (paletteRequested) return;

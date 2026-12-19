@@ -10,11 +10,31 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* ── SMOOTH SCROLL & PERFORMANCE LAYER (Desktop + Mobile) ──────────────── */
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media screen {
+  .exercise-section-wrapper,
+  .exam-list-item,
+  .exam-card-premium,
+  .logbook-mobile-cards > div > div {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 170px;
+  }
+}
+
 /* ── EYE COMFORT READING MODE (Low Blue Light / Soft Contrast) ─────────── */
 body.light-theme.eye-comfort {
   --bg-base: #F5F0E4;
-  --bg-card: rgba(252, 249, 240, 0.92);
-  --bg-glass: rgba(248, 242, 228, 0.78);
+  --bg-card: rgba(252, 249, 240, 0.94);
+  --bg-glass: rgba(248, 242, 228, 0.82);
   --surface-1: #FCF9F0;
   --surface-2: #F2ECDC;
   --surface-3: #E6DEC8;
@@ -25,6 +45,17 @@ body.light-theme.eye-comfort {
   --text-subtle: #7B705E;
   background-color: #F5F0E4 !important;
   background-image: linear-gradient(180deg, #FBF7EC 0%, #F4EFE1 100%) !important;
+}
+
+@media screen {
+  body.light-theme.eye-comfort :is(.sheet-body, .cm-sheet, .dp-sheet, .notebook-table) {
+    background-color: #FAF5E8 !important;
+    color: #2A241B !important;
+  }
+  body.light-theme.eye-comfort .subsection-card {
+    background-color: #FCF9F0 !important;
+    border-color: rgba(120, 102, 74, 0.2) !important;
+  }
 }
 
 body:not(.light-theme).eye-comfort {

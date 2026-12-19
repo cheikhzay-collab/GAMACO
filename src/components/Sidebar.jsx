@@ -238,6 +238,16 @@ export default function Sidebar() {
           <div className="sidebar__footer-actions">
             <button
               className="sidebar__footer-btn"
+              onClick={toggleEyeComfort}
+              title={eyeComfort ? 'Désactiver le confort oculaire' : 'Activer le confort oculaire'}
+              style={eyeComfort ? { color: 'var(--emerald)', background: 'var(--emerald-soft)' } : undefined}
+            >
+              <Eye size={17} />
+              {!collapsed && <span>{eyeComfort ? 'Confort actif' : 'Confort oculaire'}</span>}
+            </button>
+
+            <button
+              className="sidebar__footer-btn"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
             >
