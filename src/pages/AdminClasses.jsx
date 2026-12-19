@@ -4,6 +4,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getAllClasses, addClass, deleteClass } from '../services/classService';
 import { getAllUsers, createUserDoc, updateUserDoc } from '../services/userService';
+import useIsMobile from '../hooks/useIsMobile';
 import { 
   Users, UploadCloud, FolderOpen, Trash2, CheckCircle2, AlertTriangle, 
   Search, GraduationCap, Calendar, X, Plus, ArrowRight, FileSpreadsheet, ListFilter,
@@ -19,17 +20,6 @@ const SYSTEM_LEVELS = [
   { id: '2bac_pc_svt', label: '2ème Bac Sciences Expérimentales (PC/SVT)' },
   { id: '2bac_arts', label: '2ème Bac Lettres & Sciences Humaines' }
 ];
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 768px)");
-    const handler = (e) => setIsMobile(e.matches);
-    media.addEventListener("change", handler);
-    return () => media.removeEventListener("change", handler);
-  }, []);
-  return isMobile;
-}
 
 export default function AdminClasses() {
   const { user, refreshAdminData } = useAuth();
@@ -609,10 +599,20 @@ export default function AdminClasses() {
 
         {/* Grid of classes */}
         {loading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
-            <div style={{ width: 40, height: 40, borderRadius: '50%', border: '3px solid rgba(99,102,241,0.1)', borderTop: '3px solid var(--violet)', animation: 'spinCls 1s linear infinite', marginBottom: '1rem' }} />
-            <p>Chargement des classes...</p>
-            <style>{`@keyframes spinCls { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1.25rem' }}>
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="skeleton-card" style={{ height: '165px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <div className="skeleton-line skeleton-shimmer" style={{ width: '55%', height: '20px', marginBottom: '0.65rem' }} />
+                  <div className="skeleton-line skeleton-shimmer" style={{ width: '75%', height: '13px', marginBottom: '0.45rem' }} />
+                  <div className="skeleton-line skeleton-shimmer" style={{ width: '38%', height: '20px', borderRadius: '8px' }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+                  <div className="skeleton-line skeleton-shimmer" style={{ width: '30%', height: '13px' }} />
+                  <div className="skeleton-line skeleton-shimmer" style={{ width: '25%', height: '13px' }} />
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredClasses.length === 0 ? (
           <div className="glass-panel" style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>

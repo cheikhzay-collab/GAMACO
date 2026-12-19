@@ -32,6 +32,7 @@ const SYSTEM_LEVELS = [
 ];
 
 import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
+import useIsMobile from '../hooks/useIsMobile';
 import {
   matchesClassLevel,
   classifyDocumentKind,
@@ -40,17 +41,6 @@ import {
   computeProgramItemStatus,
   getClassProgramKey,
 } from '../utils/programHelpers';
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)');
-    const handler = (e) => setIsMobile(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
-  return isMobile;
-}
 
 export default function AdminClassDetail() {
   const isMobile = useIsMobile();
@@ -1719,6 +1709,105 @@ export default function AdminClassDetail() {
 
       {/* Tab 1: Students list */}
       {activeTab === 'students' && (
+        isMobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+            {sortedStudents.length > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 0.2rem' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  {filteredStudents.length} élève(s)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRenumberSequential}
+                  style={{
+                    background: 'rgba(99,102,241,0.12)', color: 'var(--violet)', border: '1px solid rgba(99,102,241,0.28)',
+                    borderRadius: '10px', padding: '0.4rem 0.75rem', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer',
+                    display: 'inline-flex', alignItems: 'center', gap: '0.35rem'
+                  }}
+                >
+                  <RefreshCw size={13} /> Renuméroter 1..N
+                </button>
+              </div>
+            )}
+            {filteredStudents.length === 0 ? (
+              <div className="glass-panel" style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <Users size={34} style={{ margin: '0 auto 0.65rem', opacity: 0.3, display: 'block' }} />
+                <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
+              </div>
+            ) : filteredStudents.map((s, idx) => {
+              const plainPass = s.joined ? '••••••••' : ((s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009').replace(/\//g, ''));
+              const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
+              const isEditingThisNum = editingStudentNum?.id === s.id;
+              return (
+                <div key={s.id} className="glass-panel" style={{ padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0, flex: 1 }}>
+                      {isEditingThisNum ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <input
+                            type="number"
+                            min="1"
+                            max="9999"
+                            autoFocus
+                            value={editingStudentNum.value}
+                            onChange={(e) => setEditingStudentNum({ id: s.id, value: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveStudentNumber(s.id, editingStudentNum.value);
+                              else if (e.key === 'Escape') setEditingStudentNum(null);
+                            }}
+                            style={{
+                              width: '58px', padding: '0.25rem 0.35rem', borderRadius: '8px',
+                              border: '1.5px solid var(--violet)', background: 'var(--bg-glass)',
+                              color: 'var(--text-main)', fontWeight: 800, textAlign: 'center'
+                            }}
+                          />
+                          <button type="button" onClick={() => handleSaveStudentNumber(s.id, editingStudentNum.value)} style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '7px', padding: '6px', cursor: 'pointer', display: 'inline-flex' }}><Check size={14} /></button>
+                          <button type="button" onClick={() => setEditingStudentNum(null)} style={{ background: 'var(--surface-2)', color: 'var(--text-muted)', border: 'none', borderRadius: '7px', padding: '6px', cursor: 'pointer', display: 'inline-flex' }}><X size={14} /></button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEditingStudentNum({ id: s.id, value: String(studentNum) })}
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                            padding: '0.3rem 0.55rem', borderRadius: '9px', flexShrink: 0,
+                            background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.25)',
+                            color: 'var(--violet)', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer'
+                          }}
+                        >
+                          <span>{String(studentNum).padStart(2, '0')}</span>
+                          <Edit3 size={11} />
+                        </button>
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          Massar: <strong>{s.massarCode || s.id}</strong> • {s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveStudent(s.id, s.name)}
+                      style={{
+                        background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)',
+                        color: '#ef4444', borderRadius: '10px', padding: '0.45rem', cursor: 'pointer', display: 'inline-flex', flexShrink: 0
+                      }}
+                      title="Supprimer cet élève de la classe"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.72rem', color: 'var(--text-subtle)', paddingTop: '0.45rem', borderTop: '1px solid var(--border)' }}>
+                    <span>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></span>
+                    <span>•</span>
+                    <span>Pass: <code style={{ color: 'var(--violet)' }}>{plainPass}</code></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
           <div style={{ overflowX: 'auto', width: '100%' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
@@ -1867,6 +1956,7 @@ export default function AdminClassDetail() {
             </table>
           </div>
         </div>
+        )
       )}
 
       {/* Tab 2: Homework Tracker */}
@@ -1931,6 +2021,94 @@ export default function AdminClassDetail() {
 
       {/* Tab 3: Grades Tracker */}
       {activeTab === 'grades' && (
+        isMobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {students.length > 0 && (classObj.controls || []).length > 0 && (
+              <div className="glass-panel" style={{ padding: '0.85rem 1rem', display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <TrendingUp size={15} /> Moyennes :
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                  {(classObj.controls || []).map((col, idx) => {
+                    const stat = controlStats[col];
+                    return (
+                      <span key={idx} style={{ fontSize: '0.74rem', fontWeight: 700, padding: '0.25rem 0.55rem', borderRadius: '8px', background: 'var(--violet-soft)', color: 'var(--violet)' }}>
+                        {col}: {stat?.avg !== '-' ? `${stat?.avg}/20` : '-'}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {filteredStudents.length === 0 ? (
+              <div className="glass-panel" style={{ padding: '2.5rem 1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                <FileSpreadsheet size={34} style={{ margin: '0 auto 0.65rem', opacity: 0.3, display: 'block' }} />
+                <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
+              </div>
+            ) : filteredStudents.map((s, sIdx) => {
+              const studentKey = s.id?.toUpperCase();
+              const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
+              const studentGrades = classObj.grades?.[s.id] ||
+                (s.massarCode && classObj.grades?.[s.massarCode]) ||
+                classObj.grades?.[studentKey] ||
+                classObj.grades?.[emailPrefix] ||
+                {};
+              return (
+                <div key={s.id} className="glass-panel" style={{ padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.92rem' }}>
+                    {String(s.studentNumber ?? s.numero ?? (sIdx + 1)).padStart(2, '0')} • {s.name}
+                  </div>
+                  {(classObj.controls || []).length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>
+                      Aucun contrôle enregistré. Utilisez « Ajouter un contrôle ».
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem' }}>
+                      {(classObj.controls || []).map((col, idx) => {
+                        const grade = studentGrades[col];
+                        const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
+                        return (
+                          <div key={idx} style={{ padding: '0.45rem 0.6rem', borderRadius: '10px', background: 'var(--surface-2)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{col}</span>
+                            {isEditing ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <input
+                                  type="text"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveGrade();
+                                    if (e.key === 'Escape') setEditingCell(null);
+                                  }}
+                                  style={{ width: '56px', padding: '0.25rem', background: 'var(--surface-1)', border: '1px solid var(--violet)', borderRadius: '6px', color: 'var(--text-main)', textAlign: 'center', outline: 'none' }}
+                                  autoFocus
+                                />
+                                <button type="button" onClick={handleSaveGrade} style={{ background: 'var(--violet)', border: 'none', color: '#fff', padding: '0.3rem', borderRadius: '6px', cursor: 'pointer', display: 'inline-flex' }}><Check size={13} /></button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => startEditCell(s.id, col, grade)}
+                                style={{
+                                  textAlign: 'left', border: 'none', padding: '0.25rem 0.45rem', borderRadius: '7px', cursor: 'pointer',
+                                  background: grade === null || grade === undefined ? 'rgba(255,255,255,0.03)' : grade >= 10 ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                                  color: grade === null || grade === undefined ? 'var(--text-subtle)' : grade >= 10 ? 'var(--emerald)' : 'var(--danger)',
+                                  fontWeight: 800, fontSize: '0.88rem'
+                                }}
+                              >
+                                {grade !== null && grade !== undefined ? `${grade} / 20` : 'Saisir —'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
           <div style={{ overflowX: 'auto', width: '100%' }}>
             <table style={{ borderCollapse: 'collapse', textAlign: 'left', minWidth: '100%' }}>
@@ -2074,6 +2252,7 @@ export default function AdminClassDetail() {
             </table>
           </div>
         </div>
+        )
       )}
 
       {/* Tab 4: Programme */}

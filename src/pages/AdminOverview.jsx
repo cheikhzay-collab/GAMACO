@@ -12,19 +12,9 @@ import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllUsers } from '../services/userService';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
+import useIsMobile from '../hooks/useIsMobile';
 
 // ─── HOOKS ─────────────────────────────────────────────────────────────────────
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 900);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 900px)');
-    const handler = (e) => setIsMobile(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
-  return isMobile;
-}
 
 /**
  * Animated counter hook
@@ -117,7 +107,7 @@ function StatCard({ label, value, sub, Icon, accentColor, accentBg, glowColor, o
 export default function AdminOverview() {
   const { user, exams } = useAuth();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile(900);
 
   // Local data states
   const [classes, setClasses] = useState([]);

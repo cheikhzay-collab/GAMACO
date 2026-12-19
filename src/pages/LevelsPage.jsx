@@ -2,8 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getActiveLessons } from '../services/lessonService';
-import { 
-  GraduationCap, Search, ArrowLeft, BookOpen, 
+import {
+  GraduationCap, Search, ArrowLeft, BookOpen,
   User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
   FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award
 } from 'lucide-react';
@@ -239,8 +239,8 @@ export default function LevelsPage() {
   // Filter lessons search/subject
   const filteredLessons = useMemo(() => {
     return branchLessons.filter(l => {
-      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                            l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesSubject = selectedSubject === 'Tous' || l.subject === selectedSubject || (l.isExam && ['Mathématiques', 'Physique', 'Chimie', 'Sciences'].includes(selectedSubject));
       const docTypeVal = l.docType || l.doc_type || (l.content?.doc_type) || 'course';
       const matchesTab = activeTab === 'all' || docTypeVal === activeTab;
@@ -283,7 +283,7 @@ export default function LevelsPage() {
         questions = await loadExamQuestions(exam.examId);
       }
       const schoolsList = schools && schools.length > 0 ? schools : Array.from(new Set((exams || []).map(e => e.school))).filter(Boolean);
-      
+
       let html = '';
       if (type === 'corrige') {
         html = generateCorrectionHTML(exam.title, exam.title, exam.year, questions || [], { examId: exam.examId, schoolsList });
@@ -308,7 +308,7 @@ export default function LevelsPage() {
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', minHeight: '80vh', paddingBottom: '2rem' }}>
-      
+
       {/* Background radial glow */}
       <div style={{
         position: 'absolute', top: '-10%', right: '-5%', width: '400px', height: '400px', borderRadius: '50%',
@@ -319,10 +319,10 @@ export default function LevelsPage() {
       {/* ── BREADCRUMBS & NAVIGATION HEADER ── */}
       <header style={{ marginBottom: '2.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-          <span 
+          <span
             onClick={() => { setSelectedParentId(null); setSelectedBranchId(null); }}
-            style={{ 
-              color: selectedParentId ? 'var(--text-muted)' : 'var(--text-main)', 
+            style={{
+              color: selectedParentId ? 'var(--text-muted)' : 'var(--text-main)',
               cursor: selectedParentId ? 'pointer' : 'default',
               fontWeight: 800, fontSize: '0.9rem'
             }}
@@ -333,12 +333,12 @@ export default function LevelsPage() {
           {selectedParentId && (
             <>
               <span style={{ color: 'var(--text-subtle)', fontSize: '0.8rem' }}>/</span>
-              <span 
+              <span
                 onClick={() => setSelectedBranchId(null)}
-                style={{ 
-                  color: selectedBranchId ? 'var(--text-muted)' : 'var(--text-main)', 
+                style={{
+                  color: selectedBranchId ? 'var(--text-muted)' : 'var(--text-main)',
                   cursor: selectedBranchId ? 'pointer' : 'default',
-                  fontWeight: 800, fontSize: '0.9rem' 
+                  fontWeight: 800, fontSize: '0.9rem'
                 }}
               >
                 {selectedParent?.name}
@@ -358,7 +358,7 @@ export default function LevelsPage() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.75rem' }}>
           {(selectedParentId || selectedBranchId) && (
-            <button 
+            <button
               onClick={() => {
                 if (selectedBranchId) {
                   setSelectedBranchId(null);
@@ -368,7 +368,7 @@ export default function LevelsPage() {
                 setSelectedSubject('Tous');
                 setSearchTerm('');
               }}
-              className="btn-outline" 
+              className="btn-outline"
               style={{ padding: '0.5rem 0.75rem', borderRadius: '12px' }}
             >
               <ArrowLeft size={16} />
@@ -418,7 +418,7 @@ export default function LevelsPage() {
       {!selectedParentId && (
         <>
           {/* Direct Access Banner: Examens Nationaux 2 Bac */}
-          <div 
+          <div
             onClick={() => navigate('/national-exams')}
             className="glass-panel"
             style={{
@@ -467,16 +467,16 @@ export default function LevelsPage() {
                 </p>
               </div>
             </div>
-            <button 
-              type="button" 
-              className="btn" 
-              style={{ 
-                background: 'linear-gradient(135deg, #d97706, #f59e0b)', 
-                color: '#fff', 
-                border: 'none', 
-                padding: '0.6rem 1.2rem', 
-                borderRadius: '10px', 
-                fontWeight: 700, 
+            <button
+              type="button"
+              className="btn"
+              style={{
+                background: 'linear-gradient(135deg, #d97706, #f59e0b)',
+                color: '#fff',
+                border: 'none',
+                padding: '0.6rem 1.2rem',
+                borderRadius: '10px',
+                fontWeight: 700,
                 fontSize: '0.85rem',
                 whiteSpace: 'nowrap',
                 flexShrink: 0
@@ -492,70 +492,70 @@ export default function LevelsPage() {
             gap: '1.5rem',
             marginTop: '1rem'
           }}>
-          {MAIN_LEVELS.map((parent) => {
-            const IconComponent = parent.icon;
-            const count = parentCounts[parent.id] || 0;
-            return (
-              <div 
-                key={parent.id}
-                onClick={() => setSelectedParentId(parent.id)}
-                className="glass-panel"
-                style={{
-                  padding: '2.25rem 2rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '1.25rem',
-                  cursor: 'pointer',
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-glass)',
-                  transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-                  position: 'relative',
-                  overflow: 'hidden'
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = parent.textColor;
-                  e.currentTarget.style.transform = 'translateY(-4px)';
-                  e.currentTarget.style.boxShadow = `0 12px 30px ${parent.bgSoft}`;
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = 'var(--border)';
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+            {MAIN_LEVELS.map((parent) => {
+              const IconComponent = parent.icon;
+              const count = parentCounts[parent.id] || 0;
+              return (
+                <div
+                  key={parent.id}
+                  onClick={() => setSelectedParentId(parent.id)}
+                  className="glass-panel"
+                  style={{
+                    padding: '2.25rem 2rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '1.25rem',
+                    cursor: 'pointer',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-glass)',
+                    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                    position: 'relative',
+                    overflow: 'hidden'
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.borderColor = parent.textColor;
+                    e.currentTarget.style.transform = 'translateY(-4px)';
+                    e.currentTarget.style.boxShadow = `0 12px 30px ${parent.bgSoft}`;
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.borderColor = 'var(--border)';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+                    <div style={{
+                      width: '48px', height: '48px', borderRadius: '14px',
+                      background: parent.gradient, display: 'flex', alignItems: 'center',
+                      justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                    }}>
+                      <IconComponent size={22} />
+                    </div>
+                    <div>
+                      <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{parent.name}</h3>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontWeight: 600 }}>{parent.subName}</span>
+                    </div>
+                  </div>
+
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.55 }}>
+                    {parent.desc}
+                  </p>
+
                   <div style={{
-                    width: '48px', height: '48px', borderRadius: '14px',
-                    background: parent.gradient, display: 'flex', alignItems: 'center',
-                    justifyContent: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                    marginTop: 'auto', paddingTop: '1.25rem', borderTop: '1px solid var(--border)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between'
                   }}>
-                    <IconComponent size={22} />
-                  </div>
-                  <div>
-                    <h3 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{parent.name}</h3>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontWeight: 600 }}>{parent.subName}</span>
-                  </div>
-                </div>
-
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.55 }}>
-                  {parent.desc}
-                </p>
-
-                <div style={{
-                  marginTop: 'auto', paddingTop: '1.25rem', borderTop: '1px solid var(--border)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-                }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: parent.textColor, background: parent.bgSoft, padding: '0.25rem 0.65rem', borderRadius: '6px' }}>
-                    {count} {count > 1 ? 'Ressources' : 'Ressource'}
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                    Voir les sections <ChevronRight size={14} />
+                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: parent.textColor, background: parent.bgSoft, padding: '0.25rem 0.65rem', borderRadius: '6px' }}>
+                      {count} {count > 1 ? 'Ressources' : 'Ressource'}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      Voir les sections <ChevronRight size={14} />
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
         </>
       )}
 
@@ -570,7 +570,7 @@ export default function LevelsPage() {
           {selectedParent?.branches.map((branch) => {
             const count = branchCounts[branch.id] || 0;
             return (
-              <div 
+              <div
                 key={branch.id}
                 onClick={() => setSelectedBranchId(branch.id)}
                 className="glass-panel"
@@ -626,7 +626,7 @@ export default function LevelsPage() {
       {/* ── STEP 3: LESSONS LIST (within selected branch) ── */}
       {selectedBranchId && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          
+
           {/* Controls: Search & Subject Pills */}
           <div style={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -635,75 +635,75 @@ export default function LevelsPage() {
             {/* Search Input */}
             <div style={{ position: 'relative', width: '100%', maxWidth: '380px' }}>
               <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input 
-                type="text" 
-                placeholder="Rechercher un cours ou enseignant..." 
+              <input
+                type="text"
+                placeholder="Rechercher un cours ou enseignant..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                style={{ 
-                  width: '100%', padding: '0.75rem 1rem 0.75rem 3rem', background: 'var(--bg-glass)', 
+                style={{
+                  width: '100%', padding: '0.75rem 1rem 0.75rem 3rem', background: 'var(--bg-glass)',
                   border: '1px solid var(--border)', borderRadius: '12px', color: 'white', outline: 'none',
                   fontSize: '0.88rem'
                 }}
               />
             </div>
 
-          {/* Subject Filters + View Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flex: 1 }}>
-            {subjects.length > 2 && (
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {subjects.map(sub => (
-                  <button
-                    key={sub}
-                    onClick={() => setSelectedSubject(sub)}
-                    style={{
-                      padding: '0.45rem 1rem', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700,
-                      cursor: 'pointer',
-                      border: selectedSubject === sub ? '1px solid var(--violet)' : '1px solid var(--border)',
-                      background: selectedSubject === sub ? 'var(--violet-soft)' : 'var(--bg-glass)',
-                      color: selectedSubject === sub ? 'var(--violet)' : 'var(--text-muted)',
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {sub === 'Tous' ? 'Toutes les matières' : sub}
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Subject Filters + View Toggle */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flex: 1 }}>
+              {subjects.length > 2 && (
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {subjects.map(sub => (
+                    <button
+                      key={sub}
+                      onClick={() => setSelectedSubject(sub)}
+                      style={{
+                        padding: '0.45rem 1rem', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700,
+                        cursor: 'pointer',
+                        border: selectedSubject === sub ? '1px solid var(--violet)' : '1px solid var(--border)',
+                        background: selectedSubject === sub ? 'var(--violet-soft)' : 'var(--bg-glass)',
+                        color: selectedSubject === sub ? 'var(--violet)' : 'var(--text-muted)',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      {sub === 'Tous' ? 'Toutes les matières' : sub}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-            {/* View mode toggle — always visible, pushed to the right */}
-            <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px', marginLeft: 'auto' }}>
-              <button
-                onClick={() => setLessonViewMode('list')}
-                title="Vue liste"
-                style={{
-                  padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                  background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
-                  color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                }}
-              >
-                <List size={15} />
-              </button>
-              <button
-                onClick={() => setLessonViewMode('cards')}
-                title="Vue cartes"
-                style={{
-                  padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                  background: lessonViewMode === 'cards' ? 'var(--violet)' : 'transparent',
-                  color: lessonViewMode === 'cards' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                }}
-              >
-                <LayoutGrid size={15} />
-              </button>
+              {/* View mode toggle — always visible, pushed to the right */}
+              <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px', marginLeft: 'auto' }}>
+                <button
+                  onClick={() => setLessonViewMode('list')}
+                  title="Vue liste"
+                  style={{
+                    padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                    background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
+                    color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
+                    display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                  }}
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  onClick={() => setLessonViewMode('cards')}
+                  title="Vue cartes"
+                  style={{
+                    padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                    background: lessonViewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                    color: lessonViewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                    display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                  }}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
             </div>
-          </div>
           </div>
 
           {/* Document Type Tabs */}
-          <div className="mobile-tabs-scroll" style={{ 
-            display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border)', 
+          <div className="mobile-tabs-scroll" style={{
+            display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border)',
             paddingBottom: '0.25rem', margin: '0.5rem 0 1rem 0'
           }}>
             {[
@@ -719,7 +719,7 @@ export default function LevelsPage() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 style={{
-                  background: 'none', border: 'none', 
+                  background: 'none', border: 'none',
                   borderBottom: activeTab === tab.id ? '2px solid var(--violet)' : '2px solid transparent',
                   color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-muted)',
                   padding: '0.5rem 1rem', fontSize: '0.85rem', fontWeight: 800,
@@ -734,10 +734,23 @@ export default function LevelsPage() {
 
           {/* Lessons List Grid */}
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6rem 0', color: 'var(--text-muted)' }}>
-              <div style={{ width: 44, height: 44, borderRadius: '50%', border: '3px solid rgba(99,102,241,0.1)', borderTop: '3px solid var(--violet)', animation: 'spinLvl 1s linear infinite', marginBottom: '1rem' }} />
-              <p>Chargement des fiches de cours...</p>
-              <style>{`@keyframes spinLvl { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '1rem', padding: '0.5rem 0' }}>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div key={n} className="skeleton-card" style={{ minHeight: '155px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                      <div className="skeleton-line skeleton-shimmer" style={{ width: '76px', height: '22px', borderRadius: '99px' }} />
+                      <div className="skeleton-line skeleton-shimmer" style={{ width: '64px', height: '22px', borderRadius: '99px' }} />
+                    </div>
+                    <div className="skeleton-line skeleton-shimmer" style={{ width: '88%', height: '18px', marginBottom: '0.45rem' }} />
+                    <div className="skeleton-line skeleton-shimmer" style={{ width: '60%', height: '14px' }} />
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+                    <div className="skeleton-line skeleton-shimmer" style={{ flex: 1, height: '34px', borderRadius: '10px' }} />
+                    <div className="skeleton-line skeleton-shimmer" style={{ width: '90px', height: '34px', borderRadius: '10px' }} />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : filteredLessons.length === 0 ? (
             <div className="glass-panel" style={{ padding: '5rem 2rem', textAlign: 'center', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
@@ -815,10 +828,10 @@ export default function LevelsPage() {
                       <button
                         className="btn exam-action-btn srs-btn"
                         onClick={() => {
-                           navigate(`/study?exam=${exam.examId}`, { state: { from: window.location.pathname } });
+                          navigate(`/study?exam=${exam.examId}`, { state: { from: window.location.pathname } });
                         }}
                         title="Mode révision SRS"
-                        style={{ 
+                        style={{
                           fontWeight: 800,
                           background: accent,
                           boxShadow: `0 4px 12px ${accent}20`,
@@ -835,14 +848,14 @@ export default function LevelsPage() {
                       >
                         <BrainCircuit size={14} /> SRS
                       </button>
-                      
+
                       <button
                         className="btn-outline exam-action-btn blanc-btn"
                         onClick={() => {
-                           navigate(`/exam?exam=${exam.examId}`, { state: { from: window.location.pathname } });
+                          navigate(`/exam?exam=${exam.examId}`, { state: { from: window.location.pathname } });
                         }}
                         title="Concours blanc chronométré"
-                        style={{ 
+                        style={{
                           fontWeight: 700,
                           border: '1.5px solid var(--border)',
                           color: 'var(--text-main)',
@@ -874,13 +887,13 @@ export default function LevelsPage() {
                       <button
                         className="btn-outline exam-action-btn sujet-btn"
                         onClick={() => {
-                           if (typeof trackDownload === 'function') {
+                          if (typeof trackDownload === 'function') {
                             trackDownload({ type: 'sujet', id: exam.examId, title: `${exam.title} - Sujet` });
                           }
                           handlePrintExam(exam, 'sujet');
                         }}
                         title="Voir le sujet de l'examen"
-                        style={{ 
+                        style={{
                           color: 'var(--text-muted)',
                           fontWeight: 600,
                           border: '1px solid var(--border)',
@@ -904,17 +917,17 @@ export default function LevelsPage() {
                       >
                         <FileDown size={13} /> Sujet
                       </button>
-      
+
                       <button
                         className="btn-outline exam-action-btn corrige-btn"
                         onClick={() => {
-                           if (typeof trackDownload === 'function') {
+                          if (typeof trackDownload === 'function') {
                             trackDownload({ type: 'corrige', id: exam.examId, title: `${exam.title} - Corrigé` });
                           }
                           handlePrintExam(exam, 'corrige');
                         }}
                         title="Voir le corrigé de l'examen"
-                        style={{ 
+                        style={{
                           color: 'var(--text-muted)',
                           fontWeight: 600,
                           border: '1px solid var(--border)',
@@ -938,17 +951,17 @@ export default function LevelsPage() {
                       >
                         <FileDown size={13} /> Corrigé
                       </button>
-      
+
                       <button
                         className="btn-outline exam-action-btn grille-btn"
                         onClick={() => {
-                           if (typeof trackDownload === 'function') {
+                          if (typeof trackDownload === 'function') {
                             trackDownload({ type: 'grille', id: exam.examId, title: `${exam.title} - Grille OMR` });
                           }
                           handleDownloadPDF(exam);
                         }}
                         title="Télécharger la grille de réponse OMR"
-                        style={{ 
+                        style={{
                           color: 'var(--text-muted)',
                           fontWeight: 600,
                           border: '1px solid var(--border)',
@@ -1047,89 +1060,89 @@ export default function LevelsPage() {
                 </table>
               </div>
             ) : (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
-              gap: '1.5rem'
-            }}>
-              {filteredLessons.map((l) => {
-                return (
-                  <div
-                    key={l.id}
-                    onClick={() => {
-                       if (l.isExam) {
-                        navigate(`/study?exam=${l.examId}`, { state: { from: window.location.pathname + window.location.search } });
-                      } else {
-                        navigate(`/admin/lessons/${l.id}`, { state: { from: window.location.pathname + window.location.search } });
-                      }
-                    }}
-                    className="glass-panel"
-                    style={{
-                      padding: '1.5rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '1rem',
-                      cursor: 'pointer',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg-glass)',
-                      position: 'relative',
-                      transition: 'all 0.2s ease'
-                    }}
-                    onMouseEnter={e => {
-                      e.currentTarget.style.borderColor = 'var(--border-hover)';
-                      e.currentTarget.style.background = 'var(--bg-hover)';
-                      e.currentTarget.style.transform = 'translateY(-2px)';
-                    }}
-                    onMouseLeave={e => {
-                      e.currentTarget.style.borderColor = 'var(--border)';
-                      e.currentTarget.style.background = 'var(--bg-glass)';
-                      e.currentTarget.style.transform = 'translateY(0)';
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                        <span style={{ 
-                          background: l.subject === 'Physique' || l.subject === 'Chimie' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(99, 102, 241, 0.08)',
-                          color: l.subject === 'Physique' || l.subject === 'Chimie' ? 'var(--emerald)' : 'var(--violet)',
-                          padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
-                        }}>
-                          {l.subject}
-                        </span>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
+                gap: '1.5rem'
+              }}>
+                {filteredLessons.map((l) => {
+                  return (
+                    <div
+                      key={l.id}
+                      onClick={() => {
+                        if (l.isExam) {
+                          navigate(`/study?exam=${l.examId}`, { state: { from: window.location.pathname + window.location.search } });
+                        } else {
+                          navigate(`/admin/lessons/${l.id}`, { state: { from: window.location.pathname + window.location.search } });
+                        }
+                      }}
+                      className="glass-panel"
+                      style={{
+                        padding: '1.5rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '1rem',
+                        cursor: 'pointer',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-glass)',
+                        position: 'relative',
+                        transition: 'all 0.2s ease'
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.borderColor = 'var(--border-hover)';
+                        e.currentTarget.style.background = 'var(--bg-hover)';
+                        e.currentTarget.style.transform = 'translateY(-2px)';
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.borderColor = 'var(--border)';
+                        e.currentTarget.style.background = 'var(--bg-glass)';
+                        e.currentTarget.style.transform = 'translateY(0)';
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span style={{
+                            background: l.subject === 'Physique' || l.subject === 'Chimie' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(99, 102, 241, 0.08)',
+                            color: l.subject === 'Physique' || l.subject === 'Chimie' ? 'var(--emerald)' : 'var(--violet)',
+                            padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
+                          }}>
+                            {l.subject}
+                          </span>
 
-                        <span style={{ 
-                          background: l.docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.14)' : l.docType === 'homework' ? 'rgba(239, 68, 68, 0.08)' : l.docType === 'exercises' ? 'rgba(245, 158, 11, 0.08)' : l.docType === 'concours' ? 'rgba(16, 185, 129, 0.08)' : l.docType === 'ebook' ? 'rgba(2, 132, 199, 0.12)' : 'rgba(59, 130, 246, 0.08)',
-                          color: l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6',
-                          padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
-                        }}>
-                          {l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? 'Série d\'exercices' : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours'}
-                        </span>
+                          <span style={{
+                            background: l.docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.14)' : l.docType === 'homework' ? 'rgba(239, 68, 68, 0.08)' : l.docType === 'exercises' ? 'rgba(245, 158, 11, 0.08)' : l.docType === 'concours' ? 'rgba(16, 185, 129, 0.08)' : l.docType === 'ebook' ? 'rgba(2, 132, 199, 0.12)' : 'rgba(59, 130, 246, 0.08)',
+                            color: l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6',
+                            padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
+                          }}>
+                            {l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? 'Série d\'exercices' : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours'}
+                          </span>
+                        </div>
+
+
                       </div>
-                      
 
+                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)', lineHeight: 1.45 }}>
+                        {renderWithMath(l.title)}
+                      </h3>
+
+                      <div style={{
+                        marginTop: 'auto', paddingTop: '0.85rem', borderTop: '1px solid var(--border)',
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        fontSize: '0.75rem', color: 'var(--text-subtle)'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <User size={13} />
+                          <span>{l.teacher || 'Prof. L\'CONQ'}</span>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: selectedParent?.textColor || 'var(--violet)' }}>
+                          {l.isExam ? "Commencer le concours" : "Ouvrir le cours"} <ChevronRight size={13} />
+                        </div>
+                      </div>
                     </div>
-
-                    <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)', lineHeight: 1.45 }}>
-                      {renderWithMath(l.title)}
-                    </h3>
-
-                    <div style={{ 
-                      marginTop: 'auto', paddingTop: '0.85rem', borderTop: '1px solid var(--border)',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      fontSize: '0.75rem', color: 'var(--text-subtle)'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <User size={13} />
-                        <span>{l.teacher || 'Prof. L\'CONQ'}</span>
-                      </div>
-                      
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: selectedParent?.textColor || 'var(--violet)' }}>
-                        {l.isExam ? "Commencer le concours" : "Ouvrir le cours"} <ChevronRight size={13} />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
             )
           )}
 

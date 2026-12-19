@@ -65,11 +65,12 @@ export default function PWAUpdateBanner() {
 
   return (
     <div
-      dir="rtl"
+      className="pwa-update-banner"
+      dir="ltr"
       style={{
         position: 'sticky',
         top: 0,
-        zIndex: 500,
+        zIndex: 310,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

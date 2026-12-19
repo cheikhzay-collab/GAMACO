@@ -4181,6 +4181,130 @@ export default function AdminLogbook() {
               </div>
             </div>
             
+            {/* Mobile Timeline Cards View (Screen <= 768px only; print uses official table below) */}
+            <div className="no-print logbook-mobile-cards" style={{ direction: isArMode ? 'rtl' : 'ltr' }}>
+              {displayedEntries.length === 0 ? (
+                <div style={{
+                  padding: '2rem 1rem',
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  background: 'var(--surface-1)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '16px'
+                }}>
+                  {entries.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.65rem' }}>
+                      <span>{isArMode ? 'لا توجد حصص تطابق معايير البحث أو التصفية المحددة.' : 'Aucune séance ne correspond aux filtres actifs.'}</span>
+                      <button
+                        type="button"
+                        onClick={() => { setSearchQuery(''); setPeriodFilter('all'); setComponentFilter('all'); }}
+                        className="btn-outline"
+                        style={{ fontSize: '0.8rem', padding: '0.45rem 1rem', borderRadius: '10px' }}
+                      >
+                        {isArMode ? 'إعادة ضبط التصفية' : 'Réinitialiser les filtres'}
+                      </button>
+                    </div>
+                  ) : (isArMode ? 'لا توجد حصص مسجلة حالياً. اضغط على "إضافة حصة".' : 'Aucune séance enregistrée. Touchez "+ Séance" pour commencer.')}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {displayedEntries.map(e => (
+                    <div
+                      key={`mob_${e.id}`}
+                      style={{
+                        background: e.isHolidayEntry
+                          ? 'rgba(16, 185, 129, 0.06)'
+                          : e.isAbsenceEntry
+                            ? 'rgba(239, 68, 68, 0.06)'
+                            : 'var(--surface-1)',
+                        border: e.isHolidayEntry
+                          ? '1px dashed rgba(16, 185, 129, 0.4)'
+                          : e.isAbsenceEntry
+                            ? '1px dashed rgba(239, 68, 68, 0.35)'
+                            : '1px solid var(--border)',
+                        borderRadius: '16px',
+                        padding: '0.9rem 1rem',
+                        boxShadow: 'var(--shadow-card)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.6rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span style={{
+                            fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)',
+                            background: 'var(--surface-2)', padding: '0.25rem 0.6rem', borderRadius: '8px'
+                          }}>
+                            📅 {e.displayDate ? e.displayDate : parseLocalDate(e.date).toLocaleDateString('fr-FR')}
+                          </span>
+                          {showHoraireCol && e.time && e.time !== '—' && (
+                            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                              🕒 {e.time}
+                            </span>
+                          )}
+                        </div>
+                        {showComposantCol && (
+                          <span style={{
+                            fontSize: '0.72rem', fontWeight: 800, padding: '0.22rem 0.6rem', borderRadius: '99px',
+                            background: e.isHolidayEntry ? 'rgba(16,185,129,0.14)' : e.isAbsenceEntry ? 'rgba(239,68,68,0.14)' : 'var(--violet-soft)',
+                            color: e.isHolidayEntry ? '#059669' : e.isAbsenceEntry ? '#dc2626' : 'var(--violet)'
+                          }}>
+                            {e.isHolidayEntry
+                              ? (isArMode ? 'عطلة مدرسية' : 'Vacances')
+                              : e.isAbsenceEntry
+                                ? (isArMode ? 'رخصة' : 'Absence')
+                                : getTranslatedComponent(e.component, isArMode)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--text-main)' }}>
+                        {e.isHolidayEntry ? (
+                          <div style={{ color: '#059669', fontWeight: 800 }}>🌴 {e.customContent.replace(/===/g, '').trim()}</div>
+                        ) : e.isAbsenceEntry ? (
+                          <div style={{ color: '#dc2626', fontWeight: 800 }}>{e.customContent.replace(/===/g, '').trim()}</div>
+                        ) : (
+                          renderActivityContent(e.customContent, e.isHeaderSéance)
+                        )}
+                      </div>
+
+                      {!e.isHolidayEntry && !e.isAbsenceEntry && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.45rem', borderTop: '1px solid var(--border)' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(e)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                              padding: '0.35rem 0.75rem', borderRadius: '9px',
+                              border: '1px solid var(--border)', background: 'var(--bg-glass)',
+                              color: 'var(--violet)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer'
+                            }}
+                          >
+                            <Edit size={14} /> {isArMode ? 'تعديل' : 'Modifier'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(e)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                              padding: '0.35rem 0.75rem', borderRadius: '9px',
+                              border: '1px solid rgba(239,68,68,0.25)', background: 'rgba(239,68,68,0.08)',
+                              color: 'var(--danger)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer'
+                            }}
+                          >
+                            <Trash2 size={14} /> {isArMode ? 'حذف' : 'Supprimer'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Official Desktop & Print Table */}
+            <div className="logbook-desktop-table-wrap">
             {/* Arabic Class Table (RTL) */}
             {isArMode ? (
               <table className="notebook-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid var(--border)', direction: 'rtl', textAlign: 'right' }}>
@@ -4480,6 +4604,7 @@ export default function AdminLogbook() {
                 </tbody>
               </table>
             )}
+            </div>
             
           </div>
 

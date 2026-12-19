@@ -555,6 +555,100 @@ body:not(.light-theme).eye-comfort {
     gap: 0.65rem;
     box-shadow: 0 6px 20px rgba(30, 58, 138, 0.25);
   }
+
+  /* Clear fixed mobile header when PWA Update Banner is sticky inside app-layout */
+  .app-layout .pwa-update-banner {
+    top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    border-radius: 12px;
+    margin-bottom: 0.75rem;
+  }
+
+  /* Mobile Reader Comfort Scale */
+  .lesson-viewer-container .sheet-body,
+  .lesson-viewer-container .cm-sheet {
+    font-size: calc(0.95rem * var(--reader-scale, 1));
+  }
+
+  .mobile-reader-dock {
+    position: fixed;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 260;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
+    color: #f8fafc;
+  }
+
+  body.light-theme .mobile-reader-dock {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+  }
+
+  body.light-theme.eye-comfort .mobile-reader-dock {
+    background: rgba(252, 249, 240, 0.95);
+    border-color: rgba(120, 102, 74, 0.22);
+  }
+}
+
+/* ── Logbook Responsive Cards vs Desktop/Print Table ── */
+.logbook-mobile-cards {
+  display: none;
+}
+.logbook-desktop-table-wrap {
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .logbook-mobile-cards {
+    display: block;
+  }
+  .logbook-desktop-table-wrap {
+    display: none;
+  }
+}
+
+@media print {
+  .logbook-mobile-cards,
+  .mobile-reader-dock {
+    display: none !important;
+  }
+  .logbook-desktop-table-wrap {
+    display: block !important;
+  }
+}
+
+/* ── Reusable Shimmer Skeleton Cards ── */
+@keyframes skeletonShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.15rem;
+}
+
+.skeleton-line {
+  border-radius: 8px;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.12) 25%, rgba(148, 163, 184, 0.24) 50%, rgba(148, 163, 184, 0.12) 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
 }
 
 /* Extra-small phones (<= 420px) */

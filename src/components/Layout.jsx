@@ -5,20 +5,10 @@ import BottomNav from './BottomNav';
 import MobileInstallBanner from './MobileInstallBanner';
 import PWAUpdateBanner from './PWAUpdateBanner';
 import { useAuth } from '../context/AuthContext';
+import useIsMobile from '../hooks/useIsMobile';
 import WhatsAppButton from './WhatsAppButton';
 import CommandPalette from './CommandPalette';
 import { Crown, CheckCircle2 } from 'lucide-react';
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 1024);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1024px)');
-    const handler = (e) => setIsMobile(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
-  return isMobile;
-}
 
 // Routes that enter Focus Mode (no nav, full-screen)
 const FOCUS_ROUTES = ['/exam', '/study'];
@@ -50,7 +40,7 @@ export default function Layout() {
   const { user, loading, upgradedPlan, setUpgradedPlan, isOnline } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile(1024);
 
   // Scroll smoothly to top on mobile/desktop route changes (native app feel)
   useEffect(() => {

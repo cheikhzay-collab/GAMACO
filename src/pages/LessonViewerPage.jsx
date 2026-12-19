@@ -7,6 +7,7 @@ import {
   Target, Moon, Sun, ListFilter, Lightbulb, ZoomIn, ZoomOut, Settings, Layers, Palette, Type, CheckCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import useIsMobile from '../hooks/useIsMobile';
 import { getLessonById, updateLesson } from '../services/lessonService';
 import { extractPointsTableFromSections, saveGrade, calculateTotalPointsFromTable } from '../services/gradeService';
 import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService';
@@ -824,13 +825,45 @@ export default function LessonViewerPage() {
   };
 
 
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
+  const isMobile = useIsMobile(768);
+  const [readerScale, setReaderScale] = useState(() => {
+    try {
+      const saved = parseFloat(localStorage.getItem('gamaco_reader_scale') || '1');
+      return Number.isFinite(saved) && saved >= 0.85 && saved <= 1.3 ? saved : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [readProgress, setReadProgress] = useState(0);
+  const [tocOpen, setTocOpen] = useState(false);
+
+  const updateReaderScale = (delta) => {
+    setReaderScale(prev => {
+      const next = Math.min(1.25, Math.max(0.85, Number((prev + delta).toFixed(2))));
+      try { localStorage.setItem('gamaco_reader_scale', String(next)); } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth <= 768);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    if (!isMobile) return undefined;
+    let rafId = null;
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const doc = document.documentElement;
+        const scrollTop = window.scrollY || doc.scrollTop || 0;
+        const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+        setReadProgress(Math.min(100, Math.max(0, Math.round((scrollTop / maxScroll) * 100))));
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [isMobile]);
 
   const [lesson, setLesson] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1806,8 +1839,32 @@ export default function LessonViewerPage() {
       padding: '1.5rem 0',
       maxWidth: '1200px',
       margin: '0 auto',
-      position: 'relative'
+      position: 'relative',
+      '--reader-scale': readerScale
     }}>
+      {isMobile && !isDirectEdit && (
+        <div
+          className="no-print"
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            top: 'calc(56px + env(safe-area-inset-top, 0px))',
+            left: 0,
+            right: 0,
+            height: '3px',
+            background: 'rgba(148, 163, 184, 0.16)',
+            zIndex: 315,
+            pointerEvents: 'none'
+          }}
+        >
+          <div style={{
+            width: `${readProgress}%`,
+            height: '100%',
+            background: 'linear-gradient(90deg, var(--violet), var(--emerald))',
+            transition: 'width 0.12s linear'
+          }} />
+        </div>
+      )}
       <style>{`
         /* PDF Export Styling overrides to make fonts larger and reduce gaps */
         .exporting-pdf .sheet-body {
@@ -4055,7 +4112,7 @@ export default function LessonViewerPage() {
               const showSectionHeader = sec.section_header && (!prevSec || prevSec.section_header !== sec.section_header);
               
               return (
-                <div key={sec.id || idx} className="exercise-section-wrapper" style={{ display: 'block', width: '100%', marginBottom: '1.25rem' }}>
+                <div key={sec.id || idx} id={`lesson-sec-${idx}`} className="exercise-section-wrapper" style={{ display: 'block', width: '100%', marginBottom: '1.25rem', scrollMarginTop: '72px' }}>
                   {(showSectionHeader || (isDirectEdit && sec.section_header !== undefined)) && sec.section_header !== undefined && (
                     <div
                       className="section-header-row"
@@ -5255,6 +5312,137 @@ export default function LessonViewerPage() {
           </div>
         </div>
       </div>
+      )}
+
+      {/* ── Mobile Floating Reading Comfort Dock & Section TOC Sheet ── */}
+      {isMobile && !isDirectEdit && (
+        <>
+          <div className="mobile-reader-dock no-print" role="toolbar" aria-label="Contrôles de lecture">
+            <button
+              type="button"
+              onClick={() => updateReaderScale(-0.08)}
+              disabled={readerScale <= 0.85}
+              aria-label="Réduire la taille du texte"
+              style={{
+                minHeight: '34px', minWidth: '34px', borderRadius: '99px', border: 'none',
+                background: 'rgba(148, 163, 184, 0.16)', color: 'inherit', fontWeight: 900,
+                fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.45rem'
+              }}
+            >
+              A-
+            </button>
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, minWidth: '38px', textAlign: 'center', opacity: 0.85 }}>
+              {Math.round(readerScale * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => updateReaderScale(0.08)}
+              disabled={readerScale >= 1.25}
+              aria-label="Augmenter la taille du texte"
+              style={{
+                minHeight: '34px', minWidth: '34px', borderRadius: '99px', border: 'none',
+                background: 'rgba(148, 163, 184, 0.16)', color: 'inherit', fontWeight: 900,
+                fontSize: '0.82rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.45rem'
+              }}
+            >
+              A+
+            </button>
+
+            {sections.length > 1 && !viewDevoirPrimeMode && !viewSummaryMode && !(isEbook && viewEbookMode) && !(isCourseDocument(lesson) && !isDirectEdit) && (
+              <>
+                <div style={{ width: '1px', height: '18px', background: 'rgba(148, 163, 184, 0.28)', margin: '0 2px' }} />
+                <button
+                  type="button"
+                  onClick={() => setTocOpen(true)}
+                  style={{
+                    minHeight: '34px', padding: '0 0.7rem', borderRadius: '99px', border: 'none',
+                    background: 'linear-gradient(135deg, var(--violet), #4F46E5)', color: '#fff',
+                    fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer',
+                    display: 'inline-flex', alignItems: 'center', gap: '0.3rem', whiteSpace: 'nowrap'
+                  }}
+                >
+                  <ListFilter size={13} /> {isArabic ? `الفهرس (${sections.length})` : `Sommaire (${sections.length})`}
+                </button>
+              </>
+            )}
+          </div>
+
+          {tocOpen && (
+            <>
+              <div
+                className="no-print"
+                onClick={() => setTocOpen(false)}
+                style={{
+                  position: 'fixed', inset: 0, zIndex: 470,
+                  background: 'rgba(2, 6, 23, 0.58)',
+                  backdropFilter: 'blur(5px)', WebkitBackdropFilter: 'blur(5px)'
+                }}
+              />
+              <div
+                className="no-print"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Sommaire du document"
+                style={{
+                  position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 480,
+                  background: 'var(--surface-1)', borderTop: '1px solid var(--border)',
+                  borderRadius: '1.5rem 1.5rem 0 0',
+                  padding: '0.75rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))',
+                  maxHeight: '72dvh', overflowY: 'auto',
+                  boxShadow: '0 -12px 42px rgba(0,0,0,0.35)',
+                  direction: isArabic ? 'rtl' : 'ltr'
+                }}
+              >
+                <div style={{ width: 40, height: 4, borderRadius: 99, background: 'var(--border)', margin: '0 auto 0.85rem' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    {isArabic ? 'التنقل السريع في الوثيقة' : 'Accès rapide aux sections'}
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setTocOpen(false)}
+                    style={{ background: 'var(--surface-2)', border: 'none', borderRadius: '99px', width: 32, height: 32, minHeight: 32, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {sections.map((sec, idx) => (
+                    <button
+                      key={`toc_${sec.id || idx}`}
+                      type="button"
+                      onClick={() => {
+                        setTocOpen(false);
+                        setTimeout(() => {
+                          document.getElementById(`lesson-sec-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 80);
+                      }}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '0.6rem',
+                        padding: '0.65rem 0.85rem', borderRadius: '12px',
+                        border: '1px solid var(--border)', background: 'var(--bg-glass)',
+                        color: 'var(--text-main)', textAlign: isArabic ? 'right' : 'left',
+                        cursor: 'pointer', fontWeight: 700, fontSize: '0.84rem', width: '100%'
+                      }}
+                    >
+                      <span style={{
+                        width: 24, height: 24, borderRadius: '50%', flexShrink: 0,
+                        background: 'var(--violet-soft)', color: 'var(--violet)',
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: '0.74rem', fontWeight: 900
+                      }}>
+                        {idx + 1}
+                      </span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {sec.section_header || (sec.title || '').replace(/\*\*/g, '') || `Section ${idx + 1}`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </>
       )}
     </div>
   );
