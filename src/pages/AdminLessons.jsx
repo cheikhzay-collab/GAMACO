@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { 
+import {
   getAllLessons, getLessonById, toggleLessonStatus, deleteLesson, updateLesson, archiveLesson
 } from '../services/lessonService';
 import { queryCache } from '../services/queryCache';
 import { getAllClasses } from '../services/classService';
-import { 
+import {
   BookOpen, Sparkles, Search, Trash2, Eye, Edit, FileText,
   CheckCircle, XCircle, Library, PlusCircle, AlertCircle, Languages,
   Edit3, CheckSquare, Square, MinusSquare, X, Check, Filter, Layers,
@@ -46,6 +46,23 @@ const getLevelLabel = (rawLevel) => {
   }
 };
 
+const LESSON_DOC_META = {
+  devoir_prime: { label: '⭐ DEVOIR PRIME', color: '#d97706', bg: 'rgba(245,158,11,0.14)', accent: '#f59e0b' },
+  homework:     { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', accent: '#ef4444' },
+  exercises:    { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245,158,11,0.1)', accent: '#f59e0b' },
+  summary:      { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.12)', accent: '#10b981' },
+  concours:     { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', accent: '#10b981' },
+  national:     { label: 'Examen National', color: '#9333ea', bg: 'rgba(168,85,247,0.1)', accent: '#a855f7' },
+  ebook:        { label: 'E-Book', color: '#0284c7', bg: 'rgba(2,132,199,0.12)', accent: '#0ea5e9' },
+  course:       { label: 'Cours', color: '#4f46e5', bg: 'rgba(59,130,246,0.1)', accent: '#6366f1' },
+};
+
+const getLessonDocMeta = (l) => {
+  const raw = String(l?.docType || l?.doc_type || '').toLowerCase().trim();
+  if (raw === 'summary' || l?.content?.is_summary) return LESSON_DOC_META.summary;
+  return LESSON_DOC_META[raw] || LESSON_DOC_META.course;
+};
+
 export default function AdminLessons() {
   const { user, loading, profName, profPhone, addExam } = useAuth();
   const navigate = useNavigate();
@@ -58,7 +75,7 @@ export default function AdminLessons() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return [];
   });
   const [classes, setClasses] = useState(() => {
@@ -68,7 +85,7 @@ export default function AdminLessons() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return [];
   });
   const [loadingLessons, setLoadingLessons] = useState(() => {
@@ -78,7 +95,7 @@ export default function AdminLessons() {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) return false;
       }
-    } catch (_) {}
+    } catch (_) { }
     return true;
   });
   const [searchTerm, setSearchTerm] = useState('');
@@ -239,9 +256,10 @@ ${sectionsContentText}
           }
         ],
         systemInstruction: {
-          parts: [{ text: isArabicLesson
-            ? "أنت مفتش تربوي مغربي متخصص في الرياضيات. مهمتك هي إنشاء أسئلة اختيار متعدد للمراجعة النظرية — يجب أن يختبر كل سؤال معرفة التعريفات والصيغ والمبرهنات والخصائص من الدرس. لا تولّد أبدًا تمارين حسابية أو مسائل. جميع الصيغ الرياضية تستخدم تنسيق LaTeX القياسي ($...$ أو $$...$$). مستوى اللغة هو مستوى مصحح الامتحانات الرسمية للبكالوريا المغربية. اللغة الوحيدة للأسئلة والخيارات والشرح هي اللغة العربية."
-            : "Tu es un inspecteur pédagogique de mathématiques marocain. Ta mission est de créer des QCM de RÉVISION THÉORIQUE — chaque question doit tester la connaissance des définitions, formules, théorèmes et propriétés du cours. Tu ne génères JAMAIS des exercices de calcul ou de résolution de problème. Toutes les formules utilisent la syntaxe LaTeX standard ($...$ ou $$...$$). Le niveau de langue est celui d'un correcteur officiel du Baccalauréat Marocain."
+          parts: [{
+            text: isArabicLesson
+              ? "أنت مفتش تربوي مغربي متخصص في الرياضيات. مهمتك هي إنشاء أسئلة اختيار متعدد للمراجعة النظرية — يجب أن يختبر كل سؤال معرفة التعريفات والصيغ والمبرهنات والخصائص من الدرس. لا تولّد أبدًا تمارين حسابية أو مسائل. جميع الصيغ الرياضية تستخدم تنسيق LaTeX القياسي ($...$ أو $$...$$). مستوى اللغة هو مستوى مصحح الامتحانات الرسمية للبكالوريا المغربية. اللغة الوحيدة للأسئلة والخيارات والشرح هي اللغة العربية."
+              : "Tu es un inspecteur pédagogique de mathématiques marocain. Ta mission est de créer des QCM de RÉVISION THÉORIQUE — chaque question doit tester la connaissance des définitions, formules, théorèmes et propriétés du cours. Tu ne génères JAMAIS des exercices de calcul ou de résolution de problème. Toutes les formules utilisent la syntaxe LaTeX standard ($...$ ou $$...$$). Le niveau de langue est celui d'un correcteur officiel du Baccalauréat Marocain."
           }]
         },
         generationConfig: {
@@ -269,7 +287,7 @@ ${sectionsContentText}
       const rawText = (nonThoughtParts.length > 0 ? nonThoughtParts : (candidate?.content?.parts || []))
         .map(p => p.text || '')
         .join('');
-      
+
       let questions = [];
       try {
         questions = JSON.parse(rawText);
@@ -284,7 +302,7 @@ ${sectionsContentText}
 
       // 3. Save Exam to Database
       const examName = `QCM : ${lesson.title} (20 Questions)`;
-      
+
       // Determine the level and first class name for the exam if any
       const levelClasses = classes.filter(c => normalizeLevel(c.level) === normalizeLevel(lesson.level));
       const targetSchool = levelClasses.length > 0 ? levelClasses[0].name : getLevelLabel(lesson.level);
@@ -489,18 +507,18 @@ ${sectionsContentText}
       const matchesArchive = archiveView === 'archived' ? archived : !archived;
       if (!matchesArchive) return false;
 
-      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                            l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesLevel = selectedLevelFilter === 'Tous' || normalizeLevel(l.level) === selectedLevelFilter;
       const docTypeVal = l.docType || l.doc_type || 'course';
-      const matchesDocType = selectedDocTypeFilter === 'Tous' || 
-                            docTypeVal === selectedDocTypeFilter ||
-                            (selectedDocTypeFilter === 'course' && (docTypeVal === 'summary' || !docTypeVal));
+      const matchesDocType = selectedDocTypeFilter === 'Tous' ||
+        docTypeVal === selectedDocTypeFilter ||
+        (selectedDocTypeFilter === 'course' && (docTypeVal === 'summary' || !docTypeVal));
       const isActiveVal = l.isActive !== undefined ? Boolean(l.isActive) : (l.is_active !== undefined ? Boolean(l.is_active) : true);
       const matchesStatus = archiveView === 'archived' ||
-                            statusFilter === 'all' || 
-                            (statusFilter === 'active' && isActiveVal) || 
-                            (statusFilter === 'inactive' && !isActiveVal);
+        statusFilter === 'all' ||
+        (statusFilter === 'active' && isActiveVal) ||
+        (statusFilter === 'inactive' && !isActiveVal);
       return matchesSearch && matchesLevel && matchesDocType && matchesStatus;
     })
     .sort((a, b) => {
@@ -530,7 +548,7 @@ ${sectionsContentText}
   };
 
   const handleToggleSelectLesson = (id) => {
-    setSelectedLessonIds(prev => 
+    setSelectedLessonIds(prev =>
       prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
     );
   };
@@ -597,7 +615,7 @@ ${sectionsContentText}
           if (payload.subject) updates.subject = payload.subject;
           if (payload.teacher) updates.teacher = payload.teacher;
           if (payload.isActive !== undefined) updates.isActive = payload.isActive;
-          
+
           if (payload.schoolUpdate) {
             const currentLesson = lessons.find(l => l.id === id);
             let currentSchools = Array.isArray(currentLesson?.schools) ? [...currentLesson.schools] : [];
@@ -665,11 +683,11 @@ ${sectionsContentText}
     const dateStr = new Date().toISOString().slice(0, 10);
     const fileName = items.length === 1
       ? `${buildPdfDocumentTitle({
-          level: items[0].level,
-          docType: items[0].docType || items[0].type || 'cours',
-          title: items[0].title,
-          fallbackTitle: 'cours',
-        })}_${dateStr}.json`
+        level: items[0].level,
+        docType: items[0].docType || items[0].type || 'cours',
+        title: items[0].title,
+        fallbackTitle: 'cours',
+      })}_${dateStr}.json`
       : `fiches_lconq_${items.length}_elements_${dateStr}.json`;
     a.download = fileName;
     document.body.appendChild(a);
@@ -728,7 +746,7 @@ ${sectionsContentText}
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
-      
+
       {/* Background glow blobs */}
       <div style={{
         position: 'absolute', top: '-10%', left: '-5%', width: '350px', height: '350px', borderRadius: '50%',
@@ -737,9 +755,77 @@ ${sectionsContentText}
       }}></div>
 
       <div style={{ position: 'relative', zIndex: 1 }}>
-        
+        <style>{`
+          .al-kpi-card {
+            background: var(--bg-card);
+            border-radius: 18px;
+            padding: 1.05rem 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.95rem;
+            cursor: pointer;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+          }
+          .al-kpi-card:hover {
+            transform: translateY(-2px);
+          }
+          .al-dock {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 0.95rem 1.1rem;
+            box-shadow: var(--shadow-card);
+            margin-bottom: 1.35rem;
+            display: flex;
+            gap: 0.7rem;
+            flex-wrap: wrap;
+            align-items: center;
+          }
+          .al-search-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0.65rem 2.25rem 0.65rem 2.65rem;
+            background: var(--bg-glass);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            color: var(--text-main);
+            outline: none;
+            font-size: 0.86rem;
+            font-weight: 600;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+          }
+          .al-search-input:focus {
+            border-color: var(--violet);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+          }
+          .al-bento-card {
+            background: var(--bg-card);
+            border-radius: 18px;
+            padding: 1.2rem 1.25rem 1.05rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            position: relative;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+          }
+          .al-bento-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-lg);
+          }
+          .al-bento-card__strip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3.5px;
+          }
+        `}</style>
+
         {/* ── Page Header ── */}
-        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '2.5rem', flexWrap: 'wrap', gap: '1.5rem' }}>
+        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1.65rem', flexWrap: 'wrap', gap: '1.25rem' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
               <div style={{ width: 44, height: 44, borderRadius: '14px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px rgba(113, 109, 242, 0.15)' }}>
@@ -748,7 +834,7 @@ ${sectionsContentText}
               <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0, color: 'var(--text-main)' }}>
                 Bibliothèque de Fiches de Cours
               </h1>
-              <span 
+              <span
                 title="Base de données Cloud Supabase & Mémorisation locale synchronisée"
                 style={{
                   display: 'inline-flex',
@@ -1015,35 +1101,28 @@ ${sectionsContentText}
         )}
 
         {/* ── Stats Indicators (Clickable Filters) ── */}
-        <div className="admin-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem', marginBottom: '2rem' }}>
+        <div className="admin-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem', marginBottom: '1.35rem' }}>
           {/* Total Fiches */}
-          <div 
+          <div
             onClick={() => { handleSwitchArchiveView('active_lib'); setStatusFilter('all'); }}
-            className="glass-panel" 
-            style={{ 
-              padding: '1.25rem', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              cursor: 'pointer',
+            className="al-kpi-card"
+            style={{
               border: archiveView === 'active_lib' && statusFilter === 'all' ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'all' ? 'rgba(99, 102, 241, 0.05)' : undefined,
-              boxShadow: archiveView === 'active_lib' && statusFilter === 'all' ? '0 4px 20px rgba(99, 102, 241, 0.12)' : undefined,
-              transition: 'all 0.2s ease'
+              background: archiveView === 'active_lib' && statusFilter === 'all' ? 'rgba(99, 102, 241, 0.05)' : 'var(--bg-card)',
             }}
             title="Afficher toutes les fiches de la bibliothèque active"
           >
-            <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--violet-soft)', color: 'var(--violet)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'var(--violet-soft)', color: 'var(--violet)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <BookOpen size={20} />
             </div>
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 700 }}>Total Fiches</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-main)' }}>{totalCount}</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Total Fiches</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{totalCount}</div>
             </div>
           </div>
-          
+
           {/* Fiches Actives */}
-          <div 
+          <div
             onClick={() => {
               if (archiveView !== 'active_lib') {
                 handleSwitchArchiveView('active_lib');
@@ -1052,31 +1131,24 @@ ${sectionsContentText}
                 setStatusFilter(prev => prev === 'active' ? 'all' : 'active');
               }
             }}
-            className="glass-panel" 
-            style={{ 
-              padding: '1.25rem', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              cursor: 'pointer',
+            className="al-kpi-card"
+            style={{
               border: archiveView === 'active_lib' && statusFilter === 'active' ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'active' ? 'rgba(16, 185, 129, 0.06)' : undefined,
-              boxShadow: archiveView === 'active_lib' && statusFilter === 'active' ? '0 4px 20px rgba(16, 185, 129, 0.15)' : undefined,
-              transition: 'all 0.2s ease'
+              background: archiveView === 'active_lib' && statusFilter === 'active' ? 'rgba(16, 185, 129, 0.06)' : 'var(--bg-card)',
             }}
             title="Filtrer uniquement les fiches actives (publiées)"
           >
-            <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.12)', color: 'var(--emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <CheckCircle size={20} />
             </div>
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Actives</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--emerald)' }}>{activeCount}</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Actives</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>{activeCount}</div>
             </div>
           </div>
 
           {/* Fiches Inactives */}
-          <div 
+          <div
             onClick={() => {
               if (archiveView !== 'active_lib') {
                 handleSwitchArchiveView('active_lib');
@@ -1085,73 +1157,65 @@ ${sectionsContentText}
                 setStatusFilter(prev => prev === 'inactive' ? 'all' : 'inactive');
               }
             }}
-            className="glass-panel" 
-            style={{ 
-              padding: '1.25rem', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              cursor: 'pointer',
+            className="al-kpi-card"
+            style={{
               border: archiveView === 'active_lib' && statusFilter === 'inactive' ? '1.5px solid var(--danger)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'inactive' ? 'rgba(239, 68, 68, 0.06)' : undefined,
-              boxShadow: archiveView === 'active_lib' && statusFilter === 'inactive' ? '0 4px 20px rgba(239, 68, 68, 0.15)' : undefined,
-              transition: 'all 0.2s ease'
+              background: archiveView === 'active_lib' && statusFilter === 'inactive' ? 'rgba(239, 68, 68, 0.06)' : 'var(--bg-card)',
             }}
             title="Filtrer uniquement les fiches inactives (masquées)"
           >
-            <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.08)', color: 'var(--danger)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(239, 68, 68, 0.1)', color: 'var(--danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <XCircle size={20} />
             </div>
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Inactives</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 900, color: 'var(--danger)' }}>{inactiveCount}</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Inactives</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>{inactiveCount}</div>
             </div>
           </div>
 
           {/* Fiches Archivées (Clickable) */}
           <div
             onClick={() => handleSwitchArchiveView(archiveView === 'archived' ? 'active_lib' : 'archived')}
-            className="glass-panel"
+            className="al-kpi-card"
             style={{
-              padding: '1.25rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '1rem',
-              cursor: 'pointer',
               border: archiveView === 'archived' ? '1.5px solid #d97706' : '1px solid var(--border)',
-              background: archiveView === 'archived' ? 'rgba(245, 158, 11, 0.08)' : undefined,
-              boxShadow: archiveView === 'archived' ? '0 4px 20px rgba(245, 158, 11, 0.16)' : undefined,
-              transition: 'all 0.2s ease'
+              background: archiveView === 'archived' ? 'rgba(245, 158, 11, 0.08)' : 'var(--bg-card)',
             }}
             title={archiveView === 'archived' ? 'Revenir à la bibliothèque active' : 'Consulter les fiches archivées'}
           >
-            <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.12)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Archive size={20} />
             </div>
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Archivées</div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#d97706' }}>{archivedCount}</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Archivées</div>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>{archivedCount}</div>
             </div>
           </div>
         </div>
 
-        {/* ── Table Controls (Search & Filters) ── */}
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1.5rem', width: '100%' }}>
-          
+        {/* ── Frosted Command Filter Dock ── */}
+        <div className="al-dock">
+
           {/* Search */}
-          <div style={{ position: 'relative', flex: '2', minWidth: '240px' }}>
-            <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input 
-              type="text" 
-              placeholder="Rechercher une fiche ou enseignant..." 
+          <div style={{ position: 'relative', flex: '2 1 250px', minWidth: '220px' }}>
+            <Search size={16} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            <input
+              type="text"
+              className="al-search-input"
+              placeholder="Rechercher une fiche ou enseignant..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ 
-                width: '100%', padding: '0.75rem 1rem 0.75rem 3rem', background: 'var(--bg-glass)', 
-                border: '1px solid var(--border)', borderRadius: '12px', color: 'white', outline: 'none',
-                fontSize: '0.88rem'
-              }}
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Effacer"
+                style={{ position: 'absolute', right: '0.6rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'inline-flex', padding: '0.2rem' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           {/* Level Filter Dropdown */}
@@ -1254,36 +1318,18 @@ ${sectionsContentText}
             }}>
               {filteredLessons.map((l) => {
                 const isSelected = selectedLessonIds.includes(l.id);
-                const docTypeColor = l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'national' ? '#a855f7' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6';
-                const docTypeBg = l.docType === 'devoir_prime' ? 'rgba(245,158,11,0.14)' : l.docType === 'homework' ? 'rgba(239,68,68,0.09)' : l.docType === 'exercises' ? 'rgba(245,158,11,0.09)' : l.docType === 'concours' ? 'rgba(16,185,129,0.09)' : l.docType === 'national' ? 'rgba(168,85,247,0.09)' : l.docType === 'ebook' ? 'rgba(2,132,199,0.12)' : 'rgba(59,130,246,0.09)';
-                const docTypeLabel = l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? "Série d'exercices" : l.docType === 'concours' ? 'Concours' : l.docType === 'national' ? 'Examen National' : l.docType === 'ebook' ? 'E-Book' : 'Cours';
+                const docMeta = getLessonDocMeta(l);
                 return (
                   <div
                     key={l.id}
-                    className="glass-panel"
+                    className="al-bento-card"
                     style={{
-                      padding: '1.4rem',
-                      display: 'flex', flexDirection: 'column', gap: '0.85rem',
                       border: isSelected ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                      background: isSelected ? 'rgba(113,109,242,0.06)' : 'var(--bg-glass)',
-                      position: 'relative', transition: 'all 0.2s ease',
+                      background: isSelected ? 'rgba(113,109,242,0.06)' : 'var(--bg-card)',
                       cursor: 'default'
                     }}
-                    onMouseEnter={e => {
-                      if (!isSelected) {
-                        e.currentTarget.style.borderColor = 'var(--border-hover)';
-                        e.currentTarget.style.transform = 'translateY(-2px)';
-                        e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.15)';
-                      }
-                    }}
-                    onMouseLeave={e => {
-                      if (!isSelected) {
-                        e.currentTarget.style.borderColor = 'var(--border)';
-                        e.currentTarget.style.transform = 'translateY(0)';
-                        e.currentTarget.style.boxShadow = '';
-                      }
-                    }}
                   >
+                    <div className="al-bento-card__strip" style={{ background: docMeta.accent }} />
                     {/* Checkbox top-right */}
                     <input
                       type="checkbox"
@@ -1291,24 +1337,24 @@ ${sectionsContentText}
                       onChange={() => handleToggleSelectLesson(l.id)}
                       onClick={e => e.stopPropagation()}
                       style={{
-                        position: 'absolute', top: '0.9rem', right: '0.9rem',
+                        position: 'absolute', top: '1rem', right: '0.9rem',
                         width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer'
                       }}
                     />
 
                     {/* Badges row */}
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingRight: '1.5rem' }}>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingRight: '1.5rem', paddingTop: '0.15rem' }}>
                       <span style={{
-                        background: 'rgba(113,109,242,0.09)', color: 'var(--violet)',
+                        background: 'rgba(113,109,242,0.1)', color: 'var(--violet)',
                         padding: '0.22rem 0.6rem', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 700
                       }}>
                         {l.subject || 'Mathématiques'}
                       </span>
                       <span style={{
-                        background: docTypeBg, color: docTypeColor,
-                        padding: '0.22rem 0.6rem', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 700
+                        background: docMeta.bg, color: docMeta.color,
+                        padding: '0.22rem 0.6rem', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 800
                       }}>
-                        {docTypeLabel}
+                        {docMeta.label}
                       </span>
                     </div>
 
@@ -1324,8 +1370,8 @@ ${sectionsContentText}
                         color: 'var(--text-main)', lineHeight: 1.45,
                         letterSpacing: '-0.01em', transition: 'color 0.15s'
                       }}
-                      onMouseEnter={e => e.currentTarget.style.color = 'var(--violet)'}
-                      onMouseLeave={e => e.currentTarget.style.color = 'var(--text-main)'}
+                        onMouseEnter={e => e.currentTarget.style.color = 'var(--violet)'}
+                        onMouseLeave={e => e.currentTarget.style.color = 'var(--text-main)'}
                       >
                         {renderWithMath(l.title)}
                       </h3>
@@ -1485,10 +1531,10 @@ ${sectionsContentText}
                   {filteredLessons.map(l => {
                     const isSelected = selectedLessonIds.includes(l.id);
                     return (
-                      <tr 
-                        key={l.id} 
-                        style={{ 
-                          borderBottom: '1px solid var(--border)', 
+                      <tr
+                        key={l.id}
+                        style={{
+                          borderBottom: '1px solid var(--border)',
                           background: isSelected ? 'rgba(99, 102, 241, 0.06)' : undefined,
                           transition: 'background 0.18s ease'
                         }}
@@ -1507,7 +1553,7 @@ ${sectionsContentText}
                         {/* Fiche details */}
                         <td style={{ padding: '1rem 1rem' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <div style={{ 
+                            <div style={{
                               width: '36px', height: '36px', borderRadius: '9px', flexShrink: 0,
                               background: l.isActive ? 'rgba(113, 109, 242, 0.1)' : 'rgba(255,255,255,0.04)',
                               display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1547,7 +1593,7 @@ ${sectionsContentText}
                         {/* Niveau / Classe */}
                         <td style={{ padding: '1rem 1rem' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
-                            <span style={{ 
+                            <span style={{
                               background: 'rgba(255,255,255,0.04)',
                               color: 'var(--text-main)',
                               padding: '0.22rem 0.6rem', borderRadius: '6px',
@@ -1570,14 +1616,19 @@ ${sectionsContentText}
 
                         {/* Type */}
                         <td style={{ padding: '1rem 1rem' }}>
-                          <span style={{ 
-                            background: l.docType === 'devoir_prime' ? 'rgba(245,158,11,0.14)' : l.docType === 'homework' ? 'rgba(239,68,68,0.09)' : l.docType === 'exercises' ? 'rgba(245,158,11,0.09)' : l.docType === 'concours' ? 'rgba(16,185,129,0.09)' : l.docType === 'national' ? 'rgba(168,85,247,0.09)' : l.docType === 'ebook' ? 'rgba(2,132,199,0.12)' : 'rgba(59,130,246,0.09)',
-                            color: l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'national' ? '#a855f7' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6',
-                            padding: '0.28rem 0.7rem', borderRadius: '20px', fontSize: '0.73rem', fontWeight: 700,
-                            letterSpacing: '0.01em', whiteSpace: 'nowrap', lineHeight: 1.4
-                          }}>
-                            {l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? "Série d'exercices" : l.docType === 'concours' ? 'Concours' : l.docType === 'national' ? 'Examen National' : l.docType === 'ebook' ? 'E-Book' : 'Cours'}
-                          </span>
+                          {(() => {
+                            const dtMeta = getLessonDocMeta(l);
+                            return (
+                              <span style={{
+                                background: dtMeta.bg,
+                                color: dtMeta.color,
+                                padding: '0.28rem 0.7rem', borderRadius: '20px', fontSize: '0.73rem', fontWeight: 700,
+                                letterSpacing: '0.01em', whiteSpace: 'nowrap', lineHeight: 1.4
+                              }}>
+                                {dtMeta.label}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         {/* Date Ajout */}
@@ -1597,9 +1648,9 @@ ${sectionsContentText}
                                     if (diff === 0) return "Aujourd'hui";
                                     if (diff === 1) return 'Hier';
                                     if (diff < 7) return `Il y a ${diff}j`;
-                                    if (diff < 30) return `Il y a ${Math.floor(diff/7)} sem.`;
-                                    if (diff < 365) return `Il y a ${Math.floor(diff/30)} mois`;
-                                    return `Il y a ${Math.floor(diff/365)} an(s)`;
+                                    if (diff < 30) return `Il y a ${Math.floor(diff / 7)} sem.`;
+                                    if (diff < 365) return `Il y a ${Math.floor(diff / 30)} mois`;
+                                    return `Il y a ${Math.floor(diff / 365)} an(s)`;
                                   } catch { return ''; }
                                 })()}
                               </span>
@@ -1712,7 +1763,7 @@ ${sectionsContentText}
                             >
                               {isLessonArchived(l) ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                             </button>
-                            
+
                             <button
                               onClick={() => setShowConfirmDelete(l.id)}
                               className="btn-outline"
@@ -1940,8 +1991,8 @@ ${sectionsContentText}
       {/* ── Bulk Download Modal ── */}
       {showBulkDownloadModal && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', 
-          backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', 
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center',
           justifyContent: 'center', zIndex: 99999, padding: '1rem'
         }}>
           <div className="glass-panel" style={{
@@ -2114,8 +2165,8 @@ ${sectionsContentText}
       {/* ── Confirmation Modal for Bulk Deletion ── */}
       {showConfirmBulkDelete && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', 
-          backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', 
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
+          backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center',
           justifyContent: 'center', zIndex: 99999, padding: '1rem'
         }}>
           <div className="glass-panel" style={{ maxWidth: '440px', width: '100%', padding: '2rem', textAlign: 'center' }}>
@@ -2127,18 +2178,18 @@ ${sectionsContentText}
               Êtes-vous sûr de vouloir supprimer définitivement ces <strong>{selectedLessonIds.length} fiches de cours</strong> ? Cette action est irréversible.
             </p>
             <div style={{ display: 'flex', gap: '0.75rem' }}>
-              <button 
-                onClick={() => setShowConfirmBulkDelete(false)} 
+              <button
+                onClick={() => setShowConfirmBulkDelete(false)}
                 disabled={isBulkProcessing}
-                className="btn-outline" 
+                className="btn-outline"
                 style={{ flex: 1, padding: '0.75rem' }}
               >
                 Annuler
               </button>
-              <button 
-                onClick={handleBulkDelete} 
+              <button
+                onClick={handleBulkDelete}
                 disabled={isBulkProcessing}
-                className="btn" 
+                className="btn"
                 style={{ flex: 1, padding: '0.75rem', background: 'linear-gradient(135deg, var(--danger) 0%, #b91c1c 100%)', border: 'none' }}
               >
                 {isBulkProcessing ? 'Suppression...' : `Supprimer (${selectedLessonIds.length})`}
@@ -2169,8 +2220,8 @@ ${sectionsContentText}
       {/* ── Confirmation Modal for Deletion ── */}
       {showConfirmDelete && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', 
-          backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', 
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
+          backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center',
           justifyContent: 'center', zIndex: 9999, padding: '1rem'
         }}>
           <div className="glass-panel" style={{ maxWidth: '420px', width: '100%', padding: '2rem', textAlign: 'center' }}>
@@ -2180,16 +2231,16 @@ ${sectionsContentText}
               Êtes-vous sûr de vouloir supprimer définitivement cette fiche de cours ? Cette action est irréversible et retirera le cours de la base de données.
             </p>
             <div style={{ display: 'flex', gap: '0.75rem' }}>
-              <button 
-                onClick={() => setShowConfirmDelete(null)} 
-                className="btn-outline" 
+              <button
+                onClick={() => setShowConfirmDelete(null)}
+                className="btn-outline"
                 style={{ flex: 1, padding: '0.75rem' }}
               >
                 Annuler
               </button>
-              <button 
-                onClick={handleDeleteLesson} 
-                className="btn" 
+              <button
+                onClick={handleDeleteLesson}
+                className="btn"
                 style={{ flex: 1, padding: '0.75rem', background: 'linear-gradient(135deg, var(--danger) 0%, #b91c1c 100%)', border: 'none' }}
               >
                 Supprimer

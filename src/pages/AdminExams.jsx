@@ -21,7 +21,9 @@ import {
   GraduationCap,
   Plus,
   ChevronDown,
-  FileCheck
+  FileCheck,
+  LayoutGrid,
+  List
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { generateSubjectHTML, generateCorrectionHTML, generateEbookHTML, openPrintWindow } from '../utils/generateExamPDF';
@@ -97,6 +99,35 @@ export default function AdminExams() {
   const [openOmrMenuId, setOpenOmrMenuId] = useState(null);
   const [downloadingOmrId, setDownloadingOmrId] = useState(null);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState('');
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('admin_exams_view_mode');
+      if (saved === 'cards' || saved === 'table') return saved;
+    } catch {}
+    return 'cards';
+  });
+
+  const handleSetViewMode = (mode) => {
+    setViewMode(mode);
+    try { localStorage.setItem('admin_exams_view_mode', mode); } catch {}
+  };
+
+  const handlePrintExamSubject = async (exam) => {
+    let questions = exam.questions;
+    if (!questions || questions.length === 0) {
+      try { questions = await loadExamQuestions(exam.id); } catch { return; }
+    }
+    const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions || [], { examId: exam.id, schoolsList: schools });
+    openPrintWindow(html, 'sujet');
+  };
+
+  const handlePrintExamCorrection = async (exam) => {
+    let questions = exam.questions;
+    if (!questions || questions.length === 0) {
+      try { questions = await loadExamQuestions(exam.id); } catch { return; }
+    }
+    openPrintWindow(generateCorrectionHTML(exam.name, exam.school, exam.year, questions || [], { schoolsList: schools }), 'corrigé');
+  };
 
   // Auto-refresh from Supabase Cloud DB on mount
   useEffect(() => {
@@ -559,8 +590,73 @@ export default function AdminExams() {
             <Plus size={16} strokeWidth={2.8} />
             <span>{isMobile ? 'Nouveau' : 'Nouveau Concours'}</span>
           </Link>
+
+          {!isMobile && (
+            <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '11px', padding: '3px', gap: '2px' }}>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('cards')}
+                title="Vue cartes Bento"
+                style={{
+                  padding: '0.45rem 0.65rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                  background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                  color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                  display: 'flex', alignItems: 'center'
+                }}
+              >
+                <LayoutGrid size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('table')}
+                title="Vue tableau"
+                style={{
+                  padding: '0.45rem 0.65rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                  background: viewMode === 'table' ? 'var(--violet)' : 'transparent',
+                  color: viewMode === 'table' ? '#fff' : 'var(--text-muted)',
+                  display: 'flex', alignItems: 'center'
+                }}
+              >
+                <List size={16} />
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      <style>{`
+        .ae-bento-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+          gap: 1.05rem;
+          padding: 1.1rem;
+        }
+        .ae-bento-card {
+          background: var(--bg-card);
+          border: 1px solid var(--border);
+          border-radius: 18px;
+          padding: 1.15rem 1.2rem 1rem;
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
+          position: relative;
+          overflow: hidden;
+          box-shadow: var(--shadow-card);
+          transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .ae-bento-card:hover {
+          transform: translateY(-3px);
+          border-color: var(--violet);
+          box-shadow: var(--shadow-lg);
+        }
+        .ae-bento-card__strip {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 3.5px;
+        }
+      `}</style>
 
       {/* ── KPI Summary Cards ── */}
       <div style={{
@@ -826,65 +922,79 @@ export default function AdminExams() {
               </button>
             )}
           </div>
-        ) : isMobile ? (
-          /* Mobile cards list */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.85rem' }}>
+        ) : (isMobile || viewMode === 'cards') ? (
+          /* 2026 Bento Cards Grid (Responsive on Desktop & Mobile) */
+          <div className="ae-bento-grid">
             {filtered.map(exam => {
               const lvl = getLevelBadgeInfo(exam.level, exam.school);
+              const qCount = exam.questionsCount || exam.questions?.length || 0;
               return (
                 <div
                   key={exam.id}
-                  style={{
-                    background: 'var(--bg-base)',
-                    borderRadius: '14px',
-                    padding: '1rem',
-                    border: '1px solid var(--border)',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
-                    opacity: exam.isActive === false ? 0.75 : 1
-                  }}
+                  className="ae-bento-card"
+                  style={{ opacity: exam.isActive === false ? 0.74 : 1 }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--text-main)', lineHeight: 1.35 }} dir="auto">
-                      {exam.name}
-                    </div>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flexShrink: 0 }}>
-                      {exam.tier === 'premium' ? (
-                        <span style={{ fontSize: '0.66rem', background: 'rgba(245, 158, 11, 0.1)', color: 'var(--warning)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 5, padding: '1px 6px', fontWeight: 800 }}>VIP</span>
-                      ) : (
-                        <span style={{ fontSize: '0.66rem', background: 'rgba(16, 185, 129, 0.08)', color: 'var(--emerald)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: 5, padding: '1px 6px', fontWeight: 800 }}>Gratuit</span>
-                      )}
-                      {exam.isActive === false && (
-                        <span style={{ fontSize: '0.66rem', color: 'var(--danger)', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: 5, padding: '1px 6px', fontWeight: 800 }}>Désactivé</span>
-                      )}
-                    </div>
-                  </div>
+                  <div className="ae-bento-card__strip" style={{ background: lvl.dot || 'var(--violet)' }} />
 
-                  {/* Metadata tags */}
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
-                    <span style={{ background: lvl.bg, color: lvl.color, border: `1px solid ${lvl.border}`, borderRadius: 6, padding: '0.2rem 0.5rem', fontSize: '0.73rem', fontWeight: 700 }}>
-                      {lvl.label}
-                    </span>
-                    {exam.year && (
-                      <span style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.2rem 0.5rem', fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        📅 {exam.year}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', paddingTop: '0.15rem' }}>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ background: lvl.bg, color: lvl.color, border: `1px solid ${lvl.border}`, borderRadius: 6, padding: '0.18rem 0.55rem', fontSize: '0.7rem', fontWeight: 800 }}>
+                        {lvl.label}
                       </span>
-                    )}
-                    <span style={{ background: 'rgba(124, 58, 237, 0.08)', color: '#7c3aed', border: '1px solid rgba(124, 58, 237, 0.2)', borderRadius: 6, padding: '0.2rem 0.5rem', fontSize: '0.73rem', fontWeight: 800 }}>
-                      {exam.questionsCount || exam.questions?.length || 0} Q
-                    </span>
+                      {exam.tier === 'premium' ? (
+                        <span style={{ fontSize: '0.66rem', background: 'rgba(245, 158, 11, 0.12)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 6, padding: '0.18rem 0.5rem', fontWeight: 800 }}>★ VIP</span>
+                      ) : (
+                        <span style={{ fontSize: '0.66rem', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--emerald)', border: '1px solid rgba(16, 185, 129, 0.22)', borderRadius: 6, padding: '0.18rem 0.5rem', fontWeight: 800 }}>Gratuit</span>
+                      )}
+                      {exam.year && (
+                        <span style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.18rem 0.5rem', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                          {exam.year}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleExamStatus(exam.id)}
+                      style={{
+                        border: `1px solid ${exam.isActive === false ? 'rgba(239,68,68,0.28)' : 'rgba(16,185,129,0.28)'}`,
+                        background: exam.isActive === false ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.1)',
+                        color: exam.isActive === false ? 'var(--danger)' : 'var(--emerald)',
+                        borderRadius: '99px',
+                        padding: '0.18rem 0.55rem',
+                        fontSize: '0.67rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
+                      title="Basculer actif / masqué"
+                    >
+                      {exam.isActive === false ? 'Masqué' : 'Actif'}
+                    </button>
                   </div>
 
-                  {/* Actions buttons */}
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <Link
+                    to={`/admin/exams/${exam.id}/edit`}
+                    style={{ fontWeight: 800, fontSize: '0.98rem', color: 'var(--text-main)', lineHeight: 1.4, textDecoration: 'none' }}
+                    dir="auto"
+                  >
+                    {exam.name}
+                  </Link>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 650 }}>
+                    <span style={{ background: 'rgba(124, 58, 237, 0.1)', color: 'var(--violet)', borderRadius: 6, padding: '0.16rem 0.5rem', fontWeight: 800 }}>
+                      {qCount} question{qCount !== 1 ? 's' : ''}
+                    </span>
+                    {exam.isArchived && (
+                      <span style={{ color: '#d97706', fontWeight: 700 }}>• Archivé</span>
+                    )}
+                  </div>
+
+                  {/* Primary PDF & Edit Actions */}
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', marginTop: 'auto' }}>
                     <button
-                      onClick={async () => {
-                        let questions = exam.questions;
-                        if (!questions || questions.length === 0) {
-                          try { questions = await loadExamQuestions(exam.id); } catch (err) { return; }
-                        }
-                        const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions || [], { examId: exam.id, schoolsList: schools });
-                        openPrintWindow(html, 'sujet');
-                      }}
+                      type="button"
+                      onClick={() => handlePrintExamSubject(exam)}
                       className="btn-action-pill btn-action-sujet"
                       style={{ flex: 1, justifyContent: 'center' }}
                     >
@@ -892,13 +1002,8 @@ export default function AdminExams() {
                     </button>
 
                     <button
-                      onClick={async () => {
-                        let questions = exam.questions;
-                        if (!questions || questions.length === 0) {
-                          try { questions = await loadExamQuestions(exam.id); } catch (err) { return; }
-                        }
-                        openPrintWindow(generateCorrectionHTML(exam.name, exam.school, exam.year, questions || [], { schoolsList: schools }), 'corrigé');
-                      }}
+                      type="button"
+                      onClick={() => handlePrintExamCorrection(exam)}
                       className="btn-action-pill btn-action-corrige"
                       style={{ flex: 1, justifyContent: 'center' }}
                     >
@@ -906,6 +1011,7 @@ export default function AdminExams() {
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => navigate(`/admin/exams/${exam.id}/edit`)}
                       className="btn-action-pill btn-action-edit"
                       style={{ flex: 1, justifyContent: 'center' }}
@@ -914,35 +1020,59 @@ export default function AdminExams() {
                     </button>
 
                     <button
-                      onClick={() => setDeleteConfirmExam(exam)}
+                      type="button"
+                      onClick={() => toggleArchiveExam(exam.id)}
+                      title={exam.isArchived ? 'Restaurer' : 'Archiver'}
                       style={{
-                        padding: '0.4rem 0.6rem',
+                        padding: '0.38rem 0.52rem',
                         borderRadius: 8,
-                        border: '1px solid rgba(239, 68, 68, 0.2)',
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        color: 'var(--danger)',
-                        cursor: 'pointer'
+                        border: '1px solid rgba(245, 158, 11, 0.25)',
+                        background: 'rgba(245, 158, 11, 0.08)',
+                        color: '#d97706',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center'
                       }}
                     >
-                      <Trash2 size={14} />
+                      <Archive size={13} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmExam(exam)}
+                      title="Supprimer"
+                      style={{
+                        padding: '0.38rem 0.52rem',
+                        borderRadius: 8,
+                        border: '1px solid rgba(239, 68, 68, 0.22)',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        color: 'var(--danger)',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <Trash2 size={13} />
                     </button>
                   </div>
 
-                  {/* OMR Options Row in Mobile */}
-                  <div style={{ display: 'flex', gap: '0.4rem', width: '100%', marginTop: '0.35rem' }}>
+                  {/* OMR Options Row */}
+                  <div style={{ display: 'flex', gap: '0.35rem', width: '100%' }}>
                     <button
+                      type="button"
                       onClick={() => handleDownloadOMR(exam, false)}
                       className="btn-action-pill btn-action-omr"
-                      style={{ flex: 1, justifyContent: 'center', fontSize: '0.73rem' }}
+                      style={{ flex: 1, justifyContent: 'center', fontSize: '0.72rem' }}
                     >
                       <FileText size={12} /> OMR Vierge
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDownloadOMR(exam, true)}
                       className="btn-action-pill btn-action-omr"
-                      style={{ flex: 1, justifyContent: 'center', fontSize: '0.73rem' }}
+                      style={{ flex: 1, justifyContent: 'center', fontSize: '0.72rem' }}
                     >
-                      <CheckCircle2 size={12} /> OMR Corrigée (Clé)
+                      <CheckCircle2 size={12} /> OMR Clé
                     </button>
                   </div>
                 </div>

@@ -392,7 +392,7 @@ function ARCopyOverlay({ imagePreview, corrected }) {
         overflow: 'hidden',
         borderRadius: '1.5rem',
         border: '1px solid var(--border)',
-        background: '#09090b',
+        background: 'var(--bg-glass)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -800,10 +800,10 @@ export default function OMRScannerPage() {
             alignItems: 'center',
             justifyContent: 'space-between',
             width: '100%',
-            background: 'rgba(255, 255, 255, 0.02)',
-            backdropFilter: 'blur(10px)',
+            background: 'var(--bg-card)',
             border: '1px solid var(--border)',
-            padding: '0.75rem 1rem',
+            boxShadow: 'var(--shadow-card)',
+            padding: '0.78rem 1rem',
             borderRadius: '1.25rem',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -833,7 +833,7 @@ export default function OMRScannerPage() {
             </div>
             
             {/* Mini progress bar on the right */}
-            <div style={{ width: '80px', height: '6px', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '3px', overflow: 'hidden', border: '1px solid var(--border)' }}>
+            <div style={{ width: '80px', height: '6px', background: 'var(--bg-glass)', borderRadius: '3px', overflow: 'hidden', border: '1px solid var(--border)' }}>
               <div style={{
                 width: `${((currentStepIndex + 1) / 4) * 100}%`,
                 height: '100%',
@@ -848,10 +848,10 @@ export default function OMRScannerPage() {
             display: 'flex', 
             alignItems: 'center', 
             width: '100%', 
-            background: 'rgba(255, 255, 255, 0.02)', 
-            backdropFilter: 'blur(10px)',
+            background: 'var(--bg-card)',
+            boxShadow: 'var(--shadow-card)',
             border: '1px solid var(--border)', 
-            padding: '0.75rem 1.25rem', 
+            padding: '0.85rem 1.35rem', 
             borderRadius: '1.25rem',
             justifyContent: 'space-between',
             position: 'relative',
@@ -864,7 +864,7 @@ export default function OMRScannerPage() {
                 <div key={p} className="step-item" style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
-                  gap: '0.5rem',
+                  gap: '0.55rem',
                   flex: i === 3 ? 'none' : 1,
                   position: 'relative'
                 }}>
@@ -872,21 +872,21 @@ export default function OMRScannerPage() {
                     display: 'flex', 
                     alignItems: 'center', 
                     justifyContent: 'center',
-                    width: 24, 
-                    height: 24, 
+                    width: 26, 
+                    height: 26, 
                     borderRadius: '50%', 
-                    background: isActive ? 'var(--violet)' : isCompleted ? 'var(--emerald)' : 'rgba(255,255,255,0.05)',
+                    background: isActive ? 'linear-gradient(135deg, var(--violet), #4f46e5)' : isCompleted ? 'var(--emerald)' : 'var(--bg-glass)',
                     border: `1.5px solid ${isActive ? 'var(--violet)' : isCompleted ? 'var(--emerald)' : 'var(--border)'}`,
                     color: isActive || isCompleted ? '#fff' : 'var(--text-muted)',
-                    fontSize: '0.75rem',
+                    fontSize: '0.76rem',
                     fontWeight: 800,
-                    boxShadow: isActive ? '0 0 10px var(--violet-glow)' : 'none',
+                    boxShadow: isActive ? '0 0 12px var(--violet-glow)' : 'none',
                     transition: 'all 0.3s ease'
                   }}>
-                    {isCompleted ? <Check size={12} strokeWidth={3} /> : i + 1}
+                    {isCompleted ? <Check size={13} strokeWidth={3} /> : i + 1}
                   </div>
                   <span className={`step-label ${isActive ? 'active' : ''}`} style={{ 
-                    fontSize: '0.8rem', 
+                    fontSize: '0.82rem', 
                     fontWeight: isActive ? 800 : 600, 
                     color: isActive ? 'var(--text-main)' : 'var(--text-muted)',
                     whiteSpace: 'nowrap',
@@ -987,12 +987,12 @@ export default function OMRScannerPage() {
                     <>
                       <div style={{ 
                         display: 'flex', 
-                        background: 'rgba(255, 255, 255, 0.02)', 
+                        background: 'var(--bg-glass)', 
                         border: '1px solid var(--border)', 
                         padding: '0.3rem', 
                         borderRadius: '1.25rem', 
                         width: '100%',
-                        marginBottom: '1.75rem'
+                        marginBottom: '1rem'
                       }}>
                         <button 
                           onClick={() => setScanMethod('camera')}
@@ -1052,7 +1052,7 @@ export default function OMRScannerPage() {
                         padding: '0.65rem 1rem',
                         borderRadius: '1rem',
                         border: autoScanNext ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
-                        background: autoScanNext ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                        background: autoScanNext ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-glass)',
                         color: autoScanNext ? 'var(--emerald)' : 'var(--text-muted)',
                         cursor: 'pointer',
                         fontWeight: 800,
@@ -1085,11 +1085,11 @@ export default function OMRScannerPage() {
                       style={{ 
                         border: '2px dashed var(--border)', 
                         borderRadius: '1.5rem', 
-                        padding: '3.5rem 1.5rem', 
+                        padding: '3rem 1.5rem', 
                         textAlign: 'center', 
                         cursor: 'pointer', 
                         transition: 'all 0.25s', 
-                        background: 'rgba(255, 255, 255, 0.01)',
+                        background: 'var(--bg-glass)',
                         position: 'relative',
                         overflow: 'hidden'
                       }}
@@ -1099,7 +1099,7 @@ export default function OMRScannerPage() {
                       }}
                       onMouseLeave={e => { 
                         e.currentTarget.style.borderColor = 'var(--border)';  
-                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.01)'; 
+                        e.currentTarget.style.background = 'var(--bg-glass)'; 
                       }}
                     >
                       <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={e => handleFile(e.target.files[0])} />
@@ -1128,23 +1128,23 @@ export default function OMRScannerPage() {
                     </div>
                   )}
 
-                  {/* Pro Tips */}
-                  <div style={{ marginTop: '2.5rem' }}>
-                    <h4 style={{ fontWeight: 800, fontSize: '0.85rem', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-                      💡 Conseils pour un scan parfait :
+                  {/* Pro Tips (2x2 Bento Cards) */}
+                  <div style={{ marginTop: '2rem' }}>
+                    <h4 style={{ fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                      💡 Conseils pour un scan optimal :
                     </h4>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' }}>
                       {[
                         ['💡','Éclairage homogène','Évitez les ombres portées et les reflets directs sur la feuille.'],
                         ['📐','Cadrage parallèle','Tenez votre caméra bien parallèle et au-dessus de la feuille.'],
                         ['🖊️','Remplissage complet','Remplissez entièrement les cercles de réponses au stylo noir ou bleu.'],
                         ['📷','Repères visibles','Les 4 repères carrés aux coins de la feuille doivent être parfaitement visibles.'],
                       ].map(([ic,t,d]) => (
-                        <div key={t} style={{ display: 'flex', gap: '0.85rem', padding: '0.85rem 1rem', background: 'rgba(255,255,255,0.015)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
-                          <span style={{ fontSize: '1.25rem', flexShrink: 0, marginTop: '0.1rem' }}>{ic}</span>
+                        <div key={t} style={{ display: 'flex', gap: '0.75rem', padding: '0.85rem 1rem', background: 'var(--bg-glass)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
+                          <span style={{ fontSize: '1.2rem', flexShrink: 0, marginTop: '0.05rem' }}>{ic}</span>
                           <div>
-                            <p style={{ fontWeight: 800, fontSize: '0.85rem', marginBottom: '0.15rem', color: 'var(--text-main)' }}>{t}</p>
-                            <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', lineHeight: 1.45, margin: 0 }}>{d}</p>
+                            <p style={{ fontWeight: 800, fontSize: '0.83rem', marginBottom: '0.15rem', color: 'var(--text-main)' }}>{t}</p>
+                            <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem', lineHeight: 1.45, margin: 0 }}>{d}</p>
                           </div>
                         </div>
                       ))}
@@ -1189,7 +1189,7 @@ export default function OMRScannerPage() {
                   <div key={step} style={{
                     display: 'flex', alignItems: 'center', gap: '0.85rem',
                     padding: '0.75rem 1.1rem', borderRadius: '1rem',
-                    background: scanStep > i ? 'var(--emerald-soft)' : 'rgba(255, 255, 255, 0.01)',
+                    background: scanStep > i ? 'var(--emerald-soft)' : 'var(--bg-glass)',
                     border: `1px solid ${scanStep > i ? 'rgba(16, 185, 129, 0.2)' : 'var(--border)'}`,
                     transition: 'all 0.3s ease',
                   }}>
@@ -1523,7 +1523,7 @@ export default function OMRScannerPage() {
 
                   {/* Empty Answers Card */}
                   <div className="bento-card-stat" style={{
-                    background: 'rgba(255, 255, 255, 0.015)',
+                    background: 'var(--bg-glass)',
                     border: '1px solid var(--border)',
                     borderRadius: '1.5rem',
                     padding: '1.25rem',
@@ -1534,7 +1534,7 @@ export default function OMRScannerPage() {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ color: 'var(--text-muted)', fontWeight: 800, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Vides</span>
-                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <AlertCircle size={14} />
                       </div>
                     </div>
@@ -1657,7 +1657,7 @@ export default function OMRScannerPage() {
 
               {/* Tab Selector & Corrections List */}
               <div style={{ 
-                background: isDark ? 'rgba(24, 24, 27, 0.4)' : '#ffffff', 
+                background: 'var(--bg-card)', 
                 border: '1px solid var(--border)', 
                 borderRadius: '2rem', 
                 padding: isMobile ? '1rem' : '1.5rem',
@@ -1667,7 +1667,7 @@ export default function OMRScannerPage() {
                   <div className="results-tabs-container" style={{ 
                     display: 'flex', 
                     gap: '0.4rem', 
-                    background: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)', 
+                    background: 'var(--bg-glass)', 
                     padding: '0.3rem', 
                     borderRadius: '1.25rem',
                     border: '1px solid var(--border)',
