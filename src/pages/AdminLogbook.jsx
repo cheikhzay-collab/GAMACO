@@ -3611,7 +3611,7 @@ export default function AdminLogbook() {
           <div className="glass-panel logbook-static-card logbook-header-card">
             <style dangerouslySetInnerHTML={{__html: `
               .logbook-header-card {
-                padding: 1.25rem 1.5rem;
+                padding: 1.15rem 1.4rem;
                 border-radius: 18px;
                 margin-bottom: 1rem;
                 border: 1px solid var(--border);
@@ -3621,11 +3621,11 @@ export default function AdminLogbook() {
                 justify-content: space-between;
                 align-items: center;
                 flex-wrap: wrap;
-                gap: 1.25rem;
+                gap: 0.9rem 1.25rem;
               }
               .logbook-actions-group {
                 display: flex;
-                gap: 0.65rem;
+                gap: 0.55rem;
                 align-items: center;
                 flex-wrap: wrap;
               }
@@ -3633,11 +3633,11 @@ export default function AdminLogbook() {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 0.48rem;
-                height: 42px;
-                padding: 0 1.15rem;
-                border-radius: 12px;
-                font-size: 0.86rem;
+                gap: 0.42rem;
+                height: 38px;
+                padding: 0 0.95rem;
+                border-radius: 10px;
+                font-size: 0.82rem;
                 font-weight: 750;
                 cursor: pointer;
                 transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -3965,50 +3965,57 @@ export default function AdminLogbook() {
               </div>
 
           </div>
+          </div>
 
           {/* ── KPI Summary Strip (Screen Only) ── */}
           <div
             className="no-print"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
               gap: '0.75rem',
               marginBottom: '1rem',
               direction: isArMode ? 'rtl' : 'ltr'
             }}
           >
-            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', borderTop: '3px solid var(--violet)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'الحصص والساعات المنجزة' : 'Séances & Volume horaire'}
               </div>
-              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.25rem', fontVariantNumeric: 'tabular-nums' }}>
                 {logbookStats.sessionsCount} {isArMode ? 'حصة' : 'séances'} • <span style={{ color: 'var(--violet)' }}>{logbookStats.totalHours}h</span>
               </div>
             </div>
 
-            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                {isArMode ? 'نسبة تقدم البرنامج' : 'Progression du programme'}
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', borderTop: '3px solid #6366f1', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                <span>{isArMode ? 'نسبة تقدم البرنامج' : 'Progression du programme'}</span>
+                <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{logbookStats.programDoneCount}/{logbookStats.programTotalCount}</span>
               </div>
-              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
-                {logbookStats.programPct}% <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>({logbookStats.programDoneCount}/{logbookStats.programTotalCount})</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.25rem' }}>
+                <span style={{ fontSize: '1.18rem', fontWeight: 800, color: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', fontVariantNumeric: 'tabular-nums' }}>
+                  {logbookStats.programPct}%
+                </span>
+                <div style={{ flex: 1, height: '6px', borderRadius: '99px', background: 'rgba(99, 102, 241, 0.14)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.min(100, logbookStats.programPct)}%`, height: '100%', background: logbookStats.programPct === 100 ? 'var(--emerald)' : 'var(--violet)', borderRadius: '99px' }} />
+                </div>
               </div>
             </div>
 
-            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', borderTop: '3px solid #d97706', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'توزيع الحصص (درس / تمارين)' : 'Répartition Cours / Exos'}
               </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.28rem', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.3rem', fontVariantNumeric: 'tabular-nums' }}>
                 <span style={{ color: 'var(--violet)' }}>{logbookStats.coursHours}h</span> {isArMode ? 'درس' : 'Cours'} • <span style={{ color: '#d97706' }}>{logbookStats.exercicesHours}h</span> {isArMode ? 'تمارين' : 'Exos'}
               </div>
             </div>
 
-            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
+            <div style={{ padding: '0.85rem 1.05rem', borderRadius: '14px', border: '1px solid var(--border)', borderTop: '3px solid var(--emerald)', background: 'var(--bg-card)', boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>
                 {isArMode ? 'الفروض والتقويمات المنجزة' : 'Contrôles réalisés'}
               </div>
-              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--emerald)', marginTop: '0.2rem', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--emerald)', marginTop: '0.25rem', fontVariantNumeric: 'tabular-nums' }}>
                 {logbookStats.examsCount} <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>({logbookStats.controleHours}h)</span>
               </div>
             </div>
@@ -4365,7 +4372,7 @@ export default function AdminLogbook() {
                     {showComposantCol && <th style={{ padding: '0.85rem', width: '12%', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>المكون</th>}
                     <th style={{ padding: '0.85rem', width: activityColWidth, fontWeight: 800, border: '1px solid var(--border)', color: '#ffffff' }}>طبيعة الأنشطة المنجزة</th>
                     <th style={{ padding: '0.85rem', width: '12%', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>التوقيع</th>
-                    <th className="no-print" style={{ padding: '0.85rem', width: '100px', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-main)' }}>إجراءات</th>
+                    <th className="no-print" style={{ padding: '0.85rem', width: '100px', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4529,7 +4536,7 @@ export default function AdminLogbook() {
                     {showComposantCol && <th style={{ padding: '0.85rem', width: '12%', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>Composant</th>}
                     <th style={{ padding: '0.85rem', width: activityColWidth, fontWeight: 800, border: '1px solid var(--border)', color: '#ffffff' }}>Nature des activités réalisées</th>
                     <th style={{ padding: '0.85rem', width: '12%', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>Signature</th>
-                    <th className="no-print" style={{ padding: '0.85rem', width: '100px', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: 'var(--text-main)' }}>Actions</th>
+                    <th className="no-print" style={{ padding: '0.85rem', width: '100px', fontWeight: 800, border: '1px solid var(--border)', textAlign: 'center', color: '#ffffff' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4683,8 +4690,6 @@ export default function AdminLogbook() {
                 <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '1rem' }}>..........................................</div>
               </div>
             </div>
-          </div>
-
           </div>
 
         </div>
