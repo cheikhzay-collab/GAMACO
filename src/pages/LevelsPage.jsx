@@ -5,11 +5,35 @@ import { getActiveLessons } from '../services/lessonService';
 import {
   GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
   User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
-  FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award
+  FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award, X, ArrowUpDown, Layers
 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
 import { mapLegacySchoolToLevel, normalizeLevel, getLevelCycleId } from '../utils/levelHelpers';
-import { getCompletedLessons, STUDENT_PROGRESS_EVENT } from '../utils/studentProgressStorage';
+import { getCompletedLessons, toggleCompletedLesson, STUDENT_PROGRESS_EVENT } from '../utils/studentProgressStorage';
+
+const DOC_TYPE_META = {
+  devoir_prime: { label: '⭐ DEVOIR PRIME', color: '#d97706', bg: 'rgba(245, 158, 11, 0.14)', accent: '#f59e0b' },
+  homework:     { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239, 68, 68, 0.1)', accent: '#ef4444' },
+  exercises:    { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245, 158, 11, 0.1)', accent: '#f59e0b' },
+  summary:      { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.12)', accent: '#10b981' },
+  national:     { label: 'Examen National', color: '#0369a1', bg: 'rgba(3, 105, 161, 0.12)', accent: '#0284c7' },
+  concours:     { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16, 185, 129, 0.12)', accent: '#10b981' },
+  ebook:        { label: 'E-Book', color: '#0284c7', bg: 'rgba(2, 132, 199, 0.12)', accent: '#0ea5e9' },
+  course:       { label: 'Cours', color: '#4f46e5', bg: 'rgba(99, 102, 241, 0.12)', accent: '#6366f1' },
+};
+
+const resolveResourceDocType = (l) => {
+  if (!l) return 'course';
+  const raw = String(l.docType || l.doc_type || l.content?.doc_type || '').toLowerCase().trim();
+  if (raw === 'summary' || l.content?.is_summary) return 'summary';
+  if (raw === 'national') return 'national';
+  if (raw === 'concours' || l.isExam) return 'concours';
+  if (raw === 'devoir_prime' || (Array.isArray(l.content?.devoir_prime_exercises) && l.content.devoir_prime_exercises.length > 0)) return 'devoir_prime';
+  if (raw === 'homework' || raw === 'devoir') return 'homework';
+  if (raw === 'exercises' || raw === 'serie') return 'exercises';
+  if (raw === 'ebook') return 'ebook';
+  return 'course';
+};
 import { generateSubjectHTML, generateCorrectionHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { generateAnswerSheet } from '../utils/generateAnswerSheet';
 
@@ -155,8 +179,17 @@ export default function LevelsPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Tous');
-  const [activeTab, setActiveTab] = useState('all'); // 'all', 'course', 'exercises', 'homework'
+  const [activeTab, setActiveTab] = useState('all'); // 'all', 'course', 'summary', 'exercises', 'homework', ...
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'todo', 'done'
+  const [sortBy, setSortBy] = useState('recent'); // 'recent', 'alpha', 'todo_first'
   const [lessonViewMode, setLessonViewMode] = useState('cards'); // 'cards' | 'list'
+
+  const handleToggleCompleted = (e, lessonId) => {
+    e.stopPropagation();
+    if (!lessonId) return;
+    const next = toggleCompletedLesson(user, lessonId);
+    setCompletedIds(next);
+  };
 
   // Load active lessons
   useEffect(() => {
@@ -255,24 +288,79 @@ export default function LevelsPage() {
     });
   }, [allResources, selectedBranchId]);
 
+  // Tab & Subject counts inside branch
+  const branchStats = useMemo(() => {
+    const tabCounts = {
+      all: branchLessons.length,
+      course: 0,
+      summary: 0,
+      ebook: 0,
+      exercises: 0,
+      homework: 0,
+      devoir_prime: 0,
+      concours: 0,
+      national: 0,
+    };
+    const subjectCounts = {};
+    let trackableTotal = 0;
+    let completedCount = 0;
+
+    branchLessons.forEach((l) => {
+      const dt = resolveResourceDocType(l);
+      if (tabCounts[dt] !== undefined) tabCounts[dt] += 1;
+      if (dt === 'summary' || l.content?.is_summary) {
+        tabCounts.summary = dt === 'summary' ? tabCounts.summary : tabCounts.summary + 1;
+      }
+      if (l.subject) {
+        subjectCounts[l.subject] = (subjectCounts[l.subject] || 0) + 1;
+      }
+      if (!l.isExam) {
+        trackableTotal += 1;
+        if (completedIds.includes(String(l.id))) completedCount += 1;
+      }
+    });
+
+    const progressPct = trackableTotal > 0 ? Math.round((completedCount / trackableTotal) * 100) : 0;
+    return { tabCounts, subjectCounts, trackableTotal, completedCount, progressPct };
+  }, [branchLessons, completedIds]);
+
   // Subjects filter list
   const subjects = useMemo(() => {
     const subs = branchLessons.map(l => l.subject).filter(Boolean);
     return ['Tous', ...new Set(subs)];
   }, [branchLessons]);
 
-  // Filter lessons search/subject
+  // Filter & sort lessons
   const filteredLessons = useMemo(() => {
-    return branchLessons.filter(l => {
-      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase().trim();
+    const list = branchLessons.filter(l => {
+      const matchesSearch = !q ||
+        l.title?.toLowerCase().includes(q) ||
+        l.teacher?.toLowerCase().includes(q) ||
+        l.chapter?.toLowerCase().includes(q);
       const matchesSubject = selectedSubject === 'Tous' || l.subject === selectedSubject || (l.isExam && ['Mathématiques', 'Physique', 'Chimie', 'Sciences'].includes(selectedSubject));
-      const docTypeVal = l.docType || l.doc_type || (l.content?.doc_type) || 'course';
-      const isSummaryDoc = docTypeVal === 'summary' || Boolean(l.content?.is_summary);
-      const matchesTab = activeTab === 'all' || (activeTab === 'summary' ? isSummaryDoc : docTypeVal === activeTab);
-      return matchesSearch && matchesSubject && matchesTab;
+      const dt = resolveResourceDocType(l);
+      const isSummaryDoc = dt === 'summary' || Boolean(l.content?.is_summary);
+      const matchesTab = activeTab === 'all' || (activeTab === 'summary' ? isSummaryDoc : (activeTab === 'concours' ? (dt === 'concours' || dt === 'national') : dt === activeTab));
+      const isDone = !l.isExam && completedIds.includes(String(l.id));
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'done' ? isDone : !isDone);
+      return matchesSearch && matchesSubject && matchesTab && matchesStatus;
     });
-  }, [branchLessons, searchTerm, selectedSubject, activeTab]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'alpha') {
+        return String(a.title || '').localeCompare(String(b.title || ''), 'fr');
+      }
+      if (sortBy === 'todo_first') {
+        const doneA = !a.isExam && completedIds.includes(String(a.id)) ? 1 : 0;
+        const doneB = !b.isExam && completedIds.includes(String(b.id)) ? 1 : 0;
+        if (doneA !== doneB) return doneA - doneB;
+      }
+      const tA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const tB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return tB - tA;
+    });
+  }, [branchLessons, searchTerm, selectedSubject, activeTab, statusFilter, sortBy, completedIds]);
 
 
   const handleDownloadPDF = async (exam) => {
@@ -665,112 +753,321 @@ export default function LevelsPage() {
 
       {/* ── STEP 3: LESSONS LIST (within selected branch) ── */}
       {selectedBranchId && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <style>{`
+            .lv-progress-banner {
+              background: var(--bg-card);
+              border: 1px solid var(--border);
+              border-radius: 18px;
+              padding: 1.05rem 1.25rem;
+              box-shadow: var(--shadow-card);
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              justify-content: space-between;
+              gap: 1rem;
+            }
+            .lv-dock {
+              background: var(--bg-card);
+              border: 1px solid var(--border);
+              border-radius: 18px;
+              padding: 0.95rem 1.1rem;
+              box-shadow: var(--shadow-card);
+              display: flex;
+              flex-direction: column;
+              gap: 0.85rem;
+            }
+            .lv-dock-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 0.75rem;
+            }
+            .lv-search-wrap {
+              position: relative;
+              flex: 1 1 260px;
+              max-width: 400px;
+            }
+            .lv-search-input {
+              width: 100%;
+              box-sizing: border-box;
+              padding: 0.65rem 2.3rem 0.65rem 2.5rem;
+              background: var(--bg-glass);
+              border: 1px solid var(--border);
+              border-radius: 12px;
+              color: var(--text-main);
+              outline: none;
+              font-size: 0.86rem;
+              font-weight: 600;
+              transition: border-color 0.18s ease, box-shadow 0.18s ease;
+            }
+            .lv-search-input:focus {
+              border-color: var(--violet);
+              box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+            }
+            .lv-bento-grid {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+              gap: 1rem;
+            }
+            .lv-bento-card {
+              background: var(--bg-card);
+              border: 1px solid var(--border);
+              border-radius: 18px;
+              padding: 1.15rem 1.2rem 1.05rem;
+              display: flex;
+              flex-direction: column;
+              gap: 0.75rem;
+              cursor: pointer;
+              position: relative;
+              overflow: hidden;
+              box-shadow: var(--shadow-card);
+              transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+            }
+            .lv-bento-card:hover {
+              transform: translateY(-3px);
+              border-color: var(--violet);
+              box-shadow: var(--shadow-lg);
+            }
+            .lv-bento-card__strip {
+              position: absolute;
+              top: 0;
+              left: 0;
+              right: 0;
+              height: 3.5px;
+            }
+          `}</style>
 
-          {/* Controls: Search & Subject Pills */}
-          <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            flexWrap: 'wrap', gap: '1rem'
-          }}>
-            {/* Search Input */}
-            <div style={{ position: 'relative', width: '100%', maxWidth: '380px' }}>
-              <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                placeholder="Rechercher un cours ou enseignant..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                style={{
-                  width: '100%', padding: '0.75rem 1rem 0.75rem 3rem', background: 'var(--bg-glass)',
-                  border: '1px solid var(--border)', borderRadius: '12px', color: 'white', outline: 'none',
-                  fontSize: '0.88rem'
-                }}
-              />
+          {/* Branch Progress & Quick Study Bar */}
+          <div className="lv-progress-banner">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: '1 1 260px', minWidth: 0 }}>
+              <div style={{
+                width: 42, height: 42, borderRadius: '12px',
+                background: selectedParent?.bgSoft || 'var(--violet-soft)',
+                color: selectedParent?.textColor || 'var(--violet)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+              }}>
+                <Layers size={20} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                    Progression de la filière • {branchStats.completedCount} / {branchStats.trackableTotal} fiche{branchStats.trackableTotal !== 1 ? 's' : ''} terminée{branchStats.completedCount !== 1 ? 's' : ''}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>
+                    {branchStats.progressPct}%
+                  </span>
+                </div>
+                <div style={{ width: '100%', height: '6px', borderRadius: '99px', background: 'var(--bg-glass)', overflow: 'hidden' }}>
+                  <div style={{
+                    width: `${branchStats.progressPct}%`,
+                    height: '100%',
+                    borderRadius: '99px',
+                    background: 'linear-gradient(90deg, var(--violet), var(--emerald))',
+                    transition: 'width 0.35s ease'
+                  }} />
+                </div>
+              </div>
             </div>
 
-            {/* Subject Filters + View Toggle */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flex: 1 }}>
-              {subjects.length > 2 && (
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {subjects.map(sub => (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <span style={{
+                fontSize: '0.75rem', fontWeight: 800, padding: '0.38rem 0.75rem', borderRadius: '99px',
+                background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-muted)'
+              }}>
+                {branchLessons.length} ressource{branchLessons.length !== 1 ? 's' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/study')}
+                className="btn-outline"
+                style={{
+                  padding: '0.45rem 0.85rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800,
+                  display: 'inline-flex', alignItems: 'center', gap: '0.38rem',
+                  color: 'var(--violet)', borderColor: 'rgba(99, 102, 241, 0.35)', background: 'var(--violet-soft)'
+                }}
+              >
+                <BrainCircuit size={14} /> Réviser SRS
+              </button>
+            </div>
+          </div>
+
+          {/* Frosted Command Filter Dock */}
+          <div className="lv-dock">
+            <div className="lv-dock-row">
+              {/* Search Input */}
+              <div className="lv-search-wrap">
+                <Search size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  className="lv-search-input"
+                  placeholder="Rechercher un cours, chapitre ou prof..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    aria-label="Effacer la recherche"
+                    style={{
+                      position: 'absolute', right: '0.6rem', top: '50%', transform: 'translateY(-50%)',
+                      background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', display: 'inline-flex'
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {/* Status Filter + Sort + View Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                  {[
+                    { id: 'all', label: 'Tout' },
+                    { id: 'todo', label: 'À faire' },
+                    { id: 'done', label: 'Terminés' },
+                  ].map(st => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setStatusFilter(st.id)}
+                      style={{
+                        padding: '0.35rem 0.65rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                        fontSize: '0.74rem', fontWeight: 750,
+                        background: statusFilter === st.id ? 'var(--violet)' : 'transparent',
+                        color: statusFilter === st.id ? '#fff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                  <ArrowUpDown size={13} style={{ position: 'absolute', left: '0.65rem', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    aria-label="Trier les cours"
+                    style={{
+                      padding: '0.42rem 0.7rem 0.42rem 1.85rem',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-glass)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      outline: 'none'
+                    }}
+                  >
+                    <option value="recent">Plus récents</option>
+                    <option value="todo_first">Non terminés d&apos;abord</option>
+                    <option value="alpha">Ordre A → Z</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                  <button
+                    onClick={() => setLessonViewMode('list')}
+                    title="Vue liste"
+                    style={{
+                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
+                      color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
+                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                    }}
+                  >
+                    <List size={15} />
+                  </button>
+                  <button
+                    onClick={() => setLessonViewMode('cards')}
+                    title="Vue cartes"
+                    style={{
+                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: lessonViewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                      color: lessonViewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                    }}
+                  >
+                    <LayoutGrid size={15} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Subject Filter Pills with Counts */}
+            {subjects.length > 2 && (
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {subjects.map(sub => {
+                  const subCount = sub === 'Tous' ? branchLessons.length : (branchStats.subjectCounts[sub] || 0);
+                  return (
                     <button
                       key={sub}
                       onClick={() => setSelectedSubject(sub)}
                       style={{
-                        padding: '0.45rem 1rem', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700,
-                        cursor: 'pointer',
+                        padding: '0.38rem 0.85rem', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 700,
+                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
                         border: selectedSubject === sub ? '1px solid var(--violet)' : '1px solid var(--border)',
                         background: selectedSubject === sub ? 'var(--violet-soft)' : 'var(--bg-glass)',
                         color: selectedSubject === sub ? 'var(--violet)' : 'var(--text-muted)',
-                        transition: 'all 0.2s'
+                        transition: 'all 0.18s ease'
                       }}
                     >
-                      {sub === 'Tous' ? 'Toutes les matières' : sub}
+                      <span>{sub === 'Tous' ? 'Toutes les matières' : sub}</span>
+                      <span style={{ opacity: 0.72, fontSize: '0.7rem' }}>({subCount})</span>
                     </button>
-                  ))}
-                </div>
-              )}
-
-              {/* View mode toggle — always visible, pushed to the right */}
-              <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px', marginLeft: 'auto' }}>
-                <button
-                  onClick={() => setLessonViewMode('list')}
-                  title="Vue liste"
-                  style={{
-                    padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                    background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
-                    color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
-                    display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                  }}
-                >
-                  <List size={15} />
-                </button>
-                <button
-                  onClick={() => setLessonViewMode('cards')}
-                  title="Vue cartes"
-                  style={{
-                    padding: '0.4rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                    background: lessonViewMode === 'cards' ? 'var(--violet)' : 'transparent',
-                    color: lessonViewMode === 'cards' ? '#fff' : 'var(--text-muted)',
-                    display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                  }}
-                >
-                  <LayoutGrid size={15} />
-                </button>
+                  );
+                })}
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Document Type Tabs */}
+          {/* Document Type Tabs with Live Counts */}
           <div className="mobile-tabs-scroll" style={{
-            display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border)',
-            paddingBottom: '0.25rem', margin: '0.5rem 0 1rem 0'
+            display: 'flex', gap: '0.35rem', borderBottom: '1px solid var(--border)',
+            paddingBottom: '0.25rem', margin: '0.15rem 0 0.25rem 0'
           }}>
             {[
-              { id: 'all', label: 'Tous' },
-              { id: 'course', label: '📖 Cours' },
-              { id: 'summary', label: '📋 Résumés' },
-              { id: 'ebook', label: '📚 E-Book' },
-              { id: 'exercises', label: '📝 Séries d\'exercices' },
-              { id: 'homework', label: '📑 Devoirs Surveillés' },
-              { id: 'devoir_prime', label: '⭐ DEVOIR PRIME' },
-              { id: 'concours', label: '🏆 Concours' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                style={{
-                  background: 'none', border: 'none',
-                  borderBottom: activeTab === tab.id ? '2px solid var(--violet)' : '2px solid transparent',
-                  color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-muted)',
-                  padding: '0.5rem 1rem', fontSize: '0.85rem', fontWeight: 800,
-                  cursor: 'pointer', transition: 'all 0.2s', paddingBottom: '0.75rem',
-                  marginBottom: '-5px'
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
+              { id: 'all', label: 'Tous', count: branchStats.tabCounts.all },
+              { id: 'course', label: '📖 Cours', count: branchStats.tabCounts.course },
+              { id: 'summary', label: '📋 Résumés', count: branchStats.tabCounts.summary },
+              { id: 'ebook', label: '📚 E-Book', count: branchStats.tabCounts.ebook },
+              { id: 'exercises', label: "📝 Séries d'exercices", count: branchStats.tabCounts.exercises },
+              { id: 'homework', label: '📑 Devoirs Surveillés', count: branchStats.tabCounts.homework },
+              { id: 'devoir_prime', label: '⭐ DEVOIR PRIME', count: branchStats.tabCounts.devoir_prime },
+              { id: 'concours', label: '🏆 Concours & Nat.', count: branchStats.tabCounts.concours + branchStats.tabCounts.national }
+            ]
+              .filter(tab => tab.id === 'all' || tab.id === activeTab || tab.count > 0 || ['course', 'summary', 'exercises', 'homework'].includes(tab.id))
+              .map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  style={{
+                    background: 'none', border: 'none',
+                    borderBottom: activeTab === tab.id ? '2.5px solid var(--violet)' : '2.5px solid transparent',
+                    color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-muted)',
+                    padding: '0.5rem 0.85rem', fontSize: '0.82rem', fontWeight: 800,
+                    cursor: 'pointer', transition: 'all 0.2s', paddingBottom: '0.7rem',
+                    marginBottom: '-5px',
+                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap'
+                  }}
+                >
+                  <span>{tab.label}</span>
+                  <span style={{
+                    fontSize: '0.68rem',
+                    padding: '1px 6px',
+                    borderRadius: '99px',
+                    background: activeTab === tab.id ? 'var(--violet-soft)' : 'var(--bg-glass)',
+                    color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-subtle)',
+                    fontWeight: 800
+                  }}>
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
           </div>
 
           {/* Lessons List Grid */}
@@ -1049,9 +1346,8 @@ export default function LevelsPage() {
                   <tbody>
                     {filteredLessons.map((l) => {
                       const accent = selectedParent?.textColor || 'var(--violet)';
-                      const docTypeColor = l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6';
-                      const docTypeBg = l.docType === 'devoir_prime' ? 'rgba(245,158,11,0.14)' : l.docType === 'homework' ? 'rgba(239,68,68,0.09)' : l.docType === 'exercises' ? 'rgba(245,158,11,0.09)' : l.docType === 'concours' ? 'rgba(16,185,129,0.09)' : l.docType === 'ebook' ? 'rgba(2,132,199,0.12)' : 'rgba(59,130,246,0.09)';
-                      const docTypeLabel = l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? "Série d'exercices" : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours';
+                      const dt = resolveResourceDocType(l);
+                      const dtMeta = DOC_TYPE_META[dt] || DOC_TYPE_META.course;
                       const createdAt = l.createdAt ? new Date(l.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : null;
                       const viewerBase = user?.role === 'admin' ? '/admin/lessons' : '/lessons';
                       const isDone = !l.isExam && completedIds.includes(String(l.id));
@@ -1059,31 +1355,36 @@ export default function LevelsPage() {
                         <tr
                           key={l.id}
                           className="table-row-hover"
-                          style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s' }}
+                          style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s', cursor: 'pointer' }}
                           onClick={() => l.isExam ? navigate(`/study?exam=${l.examId}`) : navigate(`${viewerBase}/${l.id}`, { state: { from: window.location.pathname + window.location.search } })}
                         >
-                          <td style={{ padding: '1rem 1.25rem' }}>
+                          <td style={{ padding: '0.95rem 1.25rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                              <div style={{ width: 34, height: 34, borderRadius: '8px', flexShrink: 0, background: isDone ? 'rgba(16, 185, 129, 0.14)' : `${accent}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: isDone ? 'var(--emerald)' : accent }}>
+                              <div style={{ width: 34, height: 34, borderRadius: '9px', flexShrink: 0, background: isDone ? 'rgba(16, 185, 129, 0.14)' : `${dtMeta.accent}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: isDone ? 'var(--emerald)' : dtMeta.accent }}>
                                 {isDone ? <CheckCircle2 size={15} /> : <BookOpen size={14} />}
                               </div>
-                              <span style={{ fontWeight: 600, fontSize: '0.88rem', lineHeight: 1.35, letterSpacing: '-0.01em', color: 'var(--text-main)', cursor: 'pointer' }}>
-                                {l.title}
-                              </span>
+                              <div>
+                                <div style={{ fontWeight: 700, fontSize: '0.88rem', lineHeight: 1.35, color: 'var(--text-main)' }}>
+                                  {renderWithMath(l.title)}
+                                </div>
+                                {l.chapter && (
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>{l.chapter}</div>
+                                )}
+                              </div>
                             </div>
                           </td>
-                          <td style={{ padding: '1rem 1rem' }}>
-                            <span style={{ background: docTypeBg, color: docTypeColor, padding: '0.22rem 0.65rem', borderRadius: '20px', fontSize: '0.71rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
-                              {docTypeLabel}
+                          <td style={{ padding: '0.95rem 1rem' }}>
+                            <span style={{ background: dtMeta.bg, color: dtMeta.color, padding: '0.22rem 0.65rem', borderRadius: '20px', fontSize: '0.71rem', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                              {dtMeta.label}
                             </span>
                           </td>
-                          <td style={{ padding: '1rem 1rem' }}>
+                          <td style={{ padding: '0.95rem 1rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem', color: 'var(--text-subtle)' }}>
                               <User size={11} />
                               <span>{l.teacher || "Prof. L'CONQ"}</span>
                             </div>
                           </td>
-                          <td style={{ padding: '1rem 1rem' }}>
+                          <td style={{ padding: '0.95rem 1rem' }}>
                             {createdAt ? (
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.73rem', color: 'var(--text-subtle)' }}>
                                 <Calendar size={11} style={{ color: accent, opacity: 0.8 }} />
@@ -1091,9 +1392,26 @@ export default function LevelsPage() {
                               </div>
                             ) : <span style={{ color: 'var(--text-subtle)', fontSize: '0.75rem' }}>—</span>}
                           </td>
-                          <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: accent, fontSize: '0.78rem', cursor: 'pointer' }}>
-                              {l.isExam ? 'Commencer' : 'Ouvrir le cours'} <ChevronRight size={13} />
+                          <td style={{ padding: '0.95rem 1.25rem', textAlign: 'right' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                              {user && !l.isExam && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleToggleCompleted(e, l.id)}
+                                  title={isDone ? 'Marquer comme non terminé' : 'Marquer comme terminé'}
+                                  style={{
+                                    padding: '0.25rem 0.55rem', borderRadius: '99px', border: `1px solid ${isDone ? 'var(--emerald)' : 'var(--border)'}`,
+                                    background: isDone ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-glass)',
+                                    color: isDone ? 'var(--emerald)' : 'var(--text-muted)',
+                                    fontSize: '0.7rem', fontWeight: 750, cursor: 'pointer'
+                                  }}
+                                >
+                                  {isDone ? '✓ Fait' : 'Marquer'}
+                                </button>
+                              )}
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: accent, fontSize: '0.78rem' }}>
+                                {l.isExam ? 'Commencer' : 'Ouvrir'} <ChevronRight size={13} />
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -1103,14 +1421,17 @@ export default function LevelsPage() {
                 </table>
               </div>
             ) : (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
-                gap: '1.5rem'
-              }}>
+              <div className="lv-bento-grid">
                 {filteredLessons.map((l) => {
                   const viewerBase = user?.role === 'admin' ? '/admin/lessons' : '/lessons';
                   const isDone = !l.isExam && completedIds.includes(String(l.id));
+                  const dt = resolveResourceDocType(l);
+                  const dtMeta = DOC_TYPE_META[dt] || DOC_TYPE_META.course;
+                  const sectionCount = Array.isArray(l.content?.sections)
+                    ? l.content.sections.length
+                    : (Array.isArray(l.content?.devoir_prime_exercises) ? l.content.devoir_prime_exercises.length : 0);
+                  const createdAt = l.createdAt ? new Date(l.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : null;
+
                   return (
                     <div
                       key={l.id}
@@ -1121,82 +1442,104 @@ export default function LevelsPage() {
                           navigate(`${viewerBase}/${l.id}`, { state: { from: window.location.pathname + window.location.search } });
                         }
                       }}
-                      className="glass-panel"
-                      style={{
-                        padding: '1.5rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '1rem',
-                        cursor: 'pointer',
-                        border: '1px solid var(--border)',
-                        background: 'var(--bg-glass)',
-                        position: 'relative',
-                        transition: 'all 0.2s ease'
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.borderColor = 'var(--border-hover)';
-                        e.currentTarget.style.background = 'var(--bg-hover)';
-                        e.currentTarget.style.transform = 'translateY(-2px)';
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.borderColor = 'var(--border)';
-                        e.currentTarget.style.background = 'var(--bg-glass)';
-                        e.currentTarget.style.transform = 'translateY(0)';
-                      }}
+                      className="lv-bento-card"
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          <span style={{
-                            background: l.subject === 'Physique' || l.subject === 'Chimie' ? 'rgba(16, 185, 129, 0.08)' : 'rgba(99, 102, 241, 0.08)',
-                            color: l.subject === 'Physique' || l.subject === 'Chimie' ? 'var(--emerald)' : 'var(--violet)',
-                            padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
-                          }}>
-                            {l.subject}
-                          </span>
+                      <div className="lv-bento-card__strip" style={{ background: isDone ? 'var(--emerald)' : dtMeta.accent }} />
 
-                          <span style={{
-                            background: l.docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.14)' : l.docType === 'homework' ? 'rgba(239, 68, 68, 0.08)' : l.docType === 'exercises' ? 'rgba(245, 158, 11, 0.08)' : l.docType === 'concours' ? 'rgba(16, 185, 129, 0.08)' : l.docType === 'ebook' ? 'rgba(2, 132, 199, 0.12)' : 'rgba(59, 130, 246, 0.08)',
-                            color: l.docType === 'devoir_prime' ? '#d97706' : l.docType === 'homework' ? 'var(--danger)' : l.docType === 'exercises' ? 'var(--warning)' : l.docType === 'concours' ? 'var(--emerald)' : l.docType === 'ebook' ? '#0284c7' : '#3B82F6',
-                            padding: '0.25rem 0.65rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 800
-                          }}>
-                            {l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? 'Série d\'exercices' : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours'}
-                          </span>
-                          {isDone && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', paddingTop: '0.15rem' }}>
+                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          {l.subject && (
                             <span style={{
-                              background: 'rgba(16, 185, 129, 0.12)',
-                              color: 'var(--emerald)',
-                              padding: '0.25rem 0.6rem',
-                              borderRadius: '6px',
-                              fontSize: '0.72rem',
+                              background: l.subject === 'Physique' || l.subject === 'Chimie' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(99, 102, 241, 0.1)',
+                              color: l.subject === 'Physique' || l.subject === 'Chimie' ? 'var(--emerald)' : 'var(--violet)',
+                              padding: '0.2rem 0.55rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800
+                            }}>
+                              {l.subject}
+                            </span>
+                          )}
+                          <span style={{
+                            background: dtMeta.bg,
+                            color: dtMeta.color,
+                            padding: '0.2rem 0.55rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800
+                          }}>
+                            {dtMeta.label}
+                          </span>
+                        </div>
+
+                        {user && !l.isExam && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleCompleted(e, l.id)}
+                            title={isDone ? 'Marquer comme non terminé' : 'Marquer comme terminé'}
+                            style={{
+                              flexShrink: 0,
+                              padding: '0.22rem 0.55rem',
+                              borderRadius: '99px',
+                              border: `1px solid ${isDone ? 'var(--emerald)' : 'var(--border)'}`,
+                              background: isDone ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-glass)',
+                              color: isDone ? 'var(--emerald)' : 'var(--text-subtle)',
+                              fontSize: '0.68rem',
                               fontWeight: 800,
+                              cursor: 'pointer',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.25rem'
-                            }}>
-                              <CheckCircle2 size={12} /> Terminé
-                            </span>
-                          )}
-                        </div>
-
-
+                            }}
+                          >
+                            <CheckCircle2 size={11} />
+                            <span>{isDone ? 'Terminé' : 'À faire'}</span>
+                          </button>
+                        )}
                       </div>
 
-                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, color: 'var(--text-main)', lineHeight: 1.45 }}>
-                        {renderWithMath(l.title)}
-                      </h3>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                        <h3 style={{
+                          fontSize: '1.02rem',
+                          fontWeight: 800,
+                          margin: 0,
+                          color: 'var(--text-main)',
+                          lineHeight: 1.4,
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden'
+                        }}>
+                          {renderWithMath(l.title)}
+                        </h3>
+
+                        {(l.chapter || sectionCount > 0 || createdAt) && (
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                            {l.chapter && <span>{l.chapter}</span>}
+                            {sectionCount > 0 && (
+                              <span>• {sectionCount} {sectionCount > 1 ? 'éléments' : 'élément'}</span>
+                            )}
+                            {createdAt && (
+                              <span>• {createdAt}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
                       <div style={{
-                        marginTop: 'auto', paddingTop: '0.85rem', borderTop: '1px solid var(--border)',
+                        marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid var(--border)',
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         fontSize: '0.75rem', color: 'var(--text-subtle)'
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                           <User size={13} />
-                          <span>{l.teacher || 'Prof. L\'CONQ'}</span>
+                          <span>{l.teacher || "Prof. L'CONQ"}</span>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 700, color: selectedParent?.textColor || 'var(--violet)' }}>
-                          {l.isExam ? "Commencer le concours" : "Ouvrir le cours"} <ChevronRight size={13} />
+                        <div style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
+                          fontWeight: 800,
+                          color: selectedParent?.textColor || 'var(--violet)',
+                          background: selectedParent?.bgSoft || 'var(--violet-soft)',
+                          padding: '0.25rem 0.65rem',
+                          borderRadius: '99px',
+                          fontSize: '0.72rem'
+                        }}>
+                          {l.isExam ? 'Démarrer' : 'Ouvrir'} <ChevronRight size={13} />
                         </div>
                       </div>
                     </div>
