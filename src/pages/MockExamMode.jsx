@@ -243,7 +243,7 @@ export default function MockExamMode() {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at center, #18181B 0%, #09090B 100%)'
+        background: 'var(--bg-base)'
       }}>
         <div style={{ position: 'relative', width: '60px', height: '60px', marginBottom: '1.2rem' }}>
           <div style={{
@@ -256,7 +256,7 @@ export default function MockExamMode() {
             animation: 'spinApp 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite'
           }} />
         </div>
-        <h3 style={{ color: '#fff', fontSize: '1.1rem', fontWeight: 800, margin: 0, letterSpacing: '0.05em' }}>
+        <h3 style={{ color: 'var(--text-main)', fontSize: '1.1rem', fontWeight: 800, margin: 0, letterSpacing: '0.05em' }}>
           Chargement de l'examen...
         </h3>
         <style dangerouslySetInnerHTML={{__html: `

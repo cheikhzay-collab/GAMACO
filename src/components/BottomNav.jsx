@@ -105,6 +105,7 @@ export default function BottomNav() {
     { label: 'Accueil', icon: LayoutDashboard, to: '/dashboard', color: '#716DF2', bg: 'rgba(113, 109, 242, 0.12)' },
     { label: 'Nationaux', icon: Award, to: '/national-exams', color: '#D97706', bg: 'rgba(217, 119, 6, 0.14)' },
     { label: 'Cours', icon: Layers, to: '/levels', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.12)' },
+    { label: 'Examen Blanc', icon: Zap, to: '/exam', color: '#4F46E5', bg: 'rgba(79, 70, 229, 0.12)' },
     { label: 'Scanner OMR', icon: Camera, to: '/scanner', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
     { label: 'Révision SRS', icon: BookOpen, to: '/study', color: '#7C3AED', bg: 'rgba(124, 58, 237, 0.12)' },
     { label: 'Classement', icon: Trophy, to: '/ranking', color: '#EC4899', bg: 'rgba(236, 72, 153, 0.12)' },

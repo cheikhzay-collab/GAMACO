@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from './LconqLogo';
+import { getLevelCycleId } from '../utils/levelHelpers';
 
 function getMobileRouteMeta(pathname) {
   if (pathname === '/admin/dashboard') return { title: 'Tableau de bord', isRoot: true };
@@ -130,13 +131,20 @@ export default function Sidebar() {
     { to: '/admin/settings',       icon: Settings,        label: 'Paramètres'        },
   ];
 
+  const is2BacOrUnset = !user?.level || getLevelCycleId(user.level) === '2bac';
+
   const studentLinks = [
     { to: '/dashboard',      icon: LayoutDashboard, label: 'Accueil'           },
-    { to: '/national-exams', icon: Award,           label: 'Examens Nationaux', badge: '2 Bac' },
+    ...(is2BacOrUnset
+      ? [{ to: '/national-exams', icon: Award, label: 'Examens Nationaux', badge: '2 Bac' }]
+      : []),
     { to: '/levels',         icon: Layers,          label: 'Cours'             },
     { to: '/scanner',        icon: Camera,          label: 'Scanner'           },
     { to: '/study',          icon: BookOpen,        label: 'Révision'          },
     { to: '/ranking',        icon: Trophy,          label: 'Classement'        },
+    ...(!is2BacOrUnset
+      ? [{ to: '/national-exams', icon: Award, label: 'Annales Bac', badge: '2 Bac' }]
+      : []),
   ];
 
   const guestLinks = [

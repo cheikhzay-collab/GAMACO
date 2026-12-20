@@ -2,9 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Award, Search, Filter, BookOpen, Calendar, Eye, Printer,
-  Layers, Sparkles, ArrowUpDown, X, BookOpenCheck,
+  Layers, Sparkles, ArrowUpDown, X, BookOpenCheck, CheckCircle2, Clock, Play, Pause,
   SlidersHorizontal, ExternalLink, Edit, Trash2, LayoutGrid, List, RotateCcw
 } from 'lucide-react';
+import {
+  getCompletedNationalExams,
+  toggleCompletedNationalExam,
+  STUDENT_PROGRESS_EVENT
+} from '../utils/studentProgressStorage';
 import { useAuth } from '../context/AuthContext';
 import { getAllLessons, updateLesson, deleteLesson } from '../services/lessonService';
 import { saveDevoirPrimeSheet } from '../services/solutionService';
@@ -56,10 +61,44 @@ export default function NationalExamsPage() {
     }
   };
 
-  // Quick Preview Modal
+  // Quick Preview Modal + Student Training Chrono & Completion
   const [previewExam, setPreviewExam] = useState(null);
   const [previewTemplateMode, setPreviewTemplateMode] = useState('official'); // official, prime
   const [previewShowSolutions, setPreviewShowSolutions] = useState(false);
+  const [completedNatIds, setCompletedNatIds] = useState(() => getCompletedNationalExams(user));
+  const [chronoSeconds, setChronoSeconds] = useState(0);
+  const [chronoRunning, setChronoRunning] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setCompletedNatIds(getCompletedNationalExams(user));
+    sync();
+    window.addEventListener(STUDENT_PROGRESS_EVENT, sync);
+    return () => window.removeEventListener(STUDENT_PROGRESS_EVENT, sync);
+  }, [user]);
+
+  useEffect(() => {
+    if (!previewExam) {
+      setChronoRunning(false);
+      setChronoSeconds(0);
+      return undefined;
+    }
+    if (!chronoRunning) return undefined;
+    const id = setInterval(() => setChronoSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [previewExam, chronoRunning]);
+
+  const handleToggleExamDone = (examId) => {
+    const next = toggleCompletedNationalExam(user, examId);
+    setCompletedNatIds(next);
+  };
+
+  const formatChrono = (secs) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  };
 
   // Delete Confirmation Modal
   const [confirmDeleteExam, setConfirmDeleteExam] = useState(null);
@@ -1057,6 +1096,28 @@ export default function NationalExamsPage() {
                       <BookOpen size={14} /> <span>Avec corrigé</span>
                     </button>
                   </div>
+                  {!isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleExamDone(exam.id)}
+                      className="btn-outline"
+                      style={{
+                        padding: '0.4rem 0.65rem',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.35rem',
+                        background: completedNatIds.includes(String(exam.id)) ? 'rgba(16, 185, 129, 0.14)' : 'transparent',
+                        color: completedNatIds.includes(String(exam.id)) ? 'var(--emerald)' : 'var(--text-muted)',
+                        borderColor: completedNatIds.includes(String(exam.id)) ? 'var(--emerald)' : 'var(--border)',
+                      }}
+                    >
+                      <CheckCircle2 size={14} />
+                      <span>{completedNatIds.includes(String(exam.id)) ? 'Examen terminé ✓' : 'Marquer comme fait'}</span>
+                    </button>
+                  )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.2rem' }}>
                     <button
@@ -1458,6 +1519,85 @@ export default function NationalExamsPage() {
                     ⭐ DEVOIR PRIME
                   </button>
                 </div>
+
+                {/* Interactive Training Chrono (Student & Preview) */}
+                <div style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  background: 'rgba(255,255,255,0.14)',
+                  border: '1px solid rgba(255,255,255,0.28)',
+                  borderRadius: '8px',
+                  padding: '0.28rem 0.6rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                }}>
+                  <Clock size={14} />
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatChrono(chronoSeconds)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setChronoRunning(r => !r)}
+                    title={chronoRunning ? 'Mettre en pause' : 'Démarrer le chronomètre'}
+                    style={{
+                      background: chronoRunning ? '#f59e0b' : '#10b981',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      width: '24px',
+                      height: '24px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {chronoRunning ? <Pause size={12} /> : <Play size={12} />}
+                  </button>
+                  {chronoSeconds > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { setChronoRunning(false); setChronoSeconds(0); }}
+                      title="Réinitialiser"
+                      style={{
+                        background: 'rgba(255,255,255,0.2)',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '6px',
+                        width: '24px',
+                        height: '24px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <RotateCcw size={12} />
+                    </button>
+                  )}
+                </div>
+
+                {!isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleExamDone(previewExam.id)}
+                    style={{
+                      background: completedNatIds.includes(String(previewExam.id)) ? '#10b981' : 'rgba(255,255,255,0.15)',
+                      color: '#ffffff',
+                      border: '1px solid rgba(255,255,255,0.35)',
+                      padding: '0.38rem 0.8rem',
+                      borderRadius: '8px',
+                      fontWeight: 700,
+                      fontSize: '0.76rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.35rem'
+                    }}
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>{completedNatIds.includes(String(previewExam.id)) ? 'Terminé ✓' : 'Marquer fait'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

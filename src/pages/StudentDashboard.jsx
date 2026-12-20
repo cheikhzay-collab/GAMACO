@@ -5,11 +5,17 @@ import {
   Trophy, Flame, Target, BrainCircuit,
   Zap, Camera, CheckCircle2,
   FileText, Play, ArrowRight, ArrowLeft,
-  BookOpen, Award, Sparkles
+  BookOpen, Award, Sparkles, UserCog, GraduationCap, X
 } from 'lucide-react';
 
 import { getActiveLessons } from '../services/lessonService';
-import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
+import { getAllClasses } from '../services/classService';
+import { getLevelDisplayName, normalizeLevel, doesResourceMatchStudentLevel } from '../utils/levelHelpers';
+import {
+  getCompletedLessons,
+  getCompletedNationalExams,
+  STUDENT_PROGRESS_EVENT,
+} from '../utils/studentProgressStorage';
 import WeeklyActivityChart from '../components/dashboard/WeeklyActivityChart';
 import MockExamHistoryList from '../components/dashboard/MockExamHistoryList';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
@@ -26,6 +32,7 @@ export default function StudentDashboard() {
     profSite, 
     trackDownload,
     loadExamQuestions,
+    updateProfile,
     loading: authLoading,
     supabaseEnabled
   } = useAuth();
@@ -38,6 +45,123 @@ export default function StudentDashboard() {
   const [activeQuickExam, setActiveQuickExam] = useState(null);
   const [levelLessons, setLevelLessons] = useState([]);
   const [loadingLessons, setLoadingLessons] = useState(true);
+  const [completedLessonIds, setCompletedLessonIds] = useState(() => getCompletedLessons(user));
+  const [completedNatIds, setCompletedNatIds] = useState(() => getCompletedNationalExams(user));
+  const [classRecord, setClassRecord] = useState(null);
+  const [classGradesList, setClassGradesList] = useState([]);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    level: user?.level || '2bac_pc_svt',
+    school: user?.school || '',
+    city: user?.city || '',
+    phone: user?.phone || '',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    setProfileForm({
+      level: user?.level ? normalizeLevel(user.level) : '2bac_pc_svt',
+      school: user?.school || '',
+      city: user?.city || '',
+      phone: user?.phone || '',
+    });
+  }, [user?.level, user?.school, user?.city, user?.phone]);
+
+  useEffect(() => {
+    const sync = () => {
+      setCompletedLessonIds(getCompletedLessons(user));
+      setCompletedNatIds(getCompletedNationalExams(user));
+    };
+    sync();
+    window.addEventListener(STUDENT_PROGRESS_EVENT, sync);
+    return () => window.removeEventListener(STUDENT_PROGRESS_EVENT, sync);
+  }, [user]);
+
+  useEffect(() => {
+    let active = true;
+    const studentKeys = [
+      user?.massarCode,
+      user?.massar_code,
+      user?.cne,
+      user?.id,
+      user?.uid,
+    ].filter(Boolean).map(v => String(v).trim().toUpperCase());
+
+    if (!user || (studentKeys.length === 0 && !user.email && !user.classId && !user.class_id)) {
+      return undefined;
+    }
+
+    getAllClasses()
+      .then((allClasses) => {
+        if (!active || !Array.isArray(allClasses)) return;
+        const targetClass = allClasses.find((cls) => {
+          if ((user.class_id && cls.id === user.class_id) || (user.classId && cls.id === user.classId)) {
+            return true;
+          }
+          return (cls.students || []).some((s) => {
+            const sMassar = s.massarCode ? String(s.massarCode).trim().toUpperCase() : '';
+            const sId = s.id ? String(s.id).trim().toUpperCase() : '';
+            const sEmail = s.email ? String(s.email).trim().toLowerCase() : '';
+            return (
+              (sMassar && studentKeys.includes(sMassar)) ||
+              (sId && studentKeys.includes(sId)) ||
+              (sEmail && user.email && sEmail === String(user.email).trim().toLowerCase())
+            );
+          });
+        });
+
+        if (!targetClass) {
+          setClassRecord(null);
+          setClassGradesList([]);
+          return;
+        }
+
+        setClassRecord(targetClass);
+        const matchedStudent = (targetClass.students || []).find((s) => {
+          const sMassar = s.massarCode ? String(s.massarCode).trim().toUpperCase() : '';
+          const sId = s.id ? String(s.id).trim().toUpperCase() : '';
+          const sEmail = s.email ? String(s.email).trim().toLowerCase() : '';
+          return (
+            (sMassar && studentKeys.includes(sMassar)) ||
+            (sId && studentKeys.includes(sId)) ||
+            (sEmail && user.email && sEmail === String(user.email).trim().toLowerCase())
+          );
+        });
+
+        const lookupKeys = new Set([
+          ...studentKeys,
+          ...(matchedStudent?.id ? [String(matchedStudent.id), String(matchedStudent.id).toUpperCase()] : []),
+          ...(matchedStudent?.massarCode ? [String(matchedStudent.massarCode), String(matchedStudent.massarCode).toUpperCase()] : []),
+        ]);
+
+        const mergedGrades = {};
+        const sources = [targetClass.grades || {}, targetClass.competitionGrades || {}];
+        sources.forEach((src) => {
+          lookupKeys.forEach((k) => {
+            const entry = src[k];
+            if (entry && typeof entry === 'object') {
+              Object.entries(entry).forEach(([examLabel, scoreVal]) => {
+                if (scoreVal !== undefined && scoreVal !== null && scoreVal !== '') {
+                  mergedGrades[examLabel] = scoreVal;
+                }
+              });
+            }
+          });
+        });
+
+        setClassGradesList(
+          Object.entries(mergedGrades).map(([examLabel, scoreVal]) => ({ examLabel, scoreVal }))
+        );
+      })
+      .catch(() => {
+        if (active) {
+          setClassRecord(null);
+          setClassGradesList([]);
+        }
+      });
+    return () => { active = false; };
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -268,7 +392,10 @@ export default function StudentDashboard() {
     );
   }
 
-  const primaryAvailableExam = exams.find(e => e.isActive && !e.isArchived) || exams[0];
+  const primaryAvailableExam =
+    exams.find(e => e.isActive && !e.isArchived && doesResourceMatchStudentLevel(e, user?.level)) ||
+    exams.find(e => e.isActive && !e.isArchived) ||
+    exams[0];
   const studentLevelLabel = user?.level ? getLevelDisplayName(user.level, false) : 'Filière Scientifique (2BAC / 1BAC / TC)';
   const userXp = Number(user?.xp ?? 0);
   const xpTier =
@@ -510,14 +637,29 @@ export default function StudentDashboard() {
               <Sparkles size={12} />
               <span>{studentLevelLabel}</span>
             </span>
-            {user?.className && (
+            {(classRecord?.name || user?.className) && (
               <span className="student-hero__pill student-hero__pill--neutral">
-                Classe : {user.className}
+                Classe : {classRecord?.name || user.className}
               </span>
             )}
             <span className="student-hero__pill student-hero__pill--neutral">
               {user?.school || 'Lycée Qualifiant Maroc'}
             </span>
+            <button
+              type="button"
+              onClick={() => { setProfileError(''); setShowProfileModal(true); }}
+              className="student-hero__pill"
+              style={{
+                cursor: 'pointer',
+                background: 'var(--bg-glass)',
+                color: 'var(--text-main)',
+                borderColor: 'var(--border)',
+              }}
+              title="Modifier mon niveau et consulter mes notes de classe"
+            >
+              <UserCog size={12} />
+              <span>Profil &amp; Notes{classGradesList.length > 0 ? ` (${classGradesList.length})` : ''}</span>
+            </button>
           </div>
 
           <h1 className="student-hero__title">
@@ -702,6 +844,7 @@ export default function StudentDashboard() {
               <div className="student-lessons-grid">
                 {levelLessons.map(lesson => {
                   const meta = getLessonTypeMeta(lesson.docType || lesson.type);
+                  const isCompleted = completedLessonIds.includes(String(lesson.id));
                   return (
                     <div
                       key={lesson.id}
@@ -709,18 +852,32 @@ export default function StudentDashboard() {
                       onClick={() => navigate(`/lessons/${lesson.id}`)}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                        <span style={{
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          padding: '0.18rem 0.55rem',
-                          borderRadius: '99px',
-                          background: meta.bg,
-                          color: meta.color,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.03em',
-                        }}>
-                          {meta.label}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <span style={{
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            padding: '0.18rem 0.55rem',
+                            borderRadius: '99px',
+                            background: meta.bg,
+                            color: meta.color,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.03em',
+                          }}>
+                            {meta.label}
+                          </span>
+                          {isCompleted && (
+                            <span style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              padding: '0.16rem 0.5rem',
+                              borderRadius: '99px',
+                              background: 'rgba(16, 185, 129, 0.14)',
+                              color: 'var(--emerald)',
+                            }}>
+                              ✓ Terminé
+                            </span>
+                          )}
+                        </div>
                         <ArrowRight size={14} color="var(--text-subtle)" />
                       </div>
                       <div style={{ fontSize: '0.88rem', fontWeight: 750, color: 'var(--text-main)', lineHeight: 1.35 }}>
@@ -734,6 +891,26 @@ export default function StudentDashboard() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {(completedLessonIds.length > 0 || completedNatIds.length > 0) && (
+              <div style={{
+                marginTop: '0.9rem',
+                paddingTop: '0.75rem',
+                borderTop: '1px solid var(--border)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                color: 'var(--text-muted)',
+              }}>
+                <span style={{ color: 'var(--emerald)' }}>
+                  ✓ {completedLessonIds.length} cours/fiche{completedLessonIds.length !== 1 ? 's' : ''} terminé{completedLessonIds.length !== 1 ? 's' : ''}
+                </span>
+                <span style={{ color: '#d97706' }}>
+                  ★ {completedNatIds.length} examen{completedNatIds.length !== 1 ? 's' : ''} national{completedNatIds.length !== 1 ? 'aux' : ''} accompli{completedNatIds.length !== 1 ? 's' : ''}
+                </span>
               </div>
             )}
           </div>
@@ -829,6 +1006,225 @@ export default function StudentDashboard() {
           </div>
         </aside>
       </div>
+
+      {/* ── Student Profile & Class Grades Modal ── */}
+      {showProfileModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.7)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+          onClick={() => setShowProfileModal(false)}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: '540px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '1.5rem',
+              borderRadius: '20px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1.15rem',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <div style={{ width: 38, height: 38, borderRadius: '11px', background: 'var(--violet-soft)', color: 'var(--violet)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <GraduationCap size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 850, color: 'var(--text-main)' }}>
+                    Mon Profil &amp; Notes de Classe
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    {user?.name || 'Élève'}{user?.massarCode ? ` • Massar : ${user.massarCode}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '9px', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Class & Teacher Recorded Grades */}
+            <div style={{
+              background: 'var(--bg-glass)',
+              border: '1px solid var(--border)',
+              borderRadius: '14px',
+              padding: '1rem',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  Notes enregistrées en classe {classRecord?.name ? `(${classRecord.name})` : ''}
+                </span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--violet)' }}>
+                  {classGradesList.length} note{classGradesList.length !== 1 ? 's' : ''}
+                </span>
+              </div>
+              {classGradesList.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  Aucune note de contrôle ou d&apos;examen n&apos;est encore associée à votre dossier de classe.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  {classGradesList.map(({ examLabel, scoreVal }) => (
+                    <div
+                      key={examLabel}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem',
+                        padding: '0.5rem 0.7rem',
+                        borderRadius: '10px',
+                        background: 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>{examLabel}</span>
+                      <span style={{ fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>{scoreVal}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Editable Academic Settings */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!updateProfile) return;
+                setSavingProfile(true);
+                setProfileError('');
+                try {
+                  await updateProfile({
+                    level: profileForm.level,
+                    school: profileForm.school,
+                    city: profileForm.city,
+                    phone: profileForm.phone,
+                  });
+                  setShowProfileModal(false);
+                  setToastMessage('Profil scolaire mis à jour avec succès.');
+                  setTimeout(() => setToastMessage(null), 4000);
+                } catch (err) {
+                  setProfileError(err?.message || 'Impossible de enregistrer le profil.');
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+            >
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
+                  Niveau &amp; Filière
+                </label>
+                <select
+                  className="input-control"
+                  value={profileForm.level}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, level: e.target.value }))}
+                  style={{ width: '100%' }}
+                >
+                  <option value="2bac_pc_svt">2ème Bac Sciences Expérimentales (PC / SVT)</option>
+                  <option value="2bac_sm">2ème Bac Sciences Mathématiques</option>
+                  <option value="2bac_arts">2ème Bac Lettres &amp; Sciences Humaines</option>
+                  <option value="1bac_sci">1ère Bac Sciences Expérimentales</option>
+                  <option value="1bac_sm">1ère Bac Sciences Mathématiques</option>
+                  <option value="1bac_arts">1ère Bac Littéraire</option>
+                  <option value="common_core_sci">Tronc Commun Scientifique</option>
+                  <option value="common_core_arts">Tronc Commun Littéraire</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
+                    Établissement / Lycée
+                  </label>
+                  <input
+                    type="text"
+                    className="input-control"
+                    value={profileForm.school}
+                    onChange={(e) => setProfileForm(prev => ({ ...prev, school: e.target.value }))}
+                    placeholder="Ex : Lycée 18 Novembre"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
+                    Ville
+                  </label>
+                  <input
+                    type="text"
+                    className="input-control"
+                    value={profileForm.city}
+                    onChange={(e) => setProfileForm(prev => ({ ...prev, city: e.target.value }))}
+                    placeholder="Ex : Casablanca"
+                    style={{ width: '100%' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
+                  Téléphone
+                </label>
+                <input
+                  type="text"
+                  className="input-control"
+                  value={profileForm.phone}
+                  onChange={(e) => setProfileForm(prev => ({ ...prev, phone: e.target.value }))}
+                  placeholder="06XXXXXXXX"
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              {profileError && (
+                <div style={{ color: 'var(--danger)', fontSize: '0.78rem', fontWeight: 700 }}>
+                  {profileError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setShowProfileModal(false)}
+                  style={{ padding: '0.55rem 1rem', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700 }}
+                >
+                  Fermer
+                </button>
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={savingProfile}
+                  style={{ padding: '0.55rem 1.15rem', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}
+                >
+                  {savingProfile ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Toast Feedback Notification ── */}
       {toastMessage && (

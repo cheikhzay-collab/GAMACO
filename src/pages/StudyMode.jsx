@@ -4,7 +4,8 @@ import Flashcard from '../components/Flashcard';
 import MobileFlashcard from '../components/MobileFlashcard';
 import SessionSummary from '../components/SessionSummary';
 import { useAuth } from '../context/AuthContext';
-import { ArrowLeft, BrainCircuit, CheckCircle2, Zap, RefreshCw, Sparkles, Trophy, BookOpen, Loader2 } from 'lucide-react';
+import { ArrowLeft, BrainCircuit, CheckCircle2, Zap, RefreshCw, Sparkles, Trophy, BookOpen, Loader2, Search, Play, Library } from 'lucide-react';
+import { doesResourceMatchStudentLevel } from '../utils/levelHelpers';
 
 // Helper to group cards by context, preserving original exam order and avoiding duplicates.
 function groupCardsByContext(compiledCards, questionsPool) {
@@ -69,6 +70,8 @@ export default function StudyMode() {
   const [sessionHistory, setSessionHistory] = useState([]);
   const [showExitModal, setShowExitModal] = useState(false);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [chapterSearch, setChapterSearch] = useState('');
+  const [chapterFilter, setChapterFilter] = useState('all'); // 'all' | 'due' | 'completed'
 
   // Mobile detection — updated on resize
   useEffect(() => {
@@ -79,8 +82,10 @@ export default function StudyMode() {
   }, []);
 
   const activeExamsList = useMemo(() => {
-    return exams.filter(e => e.isActive !== false && e.isArchived !== true);
-  }, [exams]);
+    return exams.filter(
+      e => e.isActive !== false && e.isArchived !== true && doesResourceMatchStudentLevel(e, user?.level)
+    );
+  }, [exams, user?.level]);
   const currentExam = examId ? exams.find(e => e.id === examId) : activeExamsList[0];
 
   const isParcours = !examId && !topicId;
@@ -478,6 +483,15 @@ export default function StudyMode() {
               due: counts.due
             })).sort((a, b) => b.due - a.due || b.total - a.total);
 
+            const filteredTopicsData = topicsData.filter(t => {
+              const matchesSearch = !chapterSearch.trim() || t.name.toLowerCase().includes(chapterSearch.toLowerCase());
+              const matchesFilter =
+                chapterFilter === 'all' ||
+                (chapterFilter === 'due' && t.due > 0) ||
+                (chapterFilter === 'completed' && t.due === 0);
+              return matchesSearch && matchesFilter;
+            });
+
             if (topicsData.length === 0) {
               return (
                 <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -501,12 +515,65 @@ export default function StudyMode() {
                     <BrainCircuit size={20} color="var(--violet)" /> Révision par Chapitres
                   </h3>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                    {topicsData.length} chapitre{topicsData.length !== 1 ? 's' : ''}
+                    {filteredTopicsData.length} / {topicsData.length} chapitre{topicsData.length !== 1 ? 's' : ''}
                   </span>
                 </div>
 
+                {/* Search & Status Filter Bar */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
+                  <div style={{ position: 'relative', flex: '1 1 220px' }}>
+                    <Search size={15} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-subtle)' }} />
+                    <input
+                      type="text"
+                      value={chapterSearch}
+                      onChange={e => setChapterSearch(e.target.value)}
+                      placeholder="Rechercher un chapitre..."
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        padding: '0.55rem 0.75rem 0.55rem 2.15rem',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-glass)',
+                        color: 'var(--text-main)',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'all', label: 'Tous' },
+                      { id: 'due', label: 'À réviser' },
+                      { id: 'completed', label: 'À jour' },
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setChapterFilter(f.id)}
+                        style={{
+                          padding: '0.42rem 0.85rem',
+                          borderRadius: '999px',
+                          border: `1px solid ${chapterFilter === f.id ? 'var(--violet)' : 'var(--border)'}`,
+                          background: chapterFilter === f.id ? 'var(--violet-soft)' : 'var(--bg-glass)',
+                          color: chapterFilter === f.id ? 'var(--violet)' : 'var(--text-muted)',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="custom-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '500px', overflowY: 'auto', paddingRight: '0.25rem' }}>
-                  {topicsData.map((topic) => {
+                  {filteredTopicsData.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', fontSize: '0.88rem', fontWeight: 600 }}>
+                      Aucun chapitre ne correspond à ce filtre.
+                    </div>
+                  ) : filteredTopicsData.map((topic) => {
                     const isCompleted = topic.due === 0;
                     
                     // Select an appropriate design based on the topic name
@@ -666,12 +733,20 @@ export default function StudyMode() {
                 : `Vous avez révisé toutes les cartes prévues pour aujourd'hui dans ${currentExam.name}.`
             }
           </p>
-          <div style={{ display: 'flex', gap: '1rem', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', gap: '0.75rem', flexDirection: 'column' }}>
             {!isParcours && !topicId && (
               <button className="btn-outline" onClick={handleForceReview} style={{ width: '100%', borderColor: 'var(--violet)', color: 'var(--violet)' }}>
                 Forcer une révision (10 cartes)
               </button>
             )}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+              <button className="btn-outline" onClick={() => navigate('/exam')} style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+                <Play size={15} /> Simuler QCM
+              </button>
+              <button className="btn-outline" onClick={() => navigate('/levels')} style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+                <Library size={15} /> Mes Cours
+              </button>
+            </div>
             <button className="btn" onClick={handleBack} style={{ width: '100%' }}>
               Retour
             </button>

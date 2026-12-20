@@ -688,3 +688,44 @@ export const openHtmlPrintWindow = (
   try { win.focus(); } catch (_) {}
   return win;
 };
+
+/**
+ * Returns the parent cycle ('tc' | '1bac' | '2bac') for any normalized level ID.
+ */
+export const getLevelCycleId = (levelId) => {
+  const norm = normalizeLevel(levelId);
+  if (norm.startsWith('common_core')) return 'tc';
+  if (norm.startsWith('1bac')) return '1bac';
+  return '2bac';
+};
+
+/**
+ * Checks whether a resource (exam or lesson) belongs to a student's academic level.
+ * Shares scientific 2ème Bac concours/national items across 2bac_sm & 2bac_pc_svt,
+ * while strictly keeping cycles (TC, 1ère Bac, 2ème Bac) and Arts separate.
+ */
+export const doesResourceMatchStudentLevel = (resource, studentLevel) => {
+  if (!studentLevel) return true;
+  if (!resource) return false;
+  const rawResourceLevel = resource.level || (resource.school ? mapLegacySchoolToLevel(resource.school) : '');
+  if (!rawResourceLevel) return true;
+
+  const normStudent = normalizeLevel(studentLevel);
+  const normResource = normalizeLevel(rawResourceLevel);
+  if (normStudent === normResource) return true;
+
+  const isConcoursOrNat =
+    resource.docType === 'concours' ||
+    resource.docType === 'national' ||
+    resource.doc_type === 'national' ||
+    resource.isExam ||
+    Array.isArray(resource.questions);
+
+  const is2BacSciStudent = normStudent === '2bac_sm' || normStudent === '2bac_pc_svt';
+  const is2BacSciResource = normResource === '2bac_sm' || normResource === '2bac_pc_svt';
+  if (isConcoursOrNat && is2BacSciStudent && is2BacSciResource) {
+    return true;
+  }
+
+  return false;
+};

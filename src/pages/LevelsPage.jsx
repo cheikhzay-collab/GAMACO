@@ -3,12 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getActiveLessons } from '../services/lessonService';
 import {
-  GraduationCap, Search, ArrowLeft, BookOpen,
+  GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
   User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
   FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award
 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
-import { mapLegacySchoolToLevel, normalizeLevel } from '../utils/levelHelpers';
+import { mapLegacySchoolToLevel, normalizeLevel, getLevelCycleId } from '../utils/levelHelpers';
+import { getCompletedLessons, STUDENT_PROGRESS_EVENT } from '../utils/studentProgressStorage';
 import { generateSubjectHTML, generateCorrectionHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { generateAnswerSheet } from '../utils/generateAnswerSheet';
 
@@ -101,12 +102,13 @@ export default function LevelsPage() {
   // Navigation states synced with URL search params (?level=2bac&branch=2bac_pc_svt)
   const selectedParentId = searchParams.get('level') || null;
   const selectedBranchId = searchParams.get('branch') || null;
+  const isManualBrowseAll = searchParams.get('browse') === 'all';
 
   const setSelectedParentId = (parentId) => {
     if (parentId) {
       setSearchParams({ level: parentId });
     } else {
-      setSearchParams({});
+      setSearchParams({ browse: 'all' });
     }
   };
 
@@ -114,11 +116,34 @@ export default function LevelsPage() {
     if (branchId) {
       setSearchParams({ level: selectedParentId || '', branch: branchId });
     } else if (selectedParentId) {
-      setSearchParams({ level: selectedParentId });
+      setSearchParams({ level: selectedParentId, browse: 'all' });
     } else {
-      setSearchParams({});
+      setSearchParams({ browse: 'all' });
     }
   };
+
+  // Auto-route students straight into their registered branch on initial /levels entry
+  useEffect(() => {
+    if (user?.role === 'student' && user?.level && !selectedParentId && !selectedBranchId && !isManualBrowseAll) {
+      const norm = normalizeLevel(user.level);
+      const cycleId = getLevelCycleId(norm);
+      const parentObj = MAIN_LEVELS.find(p => p.id === cycleId);
+      const branchExists = parentObj?.branches?.some(b => b.id === norm);
+      const resolvedBranch = branchExists ? norm : parentObj?.branches?.[0]?.id;
+      if (parentObj && resolvedBranch) {
+        setSearchParams({ level: parentObj.id, branch: resolvedBranch }, { replace: true });
+      }
+    }
+  }, [user?.role, user?.level, selectedParentId, selectedBranchId, isManualBrowseAll, setSearchParams]);
+
+  // Track completed lessons live for student badges
+  const [completedIds, setCompletedIds] = useState(() => getCompletedLessons(user));
+  useEffect(() => {
+    const sync = () => setCompletedIds(getCompletedLessons(user));
+    sync();
+    window.addEventListener(STUDENT_PROGRESS_EVENT, sync);
+    return () => window.removeEventListener(STUDENT_PROGRESS_EVENT, sync);
+  }, [user]);
 
   // Remember the exact origin so lesson viewer can return reliably
   useEffect(() => {
@@ -243,7 +268,8 @@ export default function LevelsPage() {
         l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesSubject = selectedSubject === 'Tous' || l.subject === selectedSubject || (l.isExam && ['Mathématiques', 'Physique', 'Chimie', 'Sciences'].includes(selectedSubject));
       const docTypeVal = l.docType || l.doc_type || (l.content?.doc_type) || 'course';
-      const matchesTab = activeTab === 'all' || docTypeVal === activeTab;
+      const isSummaryDoc = docTypeVal === 'summary' || Boolean(l.content?.is_summary);
+      const matchesTab = activeTab === 'all' || (activeTab === 'summary' ? isSummaryDoc : docTypeVal === activeTab);
       return matchesSearch && matchesSubject && matchesTab;
     });
   }, [branchLessons, searchTerm, selectedSubject, activeTab]);
@@ -356,7 +382,8 @@ export default function LevelsPage() {
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.75rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           {(selectedParentId || selectedBranchId) && (
             <button
               onClick={() => {
@@ -370,6 +397,7 @@ export default function LevelsPage() {
               }}
               className="btn-outline"
               style={{ padding: '0.5rem 0.75rem', borderRadius: '12px' }}
+              title="Changer de niveau"
             >
               <ArrowLeft size={16} />
             </button>
@@ -411,6 +439,18 @@ export default function LevelsPage() {
               )}
             </p>
           </div>
+          </div>
+
+          {selectedBranchId && (
+            <button
+              type="button"
+              onClick={() => setSearchParams({ browse: 'all' })}
+              className="btn-outline"
+              style={{ padding: '0.45rem 0.9rem', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700 }}
+            >
+              Changer de niveau
+            </button>
+          )}
         </div>
       </header>
 
@@ -709,6 +749,7 @@ export default function LevelsPage() {
             {[
               { id: 'all', label: 'Tous' },
               { id: 'course', label: '📖 Cours' },
+              { id: 'summary', label: '📋 Résumés' },
               { id: 'ebook', label: '📚 E-Book' },
               { id: 'exercises', label: '📝 Séries d\'exercices' },
               { id: 'homework', label: '📑 Devoirs Surveillés' },
@@ -1012,17 +1053,19 @@ export default function LevelsPage() {
                       const docTypeBg = l.docType === 'devoir_prime' ? 'rgba(245,158,11,0.14)' : l.docType === 'homework' ? 'rgba(239,68,68,0.09)' : l.docType === 'exercises' ? 'rgba(245,158,11,0.09)' : l.docType === 'concours' ? 'rgba(16,185,129,0.09)' : l.docType === 'ebook' ? 'rgba(2,132,199,0.12)' : 'rgba(59,130,246,0.09)';
                       const docTypeLabel = l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? "Série d'exercices" : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours';
                       const createdAt = l.createdAt ? new Date(l.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : null;
+                      const viewerBase = user?.role === 'admin' ? '/admin/lessons' : '/lessons';
+                      const isDone = !l.isExam && completedIds.includes(String(l.id));
                       return (
                         <tr
                           key={l.id}
                           className="table-row-hover"
                           style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s' }}
-                          onClick={() => l.isExam ? navigate(`/study?exam=${l.examId}`) : navigate(`/admin/lessons/${l.id}`, { state: { from: window.location.pathname + window.location.search } })}
+                          onClick={() => l.isExam ? navigate(`/study?exam=${l.examId}`) : navigate(`${viewerBase}/${l.id}`, { state: { from: window.location.pathname + window.location.search } })}
                         >
                           <td style={{ padding: '1rem 1.25rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                              <div style={{ width: 34, height: 34, borderRadius: '8px', flexShrink: 0, background: `${accent}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: accent }}>
-                                <BookOpen size={14} />
+                              <div style={{ width: 34, height: 34, borderRadius: '8px', flexShrink: 0, background: isDone ? 'rgba(16, 185, 129, 0.14)' : `${accent}15`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: isDone ? 'var(--emerald)' : accent }}>
+                                {isDone ? <CheckCircle2 size={15} /> : <BookOpen size={14} />}
                               </div>
                               <span style={{ fontWeight: 600, fontSize: '0.88rem', lineHeight: 1.35, letterSpacing: '-0.01em', color: 'var(--text-main)', cursor: 'pointer' }}>
                                 {l.title}
@@ -1066,6 +1109,8 @@ export default function LevelsPage() {
                 gap: '1.5rem'
               }}>
                 {filteredLessons.map((l) => {
+                  const viewerBase = user?.role === 'admin' ? '/admin/lessons' : '/lessons';
+                  const isDone = !l.isExam && completedIds.includes(String(l.id));
                   return (
                     <div
                       key={l.id}
@@ -1073,7 +1118,7 @@ export default function LevelsPage() {
                         if (l.isExam) {
                           navigate(`/study?exam=${l.examId}`, { state: { from: window.location.pathname + window.location.search } });
                         } else {
-                          navigate(`/admin/lessons/${l.id}`, { state: { from: window.location.pathname + window.location.search } });
+                          navigate(`${viewerBase}/${l.id}`, { state: { from: window.location.pathname + window.location.search } });
                         }
                       }}
                       className="glass-panel"
@@ -1116,6 +1161,21 @@ export default function LevelsPage() {
                           }}>
                             {l.docType === 'devoir_prime' ? '⭐ DEVOIR PRIME' : l.docType === 'homework' ? 'Devoir surveillé' : l.docType === 'exercises' ? 'Série d\'exercices' : l.docType === 'concours' ? 'Concours' : l.docType === 'ebook' ? 'E-Book' : 'Cours'}
                           </span>
+                          {isDone && (
+                            <span style={{
+                              background: 'rgba(16, 185, 129, 0.12)',
+                              color: 'var(--emerald)',
+                              padding: '0.25rem 0.6rem',
+                              borderRadius: '6px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem'
+                            }}>
+                              <CheckCircle2 size={12} /> Terminé
+                            </span>
+                          )}
                         </div>
 
 

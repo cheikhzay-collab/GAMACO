@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Trophy, Flame, Crown, Medal, Award, Search, School, Zap, ChevronUp, ChevronDown } from 'lucide-react';
+import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
@@ -45,16 +46,11 @@ export default function RankingPage() {
   // 1. Define or construct the list of profiles from real database
   const mergedUsersMap = new Map();
 
-  // Helper to dynamically scale XP based on selected period for realistic filtering
-  const getPeriodXP = (baseXP, period, name) => {
-    if (period === 'AllTime') return baseXP;
-    const seed = (name || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const factor = period === 'Weekly' ? 0.15 + (seed % 10) / 100 : 0.5 + (seed % 20) / 100;
-    return Math.round(baseXP * factor);
-  };
+  // Use authentic XP without pseudo-random per-user multipliers
+  const getPeriodXP = (baseXP) => Math.max(0, Number(baseXP) || 0);
 
   // Add real users from database
-  (dbLeaderboard || []).forEach((u, idx) => {
+  (dbLeaderboard || []).forEach((u) => {
     if (!u.name || u.role === 'admin' || u.name.toLowerCase() === 'directeur') return;
     const school = u.school || 'Non spécifié';
     mergedUsersMap.set(u.name.toLowerCase(), {
@@ -62,6 +58,7 @@ export default function RankingPage() {
       baseXP: u.xp || 0,
       streak: u.streak || 0,
       tier: u.tier || 'freemium',
+      level: u.level || '',
       school,
       change: 'same'
     });
@@ -75,17 +72,18 @@ export default function RankingPage() {
       baseXP: user.xp || 0,
       streak: stats.streak || 0,
       tier: user.tier || 'freemium',
+      level: user.level || '',
       school: userSchool,
       change: 'same',
       isCurrentUser: true
     });
   }
 
-  // Convert map back to sorted array by XP based on period
+  // Convert map back to sorted array by real XP
   const sortedLeaderboard = Array.from(mergedUsersMap.values())
     .map(item => ({
       ...item,
-      xp: getPeriodXP(item.baseXP, filterTime, item.name)
+      xp: getPeriodXP(item.baseXP)
     }))
     .sort((a, b) => b.xp - a.xp);
 
@@ -147,11 +145,19 @@ export default function RankingPage() {
     );
   }
 
-  // Filter leaderboard based on school select
+  const matchesSchoolOrLevelFilter = (item) => {
+    if (filterSchool === 'All') return true;
+    if (filterSchool === 'MyLevel') {
+      if (!user?.level) return true;
+      return item.isCurrentUser || (item.level && normalizeLevel(item.level) === normalizeLevel(user.level));
+    }
+    return item.school === filterSchool;
+  };
+
+  // Filter leaderboard based on school/level select
   let filteredLeaderboard = leaderboard.filter(item => {
     if (item.isSpacer) return true;
-    if (filterSchool === 'All') return true;
-    return item.school === filterSchool;
+    return matchesSchoolOrLevelFilter(item);
   });
 
   // Filter based on search query
@@ -164,10 +170,7 @@ export default function RankingPage() {
   }
 
   // Filter top 3 for display
-  const displayTopThree = topThree.filter(item => {
-    if (filterSchool === 'All') return true;
-    return item.school === filterSchool;
-  });
+  const displayTopThree = topThree.filter(matchesSchoolOrLevelFilter);
 
   const getRankBadge = (rank) => {
     if (rank === 1) return <div style={{ background: 'linear-gradient(135deg, #F59E0B, #D97706)', color: '#fff', borderRadius: '50%', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(245, 158, 11, 0.3)' }}><Crown size={13} fill="#fff" /></div>;
@@ -193,20 +196,31 @@ export default function RankingPage() {
           </p>
         </div>
 
-        {/* Time period filter */}
+        {/* Authenticity XP summary badge */}
         <div style={{ display: 'flex', gap: '0.35rem', background: 'var(--bg-glass)', padding: '0.3rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
-          {['Weekly', 'Monthly', 'AllTime'].map(t => (
+          {[
+            { id: 'AllTime', label: 'Classement XP Réel' },
+            ...(user?.level ? [{ id: 'MyLevel', label: getLevelDisplayName(user.level) }] : [])
+          ].map(t => (
             <button
-              key={t}
-              onClick={() => setFilterTime(t)}
+              key={t.id}
+              onClick={() => {
+                if (t.id === 'MyLevel') {
+                  setFilterSchool('MyLevel');
+                  setFilterTime('MyLevel');
+                } else {
+                  if (filterSchool === 'MyLevel') setFilterSchool('All');
+                  setFilterTime('AllTime');
+                }
+              }}
               style={{
-                border: 'none', padding: '0.45rem 1.1rem', borderRadius: '7px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.2s',
-                background: filterTime === t ? 'var(--violet)' : 'transparent',
-                color: filterTime === t ? '#fff' : 'var(--text-muted)',
-                boxShadow: filterTime === t ? 'var(--btn-primary-shadow)' : 'none'
+                border: 'none', padding: '0.45rem 1.05rem', borderRadius: '7px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.2s',
+                background: (filterTime === t.id || (t.id === 'AllTime' && filterSchool !== 'MyLevel')) ? 'var(--violet)' : 'transparent',
+                color: (filterTime === t.id || (t.id === 'AllTime' && filterSchool !== 'MyLevel')) ? '#fff' : 'var(--text-muted)',
+                boxShadow: (filterTime === t.id || (t.id === 'AllTime' && filterSchool !== 'MyLevel')) ? 'var(--btn-primary-shadow)' : 'none'
               }}
             >
-              {t === 'Weekly' ? 'Hebdomadaire' : t === 'Monthly' ? 'Ce mois' : 'Général'}
+              {t.label}
             </button>
           ))}
         </div>
@@ -410,10 +424,11 @@ export default function RankingPage() {
 
       {/* ── Search and School Filters ── */}
       <div className="filters-search-wrapper">
-        {/* School Category Tabs */}
+        {/* School & Level Category Tabs */}
         <div className="scroll-tabs-container">
           {[
-            { id: 'All', name: 'Tous les concours' },
+            { id: 'All', name: 'Tous les élèves' },
+            ...(user?.level ? [{ id: 'MyLevel', name: 'Mon niveau' }] : []),
             { id: 'Médecine / Pharmacie', name: 'Médecine' },
             { id: 'ENSA', name: 'ENSA' },
             { id: 'ENSAM', name: 'ENSAM' },

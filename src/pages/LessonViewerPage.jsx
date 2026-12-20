@@ -35,6 +35,7 @@ import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF'
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
 import { isCourseDocument } from '../utils/courseHelpers';
+import { isLessonCompleted, toggleCompletedLesson } from '../utils/studentProgressStorage';
 import { buildPointsTableFromPrimeExercises } from '../utils/devoirPrimeHelpers';
 import {
   getSectionImageEntries,
@@ -826,6 +827,15 @@ export default function LessonViewerPage() {
 
 
   const isMobile = useIsMobile(768);
+  const [lessonCompleted, setLessonCompleted] = useState(() => isLessonCompleted(user, id));
+  useEffect(() => {
+    setLessonCompleted(isLessonCompleted(user, id));
+  }, [user, id]);
+
+  const handleToggleLessonCompleted = () => {
+    const nextList = toggleCompletedLesson(user, id);
+    setLessonCompleted(nextList.includes(String(id)));
+  };
   const [readerScale, setReaderScale] = useState(() => {
     try {
       const saved = parseFloat(localStorage.getItem('gamaco_reader_scale') || '1');
@@ -3448,6 +3458,32 @@ export default function LessonViewerPage() {
               : <><Download size={15} /> Télécharger PDF</>}
           </button>
 
+          {/* Student Completion Pill */}
+          {user && user.role !== 'admin' && (
+            <button
+              type="button"
+              onClick={handleToggleLessonCompleted}
+              className="btn-outline"
+              style={{
+                padding: '0.45rem 0.9rem',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                borderRadius: '99px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: lessonCompleted ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                color: lessonCompleted ? 'var(--emerald)' : 'var(--text-main)',
+                borderColor: lessonCompleted ? 'var(--emerald)' : 'var(--border)',
+                cursor: 'pointer'
+              }}
+              title="Suivre ma progression dans ce chapitre"
+            >
+              <CheckCheck size={15} />
+              {lessonCompleted ? 'Terminé ✓' : 'Marquer terminé'}
+            </button>
+          )}
+
           {/* Edit button */}
           {user?.role === 'admin' && (
             <button 
@@ -4014,7 +4050,8 @@ export default function LessonViewerPage() {
                     width: '100%',
                     borderCollapse: 'collapse',
                     fontSize: '0.82rem',
-                    background: '#ffffff',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
                     borderRadius: '8px',
                     overflow: 'hidden',
                     border: '1px solid rgba(0, 80, 134, 0.15)'
@@ -4087,16 +4124,29 @@ export default function LessonViewerPage() {
                   {isArabic ? 'لا توجد تمارين أو فقرات مسجلة في هذه الوثيقة' : 'Aucun exercice ou section trouvé dans ce document'}
                 </h3>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '1.25rem' }}>
-                  {isArabic ? 'يمكنك إضافة محتوى جديد أو تعديل الوثيقة بالضغط على الزر أسفله.' : 'Vous pouvez ajouter des exercices en cliquant sur le bouton ci-dessous.'}
+                  {user?.role === 'admin'
+                    ? (isArabic ? 'يمكنك إضافة محتوى جديد أو تعديل الوثيقة بالضغط على الزر أسفله.' : 'Vous pouvez ajouter des exercices en cliquant sur le bouton ci-dessous.')
+                    : (isArabic ? 'هذا المحتوى قيد التحديث من طرف أستاذك.' : 'Ce document est en cours de préparation par votre professeur.')}
                 </p>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setIsDirectEdit(true)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <Edit size={16} /> {isArabic ? 'تعديل الوثيقة وإضافة تمارين' : 'Éditer et ajouter du contenu'}
-                </button>
+                {user?.role === 'admin' ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setIsDirectEdit(true)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+                  >
+                    <Edit size={16} /> {isArabic ? 'تعديل الوثيقة وإضافة تمارين' : 'Éditer et ajouter du contenu'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={goBack}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+                  >
+                    <ArrowLeft size={16} /> {isArabic ? 'العودة إلى الدروس' : 'Retour aux cours'}
+                  </button>
+                )}
               </div>
             ) : sections.map((sec, idx) => {
               const secType = sec?.type || '';

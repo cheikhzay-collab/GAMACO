@@ -5,7 +5,13 @@ import { getAllExams, addExam as dbAddExam, updateExam as dbUpdateExam, deleteEx
 import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig } from '../services/schoolService';
 
 import { sanitizeInputString, validatePhoneNumber } from '../utils/security';
-import { mapLegacySchoolToLevel } from '../utils/levelHelpers';
+import { mapLegacySchoolToLevel, doesResourceMatchStudentLevel } from '../utils/levelHelpers';
+import {
+  getUserDailyActivity,
+  setUserDailyActivity,
+  getUserReviewDates,
+  setUserReviewDates,
+} from '../utils/studentProgressStorage';
 import { supabase } from '../lib/supabase';
 
 const SUPABASE_ENABLED = !!import.meta.env.VITE_SUPABASE_URL;
@@ -202,7 +208,9 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
 
   const now = new Date();
   const todayStr = now.toISOString().split('T')[0];
-  const activeExams = exams.filter(e => e.isActive !== false && e.isArchived !== true);
+  const activeExams = exams.filter(
+    e => e.isActive !== false && e.isArchived !== true && doesResourceMatchStudentLevel(e, user?.level)
+  );
 
   let totalCards = 0;
   let masteredCards = 0;
@@ -279,8 +287,8 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
     .sort((a, b) => b.masteryPct - a.masteryPct)
     .slice(0, 3);
 
-  // Weekly activity from dailyActivity store
-  const dailyActivity = JSON.parse(localStorage.getItem('dailyActivity') || '{}');
+  // Weekly activity from per-student dailyActivity store
+  const dailyActivity = getUserDailyActivity(user);
   const weeklyActivity = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
     d.setDate(d.getDate() - (6 - i));
@@ -290,7 +298,7 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
   });
 
   // Streak: consecutive days with at least 1 review ending today or yesterday
-  const reviewDates = JSON.parse(localStorage.getItem('reviewDates') || '[]');
+  const reviewDates = getUserReviewDates(user);
   let streak = 0;
   let checkDate = new Date(now);
   for (let i = 0; i < 365; i++) {
@@ -813,14 +821,25 @@ export function AuthProvider({ children }) {
 
   const dueTodayCount = useMemo(() => {
     const now = new Date();
+    const scopedExams = exams.filter(
+      e => e.isActive !== false && e.isArchived !== true && doesResourceMatchStudentLevel(e, user?.level)
+    );
+    const questionIds = new Set();
+    scopedExams.forEach(e => {
+      (e.questions || []).forEach(q => {
+        if (q?.id) questionIds.add(q.id);
+      });
+    });
+
     let count = 0;
-    Object.values(progress).forEach(p => {
+    Object.entries(progress).forEach(([qId, p]) => {
+      if (questionIds.size > 0 && !questionIds.has(qId)) return;
       if (p && p.nextReviewDate && new Date(p.nextReviewDate) <= now) {
         count++;
       }
     });
     return count;
-  }, [progress]);
+  }, [progress, exams, user?.level]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1620,18 +1639,18 @@ export function AuthProvider({ children }) {
       };
     });
 
-    // ── Track daily activity for stats & streak ──────────────────────────────
+    // ── Track daily activity per student for stats & streak ──────────────────
     const todayStr = new Date().toISOString().split('T')[0];
     // reviewDates: sorted list of unique days with at least 1 review
-    const storedDates = JSON.parse(localStorage.getItem('reviewDates') || '[]');
+    const storedDates = getUserReviewDates(user);
     if (!storedDates.includes(todayStr)) {
       const updated = [...storedDates, todayStr].slice(-90); // keep last 90 days
-      safeSetItem('reviewDates', JSON.stringify(updated));
+      setUserReviewDates(user, updated);
     }
     // dailyActivity: { 'YYYY-MM-DD': count }
-    const dailyActivity = JSON.parse(localStorage.getItem('dailyActivity') || '{}');
+    const dailyActivity = getUserDailyActivity(user);
     dailyActivity[todayStr] = (dailyActivity[todayStr] || 0) + 1;
-    safeSetItem('dailyActivity', JSON.stringify(dailyActivity));
+    setUserDailyActivity(user, dailyActivity);
 
     if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
       // FIX #4: Debounce — only call incrementDailyActivity once per minute max.
@@ -1874,9 +1893,9 @@ export function AuthProvider({ children }) {
         setLeaderboard(fbLeaderboard || []);
 
         if (fbActivity) {
-          localStorage.setItem('dailyActivity', JSON.stringify(fbActivity));
+          setUserDailyActivity(user, fbActivity);
           const dates = Object.keys(fbActivity);
-          localStorage.setItem('reviewDates', JSON.stringify(dates));
+          setUserReviewDates(user, dates);
         }
       } catch (e) {
         console.warn('[Supabase] Error loading student progress:', e.message);
