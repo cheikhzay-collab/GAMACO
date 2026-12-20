@@ -1629,18 +1629,24 @@ export const handleApiRequest = async (req, res, next) => {
 
       // Check in MySQL or JSON
       let user = null;
+      let existingUserRow = null;
+      let existingUserData = null;
+
       if (isMySqlActive) {
-        const [rows] = await dbPool.query('SELECT * FROM tbl_users WHERE email = ?', [cleanEmail]);
+        const [rows] = await dbPool.query('SELECT * FROM tbl_users WHERE LOWER(email) = ? LIMIT 1', [cleanEmail]);
         if (rows.length > 0) {
-          const row = rows[0];
-          const check = verifyPassword(password, row.password);
+          existingUserRow = rows[0];
+          existingUserData = typeof existingUserRow.data === 'string'
+            ? safeJsonParse(existingUserRow.data, null)
+            : existingUserRow.data;
+          const check = verifyPassword(password, existingUserRow.password);
           if (check.ok) {
-            user = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
+            user = existingUserData;
             // Transparently upgrade legacy plaintext password to scrypt hash
             if (check.needsUpgrade && password) {
               const upgraded = hashPassword(password);
               const safeUserData = stripSensitiveUser(user);
-              dbPool.query('UPDATE tbl_users SET password = ?, data = ? WHERE id = ?', [upgraded, JSON.stringify(safeUserData), row.id]).catch(() => { });
+              dbPool.query('UPDATE tbl_users SET password = ?, data = ? WHERE id = ?', [upgraded, JSON.stringify(safeUserData), existingUserRow.id]).catch(() => { });
             }
           }
         }
@@ -1648,8 +1654,86 @@ export const handleApiRequest = async (req, res, next) => {
         const users = readDataFile('users.json', []);
         const found = users.find(u => (u.email || '').toLowerCase().trim() === cleanEmail);
         if (found) {
+          existingUserData = found;
           const check = verifyPassword(password, found.password);
           if (check.ok) user = found;
+        }
+      }
+
+      // Fallback / self-heal for Massar class students whose default password is their DOB (JJMMAAAA)
+      // Applies only when no account exists yet OR when account has never set a custom password (!hasCustomPassword).
+      if (!user && password && (!existingUserData || !existingUserData.hasCustomPassword)) {
+        let allClasses = [];
+        if (isMySqlActive) {
+          try {
+            const [cRows] = await dbPool.query('SELECT data FROM tbl_classes');
+            allClasses = cRows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
+          } catch (_) {}
+        } else {
+          allClasses = readDataFile('classes.json', []);
+        }
+
+        const emailLocal = cleanEmail.includes('@') ? cleanEmail.split('@')[0].trim() : cleanEmail;
+        let matchedStudent = null;
+        let matchedClass = null;
+
+        for (const cls of allClasses) {
+          const stList = Array.isArray(cls?.students) ? cls.students : [];
+          const foundSt = stList.find((st) => {
+            const stCode = String(st?.massarCode || st?.id || '').toLowerCase().trim();
+            const stEmail = String(st?.email || (stCode ? `${stCode}@lconq.ma` : '')).toLowerCase().trim();
+            return (stEmail && stEmail === cleanEmail) || (stCode && cleanEmail.endsWith('@lconq.ma') && stCode === emailLocal);
+          });
+          if (foundSt) {
+            matchedStudent = foundSt;
+            matchedClass = cls;
+            break;
+          }
+        }
+
+        if (matchedStudent && matchedClass) {
+          const rawDob = matchedStudent.dob || existingUserData?.dob || matchedStudent.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009';
+          const dobPass = String(rawDob).replace(/[^0-9]/g, '') || '01012009';
+          if (String(password).trim() === dobPass) {
+            const stCode = matchedStudent.massarCode || matchedStudent.id || existingUserData?.massarCode || existingUserData?.id;
+            const resolvedId = existingUserRow?.id || existingUserData?.id || stCode;
+            const hydratedUser = {
+              ...(existingUserData || {}),
+              id: resolvedId,
+              uid: resolvedId,
+              name: existingUserData?.name || matchedStudent.name || 'Élève',
+              email: cleanEmail,
+              role: 'student',
+              tier: existingUserData?.tier || 'premium',
+              xp: existingUserData?.xp || 0,
+              level: existingUserData?.level || matchedClass.level || '',
+              school: existingUserData?.school || 'Lycée Qualifiant 18 Novembre',
+              classId: matchedClass.id,
+              className: matchedClass.name || matchedClass.id,
+              massarCode: stCode,
+              dob: rawDob,
+              studentNumber: matchedStudent.studentNumber ?? matchedStudent.numero ?? existingUserData?.studentNumber ?? null,
+              hasCustomPassword: false,
+              joined: existingUserData?.joined || new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            };
+            const hashedDobPw = hashPassword(dobPass);
+            const safeHydrated = stripSensitiveUser(hydratedUser);
+
+            if (isMySqlActive) {
+              await dbPool.query(
+                'INSERT INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), password = VALUES(password), role = VALUES(role), tier = VALUES(tier), data = VALUES(data), updated_at = NOW()',
+                [resolvedId, cleanEmail, hashedDobPw, 'student', safeHydrated.tier, JSON.stringify(safeHydrated)]
+              ).catch(() => {});
+            } else {
+              const users = readDataFile('users.json', []);
+              const idx = users.findIndex(u => u.id === resolvedId || (u.email || '').toLowerCase().trim() === cleanEmail);
+              if (idx > -1) users[idx] = { ...safeHydrated, password: hashedDobPw };
+              else users.unshift({ ...safeHydrated, password: hashedDobPw });
+              writeDataFile('users.json', users);
+            }
+            user = safeHydrated;
+          }
         }
       }
 

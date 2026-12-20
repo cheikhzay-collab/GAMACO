@@ -110,7 +110,7 @@ export const getUserDoc = async (uid) => {
     if (companionUser && (companionUser.id || companionUser.uid)) {
       return mapDBToProfile(companionUser);
     }
-  } catch (err) {}
+  } catch (err) { }
 
   // 3. Fallback to LocalStorage
   const localList = getLocalStorageUsers();
@@ -150,7 +150,11 @@ export const createUserDoc = async (uid, data) => {
   // 2. Local Companion
   try {
     await localDb.post('/users', profile);
-  } catch (err) {}
+  } catch (err) {
+    if (err?.status === 401 || err?.status === 403 || err?.status >= 500) {
+      throw err;
+    }
+  }
 
   // 3. LocalStorage
   const currentUsers = getLocalStorageUsers() || [];
@@ -265,7 +269,7 @@ export const saveQuestionProgress = async (uid, questionId, cardData) => {
       question_id: questionId,
       ...cardData
     });
-  } catch (err) {}
+  } catch (err) { }
 };
 
 /**
@@ -310,7 +314,7 @@ export const getUserProgress = async (uid) => {
       list.forEach(r => { result[r.question_id] = mapRow(r); });
       return result;
     }
-  } catch (err) {}
+  } catch (err) { }
 
   return {};
 };
@@ -353,7 +357,7 @@ export const saveMockResult = async (uid, resultData) => {
   // 2. Local Companion
   try {
     await localDb.post('/mock_history', row);
-  } catch (err) {}
+  } catch (err) { }
 };
 
 /**
@@ -398,7 +402,7 @@ export const getMockHistory = async (uid) => {
   try {
     const list = await localDb.get(`/mock_history?user_id=${uid}`);
     if (Array.isArray(list)) return list.map(mapRow);
-  } catch (err) {}
+  } catch (err) { }
 
   return [];
 };
@@ -436,7 +440,7 @@ export const incrementDailyActivity = async (uid) => {
   // 2. Local Companion
   try {
     await localDb.post('/activity/increment', { user_id: uid, date: today });
-  } catch (err) {}
+  } catch (err) { }
 };
 
 /**
@@ -476,7 +480,7 @@ export const getRecentActivity = async (uid, days = 90) => {
       list.forEach(row => { result[row.date] = row.count || 0; });
       return result;
     }
-  } catch (err) {}
+  } catch (err) { }
 
   return {};
 };
@@ -551,7 +555,7 @@ export const getAllUsers = async (options = {}) => {
         saveLocalStorageUsers(mapped);
         return mapped;
       }
-    } catch (err) {}
+    } catch (err) { }
 
     // 3. LocalStorage cache
     const cache = getLocalStorageUsers();
@@ -584,7 +588,7 @@ export const getLeaderboard = async (options = {}) => {
         if (!rpcError && rpcData && rpcData.length > 0) {
           return rpcData;
         }
-      } catch (err) {}
+      } catch (err) { }
 
       try {
         const { data, error } = await supabase
@@ -613,7 +617,7 @@ export const getLeaderboard = async (options = {}) => {
           .slice(0, 100)
           .map(u => ({ name: u.name, xp: u.xp || 0, streak: u.streak || 0, tier: u.tier || 'freemium' }));
       }
-    } catch (err) {}
+    } catch (err) { }
 
     return [];
   }, { forceRefresh });

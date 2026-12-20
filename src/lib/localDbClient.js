@@ -56,8 +56,14 @@ const request = async (endpoint, options = {}) => {
   }
 
   const url = `${getBaseUrl()}${endpoint}`;
+  let authHeader = {};
+  try {
+    const token = localStorage.getItem('auth_token');
+    if (token) authHeader = { Authorization: `Bearer ${token}` };
+  } catch {}
   const headers = {
     'Content-Type': 'application/json',
+    ...authHeader,
     ...(options.headers || {})
   };
 
@@ -77,6 +83,7 @@ const request = async (endpoint, options = {}) => {
   }, effectiveTimeoutMs);
 
   const config = {
+    credentials: 'same-origin',
     ...fetchOptions,
     headers,
     signal: controller.signal
