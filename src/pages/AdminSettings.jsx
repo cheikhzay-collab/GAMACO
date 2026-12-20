@@ -91,7 +91,8 @@ export default function AdminSettings() {
 
   useEffect(() => {
     if (!tabBarRef.current) return;
-    const timeoutId = setTimeout(() => {
+    const updateIndicator = () => {
+      if (!tabBarRef.current) return;
       const activeBtn = tabBarRef.current.querySelector('.modern-tab-btn.active');
       if (activeBtn) {
         setIndicatorStyle({
@@ -102,8 +103,13 @@ export default function AdminSettings() {
           opacity: 1
         });
       }
-    }, 50);
-    return () => clearTimeout(timeoutId);
+    };
+    const timeoutId = setTimeout(updateIndicator, 40);
+    window.addEventListener('resize', updateIndicator);
+    return () => {
+      clearTimeout(timeoutId);
+      window.removeEventListener('resize', updateIndicator);
+    };
   }, [activeTab]);
 
   useEffect(() => {
@@ -1284,82 +1290,269 @@ export default function AdminSettings() {
     }
   };
 
+  const configuredAiCount = [geminiKey, deepseekKey, openaiKey, apiKey, groqKey].filter(k => String(k || '').trim().length > 5).length;
+
   return (
-    <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto' }}>
+    <div className="animate-fade-in settings-root" style={{ maxWidth: '1260px', margin: '0 auto', paddingBottom: '2.5rem' }}>
       
       <style>{`
-         /* ─── 2026 HORIZONTAL & SIDEBAR TOP NAVIGATION DESIGN SYSTEM ─── */
-         .settings-layout {
+         /* ─── 2026 SETTINGS SPLIT-RAIL + BENTO DESIGN SYSTEM ─── */
+         .settings-root *, .settings-root *::before, .settings-root *::after {
+           box-sizing: border-box;
+         }
+
+         /* Scoped layout & utility classes (replaces uncompiled Tailwind classes across all 7 tabs) */
+         .settings-root .flex { display: flex; }
+         .settings-root .inline-flex { display: inline-flex; }
+         .settings-root .flex-col { flex-direction: column; }
+         .settings-root .flex-wrap { flex-wrap: wrap; }
+         .settings-root .flex-1 { flex: 1 1 0%; min-width: 0; }
+         .settings-root .justify-between { justify-content: space-between; }
+         .settings-root .justify-center { justify-content: center; }
+         .settings-root .items-center { align-items: center; }
+         .settings-root .items-start { align-items: flex-start; }
+         .settings-root .items-end { align-items: flex-end; }
+         .settings-root .grid { display: grid; }
+         .settings-root .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+         .settings-root .gap-1\\.5 { gap: 0.375rem; }
+         .settings-root .gap-2 { gap: 0.5rem; }
+         .settings-root .gap-2\\.5 { gap: 0.625rem; }
+         .settings-root .gap-3 { gap: 0.75rem; }
+         .settings-root .gap-4 { gap: 1rem; }
+         .settings-root .gap-6 { gap: 1.5rem; }
+         .settings-root .mt-3 { margin-top: 0.75rem; }
+         .settings-root .mt-4 { margin-top: 1rem; }
+         .settings-root .mt-6 { margin-top: 1.5rem; }
+         .settings-root .mt-8 { margin-top: 2rem; }
+         .settings-root .mb-3 { margin-bottom: 0.75rem; }
+         .settings-root .mb-5 { margin-bottom: 1.25rem; }
+         .settings-root .p-3 { padding: 0.75rem; }
+         .settings-root .p-4 { padding: 1rem; }
+         .settings-root .pt-4 { padding-top: 1rem; }
+         .settings-root .pt-6 { padding-top: 1.5rem; }
+         .settings-root .pb-4 { padding-bottom: 1rem; }
+         .settings-root .pb-6 { padding-bottom: 1.5rem; }
+         .settings-root .rounded-xl { border-radius: 12px; }
+         .settings-root .border { border: 1px solid var(--border); }
+         .settings-root .border-t { border-top: 1px solid var(--border); }
+         .settings-root .border-b { border-bottom: 1px solid var(--border); }
+         .settings-root .text-xs { font-size: 0.78rem; line-height: 1.35; }
+         .settings-root .text-sm { font-size: 0.88rem; line-height: 1.45; }
+         .settings-root .font-bold { font-weight: 700; }
+         @media (min-width: 640px) {
+           .settings-root .sm\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+           .settings-root .sm\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+         }
+         @media (min-width: 768px) {
+           .settings-root .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+           .settings-root .md\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+           .settings-root .md\\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+         }
+         @media (min-width: 1024px) {
+           .settings-root .lg\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+         }
+
+         /* Header Panel */
+         .settings-hero-header {
            display: flex;
-           flex-direction: column;
-           gap: 1.75rem;
-           margin-top: 1.5rem;
+           justify-content: space-between;
+           align-items: center;
+           flex-wrap: wrap;
+           gap: 1rem;
+           padding-bottom: 1.25rem;
+           border-bottom: 1px solid var(--border);
+         }
+         .settings-hero-brand {
+           display: flex;
+           align-items: center;
+           gap: 0.9rem;
+         }
+         .settings-hero-icon {
+           width: 46px;
+           height: 46px;
+           border-radius: 14px;
+           background: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(79, 70, 229, 0.08) 100%);
+           border: 1px solid rgba(99, 102, 241, 0.28);
+           color: var(--violet);
+           display: flex;
+           align-items: center;
+           justify-content: center;
+           flex-shrink: 0;
+           box-shadow: 0 4px 14px rgba(79, 70, 229, 0.1);
+         }
+         .settings-hero-title {
+           font-size: 1.55rem;
+           font-weight: 900;
+           letter-spacing: -0.025em;
+           color: var(--text-main);
+           margin: 0;
+           line-height: 1.15;
+         }
+         .settings-hero-sub {
+           font-size: 0.86rem;
+           color: var(--text-muted);
+           margin: 0.2rem 0 0 0;
+         }
+         .settings-hero-actions {
+           display: flex;
+           align-items: center;
+           gap: 0.65rem;
+           flex-wrap: wrap;
+         }
+         .settings-sync-btn {
+           display: inline-flex;
+           align-items: center;
+           gap: 0.5rem;
+           padding: 0.6rem 1.05rem;
+           border-radius: 12px;
+           border: 1px solid rgba(16, 185, 129, 0.45);
+           background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+           color: #ffffff;
+           font-size: 0.8rem;
+           font-weight: 750;
+           cursor: pointer;
+           box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55);
+           transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+           white-space: nowrap;
+         }
+         .settings-sync-btn:hover:not(:disabled) {
+           transform: translateY(-1px);
+           box-shadow: 0 10px 22px -6px rgba(5, 150, 105, 0.65);
+           filter: brightness(1.04);
+         }
+         .settings-sync-btn:disabled {
+           opacity: 0.6;
+           cursor: wait;
+         }
+         .settings-stat-chip {
+           display: inline-flex;
+           align-items: center;
+           gap: 0.45rem;
+           padding: 0.52rem 0.85rem;
+           border-radius: 12px;
+           background: var(--bg-card);
+           border: 1px solid var(--border);
+           box-shadow: var(--shadow-sm);
+           white-space: nowrap;
+         }
+         .settings-stat-chip__val {
+           font-size: 0.92rem;
+           font-weight: 850;
+           color: var(--text-main);
+           font-variant-numeric: tabular-nums;
+         }
+         .settings-stat-chip__lbl {
+           font-size: 0.72rem;
+           font-weight: 700;
+           color: var(--text-subtle);
+           text-transform: uppercase;
+           letter-spacing: 0.04em;
+         }
+         .settings-sync-toast {
+           margin-top: 0.85rem;
+           padding: 0.75rem 1rem;
+           border-radius: 12px;
+           background: rgba(16, 185, 129, 0.1);
+           border: 1px solid rgba(16, 185, 129, 0.3);
+           color: #059669;
+           font-size: 0.82rem;
+           font-weight: 700;
+           display: flex;
+           align-items: center;
+           gap: 0.5rem;
+         }
+
+         /* 2-Column Split-Rail Layout on Desktop, Horizontal Rail on Mobile */
+         .settings-layout {
+           display: grid;
+           grid-template-columns: 268px minmax(0, 1fr);
+           align-items: start;
+           gap: 1.5rem;
+           margin-top: 1.35rem;
            width: 100%;
          }
 
          .settings-tab-bar {
            display: flex;
-           align-items: center;
-           gap: 0.4rem;
-           padding: 0.45rem;
-           background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(243, 244, 246, 0.3) 100%) !important;
-           backdrop-filter: blur(25px) !important;
-           -webkit-backdrop-filter: blur(25px) !important;
-           border: 1px solid rgba(255, 255, 255, 0.45) !important;
-           border-radius: 16px;
-           overflow-x: auto;
-           scrollbar-width: none;
-           -ms-overflow-style: none;
+           flex-direction: column;
+           gap: 0.3rem;
+           padding: 0.55rem;
+           background: var(--bg-card) !important;
+           backdrop-filter: blur(22px) !important;
+           -webkit-backdrop-filter: blur(22px) !important;
+           border: 1px solid var(--border) !important;
+           border-radius: 18px;
            position: sticky;
            top: 1rem;
            z-index: 10;
-           box-shadow: 0 8px 32px rgba(31, 38, 135, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
+           box-shadow: var(--shadow-card) !important;
          }
          
          body.dark-theme .settings-tab-bar {
-           background: linear-gradient(135deg, rgba(20, 20, 25, 0.5) 0%, rgba(30, 30, 35, 0.3) 100%) !important;
-           border-color: rgba(255, 255, 255, 0.06) !important;
-           box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+           background: rgba(20, 22, 32, 0.78) !important;
+           border-color: rgba(255, 255, 255, 0.08) !important;
+           box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3) !important;
          }
          
          .settings-tab-bar::-webkit-scrollbar {
            display: none;
          }
 
+         @media (max-width: 960px) {
+           .settings-layout {
+             grid-template-columns: 1fr;
+             gap: 1rem;
+           }
+           .settings-tab-bar {
+             flex-direction: row;
+             overflow-x: auto;
+             scrollbar-width: none;
+             -ms-overflow-style: none;
+             padding: 0.4rem;
+             border-radius: 14px;
+             position: sticky;
+             top: 0.5rem;
+           }
+         }
+
          /* Gliding background indicator */
          .tab-active-indicator {
            position: absolute;
            pointer-events: none;
-           transition: all 0.38s cubic-bezier(0.25, 1, 0.5, 1);
+           transition: all 0.34s cubic-bezier(0.25, 1, 0.5, 1);
            border-radius: 12px;
            background: linear-gradient(135deg, #4F46E5 0%, #3B82F6 100%);
-           box-shadow: 0 4px 15px rgba(79, 70, 229, 0.22);
+           box-shadow: 0 6px 18px -4px rgba(79, 70, 229, 0.38);
            z-index: 0;
          }
          body.dark-theme .tab-active-indicator {
            background: linear-gradient(135deg, var(--violet) 0%, #4F46E5 100%);
-           box-shadow: 0 4px 15px var(--violet-glow);
+           box-shadow: 0 6px 18px var(--violet-glow);
          }
 
          .modern-tab-btn {
            display: flex;
            align-items: center;
-           gap: 0.75rem;
-           padding: 0.65rem 1.1rem;
+           gap: 0.7rem;
+           padding: 0.65rem 0.85rem;
            border-radius: 12px;
            background: transparent;
-           color: #71717a !important; /* Inactive contrast */
+           color: var(--text-muted) !important;
            font-weight: 700;
            border: 1px solid transparent;
            cursor: pointer;
-           transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+           transition: color 0.22s ease, transform 0.18s ease;
            white-space: nowrap;
            flex-shrink: 0;
            position: relative;
            z-index: 1;
+           width: 100%;
          }
-         body.dark-theme .modern-tab-btn {
-           color: #a1a1aa !important;
+         @media (max-width: 960px) {
+           .modern-tab-btn {
+             width: auto;
+             padding: 0.55rem 0.9rem;
+           }
          }
          
          .modern-tab-btn:hover {
@@ -1377,46 +1570,24 @@ export default function AdminSettings() {
          }
 
          .tab-badge {
-           width: 30px; height: 30px;
-           border-radius: 8px;
+           width: 32px; height: 32px;
+           border-radius: 9px;
            display: flex; align-items: center; justify-content: center;
-           background: rgba(0, 0, 0, 0.03);
-           border: 1px solid rgba(0, 0, 0, 0.04);
-           color: #71717a;
-           transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+           background: var(--bg-glass);
+           border: 1px solid var(--border);
+           color: var(--text-muted);
+           transition: all 0.25s ease;
            flex-shrink: 0;
-         }
-         body.dark-theme .tab-badge {
-           background: rgba(255, 255, 255, 0.04);
-           border: 1px solid rgba(255, 255, 255, 0.06);
-           color: #a1a1aa;
          }
          .modern-tab-btn:hover .tab-badge {
-           background: rgba(139, 92, 246, 0.08);
-           border-color: rgba(139, 92, 246, 0.15);
+           background: rgba(99, 102, 241, 0.1);
+           border-color: rgba(99, 102, 241, 0.25);
            color: var(--violet);
          }
-         body.dark-theme .modern-tab-btn:hover .tab-badge {
-           background: rgba(255, 255, 255, 0.08);
-           border-color: rgba(255, 255, 255, 0.1);
-           color: #fff;
-         }
          .modern-tab-btn.active .tab-badge {
-           background: rgba(255, 255, 255, 0.18) !important;
+           background: rgba(255, 255, 255, 0.2) !important;
            border-color: transparent !important;
            color: #fff !important;
-         }
-
-         .tab-badge-placeholder-dummy {
-           color: inherit;
-           transition: all 0.25s;
-           flex-shrink: 0;
-         }
-         
-         .modern-tab-btn.active .tab-badge {
-           background: rgba(255, 255, 255, 0.2);
-           border-color: transparent;
-           color: #fff;
          }
 
          .tab-text {
@@ -1425,6 +1596,8 @@ export default function AdminSettings() {
            align-items: flex-start;
            gap: 0.1rem;
            text-align: left;
+           flex: 1;
+           min-width: 0;
          }
 
          .tab-title {
@@ -1434,20 +1607,46 @@ export default function AdminSettings() {
          }
 
          .tab-desc {
-           font-size: 0.68rem;
+           font-size: 0.7rem;
            color: var(--text-subtle);
-           display: none;
+           display: block;
            font-weight: 500;
+           overflow: hidden;
+           text-overflow: ellipsis;
+           max-width: 100%;
+         }
+         @media (max-width: 960px) {
+           .tab-desc { display: none; }
          }
 
          .modern-tab-btn.active .tab-desc {
-           color: rgba(255, 255, 255, 0.75);
+           color: rgba(255, 255, 255, 0.82);
+         }
+
+         .tab-status-pill {
+           font-size: 0.65rem;
+           font-weight: 800;
+           padding: 0.12rem 0.45rem;
+           border-radius: 99px;
+           background: rgba(99, 102, 241, 0.12);
+           color: var(--violet);
+           flex-shrink: 0;
+         }
+         .modern-tab-btn.active .tab-status-pill {
+           background: rgba(255, 255, 255, 0.22);
+           color: #ffffff;
+         }
+         .tab-status-dot {
+           width: 7px;
+           height: 7px;
+           border-radius: 50%;
+           flex-shrink: 0;
          }
 
          .settings-content {
            display: flex;
            flex-direction: column;
-           gap: 1.5rem;
+           gap: 1.35rem;
            width: 100%;
            min-width: 0;
          }
@@ -1456,8 +1655,8 @@ export default function AdminSettings() {
          .bento-card {
            background: var(--bg-card);
            border: 1px solid var(--border);
-           border-radius: 24px;
-           padding: 2.5rem;
+           border-radius: 20px;
+           padding: 1.75rem 2rem;
            box-shadow: var(--shadow-card);
            position: relative;
            overflow: hidden;
@@ -1971,35 +2170,42 @@ export default function AdminSettings() {
       `}</style>
 
       {/* Header Panel */}
-      <div className="flex justify-between items-center flex-wrap gap-4 pb-6 border-b border-[var(--border)]">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--violet-soft)] border border-[var(--violet)] flex items-center justify-center text-[var(--violet)]">
-            <Settings size={20} />
+      <div className="settings-hero-header">
+        <div className="settings-hero-brand">
+          <div className="settings-hero-icon">
+            <Settings size={22} />
           </div>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-[var(--text-main)]">Paramètres</h1>
-            <p className="text-sm text-[var(--text-muted)]">Ajustez et modifiez la configuration globale de L'CONQ.</p>
+            <h1 className="settings-hero-title">Paramètres</h1>
+            <p className="settings-hero-sub">Configuration globale, identité pédagogique, modèles PDF et moteurs IA de L&apos;CONQ.</p>
           </div>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="settings-hero-actions">
           <button
+            type="button"
             onClick={handleSyncAll}
             disabled={syncingAll}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md shadow-emerald-500/20 active:scale-95 transition-all duration-200 cursor-pointer disabled:opacity-50"
+            className="settings-sync-btn"
             title="Synchronisation complète de l'emploi du temps et de tous les paramètres dans le cloud et en local"
           >
-            <RefreshCw size={14} className={syncingAll ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={syncingAll ? 'animate-spin' : ''} />
             <span>{syncingAll ? 'Synchronisation...' : "Synchroniser Cloud & Emploi du temps"}</span>
           </button>
-          <div className="flex flex-col items-center px-4 py-2 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl min-w-[75px]">
-            <span className="text-lg font-black text-[var(--text-main)]">{(classes || []).length}</span>
-            <span className="text-[10px] text-[var(--text-subtle)] font-bold uppercase tracking-wider">Classes</span>
+          <div className="settings-stat-chip" title="Classes configurées">
+            <span className="settings-stat-chip__val">{(classes || []).length}</span>
+            <span className="settings-stat-chip__lbl">Classes</span>
+          </div>
+          <div className="settings-stat-chip" title="Clés API IA actives">
+            <span className="settings-stat-chip__val" style={{ color: configuredAiCount > 0 ? 'var(--emerald)' : 'var(--warning)' }}>
+              {configuredAiCount}/5
+            </span>
+            <span className="settings-stat-chip__lbl">IA</span>
           </div>
         </div>
       </div>
 
       {syncSuccessMsg && (
-        <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2 animate-fade-in">
+        <div className="settings-sync-toast animate-fade-in">
           <CheckCircle2 size={16} />
           <span>{syncSuccessMsg}</span>
         </div>
@@ -2007,7 +2213,7 @@ export default function AdminSettings() {
 
       <div className="settings-layout">
         
-        {/* Navigation Horizontal Tab Bar */}
+        {/* Navigation Vertical Sidebar (Desktop) / Horizontal Rail (Mobile) */}
         <div className="settings-tab-bar" ref={tabBarRef} style={{ position: 'relative' }}>
           <div 
             className="tab-active-indicator"
@@ -2020,12 +2226,12 @@ export default function AdminSettings() {
             }}
           />
           {[
-            { id: 'general', label: 'Branding & Profil', desc: 'Identité & Établissement', icon: Crown },
-            { id: 'backup_omr', label: 'Sauvegarde & OMR', desc: 'Backup JSON & Scanner', icon: Download },
-            { id: 'whatsapp', label: 'WhatsApp', desc: 'Bouton de support direct', icon: MessageCircle },
+            { id: 'general', label: 'Branding & Profil', desc: 'Identité, logo & établissement', icon: Crown },
+            { id: 'backup_omr', label: 'Sauvegarde & OMR', desc: 'Backup JSON & scanner', icon: Download },
+            { id: 'whatsapp', label: 'WhatsApp', desc: 'Bouton support direct', icon: MessageCircle, dot: waEnabled ? '#10b981' : '#94a3b8' },
             { id: 'pdf', label: 'Modèles PDF', desc: 'LaTeX, styles & polices', icon: FileText },
             { id: 'flashcards', label: 'Flashcards', desc: 'Révélation & animations', icon: Layers },
-            { id: 'apis', label: 'Clés API & IA', desc: 'Claude, Gemini, OpenAI', icon: KeyRound },
+            { id: 'apis', label: 'Clés API & IA', desc: 'Gemini, DeepSeek, OpenAI', icon: KeyRound, badge: `${configuredAiCount}/5` },
             { id: 'logbook', label: 'Cahier de Textes', desc: 'Emploi du temps & vacances', icon: BookOpen },
           ].map(tab => {
             const isActive = activeTab === tab.id;
@@ -2043,6 +2249,12 @@ export default function AdminSettings() {
                   <span className="tab-title">{tab.label}</span>
                   <span className="tab-desc">{tab.desc}</span>
                 </div>
+                {tab.badge && (
+                  <span className="tab-status-pill">{tab.badge}</span>
+                )}
+                {tab.dot && !tab.badge && (
+                  <span className="tab-status-dot" style={{ background: isActive ? '#ffffff' : tab.dot }} />
+                )}
               </button>
             );
           })}
@@ -3828,23 +4040,43 @@ export default function AdminSettings() {
                 <div>
                   
                   {/* Card Header & Sub-Tab Switcher */}
-                  <div className="flex items-center justify-between gap-4 mb-5 flex-wrap pb-4 border-b border-[var(--border)]">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-[var(--violet-soft)] border border-[var(--violet)] flex items-center justify-center text-[var(--violet)]">
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                    marginBottom: '1.5rem',
+                    paddingBottom: '1.15rem',
+                    borderBottom: '1px solid var(--border)',
+                    flexWrap: 'wrap'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                      <div style={{
+                        width: '42px',
+                        height: '42px',
+                        borderRadius: '12px',
+                        background: 'var(--violet-soft)',
+                        border: '1px solid rgba(99, 102, 241, 0.25)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'var(--violet)',
+                        flexShrink: 0
+                      }}>
                         <Crown size={20} />
                       </div>
                       <div>
-                        <h2 className="settings-title" style={{ margin: 0, fontSize: '1.15rem' }}>
-                          Profil du Directeur & Enseignant
+                        <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 850, color: 'var(--text-main)', lineHeight: 1.25 }}>
+                          Profil du Directeur &amp; Enseignant
                         </h2>
                         <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-subtle)' }}>
-                          (Fiche d'identité et coordonnées)
+                          Fiche d&apos;identité, établissement et coordonnées officielles
                         </span>
                       </div>
                     </div>
 
                     {/* Pill Sub-Tabs Selector */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'var(--bg-glass)', padding: '0.25rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'var(--bg-glass)', padding: '0.28rem', borderRadius: '12px', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
                       {[
                         { id: 'contact', label: '1. Contact & Identité', icon: Pencil },
                         { id: 'school', label: '2. Établissement', icon: School },
@@ -4083,20 +4315,78 @@ export default function AdminSettings() {
 
                 </div>
 
+                {/* Live Official Header Mini-Preview */}
+                <div style={{
+                  marginTop: '1.5rem',
+                  padding: '0.95rem 1.15rem',
+                  borderRadius: '14px',
+                  background: 'var(--bg-glass)',
+                  border: '1px dashed var(--border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.85rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: '220px', flex: 1 }}>
+                    <div style={{
+                      width: '68px',
+                      height: '38px',
+                      borderRadius: '8px',
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '4px',
+                      flexShrink: 0
+                    }}>
+                      {ministryLogo ? (
+                        <img src={ministryLogo} alt="Aperçu logo" style={{ maxHeight: '28px', maxWidth: '58px', objectFit: 'contain' }} />
+                      ) : (
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#475569' }}>MENPS</span>
+                      )}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--violet)' }}>
+                        Aperçu en-tête officiel des documents
+                      </div>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)', marginTop: '0.1rem' }}>
+                        {profSchool || 'Établissement'} • {profAcademy || 'AREF'}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        {profName || 'Professeur'} • {profSubject || 'Mathématiques'} • {profAcademicYear || '2026/2027'}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-subtle)' }}>
+                    {profCity || 'Maroc'}
+                  </div>
+                </div>
+
                 {/* Save Action Row */}
-                <div className="flex justify-between items-center gap-4 mt-6 pt-4 border-t border-[var(--border)]">
-                  <div className="flex items-center gap-2">
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '1rem',
+                  marginTop: '1.25rem',
+                  paddingTop: '1.1rem',
+                  borderTop: '1px solid var(--border)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     {brandSaved ? (
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--emerald)]">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, color: 'var(--emerald)' }}>
                         <CheckCircle2 size={16} /> Identité enregistrée avec succès !
                       </div>
                     ) : (
-                      <span className="text-xs font-bold text-[var(--text-subtle)]">
-                        Alimente automatiquement vos en-têtes officiels
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-subtle)' }}>
+                        Alimente automatiquement vos examens, devoirs et cahiers PDF
                       </span>
                     )}
                   </div>
-                  <button type="button" onClick={saveBranding} className="btn" style={{ padding: '0.65rem 1.75rem', borderRadius: '12px', fontWeight: 800 }}>
+                  <button type="button" onClick={saveBranding} className="btn" style={{ padding: '0.65rem 1.65rem', borderRadius: '12px', fontWeight: 800 }}>
                     Enregistrer l&apos;identité
                   </button>
                 </div>
