@@ -8,7 +8,6 @@ import {
   Play, ArrowRight, BarChart3
 } from 'lucide-react';
 
-import OnboardingModal from '../components/dashboard/OnboardingModal';
 import WeeklyActivityChart from '../components/dashboard/WeeklyActivityChart';
 import MockExamHistoryList from '../components/dashboard/MockExamHistoryList';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
@@ -23,7 +22,6 @@ export default function StudentDashboard() {
     profName, 
     profPhone, 
     profSite, 
-    updateProfile,
     trackDownload,
     loadExamQuestions,
     loading: authLoading,
@@ -36,25 +34,6 @@ export default function StudentDashboard() {
   const stats = useMemo(() => getStudentStats(), [getStudentStats]);
   const [toastMessage, setToastMessage] = useState(null);
   const [activeQuickExam, setActiveQuickExam] = useState(null);
-  const [showOnboarding, setShowOnboarding] = useState(() => {
-    return !!(user && user.role === 'student' && (!user.phone || !user.city || !user.school));
-  });
-
-  // Auto-trigger onboarding if fields are empty
-  useEffect(() => {
-    const shouldShow = !!(user && user.role === 'student' && (!user.phone || !user.city || !user.school));
-    if (shouldShow !== showOnboarding) {
-      const timer = setTimeout(() => {
-        setShowOnboarding(shouldShow);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [user, showOnboarding]);
-
-  const handleOnboardingSubmit = useCallback(async ({ phone, city, school }) => {
-    await updateProfile({ phone, city, school });
-    setShowOnboarding(false);
-  }, [updateProfile]);
 
   useEffect(() => {
     if (location.state?.partialSave) {
@@ -467,16 +446,6 @@ export default function StudentDashboard() {
             ✕
           </button>
         </div>
-      )}
-
-      {/* ── Onboarding Modal ── */}
-      {showOnboarding && (
-        <OnboardingModal 
-          initialPhone={user?.phone || ''} 
-          initialCity={user?.city || ''} 
-          initialSchool={user?.school || ''}
-          onSubmit={handleOnboardingSubmit} 
-        />
       )}
     </div>
   );
