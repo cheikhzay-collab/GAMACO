@@ -48,20 +48,33 @@ const SidebarNavItem = ({ to, icon: Icon, label, collapsed, badge }) => (
       <Icon size={19} />
     </span>
     {!collapsed && (
-      <span className="sidebar-nav-item__label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.5rem' }}>
-        <span>{label}</span>
+      <span
+        className="sidebar-nav-item__label"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flex: 1,
+          minWidth: 0,
+          gap: '0.35rem',
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
         {badge && (
-          <span style={{
-            fontSize: '0.62rem',
-            fontWeight: 800,
-            padding: '2px 7px',
-            borderRadius: '999px',
-            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-            color: '#fff',
-            letterSpacing: '0.02em',
-            boxShadow: '0 2px 6px rgba(245,158,11,0.25)',
-            marginLeft: 'auto'
-          }}>
+          <span
+            style={{
+              fontSize: '0.58rem',
+              fontWeight: 800,
+              padding: '2px 6px',
+              borderRadius: '999px',
+              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              color: '#fff',
+              letterSpacing: '0.02em',
+              boxShadow: '0 2px 6px rgba(245,158,11,0.25)',
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
+            }}
+          >
             {badge}
           </span>
         )}

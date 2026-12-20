@@ -273,52 +273,108 @@ export default function MockExamMode() {
     const availableExams = exams.filter(e => e.isActive && !e.isArchived);
 
     return (
-      <div className="focus-layout min-h-screen p-4 sm:p-8 max-w-5xl mx-auto space-y-8 antialiased">
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
+      <div className="focus-layout" style={{ minHeight: '100vh', padding: '1.5rem 1.25rem 3rem', maxWidth: '1080px', margin: '0 auto' }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem',
+          paddingBottom: '1.15rem',
+          marginBottom: '1.75rem',
+          borderBottom: '1px solid var(--border)',
+        }}>
           <div>
-            <span className="text-xs font-bold text-indigo-400 uppercase tracking-widest">Banque Nationale Officielle</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-100 tracking-tight mt-1">
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--violet)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              Banque Nationale Officielle
+            </span>
+            <h1 style={{ fontSize: '1.65rem', fontWeight: 900, color: 'var(--text-main)', letterSpacing: '-0.02em', margin: '0.25rem 0 0 0' }}>
               Choisir une Épreuve de Concours
             </h1>
           </div>
-          <button 
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 transition"
+          <button
+            type="button"
+            className="btn-outline"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.55rem 1rem',
+              borderRadius: '12px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
             onClick={handleReturn}
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Quitter
+            <ArrowLeft size={15} /> Quitter
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
+          gap: '1.25rem',
+        }}>
           {availableExams.length === 0 ? (
-            <div className="col-span-2 p-12 text-center text-zinc-400 rounded-3xl bg-zinc-900/40 border border-zinc-800">
+            <div className="glass-panel" style={{ gridColumn: '1 / -1', padding: '3rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
               Aucune épreuve active disponible pour le moment.
             </div>
           ) : (
             availableExams.map((ex) => (
-              <div 
+              <div
                 key={ex.id}
-                className="group relative p-6 rounded-3xl bg-zinc-900/60 hover:bg-zinc-900 border border-zinc-800 hover:border-indigo-500/40 transition-all duration-200 flex flex-col justify-between gap-5 shadow-lg"
+                className="glass-panel"
+                style={{
+                  padding: '1.4rem',
+                  borderRadius: '20px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-card)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '1.15rem',
+                }}
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs text-zinc-400 font-semibold">
-                    <span className="text-indigo-400 uppercase">{ex.school || "Concours Médecine"}</span>
-                    <span>Année {ex.year || "2024"}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.74rem', fontWeight: 700 }}>
+                    <span style={{
+                      color: 'var(--violet)',
+                      background: 'var(--violet-soft)',
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '99px',
+                      textTransform: 'uppercase',
+                    }}>
+                      {ex.school || 'Concours'}
+                    </span>
+                    <span style={{ color: 'var(--text-subtle)' }}>Année {ex.year || '2026'}</span>
                   </div>
-                  <h3 className="text-lg font-bold text-zinc-100 group-hover:text-white transition">
+                  <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, lineHeight: 1.35 }}>
                     {ex.name}
                   </h3>
-                  <p className="text-xs text-zinc-400">
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
                     {ex.questionsCount || ex.questions?.length || 20} questions QCM • Barème officiel (-0.25 pt / erreur)
                   </p>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => navigate(`/exam?exam=${encodeURIComponent(ex.id)}`)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-md shadow-indigo-600/25"
+                  className="btn"
+                  style={{
+                    width: '100%',
+                    padding: '0.7rem 1rem',
+                    borderRadius: '12px',
+                    fontSize: '0.82rem',
+                    fontWeight: 750,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.45rem',
+                  }}
                 >
-                  <Timer className="w-3.5 h-3.5" />
-                  <span>Démarrer l'épreuve chronométrée</span>
+                  <Timer size={15} />
+                  <span>Démarrer l&apos;épreuve chronométrée</span>
                 </button>
               </div>
             ))
