@@ -1674,8 +1674,16 @@ export const handleApiRequest = async (req, res, next) => {
           rank: user.rank || null,
           totalStudents: user.totalStudents || 1200,
           subscription: user.subscription || null,
-          classId: user.classId || null,
-          school: user.school || null
+          classId: user.classId || user.class_id || null,
+          className: user.className || null,
+          level: user.level || null,
+          massarCode: user.massarCode || null,
+          studentNumber: user.studentNumber || null,
+          city: user.city || null,
+          phone: user.phone || null,
+          dob: user.dob || null,
+          school: user.school || null,
+          hasCustomPassword: Boolean(user.hasCustomPassword),
         },
         token
       });
@@ -2685,7 +2693,11 @@ export const handleApiRequest = async (req, res, next) => {
         let existingDbRow = null;
         if (isMySqlActive) {
           try {
-            const [rows] = await dbPool.query('SELECT id, email, password, role, tier, data FROM tbl_users WHERE id = ?', [id]);
+            const incomingEmail = incoming.email ? String(incoming.email).trim() : '';
+            const [rows] = await dbPool.query(
+              'SELECT id, email, password, role, tier, data FROM tbl_users WHERE id = ? OR (? <> "" AND LOWER(email) = LOWER(?)) LIMIT 1',
+              [id, incomingEmail, incomingEmail]
+            );
             if (rows.length > 0) existingDbRow = rows[0];
           } catch (_) { }
         }

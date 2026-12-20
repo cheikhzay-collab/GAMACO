@@ -17,8 +17,13 @@ import {
   ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2,
   Sparkles, CheckCircle2, AlertTriangle, Search, ChevronRight,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
-  BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw
+  BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy
 } from 'lucide-react';
+
+const getDefaultStudentPassword = (s) => {
+  const rawDob = s?.dob || s?.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009';
+  return String(rawDob).replace(/[^0-9]/g, '') || '01012009';
+};
 
 const SYSTEM_LEVELS = [
   { id: 'common_core_sci', label: 'Tronc Commun Scientifique' },
@@ -854,14 +859,17 @@ export default function AdminClassDetail() {
       const studentData = {
         name: newStudent.name,
         email: studentEmail,
+        password: cleanPassword,
         role: 'student',
         tier: 'premium',
         xp: 0,
+        level: classObj?.level || '',
         school: 'Lycée Qualifiant 18 Novembre',
         classId: id,
         className: classObj?.name || id,
         massarCode: newStudent.massarCode,
         dob: dobStr,
+        hasCustomPassword: false,
         crm: {
           stage: 'Lead',
           notes: [`Ajouté manuellement à la classe ${id}. Date de Naissance : ${dobStr}`],
@@ -1075,9 +1083,23 @@ export default function AdminClassDetail() {
       }));
       setStudents(nextStudents);
 
-      // Create user accounts in background for newly added students
+      // Create user accounts with usable DOB passwords & level in background for newly added students
       Promise.allSettled(
-        added.map((st) => createUserDoc(st.id, st).catch(() => {}))
+        added.map((st) => {
+          const code = st.massarCode || st.id;
+          return createUserDoc(code, {
+            ...st,
+            email: st.email || `${String(code).toLowerCase()}@lconq.ma`,
+            password: getDefaultStudentPassword(st),
+            role: 'student',
+            tier: 'premium',
+            level: classObj?.level || '',
+            classId: id,
+            className: classObj?.name || id,
+            massarCode: code,
+            hasCustomPassword: false,
+          }).catch(() => {});
+        })
       ).catch(() => {});
 
       // Unlink removed students from tbl_users / users cache when removeMissing is enabled
@@ -1689,7 +1711,7 @@ export default function AdminClassDetail() {
 
       {/* Search Input for active tab */}
       {['students', 'homework', 'grades', 'competitions'].includes(activeTab) && (
-        <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ position: 'relative', width: '100%', maxWidth: '350px' }}>
             <Search size={17} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
             <input
@@ -1704,6 +1726,65 @@ export default function AdminClassDetail() {
               }}
             />
           </div>
+
+          {activeTab === 'students' && sortedStudents.length > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                setLoading(true);
+                setError('');
+                try {
+                  await Promise.all(
+                    sortedStudents.map((st) => {
+                      const code = st.massarCode || st.id;
+                      const defaultPass = getDefaultStudentPassword(st);
+                      const studentEmail = st.email || `${String(code).toLowerCase()}@lconq.ma`;
+                      return createUserDoc(code, {
+                        id: st.id || code,
+                        name: st.name || 'Élève',
+                        email: studentEmail,
+                        password: defaultPass,
+                        role: 'student',
+                        tier: 'premium',
+                        level: classObj?.level || '',
+                        classId: id,
+                        className: classObj?.name || id,
+                        massarCode: code,
+                        dob: st.dob || '01/01/2009',
+                        studentNumber: st.studentNumber ?? st.numero,
+                        hasCustomPassword: false,
+                      });
+                    })
+                  );
+                  await refreshAdminData();
+                  setStudents((prev) => prev.map((st) => ({ ...st, hasCustomPassword: false })));
+                  setSuccess(`Accès et mots de passe par défaut (JJMMAAAA) activés pour ${sortedStudents.length} élève(s).`);
+                  setTimeout(() => setSuccess(''), 4500);
+                } catch (err) {
+                  setError(err?.message || 'Erreur lors de l’activation des comptes élèves.');
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              className="btn-outline"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.58rem 0.95rem',
+                borderRadius: '10px',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                color: 'var(--emerald)',
+                borderColor: 'rgba(16, 185, 129, 0.35)',
+                background: 'rgba(16, 185, 129, 0.08)',
+              }}
+              title="Réinitialise / active le mot de passe par défaut (Date de naissance sans slash, ex: 01012009) et lie le niveau de la classe pour tous les élèves"
+            >
+              <Key size={15} />
+              <span>Activer / Réinitialiser accès ({sortedStudents.length})</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1735,7 +1816,8 @@ export default function AdminClassDetail() {
                 <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
               </div>
             ) : filteredStudents.map((s, idx) => {
-              const plainPass = s.joined ? '••••••••' : ((s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009').replace(/\//g, ''));
+              const defaultPass = getDefaultStudentPassword(s);
+              const plainPass = s.hasCustomPassword ? 'Personnalisé' : defaultPass;
               const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
               const isEditingThisNum = editingStudentNum?.id === s.id;
               return (
@@ -1798,10 +1880,23 @@ export default function AdminClassDetail() {
                       <Trash2 size={16} />
                     </button>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.72rem', color: 'var(--text-subtle)', paddingTop: '0.45rem', borderTop: '1px solid var(--border)' }}>
-                    <span>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></span>
-                    <span>•</span>
-                    <span>Pass: <code style={{ color: 'var(--violet)' }}>{plainPass}</code></span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.72rem', color: 'var(--text-subtle)', paddingTop: '0.45rem', borderTop: '1px solid var(--border)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      <span>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></span>
+                      <span>•</span>
+                      <span>Pass: <code style={{ color: 'var(--violet)', fontWeight: 700 }}>{plainPass}</code></span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => {});
+                        setSuccess(`Identifiants copiés pour ${s.name}`);
+                        setTimeout(() => setSuccess(''), 2500);
+                      }}
+                      style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '6px', padding: '0.2rem 0.45rem', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                    >
+                      <Copy size={11} /> Copier
+                    </button>
                   </div>
                 </div>
               );
@@ -1848,7 +1943,8 @@ export default function AdminClassDetail() {
                     </td>
                   </tr>
                 ) : filteredStudents.map((s, idx) => {
-                  const plainPass = s.joined ? '••••••••' : ((s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009').replace(/\//g, ''));
+                  const defaultPass = getDefaultStudentPassword(s);
+                  const plainPass = s.hasCustomPassword ? 'Personnalisé' : defaultPass;
                   const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
                   const isEditingThisNum = editingStudentNum?.id === s.id;
                   return (
@@ -1929,9 +2025,57 @@ export default function AdminClassDetail() {
                         {s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', fontSize: '0.75rem' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                          <div>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></div>
-                          <div>Pass: <code style={{ color: 'var(--violet)' }}>{plainPass}</code></div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                            <div>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></div>
+                            <div>Pass: <code style={{ color: 'var(--violet)', fontWeight: 700 }}>{plainPass}</code></div>
+                          </div>
+                          <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => {});
+                                setSuccess(`Identifiants copiés pour ${s.name}`);
+                                setTimeout(() => setSuccess(''), 2500);
+                              }}
+                              title="Copier les identifiants"
+                              style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--text-muted)', display: 'inline-flex' }}
+                            >
+                              <Copy size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const code = s.massarCode || s.id;
+                                  await createUserDoc(code, {
+                                    id: s.id || code,
+                                    name: s.name || 'Élève',
+                                    email: s.email || `${String(code).toLowerCase()}@lconq.ma`,
+                                    password: defaultPass,
+                                    role: 'student',
+                                    tier: 'premium',
+                                    level: classObj?.level || '',
+                                    classId: id,
+                                    className: classObj?.name || id,
+                                    massarCode: code,
+                                    dob: s.dob || '01/01/2009',
+                                    studentNumber: studentNum,
+                                    hasCustomPassword: false,
+                                  });
+                                  setStudents((prev) => prev.map((st) => st.id === s.id ? { ...st, hasCustomPassword: false } : st));
+                                  setSuccess(`Mot de passe réinitialisé pour ${s.name} : ${defaultPass}`);
+                                  setTimeout(() => setSuccess(''), 3000);
+                                } catch (err) {
+                                  setError(err?.message || 'Erreur lors de la réinitialisation.');
+                                }
+                              }}
+                              title={`Activer / Réinitialiser le mot de passe par défaut (${defaultPass})`}
+                              style={{ background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--violet)', display: 'inline-flex' }}
+                            >
+                              <Key size={12} />
+                            </button>
+                          </div>
                         </div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>

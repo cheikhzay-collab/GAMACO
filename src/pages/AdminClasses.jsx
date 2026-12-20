@@ -455,9 +455,11 @@ export default function AdminClasses() {
         await createUserDoc(std.massarCode, {
           name: std.name,
           email: studentEmail,
+          password: cleanPassword,
           role: 'student',
           tier: 'premium',
           xp: 0,
+          level: parsedClassInfo.level || '',
           school: 'Lycée Qualifiant 18 Novembre',
           classId: parsedClassInfo.name,
           className: parsedClassInfo.name,
