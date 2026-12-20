@@ -8,8 +8,15 @@ import useIsMobile from '../hooks/useIsMobile';
 import { 
   Users, UploadCloud, FolderOpen, Trash2, CheckCircle2, AlertTriangle, 
   Search, GraduationCap, Calendar, X, Plus, ArrowRight, FileSpreadsheet, ListFilter,
-  Sparkles
+  Sparkles, LayoutGrid, List, ArrowUpDown, ClipboardList, BookOpenCheck
 } from 'lucide-react';
+import { getLevelCycleId } from '../utils/levelHelpers';
+
+const CYCLE_META = {
+  tc:     { label: 'Tronc Commun', accent: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', color: 'var(--emerald)' },
+  '1bac': { label: '1ère Bac',     accent: '#3b82f6', bg: 'rgba(59, 130, 246, 0.12)', color: '#2563eb' },
+  '2bac': { label: '2ème Bac',     accent: '#6366f1', bg: 'rgba(99, 102, 241, 0.12)', color: 'var(--violet)' },
+};
 
 const SYSTEM_LEVELS = [
   { id: 'common_core_sci', label: 'Tronc Commun Scientifique' },
@@ -31,6 +38,10 @@ export default function AdminClasses() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [cycleFilter, setCycleFilter] = useState('all'); // 'all' | 'tc' | '1bac' | '2bac'
+  const [langFilter, setLangFilter] = useState('all'); // 'all' | 'fr' | 'ar'
+  const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'alpha' | 'students'
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'list'
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showConfirmDelete, setShowConfirmDelete] = useState(null); // id of class to delete
@@ -510,14 +521,56 @@ export default function AdminClasses() {
     }
   };
 
-  // Filters
-  const filteredClasses = useMemo(() => {
-    return classes.filter(c => {
-      const matchesSearch = c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            c.level.toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesSearch;
+  // Aggregate metrics for KPI summary
+  const classSummary = useMemo(() => {
+    let totalStudentsCount = 0;
+    let biofCount = 0;
+    let arCount = 0;
+    let totalControlsCount = 0;
+    const cycleCounts = { all: classes.length, tc: 0, '1bac': 0, '2bac': 0 };
+
+    classes.forEach((c) => {
+      const count = Array.isArray(c.students) && c.students.length > 0 ? c.students.length : (Number(c.studentCount) || 0);
+      totalStudentsCount += count;
+      if (c.language === 'ar') arCount += 1;
+      else biofCount += 1;
+      totalControlsCount += Array.isArray(c.controls) ? c.controls.length : 0;
+      const cyc = getLevelCycleId(c.level);
+      if (cycleCounts[cyc] !== undefined) cycleCounts[cyc] += 1;
     });
-  }, [classes, searchTerm]);
+
+    return { totalStudentsCount, biofCount, arCount, totalControlsCount, cycleCounts };
+  }, [classes]);
+
+  // Filters & sorting
+  const filteredClasses = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    const list = classes.filter(c => {
+      const levelName = SYSTEM_LEVELS.find(lvl => lvl.id === c.level)?.label || c.level || '';
+      const matchesSearch = !q ||
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.level || '').toLowerCase().includes(q) ||
+        levelName.toLowerCase().includes(q);
+      const matchesCycle = cycleFilter === 'all' || getLevelCycleId(c.level) === cycleFilter;
+      const cLang = c.language === 'ar' ? 'ar' : 'fr';
+      const matchesLang = langFilter === 'all' || cLang === langFilter;
+      return matchesSearch && matchesCycle && matchesLang;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'alpha') {
+        return String(a.name || '').localeCompare(String(b.name || ''), 'fr');
+      }
+      if (sortBy === 'students') {
+        const sA = Array.isArray(a.students) && a.students.length > 0 ? a.students.length : (Number(a.studentCount) || 0);
+        const sB = Array.isArray(b.students) && b.students.length > 0 ? b.students.length : (Number(b.studentCount) || 0);
+        return sB - sA;
+      }
+      const tA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const tB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return tB - tA;
+    });
+  }, [classes, searchTerm, cycleFilter, langFilter, sortBy]);
 
   // Guard role (Must run after all hooks)
   if (user?.role !== 'admin') {
@@ -535,19 +588,88 @@ export default function AdminClasses() {
       }} />
 
       <div style={{ position: 'relative', zIndex: 1 }}>
+        <style>{`
+          .ac-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1.25rem;
+          }
+          .ac-kpi-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 1rem 1.15rem;
+            box-shadow: var(--shadow-card);
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+          }
+          .ac-dock {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 0.95rem 1.1rem;
+            box-shadow: var(--shadow-card);
+            margin-bottom: 1.35rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+          }
+          .ac-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+            gap: 1.15rem;
+          }
+          .ac-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 1.25rem 1.25rem 1.05rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 0.9rem;
+            min-height: 195px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+          }
+          .ac-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--violet);
+            box-shadow: var(--shadow-lg);
+          }
+          .ac-card__strip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3.5px;
+          }
+          @media (max-width: 1024px) {
+            .ac-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          }
+          @media (max-width: 560px) {
+            .ac-kpi-grid { grid-template-columns: 1fr 1fr; }
+          }
+        `}</style>
+
         {/* Header */}
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2.5rem', flexWrap: 'wrap', gap: '1.5rem' }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1.25rem' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem' }}>
-              <div style={{ width: 44, height: 44, borderRadius: '14px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px rgba(113, 109, 242, 0.15)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem' }}>
+              <div style={{ width: 44, height: 44, borderRadius: '14px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px rgba(113, 109, 242, 0.18)' }}>
                 <FolderOpen size={22} color="#fff" />
               </div>
-              <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0, color: 'var(--text-main)' }}>
-                Gestion des Classes & Sections
+              <h1 style={{ fontSize: '1.75rem', fontWeight: 900, letterSpacing: '-0.02em', margin: 0, color: 'var(--text-main)' }}>
+                Gestion des Classes &amp; Sections
               </h1>
             </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', margin: 0 }}>
-              Importez vos fichiers Massar Excel pour configurer vos sections et enregistrer vos élèves automatiquement.
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0 }}>
+              Importez vos listes Massar Excel, gérez les effectifs, les notes de contrôles et les programmes scolaires.
             </p>
           </div>
           
@@ -557,53 +679,211 @@ export default function AdminClasses() {
             style={{
               background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
               border: 'none', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem',
-              padding: '0.7rem 1.3rem', fontSize: '0.85rem', borderRadius: '12px',
-              boxShadow: '0 8px 20px rgba(124, 58, 237, 0.2)'
+              padding: '0.72rem 1.3rem', fontSize: '0.85rem', borderRadius: '12px',
+              boxShadow: '0 8px 20px rgba(124, 58, 237, 0.22)'
             }}
           >
             <Plus size={16} /> Importer une classe (Excel)
           </button>
         </header>
 
+        {/* KPI Summary Strip */}
+        <div className="ac-kpi-grid">
+          <div className="ac-kpi-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>Classes actives</span>
+              <FolderOpen size={15} color="var(--violet)" />
+            </div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classes.length}</div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-subtle)' }}>
+              {classSummary.cycleCounts['2bac']} Bac2 • {classSummary.cycleCounts['1bac']} Bac1 • {classSummary.cycleCounts.tc} TC
+            </div>
+          </div>
+
+          <div className="ac-kpi-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>Total Élèves</span>
+              <Users size={15} color="var(--emerald)" />
+            </div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classSummary.totalStudentsCount}</div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--emerald)' }}>
+              Synchronisés via Massar
+            </div>
+          </div>
+
+          <div className="ac-kpi-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>Langues &amp; Options</span>
+              <Sparkles size={15} color="#d97706" />
+            </div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classSummary.biofCount} BIOF</div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-subtle)' }}>
+              {classSummary.arCount} section{classSummary.arCount !== 1 ? 's' : ''} Option Arabe
+            </div>
+          </div>
+
+          <div className="ac-kpi-card">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>Évaluations &amp; Suivi</span>
+              <BookOpenCheck size={15} color="#2563eb" />
+            </div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classSummary.totalControlsCount}</div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-subtle)' }}>
+              Contrôles configurés
+            </div>
+          </div>
+        </div>
+
         {/* Error / Success */}
         {error && (
-          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid var(--danger)', borderRadius: '12px', padding: '1rem', color: 'var(--danger)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid var(--danger)', borderRadius: '12px', padding: '1rem', color: 'var(--danger)', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <AlertTriangle size={20} />
             <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{error}</p>
           </div>
         )}
         {success && (
-          <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid var(--emerald)', borderRadius: '12px', padding: '1rem', color: 'var(--emerald)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid var(--emerald)', borderRadius: '12px', padding: '1rem', color: 'var(--emerald)', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <CheckCircle2 size={20} />
             <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{success}</p>
           </div>
         )}
 
-        {/* Collapsed Upload Excel Box is now inside the uploadModalOpen popup below */}
+        {/* Frosted Command Filter Dock */}
+        <div className="ac-dock">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '380px' }}>
+              <Search size={17} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+              <input 
+                type="text" 
+                placeholder="Rechercher une classe ou un niveau..." 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{ 
+                  width: '100%', boxSizing: 'border-box', padding: '0.62rem 2.2rem 0.62rem 2.55rem', background: 'var(--bg-glass)', 
+                  border: '1px solid var(--border)', borderRadius: '12px', color: 'var(--text-main)', outline: 'none',
+                  fontSize: '0.86rem', fontWeight: 600
+                }}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  style={{ position: 'absolute', right: '0.6rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'inline-flex', padding: '0.2rem' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
 
-        {/* Grid and list */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <div style={{ position: 'relative', width: '100%', maxWidth: '350px' }}>
-            <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input 
-              type="text" 
-              placeholder="Rechercher une classe..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ 
-                width: '100%', padding: '0.75rem 1rem 0.75rem 3rem', background: 'var(--bg-glass)', 
-                border: '1px solid var(--border)', borderRadius: '12px', color: 'var(--text-main)', outline: 'none',
-                fontSize: '0.88rem'
-              }}
-            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                {[
+                  { id: 'all', label: 'Toutes' },
+                  { id: 'fr', label: 'BIOF' },
+                  { id: 'ar', label: 'Arabe' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLangFilter(opt.id)}
+                    style={{
+                      padding: '0.35rem 0.7rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      fontSize: '0.74rem', fontWeight: 750,
+                      background: langFilter === opt.id ? 'var(--violet)' : 'transparent',
+                      color: langFilter === opt.id ? '#fff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                <ArrowUpDown size={13} style={{ position: 'absolute', left: '0.65rem', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  style={{
+                    padding: '0.42rem 0.7rem 0.42rem 1.85rem',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-glass)',
+                    color: 'var(--text-main)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="recent">Plus récentes</option>
+                  <option value="alpha">Nom A → Z</option>
+                  <option value="students">Effectif décroissant</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  title="Vue liste"
+                  style={{
+                    padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                    background: viewMode === 'list' ? 'var(--violet)' : 'transparent',
+                    color: viewMode === 'list' ? '#fff' : 'var(--text-muted)',
+                    display: 'flex', alignItems: 'center'
+                  }}
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  title="Vue cartes"
+                  style={{
+                    padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                    background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                    color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                    display: 'flex', alignItems: 'center'
+                  }}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Cycle filter pills */}
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {[
+              { id: 'all', label: 'Tous les niveaux', count: classSummary.cycleCounts.all },
+              { id: '2bac', label: '2ème Bac', count: classSummary.cycleCounts['2bac'] },
+              { id: '1bac', label: '1ère Bac', count: classSummary.cycleCounts['1bac'] },
+              { id: 'tc', label: 'Tronc Commun', count: classSummary.cycleCounts.tc },
+            ].map((cyc) => (
+              <button
+                key={cyc.id}
+                type="button"
+                onClick={() => setCycleFilter(cyc.id)}
+                style={{
+                  padding: '0.38rem 0.85rem', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 750,
+                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                  border: cycleFilter === cyc.id ? '1px solid var(--violet)' : '1px solid var(--border)',
+                  background: cycleFilter === cyc.id ? 'var(--violet-soft)' : 'var(--bg-glass)',
+                  color: cycleFilter === cyc.id ? 'var(--violet)' : 'var(--text-muted)',
+                }}
+              >
+                <span>{cyc.label}</span>
+                <span style={{ opacity: 0.72, fontSize: '0.7rem' }}>({cyc.count})</span>
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Grid of classes */}
         {loading ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1.25rem' }}>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="skeleton-card" style={{ height: '165px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <div className="ac-grid">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="skeleton-card" style={{ minHeight: '195px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                 <div>
                   <div className="skeleton-line skeleton-shimmer" style={{ width: '55%', height: '20px', marginBottom: '0.65rem' }} />
                   <div className="skeleton-line skeleton-shimmer" style={{ width: '75%', height: '13px', marginBottom: '0.45rem' }} />
@@ -619,59 +899,183 @@ export default function AdminClasses() {
         ) : filteredClasses.length === 0 ? (
           <div className="glass-panel" style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
             <Users size={44} style={{ margin: '0 auto 1rem', opacity: 0.3, display: 'block' }} />
-            <p style={{ fontWeight: 700, margin: 0 }}>Aucune classe enregistrée.</p>
-            <p style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
-              Importez un fichier Excel Massar ci-dessus pour configurer votre première classe.
+            <p style={{ fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
+              {classes.length === 0 ? 'Aucune classe enregistrée.' : 'Aucune classe ne correspond à vos filtres.'}
+            </p>
+            <p style={{ fontSize: '0.85rem', marginTop: '0.35rem' }}>
+              {classes.length === 0
+                ? 'Importez un fichier Excel Massar ci-dessus pour configurer votre première classe.'
+                : 'Essayez de réinitialiser le filtre de niveau ou de langue.'}
             </p>
           </div>
+        ) : viewMode === 'list' ? (
+          <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: 'var(--bg-glass)', borderBottom: '1px solid var(--border)' }}>
+                    <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Classe</th>
+                    <th style={{ padding: '0.9rem 1rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Niveau</th>
+                    <th style={{ padding: '0.9rem 1rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Option</th>
+                    <th style={{ padding: '0.9rem 1rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Élèves</th>
+                    <th style={{ padding: '0.9rem 1.25rem', fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-subtle)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredClasses.map((c) => {
+                    const levelName = SYSTEM_LEVELS.find(lvl => lvl.id === c.level)?.label || c.level;
+                    const cycleMeta = CYCLE_META[getLevelCycleId(c.level)] || CYCLE_META.tc;
+                    const stCount = Array.isArray(c.students) && c.students.length > 0 ? c.students.length : (Number(c.studentCount) || 0);
+                    return (
+                      <tr
+                        key={c.id}
+                        className="table-row-hover"
+                        style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }}
+                        onClick={() => navigate(`/admin/classes/${c.id}`)}
+                      >
+                        <td style={{ padding: '0.95rem 1.25rem', fontWeight: 800, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                          {c.name}
+                        </td>
+                        <td style={{ padding: '0.95rem 1rem', fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                          <span style={{ color: cycleMeta.color, fontWeight: 700 }}>{levelName}</span>
+                        </td>
+                        <td style={{ padding: '0.95rem 1rem' }}>
+                          <span style={{
+                            fontSize: '0.7rem', fontWeight: 800, padding: '0.2rem 0.55rem', borderRadius: '6px',
+                            background: c.language === 'ar' ? 'rgba(245,158,11,0.12)' : 'rgba(99,102,241,0.12)',
+                            color: c.language === 'ar' ? '#d97706' : 'var(--violet)',
+                          }}>
+                            {c.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '0.95rem 1rem', fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                          {stCount} Élèves
+                        </td>
+                        <td style={{ padding: '0.95rem 1.25rem', textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--violet)' }}>Gérer →</span>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setShowConfirmDelete(c.id); }}
+                              style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '8px', padding: '0.32rem', color: '#ef4444', cursor: 'pointer', display: 'inline-flex' }}
+                              title="Supprimer la classe"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1.5rem' }}>
+          <div className="ac-grid">
             {filteredClasses.map(c => {
               const levelName = SYSTEM_LEVELS.find(lvl => lvl.id === c.level)?.label || c.level;
+              const cycleMeta = CYCLE_META[getLevelCycleId(c.level)] || CYCLE_META.tc;
+              const stCount = Array.isArray(c.students) && c.students.length > 0 ? c.students.length : (Number(c.studentCount) || 0);
+              const controlsCount = Array.isArray(c.controls) ? c.controls.length : 0;
               return (
                 <div 
                   key={c.id} 
-                  className="glass-panel hover-card" 
+                  className="ac-card" 
                   onClick={() => navigate(`/admin/classes/${c.id}`)}
-                  style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '170px', cursor: 'pointer' }}
                 >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <h3 style={{ fontSize: '1.25rem', fontWeight: 900, margin: '0 0 0.3rem 0', color: 'var(--text-main)' }}>{c.name}</h3>
+                  <div className="ac-card__strip" style={{ background: cycleMeta.accent }} />
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                      <div>
+                        <h3 style={{ fontSize: '1.28rem', fontWeight: 900, margin: 0, color: 'var(--text-main)', letterSpacing: '-0.015em' }}>
+                          {c.name}
+                        </h3>
+                      </div>
                       <button 
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); setShowConfirmDelete(c.id); }}
-                        className="btn-outline" 
-                        style={{ border: 'none', background: 'transparent', padding: '0.4rem', color: 'var(--danger-hover)' }}
+                        style={{
+                          border: '1px solid rgba(239, 68, 68, 0.2)',
+                          background: 'rgba(239, 68, 68, 0.06)',
+                          borderRadius: '9px',
+                          padding: '0.38rem',
+                          color: '#ef4444',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          flexShrink: 0
+                        }}
+                        title="Supprimer la classe"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'flex-start' }}>
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                        <GraduationCap size={14} /> {levelName}
-                      </span>
+
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 650, lineHeight: 1.35 }}>
+                      <GraduationCap size={15} color={cycleMeta.accent} style={{ flexShrink: 0, marginTop: '2px' }} />
+                      <span>{levelName}</span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center', marginTop: '0.1rem' }}>
                       <span style={{ 
-                        fontSize: '0.7rem', 
+                        fontSize: '0.68rem', 
                         fontWeight: 800, 
-                        padding: '0.12rem 0.45rem', 
-                        borderRadius: '6px',
+                        padding: '0.2rem 0.55rem', 
+                        borderRadius: '7px',
                         background: c.language === 'ar' ? 'rgba(245,158,11,0.12)' : 'rgba(99,102,241,0.12)',
-                        color: c.language === 'ar' ? 'var(--warning)' : 'var(--violet)',
+                        color: c.language === 'ar' ? '#d97706' : 'var(--violet)',
                         border: c.language === 'ar' ? '1px solid rgba(245,158,11,0.22)' : '1px solid rgba(99,102,241,0.22)',
-                        marginTop: '0.2rem'
                       }}>
                         {c.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}
                       </span>
+                      {controlsCount > 0 && (
+                        <span style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 750,
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: '7px',
+                          background: 'rgba(16, 185, 129, 0.1)',
+                          color: 'var(--emerald)',
+                        }}>
+                          {controlsCount} contrôle{controlsCount > 1 ? 's' : ''}
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border)', paddingTop: '0.8rem', marginTop: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
-                      <Users size={15} /> {c.studentCount} Élèves
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    borderTop: '1px solid var(--border)',
+                    paddingTop: '0.78rem',
+                    marginTop: 'auto'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.8rem' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-main)', fontWeight: 750 }}>
+                        <Users size={14} color={cycleMeta.accent} /> {stCount} Élèves
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: 'var(--text-subtle)', fontSize: '0.72rem' }}>
+                        <Calendar size={12} /> {c.createdAt ? new Date(c.createdAt).toLocaleDateString('fr-FR') : '—'}
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-subtle)', fontSize: '0.72rem' }}>
-                      <Calendar size={13} /> {new Date(c.createdAt).toLocaleDateString()}
-                    </div>
+
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      color: cycleMeta.color,
+                      background: cycleMeta.bg,
+                      padding: '0.25rem 0.65rem',
+                      borderRadius: '99px',
+                    }}>
+                      Gérer <ArrowRight size={12} />
+                    </span>
                   </div>
                 </div>
               );
