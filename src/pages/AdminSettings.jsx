@@ -1302,36 +1302,68 @@ export default function AdminSettings() {
          }
 
          /* Scoped layout & utility classes (replaces uncompiled Tailwind classes across all 7 tabs) */
+         .settings-root .block { display: block; }
          .settings-root .flex { display: flex; }
          .settings-root .inline-flex { display: inline-flex; }
          .settings-root .flex-col { flex-direction: column; }
          .settings-root .flex-wrap { flex-wrap: wrap; }
          .settings-root .flex-1 { flex: 1 1 0%; min-width: 0; }
+         .settings-root .flex-shrink-0 { flex-shrink: 0; }
          .settings-root .justify-between { justify-content: space-between; }
          .settings-root .justify-center { justify-content: center; }
+         .settings-root .justify-end { justify-content: flex-end; }
          .settings-root .items-center { align-items: center; }
          .settings-root .items-start { align-items: flex-start; }
          .settings-root .items-end { align-items: flex-end; }
+         .settings-root .relative { position: relative; }
+         .settings-root .absolute { position: absolute; }
+         .settings-root .right-3 { right: 0.75rem; }
+         .settings-root .top-1\\/2 { top: 50%; }
+         .settings-root .-translate-y-1\\/2 { transform: translateY(-50%); }
+         .settings-root .whitespace-nowrap { white-space: nowrap; }
+         .settings-root .cursor-pointer { cursor: pointer; }
+         .settings-root .bg-none { background: none; }
+         .settings-root .border-none { border: none; }
          .settings-root .grid { display: grid; }
          .settings-root .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+         .settings-root .gap-1 { gap: 0.25rem; }
          .settings-root .gap-1\\.5 { gap: 0.375rem; }
          .settings-root .gap-2 { gap: 0.5rem; }
          .settings-root .gap-2\\.5 { gap: 0.625rem; }
          .settings-root .gap-3 { gap: 0.75rem; }
          .settings-root .gap-4 { gap: 1rem; }
+         .settings-root .gap-5 { gap: 1.25rem; }
          .settings-root .gap-6 { gap: 1.5rem; }
+         .settings-root .gap-8 { gap: 2rem; }
+         .settings-root .m-0 { margin: 0; }
+         .settings-root .mt-1 { margin-top: 0.25rem; }
+         .settings-root .mt-2 { margin-top: 0.5rem; }
          .settings-root .mt-3 { margin-top: 0.75rem; }
          .settings-root .mt-4 { margin-top: 1rem; }
+         .settings-root .mt-5 { margin-top: 1.25rem; }
          .settings-root .mt-6 { margin-top: 1.5rem; }
          .settings-root .mt-8 { margin-top: 2rem; }
+         .settings-root .mb-1 { margin-bottom: 0.25rem; }
+         .settings-root .mb-1\\.5 { margin-bottom: 0.375rem; }
+         .settings-root .mb-2 { margin-bottom: 0.5rem; }
+         .settings-root .mb-2\\.5 { margin-bottom: 0.625rem; }
          .settings-root .mb-3 { margin-bottom: 0.75rem; }
          .settings-root .mb-5 { margin-bottom: 1.25rem; }
+         .settings-root .mb-6 { margin-bottom: 1.5rem; }
          .settings-root .p-3 { padding: 0.75rem; }
          .settings-root .p-4 { padding: 1rem; }
+         .settings-root .px-3 { padding-left: 0.75rem; padding-right: 0.75rem; }
+         .settings-root .px-4 { padding-left: 1rem; padding-right: 1rem; }
+         .settings-root .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+         .settings-root .py-1\\.5 { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+         .settings-root .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
          .settings-root .pt-4 { padding-top: 1rem; }
+         .settings-root .pt-5 { padding-top: 1.25rem; }
          .settings-root .pt-6 { padding-top: 1.5rem; }
+         .settings-root .pb-3 { padding-bottom: 0.75rem; }
          .settings-root .pb-4 { padding-bottom: 1rem; }
          .settings-root .pb-6 { padding-bottom: 1.5rem; }
+         .settings-root .rounded-lg { border-radius: 8px; }
          .settings-root .rounded-xl { border-radius: 12px; }
          .settings-root .border { border: 1px solid var(--border); }
          .settings-root .border-t { border-top: 1px solid var(--border); }
@@ -1339,11 +1371,26 @@ export default function AdminSettings() {
          .settings-root .text-xs { font-size: 0.78rem; line-height: 1.35; }
          .settings-root .text-sm { font-size: 0.88rem; line-height: 1.45; }
          .settings-root .font-bold { font-weight: 700; }
+         .settings-root .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+         .settings-root .bg-\\[var\\(--bg-glass\\)\\] { background: var(--bg-glass); }
+         .settings-root .bg-\\[var\\(--bg-card\\)\\] { background: var(--bg-card); }
+         .settings-root .bg-\\[var\\(--violet-soft\\)\\] { background: var(--violet-soft); }
+         .settings-root .border-\\[var\\(--border\\)\\] { border-color: var(--border); }
+         .settings-root .border-\\[var\\(--violet\\)\\] { border-color: var(--violet); }
+         .settings-root .border-\\[var\\(--emerald\\)\\] { border-color: var(--emerald); }
+         .settings-root .text-\\[var\\(--text-main\\)\\] { color: var(--text-main); }
+         .settings-root .text-\\[var\\(--text-subtle\\)\\] { color: var(--text-subtle); }
+         .settings-root .text-\\[var\\(--violet\\)\\] { color: var(--violet); }
+         .settings-root .text-\\[var\\(--emerald\\)\\], .settings-root .text-emerald-500 { color: var(--emerald); }
          @media (min-width: 640px) {
+           .settings-root .sm\\:flex-row { flex-direction: row; }
+           .settings-root .sm\\:items-center { align-items: center; }
            .settings-root .sm\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
            .settings-root .sm\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
          }
          @media (min-width: 768px) {
+           .settings-root .md\\:flex-row { flex-direction: row; }
+           .settings-root .md\\:items-center { align-items: center; }
            .settings-root .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
            .settings-root .md\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
            .settings-root .md\\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -2775,20 +2822,33 @@ export default function AdminSettings() {
                 }} />
                 
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <Sparkles size={20} className="text-[var(--violet)] animate-pulse" />
-                      <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                        Gestionnaire des Clés API & Modèles IA
-                      </h3>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.85rem', flex: 1 }}>
+                    <div style={{
+                      width: '40px', height: '40px', borderRadius: '12px',
+                      background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(168, 85, 247, 0.22))',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      color: 'var(--violet)', border: '1px solid rgba(139, 92, 246, 0.28)',
+                      flexShrink: 0, marginTop: '2px'
+                    }}>
+                      <Sparkles size={19} />
                     </div>
-                    <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.6, maxWidth: '750px' }}>
-                      Connectez vos moteurs d&apos;intelligence artificielle favoris (Google Gemini, DeepSeek, Anthropic Claude, Groq et OpenAI). Toutes vos clés sont enregistrées <strong style={{ color: 'var(--emerald)' }}>localement dans votre navigateur (localStorage)</strong> avec confidentialité maximale.
-                    </p>
+                    <div>
+                      <h3 style={{ fontSize: '1.12rem', fontWeight: 850, color: 'var(--text-main)', margin: '0 0 0.25rem 0' }}>
+                        Gestionnaire des Clés API &amp; Modèles IA
+                      </h3>
+                      <p style={{ fontSize: '0.81rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.55, maxWidth: '680px' }}>
+                        Connectez vos moteurs d&apos;intelligence artificielle favoris (Google Gemini, DeepSeek, Anthropic Claude, Groq et OpenAI). Toutes vos clés sont enregistrées <strong style={{ color: 'var(--emerald)' }}>localement dans votre navigateur (localStorage)</strong> avec confidentialité maximale.
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap" style={{ background: 'var(--bg-glass)', padding: '0.65rem 1rem', borderRadius: '1rem', border: '1px solid var(--border)' }}>
-                    <ShieldCheck size={18} style={{ color: 'var(--emerald)' }} />
+                  <div style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+                    background: 'var(--bg-card)', padding: '0.5rem 0.9rem', borderRadius: '99px',
+                    border: '1px solid var(--border)', flexShrink: 0, whiteSpace: 'nowrap',
+                    boxShadow: 'var(--shadow-sm)'
+                  }}>
+                    <ShieldCheck size={16} style={{ color: 'var(--emerald)' }} />
                     <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-main)' }}>Stockage Sécurisé 100% Local</span>
                   </div>
                 </div>
@@ -3772,7 +3832,7 @@ export default function AdminSettings() {
                       fontWeight: 700,
                       padding: '0.45rem 0.9rem',
                       borderRadius: '8px',
-                      background: activePromptSubTab === 'directives' ? 'rgba(16, 185, 129, 0.2)' : 'var(--emerald)',
+                      background: activePromptSubTab === 'directives' ? 'rgba(16, 185, 129, 0.2)' : 'var(--bg-glass)',
                       color: activePromptSubTab === 'directives' ? 'var(--emerald)' : 'var(--text-muted)',
                       border: activePromptSubTab === 'directives' ? '1px solid var(--emerald)' : '1px solid var(--border)',
                       cursor: 'pointer',
@@ -3833,7 +3893,7 @@ export default function AdminSettings() {
                         lineHeight: 1.6,
                         padding: '1rem',
                         borderRadius: '12px',
-                        background: 'rgba(0, 0, 0, 0.25)',
+                        background: 'var(--bg-glass)',
                         border: '1px solid var(--border)',
                         color: 'var(--text-main)',
                         resize: 'vertical',
@@ -3893,7 +3953,7 @@ export default function AdminSettings() {
                         lineHeight: 1.6,
                         padding: '1rem',
                         borderRadius: '12px',
-                        background: 'rgba(0, 0, 0, 0.25)',
+                        background: 'var(--bg-glass)',
                         border: '1px solid var(--border)',
                         color: 'var(--text-main)',
                         resize: 'vertical',
@@ -3966,7 +4026,7 @@ export default function AdminSettings() {
                         lineHeight: 1.6,
                         padding: '1rem',
                         borderRadius: '12px',
-                        background: 'rgba(0, 0, 0, 0.25)',
+                        background: 'var(--bg-glass)',
                         border: '1px solid var(--border)',
                         color: 'var(--text-main)',
                         resize: 'vertical',
