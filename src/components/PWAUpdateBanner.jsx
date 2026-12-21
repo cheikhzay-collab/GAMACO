@@ -44,21 +44,20 @@ export default function PWAUpdateBanner() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleUpdate = useCallback(() => {
-    if (registration && registration.waiting) {
-      // Tell the waiting SW to take control
-      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-    }
-    // Clear all caches then hard reload
-    if ('caches' in window) {
-      caches.keys().then((keys) => {
-        return Promise.all(keys.map((key) => caches.delete(key)));
-      }).finally(() => {
-        window.location.reload(true);
-      });
-    } else {
-      window.location.reload(true);
-    }
+  const handleUpdate = useCallback(async () => {
+    try {
+      if (registration?.waiting) {
+        registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      } else if (registration) {
+        await registration.update().catch(() => {});
+      }
+      // Clear only SW CacheStorage (preserving login session in localStorage/cookies)
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key).catch(() => {})));
+      }
+    } catch (_) {}
+    window.location.reload();
   }, [registration]);
 
   if (!updateReady || dismissed) return null;

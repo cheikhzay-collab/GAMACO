@@ -28,8 +28,12 @@ function apiServerPlugin() {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   Object.assign(process.env, env);
+  const buildId = process.env.SOURCE_COMMIT?.slice(0, 12) || Date.now().toString(36);
 
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       apiServerPlugin(),
@@ -41,8 +45,10 @@ export default defineConfig(({ mode }) => {
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        navigateFallbackDenylist: [/^\/api\//, /^\/ping$/],
+        // Never serve stale cached index.html cache-first on navigation after a deploy
+        navigateFallback: null,
         globIgnores: [
+          '**/index.html',
           '**/pdf.worker*',
           '**/vendor-pdfjs*',
           '**/vendor-pdf-*',
@@ -55,15 +61,34 @@ export default defineConfig(({ mode }) => {
         ],
         runtimeCaching: [
           {
-            urlPattern: /^\/api\/.*$/,
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin &&
+              (url.pathname.startsWith('/api/') || url.pathname === '/ping'),
             handler: 'NetworkOnly',
           },
           {
-            urlPattern: /^\/assets\/.*\.(?:js|mjs|css|woff2?|ttf|svg|png)$/i,
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' &&
+              url.origin === self.location.origin &&
+              !url.pathname.startsWith('/api/') &&
+              url.pathname !== '/ping',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'gamaco-html-shell',
+              networkTimeoutSeconds: 4,
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 5, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+          {
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin &&
+              /^\/assets\/.*\.(?:js|mjs|css|woff2?|ttf|svg|png)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'gamaco-hashed-assets',
-              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
           {
@@ -71,6 +96,7 @@ export default defineConfig(({ mode }) => {
             handler: 'CacheFirst',
             options: {
               cacheName: 'gamaco-google-fonts',
+              cacheableResponse: { statuses: [0, 200] },
               expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
             },
           },

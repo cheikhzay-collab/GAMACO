@@ -300,9 +300,9 @@ export const getAllLessons = async (options = {}) => {
       }
     }
 
-    // 2. Try Local Companion DB API (port 5002)
+    // 2. Try Local Companion DB API
     try {
-      const data = await localDb.get('/lessons');
+      const data = await localDb.get('/lessons', { fresh: forceRefresh });
       if (Array.isArray(data) && data.length > 0) {
         const mapped = data.map(mapDBToLesson);
         saveLocalStorageLessons(mapped);
@@ -389,21 +389,21 @@ export const getLessonById = async (lessonId, options = {}) => {
       }
     }
 
-    // 2. Try single lesson from local storage
-    const singleLocal = getSingleLessonFromLocalStorage(lessonId);
-    if (singleLocal && singleLocal.content && Object.keys(singleLocal.content).length > 0) {
-      return singleLocal;
-    }
-
-    // 3. Try Companion API
+    // 2. Try live Companion API first so server updates are always fetched
     try {
-      const data = await localDb.get(`/lessons/${lessonId}`);
+      const data = await localDb.get(`/lessons/${encodeURIComponent(lessonId)}`, { fresh: forceRefresh });
       if (data) {
         const mapped = mapDBToLesson(data);
         saveSingleLessonToLocalStorage(mapped);
         return mapped;
       }
     } catch {}
+
+    // 3. Offline fallback: single lesson from local storage
+    const singleLocal = getSingleLessonFromLocalStorage(lessonId);
+    if (singleLocal && singleLocal.content && Object.keys(singleLocal.content).length > 0) {
+      return singleLocal;
+    }
 
     // 4. Fallback to cached list
     const allLessons = await getAllLessons();
@@ -598,9 +598,9 @@ export const updateLesson = async (lessonId, updates) => {
   // 2. Cache updates — Keep updatedRecord in cache (do not invalidate immediately!)
   queryCache.set(`lesson_detail_${lessonId}`, updatedRecord);
   
-  // Safely update 'lessons_all' and 'lessons_active' in cache so components don't see empty list
+  // Safely update 'lessons_all' and 'lessons_active' in cache so components don't see stale list
   try {
-    const cachedAll = queryCache.get('lessons_all');
+    const cachedAll = queryCache.getSync('lessons_all')?.data;
     if (Array.isArray(cachedAll) && cachedAll.length > 0) {
       const allIdx = cachedAll.findIndex(l => l.id === lessonId);
       const nextAll = [...cachedAll];
@@ -618,7 +618,7 @@ export const updateLesson = async (lessonId, updates) => {
   }
 
   try {
-    const cachedActive = queryCache.get('lessons_active');
+    const cachedActive = queryCache.getSync('lessons_active')?.data;
     if (Array.isArray(cachedActive) && cachedActive.length > 0) {
       let nextActive;
       if (updatedRecord.isActive && !updatedRecord.isArchived) {
@@ -792,13 +792,13 @@ export const deleteLesson = async (lessonId) => {
   const rawLessons = readRawLessons();
   saveLocalStorageLessons(rawLessons.filter(l => l.id !== lessonId));
   try {
-    localStorage.removeItem(`lconq_lesson_single_${lessonId}`);
+    localStorage.removeItem(`lconq_lesson_${lessonId}`);
   } catch (_) {}
 
   // 3. Clean up in-memory caches cleanly
   queryCache.invalidate(`lesson_detail_${lessonId}`);
   try {
-    const cachedAll = queryCache.get('lessons_all');
+    const cachedAll = queryCache.getSync('lessons_all')?.data;
     if (Array.isArray(cachedAll)) {
       queryCache.set('lessons_all', cachedAll.filter(l => l.id !== lessonId));
     } else {
@@ -808,7 +808,7 @@ export const deleteLesson = async (lessonId) => {
     queryCache.invalidate('lessons_all');
   }
   try {
-    const cachedActive = queryCache.get('lessons_active');
+    const cachedActive = queryCache.getSync('lessons_active')?.data;
     if (Array.isArray(cachedActive)) {
       queryCache.set('lessons_active', cachedActive.filter(l => l.id !== lessonId));
     } else {

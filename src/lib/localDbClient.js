@@ -16,22 +16,42 @@ let companionProbe = null;
 const inFlightGets = new Map();
 const getCache = new Map();
 
+// Immediately clear offline cooldown when mobile app wakes up or regains connectivity
+if (typeof window !== 'undefined') {
+  const resetTransportState = () => {
+    companionAvailable = null;
+    companionUnavailableUntil = 0;
+    getCache.clear();
+  };
+  window.addEventListener('online', resetTransportState);
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) resetTransportState();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') resetTransportState();
+  });
+}
+
 const unavailableError = () => {
   const error = new Error('Database API server unavailable');
   error.code = 'API_UNAVAILABLE';
   return error;
 };
 
-const probeCompanion = async () => {
-  if (companionAvailable === true) return true;
-  if (companionAvailable === false && Date.now() < companionUnavailableUntil) return false;
+const probeCompanion = async (force = false) => {
+  if (!force && companionAvailable === true) return true;
+  if (!force && companionAvailable === false && Date.now() < companionUnavailableUntil) return false;
   if (companionProbe) return companionProbe;
 
   companionProbe = (async () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
     try {
-      const response = await fetch(getPingUrl(), { method: 'GET', signal: controller.signal });
+      const response = await fetch(getPingUrl(), {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       companionAvailable = response.ok;
       if (!companionAvailable) companionUnavailableUntil = Date.now() + OFFLINE_COOLDOWN_MS;
       return companionAvailable;
@@ -48,11 +68,11 @@ const probeCompanion = async () => {
   return companionProbe;
 };
 
-const request = async (endpoint, options = {}) => {
+const request = async (endpoint, options = {}, retried = false) => {
   // Fast-path: only block on /ping recovery probe when we recently detected offline state.
   if (companionAvailable === false) {
     if (Date.now() < companionUnavailableUntil) throw unavailableError();
-    if (!(await probeCompanion())) throw unavailableError();
+    if (!(await probeCompanion(true))) throw unavailableError();
   }
 
   const url = `${getBaseUrl()}${endpoint}`;
@@ -69,6 +89,7 @@ const request = async (endpoint, options = {}) => {
 
   const { timeoutMs: customTimeoutMs, ...fetchOptions } = options;
   const isAiEndpoint = endpoint.startsWith('/gemini/') || endpoint.startsWith('/openai/');
+  const isGetMethod = !fetchOptions.method || fetchOptions.method.toUpperCase() === 'GET';
   const effectiveTimeoutMs = Number(customTimeoutMs) > 0
     ? Number(customTimeoutMs)
     : (isAiEndpoint ? AI_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
@@ -84,6 +105,7 @@ const request = async (endpoint, options = {}) => {
 
   const config = {
     credentials: 'same-origin',
+    cache: 'no-store',
     ...fetchOptions,
     headers,
     signal: controller.signal
@@ -94,7 +116,13 @@ const request = async (endpoint, options = {}) => {
     clearTimeout(timeoutId);
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json') && response.status === 200) {
-      // Static-only host returned SPA HTML instead of API JSON
+      // Static-only host or deploy-restart window returned HTML instead of API JSON
+      if (isGetMethod && !retried) {
+        await new Promise((r) => setTimeout(r, 400));
+        if (await probeCompanion(true)) {
+          return request(endpoint, options, true);
+        }
+      }
       companionAvailable = false;
       companionUnavailableUntil = Date.now() + OFFLINE_COOLDOWN_MS;
       throw unavailableError();
@@ -110,7 +138,14 @@ const request = async (endpoint, options = {}) => {
   } catch (error) {
     clearTimeout(timeoutId);
     if (error.code === 'API_UNAVAILABLE') throw error;
-    if (!isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError')) {
+    const isTransientNetErr = !isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError' || error.name === 'TimeoutError');
+    if (isTransientNetErr && isGetMethod && !retried) {
+      await new Promise((r) => setTimeout(r, 350));
+      if (await probeCompanion(true)) {
+        return request(endpoint, options, true);
+      }
+    }
+    if (!isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError' || error.name === 'TimeoutError')) {
       companionAvailable = false;
       companionUnavailableUntil = Date.now() + OFFLINE_COOLDOWN_MS;
     } else if (error.code !== 'COMPANION_UNAVAILABLE') {

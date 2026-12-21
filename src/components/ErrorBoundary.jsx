@@ -24,14 +24,23 @@ export default class ErrorBoundary extends React.Component {
     const isChunkError = 
       errorStr.includes('ChunkLoadError') || 
       errorStr.includes('Failed to fetch dynamically imported module') ||
-      errorStr.includes('TypeError: Failed to fetch');
+      errorStr.includes('Importing a module script failed') ||
+      errorStr.includes('error loading dynamically imported module') ||
+      errorStr.includes('Unable to preload CSS') ||
+      (errorStr.includes('MIME type') && errorStr.includes('text/html'));
       
     if (isChunkError) {
       const hasReloaded = sessionStorage.getItem('chunk_load_retry_failed') === '1';
       if (!hasReloaded) {
         sessionStorage.setItem('chunk_load_retry_failed', '1');
-        console.warn('[ErrorBoundary] Chunk loading error detected. Auto-reloading page...');
-        window.location.reload();
+        console.warn('[ErrorBoundary] Chunk loading error detected. Clearing stale SW caches & reloading...');
+        if ('caches' in window) {
+          caches.keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k).catch(() => {}))))
+            .finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
         return;
       } else {
         // En cas d'échec persistant, on nettoie le drapeau et on affiche l'écran d'erreur standard
@@ -42,8 +51,15 @@ export default class ErrorBoundary extends React.Component {
     this.setState({ errorInfo });
   }
 
-  handleReset = () => {
+  handleReset = async () => {
     this.setState({ hasError: false, error: null, errorInfo: null });
+    try {
+      sessionStorage.removeItem('chunk_load_retry_failed');
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+      }
+    } catch (_) {}
     window.location.reload();
   };
 

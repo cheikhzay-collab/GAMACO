@@ -923,6 +923,8 @@ const sendJSON = (res, statusCode, data) => {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': body.length,
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    'Pragma': 'no-cache',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': '*',
@@ -1082,6 +1084,8 @@ const serveStaticFile = (req, res, filePath, stats) => {
   stream.pipe(res);
 };
 
+const STATIC_ASSET_EXT_RE = /\.(?:js|mjs|css|map|json|webmanifest|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|pdf|wasm)$/i;
+
 const serveStatic = (req, res, filePath) => {
   const distRoot = path.resolve(DIST_DIR);
   const resolved = path.resolve(filePath);
@@ -1092,6 +1096,25 @@ const serveStatic = (req, res, filePath) => {
       serveStaticFile(req, res, safeTarget, stats);
       return;
     }
+
+    // Never serve index.html (text/html) for missing static assets or old hashed JS/CSS chunks
+    const reqPath = (req?.url || '').split('?')[0];
+    const relPath = path.relative(distRoot, resolved).replace(/\\/g, '/');
+    if (
+      relPath.startsWith('assets/') ||
+      reqPath.startsWith('/assets/') ||
+      STATIC_ASSET_EXT_RE.test(reqPath)
+    ) {
+      if (!res.headersSent && !res.writableEnded) {
+        res.writeHead(404, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        });
+        res.end('Asset not found');
+      }
+      return;
+    }
+
     const indexPath = path.join(distRoot, 'index.html');
     fs.stat(indexPath, (idxErr, idxStats) => {
       if (res.headersSent || res.writableEnded) return;
@@ -2299,6 +2322,7 @@ export const handleApiRequest = async (req, res, next) => {
         if (idx > -1) lessons[idx] = { ...lessons[idx], ...lesson };
         else lessons.unshift(lesson);
         writeDataFile('lessons.json', lessons);
+        invalidateApiCache('lessons');
         return sendJSON(res, 200, { success: true, lesson });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });

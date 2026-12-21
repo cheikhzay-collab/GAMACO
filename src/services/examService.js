@@ -133,7 +133,7 @@ export const getAllExams = async (options = {}) => {
 
     // 2. Local Companion DB API fallback
     try {
-      const data = await localDb.get('/exams');
+      const data = await localDb.get('/exams', { fresh: forceRefresh });
       if (Array.isArray(data) && data.length > 0) {
         const mapped = data.map(mapDBToExam);
         saveLocalStorageExams(mapped);
@@ -192,7 +192,7 @@ export const getExamById = async (examId, options = {}) => {
 
     // 2. Try Local Companion API
     try {
-      const data = await localDb.get(`/exams/${examId}`);
+      const data = await localDb.get(`/exams/${encodeURIComponent(examId)}`, { fresh: forceRefresh });
       if (data) return mapDBToExam(data);
     } catch {}
 
