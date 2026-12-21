@@ -30,46 +30,32 @@ html {
   }
 }
 
-/* ── EYE COMFORT READING MODE (Low Blue Light / Soft Contrast) ─────────── */
+/* ── EYE COMFORT READING MODE (Synced Tokens & Mobile Bars) ─────────── */
 body.light-theme.eye-comfort {
-  --bg-base: #F5F0E4;
-  --bg-card: rgba(252, 249, 240, 0.94);
-  --bg-glass: rgba(248, 242, 228, 0.82);
-  --surface-1: #FCF9F0;
-  --surface-2: #F2ECDC;
-  --surface-3: #E6DEC8;
-  --border: rgba(120, 102, 74, 0.18);
-  --border-hover: rgba(120, 102, 74, 0.3);
-  --text-main: #2A241B;
+  --bg-base: #EDE6D6;
+  --bg-card: rgba(250, 246, 236, 0.94);
+  --bg-glass: rgba(242, 236, 221, 0.82);
+  --surface-1: #FAF6EC;
+  --surface-2: #F2ECDD;
+  --surface-3: #E5DEC9;
+  --border: rgba(120, 100, 72, 0.19);
+  --border-hover: rgba(88, 84, 184, 0.34);
+  --text-main: #2A231B;
   --text-muted: #5A5041;
   --text-subtle: #7B705E;
-  background-color: #F5F0E4 !important;
-  background-image: linear-gradient(180deg, #FBF7EC 0%, #F4EFE1 100%) !important;
-}
-
-@media screen {
-  body.light-theme.eye-comfort :is(.sheet-body, .cm-sheet, .dp-sheet, .notebook-table) {
-    background-color: #FAF5E8 !important;
-    color: #2A241B !important;
-  }
-  body.light-theme.eye-comfort .subsection-card {
-    background-color: #FCF9F0 !important;
-    border-color: rgba(120, 102, 74, 0.2) !important;
-  }
 }
 
 body:not(.light-theme).eye-comfort {
-  --bg-base: #111318;
-  --bg-card: rgba(26, 29, 36, 0.88);
-  --bg-glass: rgba(255, 248, 232, 0.03);
-  --surface-1: #1A1D24;
-  --surface-2: #242832;
-  --surface-3: #323846;
-  --border: rgba(255, 244, 220, 0.08);
-  --text-main: #E8E2D5;
-  --text-muted: #BDB4A3;
-  --text-subtle: #8F8777;
-  background-color: #111318 !important;
+  --bg-base: #131210;
+  --bg-card: rgba(28, 26, 23, 0.92);
+  --bg-glass: rgba(255, 245, 224, 0.035);
+  --surface-1: #1C1A17;
+  --surface-2: #25221E;
+  --surface-3: #302C27;
+  --border: rgba(245, 230, 200, 0.09);
+  --text-main: #E7E0D3;
+  --text-muted: #B6AC9B;
+  --text-subtle: #8C8272;
 }
 
 @keyframes mobilePageEnter {
@@ -173,8 +159,13 @@ body:not(.light-theme).eye-comfort {
   }
 
   body.light-theme.eye-comfort .mobile-header {
-    background: rgba(245, 240, 228, 0.92) !important;
-    border-bottom-color: rgba(120, 102, 74, 0.16) !important;
+    background: rgba(244, 238, 224, 0.94) !important;
+    border-bottom-color: rgba(120, 100, 72, 0.18) !important;
+  }
+
+  body:not(.light-theme).eye-comfort .mobile-header {
+    background: rgba(22, 20, 18, 0.92) !important;
+    border-bottom-color: rgba(245, 230, 200, 0.09) !important;
   }
 
   .mobile-header__actions {
@@ -284,8 +275,13 @@ body:not(.light-theme).eye-comfort {
   }
 
   body.light-theme.eye-comfort .mobile-bottom-nav {
-    background: rgba(252, 249, 240, 0.95) !important;
-    border-top-color: rgba(120, 102, 74, 0.16) !important;
+    background: rgba(246, 240, 226, 0.95) !important;
+    border-top-color: rgba(120, 100, 72, 0.18) !important;
+  }
+
+  body:not(.light-theme).eye-comfort .mobile-bottom-nav {
+    background: rgba(22, 20, 18, 0.94) !important;
+    border-top-color: rgba(245, 230, 200, 0.09) !important;
   }
 
   .mob-nav-items {
@@ -340,6 +336,14 @@ body:not(.light-theme).eye-comfort {
 
   body.light-theme .mob-nav-item.active .mob-nav-icon-wrap {
     background: rgba(84, 81, 214, 0.12) !important;
+  }
+
+  body.light-theme.eye-comfort .mob-nav-item.active {
+    color: #46429E !important;
+  }
+
+  body.light-theme.eye-comfort .mob-nav-item.active .mob-nav-icon-wrap {
+    background: rgba(88, 84, 184, 0.13) !important;
   }
 
   .mob-nav-label {
@@ -627,8 +631,9 @@ body:not(.light-theme).eye-comfort {
   }
 
   body.light-theme.eye-comfort .mobile-reader-dock {
-    background: rgba(252, 249, 240, 0.95);
-    border-color: rgba(120, 102, 74, 0.22);
+    background: rgba(250, 246, 236, 0.96);
+    border-color: rgba(120, 100, 72, 0.22);
+    color: #2A231B;
   }
 }
 

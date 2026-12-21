@@ -3597,7 +3597,7 @@ export default function AdminLogbook() {
                     display: 'flex', alignItems: 'center', gap: '0.4rem',
                     fontSize: '0.8rem', padding: '0.48rem 0.95rem', borderRadius: '9px',
                     color: 'var(--text-main)', borderColor: 'var(--border)',
-                    background: 'rgba(255,255,255,0.55)'
+                    background: 'var(--bg-glass)'
                   }}
                 >
                   <Settings size={14} />

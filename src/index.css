@@ -7815,3 +7815,314 @@ table.sl-md-table tbody td {
 table.sl-md-table tbody tr:nth-child(even) {
   background: rgba(148, 163, 184, 0.06);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EYE COMFORT MODE ("CONFORT") — HARMONIZED WARM PAPER & CHARCOAL SYSTEM
+   Eliminates harsh stark-white vs warm-canvas contrast across sidebar,
+   cards, inputs, dashboards, modals, and mobile bars while keeping print white.
+   ══════════════════════════════════════════════════════════════════════════ */
+body.eye-comfort,
+body.eye-comfort .sidebar,
+body.eye-comfort .glass-card,
+body.eye-comfort .glass-panel,
+body.eye-comfort .input-control {
+  transition: background-color 0.25s ease, border-color 0.22s ease, color 0.2s ease, box-shadow 0.22s ease;
+}
+
+/* ── 1. LIGHT CONFORT (Warm Editorial Linen / Soft Mineral Ivory) ── */
+body.light-theme.eye-comfort {
+  --bg-base: #EDE6D6;
+  --bg-dark: #EDE6D6;
+  --surface-1: #FAF6EC;
+  --surface-2: #F2ECDD;
+  --surface-3: #E5DEC9;
+  --bg-card: rgba(250, 246, 236, 0.94);
+  --bg-glass: rgba(242, 236, 221, 0.82);
+  --bg-hover: rgba(126, 102, 68, 0.085);
+
+  --border: rgba(120, 100, 72, 0.19);
+  --border-hover: rgba(88, 84, 184, 0.34);
+
+  --text-main: #2A231B;
+  --text-muted: #5A5041;
+  --text-subtle: #7B705E;
+
+  --violet: #5854B8;
+  --primary: #5854B8;
+  --primary-hover: #4945A6;
+  --primary-glow: rgba(88, 84, 184, 0.16);
+  --violet-glow: rgba(88, 84, 184, 0.16);
+  --violet-soft: rgba(88, 84, 184, 0.10);
+
+  --emerald: #1E7B5C;
+  --accent: #1E7B5C;
+  --emerald-glow: rgba(30, 123, 92, 0.16);
+  --emerald-soft: rgba(30, 123, 92, 0.10);
+
+  --warning: #B76E16;
+  --warning-soft: rgba(183, 110, 22, 0.10);
+  --danger: #C23B34;
+  --danger-soft: rgba(194, 59, 52, 0.10);
+
+  --btn-primary-bg: linear-gradient(135deg, #5F5BBF 0%, #4E6CC9 100%);
+  --btn-primary-hover: linear-gradient(135deg, #514DAF 0%, #3F5DBB 100%);
+  --btn-primary-shadow: 0 8px 20px -10px rgba(79, 75, 168, 0.45);
+  --shadow-card: 0 1px 2px rgba(68, 52, 28, 0.045),
+                 0 12px 28px -18px rgba(68, 52, 28, 0.18);
+
+  background-color: #EDE6D6 !important;
+  background-image:
+    radial-gradient(circle at 10% -6%, rgba(183, 110, 22, 0.055), transparent 34rem),
+    radial-gradient(circle at 96% 10%, rgba(30, 123, 92, 0.045), transparent 30rem),
+    linear-gradient(180deg, #F3EDE0 0%, #EDE6D5 55%, #F1EBDD 100%) !important;
+}
+
+body.light-theme.eye-comfort :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid rgba(88, 84, 184, 0.24);
+  outline-offset: 2px;
+}
+
+/* Unified Warm Parchment Sidebar */
+body.light-theme.eye-comfort .sidebar {
+  background: linear-gradient(180deg, rgba(246, 240, 226, 0.96), rgba(238, 231, 214, 0.94)) !important;
+  border-right-color: rgba(120, 100, 72, 0.18) !important;
+  box-shadow: 8px 0 28px -22px rgba(68, 52, 28, 0.24) !important;
+}
+
+body.light-theme.eye-comfort :is(.sidebar__header, .sidebar__footer, .sidebar__divider) {
+  border-color: rgba(120, 100, 72, 0.16) !important;
+}
+
+body.light-theme.eye-comfort :is(.sidebar__search-btn, .sidebar__user) {
+  background: rgba(250, 246, 236, 0.72) !important;
+  border-color: rgba(120, 100, 72, 0.18) !important;
+}
+
+body.light-theme.eye-comfort .sidebar__search-btn:hover {
+  background: #FAF6EC !important;
+  border-color: rgba(88, 84, 184, 0.35) !important;
+}
+
+body.light-theme.eye-comfort .sidebar__kbd {
+  background: #E8E0CC !important;
+  border-color: rgba(120, 100, 72, 0.22) !important;
+  color: #5A5041 !important;
+}
+
+body.light-theme.eye-comfort .sidebar-nav-item {
+  color: #544A3C !important;
+}
+
+body.light-theme.eye-comfort .sidebar-nav-item:hover {
+  color: #2A231B !important;
+  background: rgba(126, 102, 68, 0.085) !important;
+  border-color: rgba(120, 100, 72, 0.14) !important;
+}
+
+body.light-theme.eye-comfort .sidebar-nav-item__icon {
+  color: #6B5F4E !important;
+}
+
+body.light-theme.eye-comfort .sidebar-nav-item--active {
+  color: #46429E !important;
+  background: linear-gradient(135deg, rgba(88, 84, 184, 0.13), rgba(30, 123, 92, 0.07)) !important;
+  border-color: rgba(88, 84, 184, 0.22) !important;
+  box-shadow: inset 3px 0 0 #5854B8 !important;
+}
+
+body.light-theme.eye-comfort .sidebar-nav-item--active .sidebar-nav-item__icon {
+  color: #FAF6EC !important;
+  background: linear-gradient(135deg, #5F5BBF, #4E6CC9) !important;
+  box-shadow: 0 5px 14px -6px rgba(79, 75, 168, 0.52) !important;
+}
+
+body.light-theme.eye-comfort :is(.sidebar__collapse-btn, .sidebar__footer-btn) {
+  background: rgba(250, 246, 236, 0.68) !important;
+  border-color: rgba(120, 100, 72, 0.19) !important;
+  color: #5A5041 !important;
+}
+
+body.light-theme.eye-comfort :is(.sidebar__collapse-btn, .sidebar__footer-btn):hover {
+  background: #FAF6EC !important;
+  color: #2A231B !important;
+  border-color: rgba(88, 84, 184, 0.34) !important;
+}
+
+body.light-theme.eye-comfort .sidebar__footer-btn--active {
+  color: #166047 !important;
+  background: rgba(30, 123, 92, 0.16) !important;
+  border-color: rgba(30, 123, 92, 0.4) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 238, 0.45) !important;
+}
+
+/* Cards, Panels, Settings & Dashboard Surfaces (Warm Soft Ivory, Never Stark White) */
+body.light-theme.eye-comfort :is(.glass-card, .glass-panel, .dash-card, .dash-stat, .moroccan-card, .moroccan-stat-card, .bento-card) {
+  background: rgba(250, 246, 236, 0.94) !important;
+  border-color: rgba(120, 100, 72, 0.19) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+
+body.light-theme.eye-comfort :is(.glass-card, .glass-panel, .dash-card, .dash-stat, .moroccan-card, .moroccan-stat-card):hover {
+  border-color: rgba(88, 84, 184, 0.3) !important;
+  box-shadow: 0 14px 32px -20px rgba(68, 52, 28, 0.28) !important;
+}
+
+body.light-theme.eye-comfort :is(.dash-hero, .settings-backup-card, .moroccan-hero) {
+  background:
+    radial-gradient(circle at 0 0, rgba(88, 84, 184, 0.08), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(30, 123, 92, 0.065), transparent 45%),
+    rgba(250, 246, 236, 0.9) !important;
+  border-color: rgba(120, 100, 72, 0.2) !important;
+}
+
+body.light-theme.eye-comfort :is(.dash-class-item, .dash-feed-item, .dash-level-item, .dash-schedule-content, .dash-hero .dash-ticker, .omr-control-card, .moroccan-list-item, .mock-results-answer-user) {
+  background: rgba(242, 236, 221, 0.85) !important;
+  border-color: rgba(120, 100, 72, 0.18) !important;
+}
+
+body.light-theme.eye-comfort .settings-content .bento-card label[style*="cursor"] {
+  background: rgba(242, 236, 221, 0.85) !important;
+  border-color: rgba(120, 100, 72, 0.22) !important;
+  color: #3D3428 !important;
+}
+
+body.light-theme.eye-comfort .settings-content .bento-card label[style*="cursor"]:hover {
+  background: #FAF6EC !important;
+  border-color: rgba(88, 84, 184, 0.36) !important;
+  color: #46429E !important;
+}
+
+/* Form Controls, Selects, Buttons, Interactive Pills */
+body.light-theme.eye-comfort .input-control,
+body.light-theme.eye-comfort select.input-control,
+body.light-theme.eye-comfort textarea.input-control {
+  background: #FAF6EC !important;
+  border-color: rgba(120, 100, 72, 0.24) !important;
+  color: #2A231B !important;
+}
+
+body.light-theme.eye-comfort .input-control::placeholder {
+  color: #8A7E6B !important;
+}
+
+body.light-theme.eye-comfort .input-control:focus {
+  background: #FFFDF7 !important;
+  border-color: rgba(88, 84, 184, 0.55) !important;
+  box-shadow: 0 0 0 4px rgba(88, 84, 184, 0.11) !important;
+}
+
+body.light-theme.eye-comfort :is(.btn-outline, .btn-secondary, .dash-card__action, .dash-hero__btn-secondary) {
+  background: rgba(250, 246, 236, 0.9) !important;
+  border-color: rgba(120, 100, 72, 0.24) !important;
+  color: #3D3428 !important;
+}
+
+body.light-theme.eye-comfort :is(.btn-outline, .btn-secondary, .dash-card__action, .dash-hero__btn-secondary):hover {
+  background: #FFFDF7 !important;
+  border-color: rgba(88, 84, 184, 0.4) !important;
+  color: #46429E !important;
+}
+
+body.light-theme.eye-comfort :is(.btn-ghost, .btn.btn-ghost) {
+  background: #F2ECDD !important;
+  border-color: rgba(120, 100, 72, 0.24) !important;
+  color: #3D3428 !important;
+}
+
+body.light-theme.eye-comfort :is(.btn-ghost, .btn.btn-ghost):hover {
+  background: #FAF6EC !important;
+  border-color: rgba(88, 84, 184, 0.36) !important;
+  color: #2A231B !important;
+}
+
+body.light-theme.eye-comfort :is(.option-btn, .eval-btn, .timer-pill, .upload-zone, .topnav-user__menu, .drawer, .focus-header) {
+  background: #FAF6EC !important;
+  border-color: rgba(120, 100, 72, 0.2) !important;
+  color: #2A231B !important;
+}
+
+body.light-theme.eye-comfort :is(.option-letter, .progress-track, .xp-bar-container) {
+  background: #E8E0CC !important;
+  border-color: rgba(120, 100, 72, 0.2) !important;
+}
+
+body.light-theme.eye-comfort .guest-gate-bg {
+  background: radial-gradient(circle at center, #FAF6EC 0%, #EDE6D6 100%) !important;
+}
+
+@media screen {
+  body.light-theme.eye-comfort :is(.sheet-body, .cm-sheet, .dp-sheet, .notebook-table) {
+    background-color: #FAF5E8 !important;
+    color: #2A231B !important;
+  }
+  body.light-theme.eye-comfort .subsection-card {
+    background-color: #FAF6EC !important;
+    border-color: rgba(120, 100, 72, 0.2) !important;
+  }
+}
+
+/* ── 2. DARK CONFORT (Warm Matte Charcoal / Low Blue Halation) ── */
+body:not(.light-theme).eye-comfort {
+  --bg-base: #131210;
+  --bg-dark: #131210;
+  --surface-1: #1C1A17;
+  --surface-2: #25221E;
+  --surface-3: #302C27;
+  --bg-card: rgba(28, 26, 23, 0.92);
+  --bg-glass: rgba(255, 245, 224, 0.035);
+  --bg-hover: rgba(255, 245, 224, 0.065);
+
+  --border: rgba(245, 230, 200, 0.09);
+  --border-hover: rgba(245, 230, 200, 0.17);
+
+  --text-main: #E7E0D3;
+  --text-muted: #B6AC9B;
+  --text-subtle: #8C8272;
+
+  --violet: #908CE8;
+  --primary: #908CE8;
+  --primary-hover: #7E79DB;
+  --violet-soft: rgba(144, 140, 232, 0.11);
+  --violet-glow: rgba(144, 140, 232, 0.16);
+
+  --emerald: #36B389;
+  --accent: #36B389;
+  --emerald-soft: rgba(54, 179, 137, 0.10);
+  --emerald-glow: rgba(54, 179, 137, 0.15);
+
+  --btn-primary-bg: linear-gradient(135deg, #6E6AC9 0%, #5752B5 100%);
+  --btn-primary-hover: linear-gradient(135deg, #615DBE 0%, #4A45A6 100%);
+  --btn-primary-shadow: 0 4px 12px rgba(110, 106, 201, 0.2);
+
+  background-color: #131210 !important;
+}
+
+body:not(.light-theme).eye-comfort .sidebar {
+  background: rgba(22, 20, 18, 0.96) !important;
+  border-right-color: rgba(245, 230, 200, 0.09) !important;
+}
+
+body:not(.light-theme).eye-comfort .sidebar__footer-btn--active {
+  color: #4FD1A5 !important;
+  background: rgba(54, 179, 137, 0.16) !important;
+  border-color: rgba(54, 179, 137, 0.38) !important;
+}
+
+/* Harmonized Scrollbar in Confort Mode */
+body.light-theme.eye-comfort ::-webkit-scrollbar-thumb {
+  background: rgba(120, 100, 72, 0.26);
+}
+body.light-theme.eye-comfort ::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 100, 72, 0.42);
+}
+
+/* Print output stays clean crisp paper white regardless of Confort mode */
+@media print {
+  body.eye-comfort {
+    --bg-base: #ffffff !important;
+    --surface-1: #ffffff !important;
+    --text-main: #0f172a !important;
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+}

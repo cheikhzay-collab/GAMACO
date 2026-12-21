@@ -797,7 +797,9 @@ export function AuthProvider({ children }) {
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        theme === 'light' ? (eyeComfort ? '#F5F0E4' : '#F6F8FC') : '#0D1117'
+        theme === 'light'
+          ? (eyeComfort ? '#EDE6D6' : '#F6F8FC')
+          : (eyeComfort ? '#131210' : '#0D1117')
       );
     }
   }, [theme, eyeComfort]);

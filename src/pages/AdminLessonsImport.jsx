@@ -4138,7 +4138,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
               />
             </div>
           ) : docType === 'ebook' && viewEbookTemplate ? (
-            <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)', background: '#ffffff', overflowX: 'auto' }}>
+            <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)', background: 'var(--surface-1, #ffffff)', overflowX: 'auto' }}>
               <EbookTemplate
                 data={{
                   title: ficheTitle,
@@ -4163,7 +4163,7 @@ ${buildExtractionUserPrompt(pageCount, solveSolutions, '', false)}`;
               />
             </div>
           ) : viewSummaryTemplate ? (
-            <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)', background: '#ffffff', overflowX: 'auto' }}>
+            <div className="glass-panel" style={{ padding: '1.5rem', borderRadius: '16px', border: '1px solid var(--border)', background: 'var(--surface-1, #ffffff)', overflowX: 'auto' }}>
               <CourseSummaryTemplate
                 data={{
                   header: {
