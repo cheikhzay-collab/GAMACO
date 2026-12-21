@@ -9,7 +9,7 @@ import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllExams, getExamById, getExamQuestionsOnly } from '../services/examService';
 import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
-import { exportToMassarCSV, parseMassarRosterFile, computeMassarRosterSync, normalizeUniqueStudentNumbers } from '../utils/massarBridge';
+import { exportToMassarExcel, parseMassarRosterFile, computeMassarRosterSync, normalizeUniqueStudentNumbers } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
@@ -1445,9 +1445,15 @@ export default function AdminClassDetail() {
                 <Printer size={15} /> Imprimer la Liste
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   try {
-                    exportToMassarCSV(students, [], classObj?.name || 'Classe');
+                    await exportToMassarExcel({
+                      students: sortedStudents,
+                      classObj,
+                      controls: classObj?.controls,
+                      grades: classObj?.grades,
+                      institution: getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' }),
+                    });
                   } catch (err) {
                     alert(err.message);
                   }
@@ -1458,9 +1464,9 @@ export default function AdminClassDetail() {
                   fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
                   borderColor: 'rgba(16,185,129,0.4)', color: '#10B981', fontWeight: 700
                 }}
-                title="Exporter fichier Massar Excel/CSV"
+                title="Exporter la liste et les notes en fichier Excel (.xlsx) au format officiel Massar"
               >
-                <FileSpreadsheet size={15} /> Exporter Massar (CSV)
+                <FileSpreadsheet size={15} /> Exporter Massar (Excel)
               </button>
               <button
                 onClick={() => {

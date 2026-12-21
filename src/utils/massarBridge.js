@@ -2,6 +2,211 @@
 // وحدة تصدير واستيراد نقط وتلاميذ منظومة مسار (Massar Integration Engine)
 
 /**
+ * تصدير لائحة التلاميذ والنقط إلى ملف Excel (.xlsx) حقيقي بنفس تصميم وبنية منظومة مسار الرسمية (RTL)
+ * متوافق كلياً مع إعادة الاستيراد في المنصة ومع Excel / Google Sheets / مسار.
+ */
+export async function exportToMassarExcel({
+  students = [],
+  classObj = null,
+  controls = null,
+  grades = null,
+  institution = {},
+} = {}) {
+  if (!students || students.length === 0) {
+    throw new Error('Aucun élève à exporter vers le fichier Excel Massar');
+  }
+
+  const XLSX = await import('xlsx');
+
+  const className = classObj?.name || 'Classe';
+  const levelCode = classObj?.level || '';
+  const levelNamesAr = {
+    common_core_sci: 'الجذع المشترك العلمي',
+    common_core_arts: 'الجذع المشترك للآداب والعلوم الإنسانية',
+    '1bac_sci': 'الأولى بكالوريا علوم تجريبية',
+    '1bac_sm': 'الأولى بكالوريا علوم رياضية',
+    '1bac_arts': 'الأولى بكالوريا آداب وعلوم إنسانية',
+    '2bac_pc_svt': 'الثانية بكالوريا علوم فيزيائية / علوم الحياة والأرض',
+    '2bac_sm': 'الثانية بكالوريا علوم رياضية',
+    '2bac_arts': 'الثانية بكالوريا آداب وعلوم إنسانية',
+  };
+  const levelDisplay = levelNamesAr[levelCode] || levelCode || '—';
+
+  const safeLs = (k, def = '') => {
+    try { return localStorage.getItem(k) || def; } catch { return def; }
+  };
+
+  const academy = institution.academy || safeLs('profAcademy', 'الأكاديمية الجهوية للتربية والتكوين');
+  const direction = institution.direction || safeLs('profDirection', 'المديرية الإقليمية');
+  const school = institution.school || classObj?.school || safeLs('profSchool', 'المؤسسة التعليمية');
+  const academicYear = institution.academicYear || safeLs('profAcademicYear', '2026/2027');
+  const subject = institution.subject || safeLs('profSubject', 'الرياضيات');
+  const teacher = institution.teacher || safeLs('profName', 'الأستاذ(ة)');
+
+  const gradeSource = grades || classObj?.grades || {};
+  const resolvedControls = Array.isArray(controls) && controls.length > 0
+    ? [...controls]
+    : (Array.isArray(classObj?.controls) && classObj.controls.length > 0 ? [...classObj.controls] : []);
+
+  // Include any extra graded columns present in grades map
+  Object.values(gradeSource).forEach((entry) => {
+    if (entry && typeof entry === 'object') {
+      Object.keys(entry).forEach((col) => {
+        if (col && !resolvedControls.includes(col)) resolvedControls.push(col);
+      });
+    }
+  });
+
+  if (resolvedControls.length === 0) {
+    resolvedControls.push('الفرض 1', 'الفرض 2', 'الفرض 3', 'الأنشطة المندمجة');
+  }
+
+  const totalCols = 4 + resolvedControls.length + 2; // N°, Massar, Nom, DOB + controls + Moyenne + Appréciation
+  const lastColIdx = Math.max(5, totalCols - 1);
+
+  const sorted = [...students].sort((a, b) => {
+    const na = Number(a?.studentNumber ?? a?.numero ?? 9999);
+    const nb = Number(b?.studentNumber ?? b?.numero ?? 9999);
+    if (na !== nb) return na - nb;
+    return String(a?.name || '').localeCompare(String(b?.name || ''), 'fr');
+  });
+
+  const rows = [];
+  rows.push(['المملكة المغربية']);
+  rows.push(['وزارة التربية الوطنية والتعليم الأولي والرياضة']);
+  rows.push([`منظومة مسار — لائحة التلاميذ ونقط المراقبة المستمرة (${className})`]);
+  rows.push([]);
+  rows.push(['الأكاديمية الجهوية :', academy, '', 'المديرية الإقليمية :', direction]);
+  rows.push(['المؤسسة :', school, '', 'السنة الدراسية :', academicYear]);
+  rows.push(['المستوى :', levelDisplay, '', 'القسم :', className]);
+  rows.push(['المادة :', subject, '', 'الأستاذ(ة) :', teacher]);
+  rows.push([]);
+
+  // Table header (row index 9 -> Excel row 10)
+  rows.push([
+    'الرقم الترتيبي',
+    'رمز مسار',
+    'إسم التلميذ(ة)',
+    'تاريخ الازدياد',
+    ...resolvedControls,
+    'المعدل',
+    'الملاحظة',
+  ]);
+
+  let classAvgSum = 0;
+  let classAvgCount = 0;
+
+  sorted.forEach((st, idx) => {
+    const studentNum = Number(st?.studentNumber ?? st?.numero ?? (idx + 1));
+    const code = String(st?.massarCode || st?.codeMassar || st?.id || '').trim();
+    const name = String(st?.name || `${st?.firstName || ''} ${st?.lastName || ''}`.trim() || 'Élève').trim();
+    const dob = formatMassarDob(st?.dob || st?.crm?.notes?.[0]?.split('Naissance : ')[1]);
+
+    const stGrades =
+      gradeSource[st?.id] ||
+      gradeSource[code] ||
+      gradeSource[code.toUpperCase()] ||
+      gradeSource[code.toLowerCase()] ||
+      {};
+
+    const numericScores = [];
+    const controlCells = resolvedControls.map((col) => {
+      const raw = stGrades[col];
+      if (raw === undefined || raw === null || raw === '') return '';
+      const str = String(raw).trim().toUpperCase();
+      if (str === 'ABS' || str === 'ABSENT' || str === 'غ') return 'غ';
+      const num = parseFloat(String(raw).replace(',', '.'));
+      if (Number.isFinite(num)) {
+        numericScores.push(num);
+        return Number(num.toFixed(2));
+      }
+      return String(raw);
+    });
+
+    let avgCell = '';
+    let appreciation = '';
+    if (numericScores.length > 0) {
+      const avg = numericScores.reduce((acc, v) => acc + v, 0) / numericScores.length;
+      avgCell = Number(avg.toFixed(2));
+      classAvgSum += avg;
+      classAvgCount += 1;
+      if (avg >= 16) appreciation = 'ممتاز';
+      else if (avg >= 14) appreciation = 'حسن جداً';
+      else if (avg >= 12) appreciation = 'حسن';
+      else if (avg >= 10) appreciation = 'لا بأس به';
+      else appreciation = 'يحتاج إلى دعم';
+    }
+
+    rows.push([studentNum, code, name, dob, ...controlCells, avgCell, appreciation]);
+  });
+
+  // Footer stats row
+  rows.push([]);
+  rows.push([
+    'مجموع التلاميذ :',
+    sorted.length,
+    'معدل القسم العام :',
+    classAvgCount > 0 ? Number((classAvgSum / classAvgCount).toFixed(2)) : '—',
+  ]);
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+
+  // Merge banner rows & metadata value cells for clean Massar layout
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: lastColIdx } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: lastColIdx } },
+    { s: { r: 2, c: 0 }, e: { r: 2, c: lastColIdx } },
+    { s: { r: 4, c: 1 }, e: { r: 4, c: 2 } },
+    { s: { r: 5, c: 1 }, e: { r: 5, c: 2 } },
+    { s: { r: 6, c: 1 }, e: { r: 6, c: 2 } },
+    { s: { r: 7, c: 1 }, e: { r: 7, c: 2 } },
+    ...(lastColIdx > 4
+      ? [
+          { s: { r: 4, c: 4 }, e: { r: 4, c: lastColIdx } },
+          { s: { r: 5, c: 4 }, e: { r: 5, c: lastColIdx } },
+          { s: { r: 6, c: 4 }, e: { r: 6, c: lastColIdx } },
+          { s: { r: 7, c: 4 }, e: { r: 7, c: lastColIdx } },
+        ]
+      : []),
+  ];
+
+  ws['!cols'] = [
+    { wch: 15 }, // الرقم الترتيبي
+    { wch: 18 }, // رمز مسار
+    { wch: 30 }, // إسم التلميذ(ة)
+    { wch: 16 }, // تاريخ الازدياد
+    ...resolvedControls.map(() => ({ wch: 16 })),
+    { wch: 13 }, // المعدل
+    { wch: 18 }, // الملاحظة
+  ];
+
+  ws['!rows'] = [
+    { hpt: 24 },
+    { hpt: 22 },
+    { hpt: 24 },
+    { hpt: 10 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 20 },
+    { hpt: 10 },
+    { hpt: 26 },
+  ];
+
+  // Configure Sheet Right-to-Left (RTL) exactly like Massar exports
+  ws['!views'] = [{ rightToLeft: true }];
+
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const safeSheetName = String(className).replace(/[\\/*?:[\]]/g, '_').slice(0, 31) || 'Massar';
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+
+  const safeFileName = `Massar_${String(className).replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`;
+  XLSX.writeFile(wb, safeFileName);
+  return safeFileName;
+}
+
+/**
  * توليد ملف CSV متوافق مع منظومة مسار لرفع النقط مباشرة
  * @param {Array} students - قائمة التلاميذ
  * @param {Array} examResults - نتائج الامتحان أو الفرض (اختياري)
