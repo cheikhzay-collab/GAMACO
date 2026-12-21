@@ -73,7 +73,7 @@ async function saveConfig(key, value) {
   } catch (err) {
     console.error(`[schoolService] saveConfig('${key}') MySQL save failed:`, err);
     if (err?.status === 401 || err?.status === 403) {
-      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer les paramètres dans la base de données.');
+      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer les paramètres dans la base de données.', { cause: err });
     }
     throw err;
   }

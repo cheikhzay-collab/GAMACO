@@ -514,6 +514,8 @@ export default function AdminLessonEdit() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [performSave]);
 
+  const handleAddImageFileRef = useRef(null);
+
   // Global Ctrl+V screenshot paste into active section
   useEffect(() => {
     const onPaste = async (e) => {
@@ -524,7 +526,7 @@ export default function AdminLessonEdit() {
       try {
         const dataUrl = await fileToDataUrl(imgFile);
         const targetIdx = sections[activeIdx] ? activeIdx : Math.max(0, sections.length - 1);
-        await handleAddImageFile(targetIdx, dataUrl, 'Figure collée');
+        await handleAddImageFileRef.current?.(targetIdx, dataUrl, 'Figure collée');
         showToast('🖼️ Image collée et ajoutée à la section active');
       } catch (err) {
         console.warn('Paste image failed:', err);
@@ -755,6 +757,10 @@ export default function AdminLessonEdit() {
       return { ...sec, items };
     }));
   };
+
+  useEffect(() => {
+    handleAddImageFileRef.current = handleAddImageFile;
+  });
 
   const handleCropComplete = ({ url, alt, width_pct, align, position, targetSectionIdx, targetItemIdx }) => {
     pushUndoSnapshot(sections);

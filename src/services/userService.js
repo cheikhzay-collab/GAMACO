@@ -497,9 +497,9 @@ export const deleteUser = async (uid) => {
   } catch (err) {
     console.error('[userService] deleteUser MySQL delete failed:', err);
     if (err?.status === 401 || err?.status === 403) {
-      throw new Error('Session expirée — veuillez vous reconnecter pour supprimer le compte.');
+      throw new Error('Session expirée — veuillez vous reconnecter pour supprimer le compte.', { cause: err });
     }
-    throw new Error(err?.message || 'Impossible de supprimer le compte de la base de données.');
+    throw new Error(err?.message || 'Impossible de supprimer le compte de la base de données.', { cause: err });
   }
 
   // 2. Clean up LocalStorage & caches

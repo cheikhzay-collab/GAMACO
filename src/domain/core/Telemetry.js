@@ -11,7 +11,7 @@ const LOG_LEVELS = {
   ERROR: 40,
 };
 
-const CURRENT_LEVEL = process.env.NODE_ENV === 'production' ? LOG_LEVELS.INFO : LOG_LEVELS.DEBUG;
+const CURRENT_LEVEL = (typeof import.meta !== 'undefined' && import.meta.env?.PROD) ? LOG_LEVELS.INFO : LOG_LEVELS.DEBUG;
 
 class TelemetryService {
   constructor() {

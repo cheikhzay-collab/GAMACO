@@ -238,7 +238,7 @@ export const retryExtractionTask = async (id, newApiKey = null) => {
     const data = await res.json();
     return data.task;
   } catch (err) {
-    throw new Error(`Erreur lors de la relance : ${err.message}`);
+    throw new Error(`Erreur lors de la relance : ${err.message}`, { cause: err });
   }
 };
 

@@ -149,6 +149,30 @@ function CourseRichItem({ item, isArabic }) {
   return null;
 }
 
+function buildComputedSections(visibleSections) {
+  const counters = { def: 0, thm: 0, prop: 0, cor: 0, meth: 0, ex: 0, act: 0, exo: 0 };
+  let prevHeader = '';
+  let chapterIdx = 0;
+  return visibleSections.map((sec) => {
+    const showRibbon = Boolean(sec.sectionHeader && sec.sectionHeader !== prevHeader);
+    if (showRibbon) {
+      chapterIdx += 1;
+      prevHeader = sec.sectionHeader;
+    }
+    const { kind } = sec;
+    let numTag = '';
+    if (kind === 'definition') { counters.def += 1; numTag = `${counters.def}`; }
+    else if (kind === 'theorem') { counters.thm += 1; numTag = `${counters.thm}`; }
+    else if (kind === 'property') { counters.prop += 1; numTag = `${counters.prop}`; }
+    else if (kind === 'corollary') { counters.cor += 1; numTag = `${counters.cor}`; }
+    else if (kind === 'methode') { counters.meth += 1; numTag = `${counters.meth}`; }
+    else if (kind === 'example') { counters.ex += 1; numTag = `${counters.ex}`; }
+    else if (kind === 'activity') { counters.act += 1; numTag = `${counters.act}`; }
+    else if (kind === 'exercise') { counters.exo += 1; numTag = `${counters.exo}`; }
+    return { sec, showRibbon, chapterIdx, numTag };
+  });
+}
+
 export default function CourseMasterTemplate({
   lesson = {},
   isAdmin = false,
@@ -200,11 +224,8 @@ export default function CourseMasterTemplate({
     ? "'Cairo', 'Amiri', 'Noto Naskh Arabic', sans-serif"
     : "'STIX Two Text', 'Cambria', 'Georgia', serif";
 
-  // Sequential counters for clean textbook numbering
-  const counters = { def: 0, thm: 0, prop: 0, cor: 0, meth: 0, ex: 0, act: 0, exo: 0 };
   const romanList = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-  let prevHeader = '';
-  let chapterIdx = 0;
+  const computedSections = useMemo(() => buildComputedSections(visibleSections), [visibleSections]);
 
   return (
     <div
@@ -609,25 +630,10 @@ export default function CourseMasterTemplate({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
-            {visibleSections.map((sec) => {
-              const showRibbon = sec.sectionHeader && sec.sectionHeader !== prevHeader;
-              if (showRibbon) {
-                chapterIdx++;
-                prevHeader = sec.sectionHeader;
-              }
+            {computedSections.map(({ sec, showRibbon, chapterIdx, numTag }) => {
               const hasRoman = /^(?:[IVX]+|\d+)\s*[\.\-\)]/i.test(sec.sectionHeader || '');
 
               const { kind, meta: bMeta } = sec;
-              let numTag = '';
-              if (kind === 'definition') { counters.def++; numTag = `${counters.def}`; }
-              else if (kind === 'theorem') { counters.thm++; numTag = `${counters.thm}`; }
-              else if (kind === 'property') { counters.prop++; numTag = `${counters.prop}`; }
-              else if (kind === 'corollary') { counters.cor++; numTag = `${counters.cor}`; }
-              else if (kind === 'methode') { counters.meth++; numTag = `${counters.meth}`; }
-              else if (kind === 'example') { counters.ex++; numTag = `${counters.ex}`; }
-              else if (kind === 'activity') { counters.act++; numTag = `${counters.act}`; }
-              else if (kind === 'exercise') { counters.exo++; numTag = `${counters.exo}`; }
-
               const kindLabel = isArabic ? bMeta.labelAr : bMeta.labelFr;
               const fullLabel = numTag ? `${kindLabel} ${numTag}` : kindLabel;
               const solOpen = isSolutionOpen(sec.id);

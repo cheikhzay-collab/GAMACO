@@ -55,6 +55,8 @@ export function useExamSession(examId, initialExam = null) {
     };
   }, [examId, initialExam]);
 
+  const submitExamRef = useRef(null);
+
   // 2. Timer Countdown
   useEffect(() => {
     if (isLoading || isSubmitted || timeRemaining <= 0) return;
@@ -63,7 +65,7 @@ export function useExamSession(examId, initialExam = null) {
       setTimeRemaining((prev) => {
         if (prev <= 1) {
           clearInterval(timerRef.current);
-          submitExam(); // Auto-submit on expiration
+          submitExamRef.current?.(); // Auto-submit on expiration
           return 0;
         }
         return prev - 1;
@@ -141,6 +143,10 @@ export function useExamSession(examId, initialExam = null) {
       }
     });
   }, [exam, isSubmitted, timeRemaining, answers]);
+
+  useEffect(() => {
+    submitExamRef.current = submitExam;
+  }, [submitExam]);
 
   // 8. Hotkeys Listener (A, B, C, D, E, Arrow keys)
   useEffect(() => {

@@ -535,7 +535,7 @@ const getTemplateStyles = (style, fontSize = null) => {
 // Helper to retroactively repair LaTeX formulas corrupted by JSON string escaping (e.g., \right becoming ight)
 const repairCorruptedLatex = (text) => {
   if (!text) return text;
-  return text
+  text = text
     // Replace " ight" or control-char + "ight" or lone "ight" (not preceded by letter/backslash) with "\right"
     .replace(/(?<![a-zA-Z\\])ight\b/g, '\\right')
     // Replace "right" (not preceded by backslash) with "\right"

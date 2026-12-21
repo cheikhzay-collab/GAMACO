@@ -56,11 +56,6 @@ export default function AdminClassDetail() {
   const [searchParams] = useSearchParams();
   const { user, refreshAdminData } = useAuth();
 
-  // Guard: Must be admin
-  if (user && user.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
-  }
-
   const getLevelLabel = (lvlId) => {
     const found = SYSTEM_LEVELS.find(l => l.id === lvlId);
     return found ? found.label : (lvlId || 'Niveau indéterminé');
