@@ -224,7 +224,7 @@ function AppContent() {
           {/* Public routes — redirect to login if already authenticated */}
           <Route path="/" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
-          <Route path="/register" element={<GuestRoute><Login /></GuestRoute>} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/print" element={<PrintView />} />
 

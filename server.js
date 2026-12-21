@@ -123,16 +123,31 @@ function parseCookies(req) {
 }
 
 function getRequestSession(req) {
+  let verified = null;
   const authHeader = req.headers?.authorization || '';
   if (authHeader.startsWith('Bearer ')) {
-    const verified = verifySessionToken(authHeader.slice(7).trim());
-    if (verified) return verified;
+    verified = verifySessionToken(authHeader.slice(7).trim());
   }
-  const cookies = parseCookies(req);
-  if (cookies.gamaco_session) {
-    return verifySessionToken(cookies.gamaco_session);
+  if (!verified) {
+    const cookies = parseCookies(req);
+    if (cookies.gamaco_session) {
+      verified = verifySessionToken(cookies.gamaco_session);
+    }
   }
-  return null;
+  if (!verified) return null;
+
+  // Immediately invalidate older admin tokens if the Admin updated their email (Gmail)
+  if (verified.role === 'admin') {
+    try {
+      const cfg = readDataFile('config.json', {});
+      const storedEmail = cfg?.admin_credentials?.email;
+      if (storedEmail && String(verified.email || '').toLowerCase().trim() !== String(storedEmail).toLowerCase().trim()) {
+        return null;
+      }
+    } catch (_) {}
+  }
+
+  return verified;
 }
 
 function setSessionCookie(req, res, token) {
@@ -155,13 +170,54 @@ function clearSessionCookie(res) {
 
 function filterPublicConfig(cfg = {}) {
   const safe = {};
-  const secretRe = /(apikey|api_key|deepseek|gemini|openai|anthropic|secret|password|token|private)/i;
+  const secretRe = /(apikey|api_key|deepseek|gemini|openai|anthropic|secret|password|token|private|credential)/i;
   for (const [k, v] of Object.entries(cfg)) {
     if (secretRe.test(k)) continue;
     safe[k] = v;
   }
   return safe;
 }
+
+const getStoredAdminCredentials = async () => {
+  const fileCfg = readDataFile('config.json', {});
+  let stored = fileCfg?.admin_credentials || null;
+  if (isMySqlActive) {
+    try {
+      const [rows] = await dbPool.query("SELECT value FROM tbl_config WHERE key_name = 'admin_credentials' LIMIT 1");
+      if (rows.length > 0) {
+        const parsed = safeJsonParse(rows[0].value, null);
+        if (parsed && parsed.email && parsed.passwordHash) {
+          stored = parsed;
+          if (fileCfg?.admin_credentials?.email !== parsed.email || fileCfg?.admin_credentials?.passwordHash !== parsed.passwordHash) {
+            writeDataFile('config.json', { ...fileCfg, admin_credentials: parsed });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  return (stored && stored.email && stored.passwordHash) ? stored : null;
+};
+
+const verifyAdminLogin = async (email, password) => {
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  const pwd = String(password || '');
+  if (!cleanEmail || !pwd) return { ok: false, activeEmail: null };
+
+  const stored = await getStoredAdminCredentials();
+  if (stored) {
+    const matchEmail = cleanEmail === String(stored.email).toLowerCase().trim();
+    const matchPass = verifyPassword(pwd, stored.passwordHash).ok;
+    return { ok: matchEmail && matchPass, activeEmail: stored.email, isCustom: true };
+  }
+
+  const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@lconq.ma').toLowerCase().trim();
+  const defaultPass = process.env.ADMIN_PASSWORD || 'admin123';
+  return {
+    ok: cleanEmail === defaultEmail && pwd === defaultPass,
+    activeEmail: defaultEmail,
+    isCustom: false,
+  };
+};
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -717,7 +773,7 @@ const initMySQL = async () => {
         if (!uid) continue;
         await connection.query(
           'INSERT IGNORE INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?)',
-          [uid, u.email || `${uid}@local.user`, u.password || 'student123', u.role || 'student', u.tier || 'freemium', JSON.stringify(u)]
+          [uid, u.email || `${uid}@local.user`, u.password || hashPassword(crypto.randomBytes(16).toString('hex')), u.role || 'student', u.tier || 'freemium', JSON.stringify(u)]
         ).catch(() => { });
         consolidatedUsers.set(uid, u);
       }
@@ -1352,7 +1408,7 @@ const restoreFullDatabasePayload = async (payload) => {
         if (uid) {
           await dbPool.query(
             'INSERT INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), role = VALUES(role), tier = VALUES(tier), data = VALUES(data), updated_at = NOW()',
-            [uid, u.email || `${uid}@local.user`, u.password || hashPassword('student123'), u.role || 'student', u.tier || 'freemium', JSON.stringify(u)]
+            [uid, u.email || `${uid}@local.user`, u.password || hashPassword(crypto.randomBytes(16).toString('hex')), u.role || 'student', u.tier || 'freemium', JSON.stringify(u)]
           ).catch(() => { });
         }
       }
@@ -1629,10 +1685,9 @@ export const handleApiRequest = async (req, res, next) => {
     try {
       const { email, password } = await getBody(req);
       const cleanEmail = (email || '').toLowerCase().trim();
-      const adminEmail = (process.env.ADMIN_EMAIL || 'admin@lconq.ma').toLowerCase().trim();
-      const adminPass = process.env.ADMIN_PASSWORD || 'admin123';
+      const adminCheck = await verifyAdminLogin(cleanEmail, password);
 
-      if (cleanEmail === adminEmail && password && password === adminPass) {
+      if (adminCheck.ok) {
         const adminUser = {
           uid: 'admin-001',
           id: 'admin-001',
@@ -1648,6 +1703,12 @@ export const handleApiRequest = async (req, res, next) => {
         const token = signSessionToken({ uid: 'admin-001', role: 'admin', email: cleanEmail });
         setSessionCookie(req, res, token);
         return sendJSON(res, 200, { user: adminUser, token });
+      }
+
+      // Block legacy placeholder demo accounts with default 'student123' credentials
+      const DEMO_PLACEHOLDER_EMAILS = new Set(['youssef@massar.ma', 'premium@lconq.ma', 'free@lconq.ma']);
+      if (DEMO_PLACEHOLDER_EMAILS.has(cleanEmail) && String(password || '') === 'student123') {
+        return sendJSON(res, 401, { error: 'Identifiants incorrects' });
       }
 
       // Check in MySQL or JSON
@@ -1800,59 +1861,9 @@ export const handleApiRequest = async (req, res, next) => {
   }
 
   if (pathname === '/api/auth/register' && req.method === 'POST') {
-    try {
-      const { name, email, password } = await getBody(req);
-      const cleanEmail = (email || '').toLowerCase().trim();
-      if (!cleanEmail || !password || String(password).length < 4) {
-        return sendJSON(res, 400, { error: 'Email et mot de passe (min 4 caractères) requis.' });
-      }
-      const adminEmail = (process.env.ADMIN_EMAIL || 'admin@lconq.ma').toLowerCase().trim();
-      if (cleanEmail === adminEmail) {
-        return sendJSON(res, 403, { error: 'Inscription impossible avec cette adresse.' });
-      }
-
-      const uid = 'usr_' + crypto.randomBytes(6).toString('hex');
-      const hashedPassword = hashPassword(password);
-
-      const newUser = {
-        id: uid,
-        uid,
-        name: name || 'Élève',
-        email: cleanEmail,
-        role: 'student',
-        tier: 'freemium',
-        xp: 0,
-        streak: 0,
-        rank: null,
-        totalStudents: 1200,
-        joined: new Date().toISOString(),
-        subscription: null
-      };
-
-      if (isMySqlActive) {
-        const [existing] = await dbPool.query('SELECT id FROM tbl_users WHERE email = ?', [cleanEmail]);
-        if (existing.length > 0) {
-          return sendJSON(res, 409, { error: 'Un compte existe déjà avec cet email.' });
-        }
-        await dbPool.query(
-          'INSERT INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?)',
-          [uid, cleanEmail, hashedPassword, 'student', 'freemium', JSON.stringify(newUser)]
-        );
-      } else {
-        const users = readDataFile('users.json', []);
-        if (users.some(u => (u.email || '').toLowerCase().trim() === cleanEmail)) {
-          return sendJSON(res, 409, { error: 'Un compte existe déjà avec cet email.' });
-        }
-        users.push({ ...newUser, password: hashedPassword });
-        writeDataFile('users.json', users);
-      }
-
-      const token = signSessionToken({ uid, role: 'student', email: cleanEmail });
-      setSessionCookie(req, res, token);
-      return sendJSON(res, 200, { user: newUser, token });
-    } catch (err) {
-      return sendJSON(res, 500, { error: err.message });
-    }
+    return sendJSON(res, 403, {
+      error: "L'inscription publique est désactivée. Seuls les comptes autorisés par la direction peuvent accéder à la plateforme."
+    });
   }
 
   // ── Centralized Route Authorization Gate ──
@@ -1864,6 +1875,98 @@ export const handleApiRequest = async (req, res, next) => {
   if (pathname.startsWith('/api/admin/')) {
     if (!isAdminSession) {
       return sendJSON(res, 401, { error: 'Accès administrateur requis. Veuillez vous reconnecter.' });
+    }
+  }
+
+  // Admin Account Management (Change Director login Gmail & password securely)
+  if (pathname === '/api/admin/account') {
+    if (!isAdminSession) {
+      return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
+    }
+    if (req.method === 'GET') {
+      const stored = await getStoredAdminCredentials();
+      const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@lconq.ma').toLowerCase().trim();
+      return sendJSON(res, 200, {
+        email: stored?.email || defaultEmail,
+        isCustom: Boolean(stored),
+        updatedAt: stored?.updatedAt || null,
+      });
+    }
+    if (req.method === 'PUT' || req.method === 'POST') {
+      try {
+        const body = await getBody(req);
+        const currentPassword = String(body?.currentPassword || '');
+        const newEmail = String(body?.newEmail || '').toLowerCase().trim();
+        const newPassword = String(body?.newPassword || '');
+
+        if (!currentPassword) {
+          return sendJSON(res, 400, { error: 'Veuillez saisir votre mot de passe actuel.' });
+        }
+
+        const stored = await getStoredAdminCredentials();
+        const currentActiveEmail = stored?.email || (process.env.ADMIN_EMAIL || 'admin@lconq.ma').toLowerCase().trim();
+        const verifyCurrent = await verifyAdminLogin(currentActiveEmail, currentPassword);
+        if (!verifyCurrent.ok) {
+          return sendJSON(res, 401, { error: 'Mot de passe actuel incorrect.' });
+        }
+
+        const targetEmail = newEmail || currentActiveEmail;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+          return sendJSON(res, 400, { error: 'Veuillez saisir une adresse e-mail valide (ex: votre.nom@gmail.com).' });
+        }
+
+        if (newPassword && newPassword.length < 6) {
+          return sendJSON(res, 400, { error: 'Le nouveau mot de passe doit contenir au moins 6 caractères.' });
+        }
+
+        const finalPasswordPlain = newPassword || currentPassword;
+        const passwordHash = hashPassword(finalPasswordPlain);
+        const updatedAt = new Date().toISOString();
+        const nextCreds = {
+          email: targetEmail,
+          passwordHash,
+          updatedAt,
+        };
+
+        if (isMySqlActive) {
+          await dbPool.query(
+            "INSERT INTO tbl_config (key_name, value) VALUES ('admin_credentials', ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW()",
+            [JSON.stringify(nextCreds)]
+          );
+        }
+        const cfg = readDataFile('config.json', {});
+        writeDataFile('config.json', { ...cfg, admin_credentials: nextCreds });
+        flushPendingWritesSync();
+        invalidateApiCache();
+
+        const updatedAdminUser = {
+          uid: 'admin-001',
+          id: 'admin-001',
+          name: 'Directeur Général',
+          email: targetEmail,
+          role: 'admin',
+          tier: 'premium',
+          xp: 9999,
+          streak: 100,
+          rank: 1,
+          totalStudents: 1200,
+        };
+        const token = signSessionToken({ uid: 'admin-001', role: 'admin', email: targetEmail });
+        setSessionCookie(req, res, token);
+
+        return sendJSON(res, 200, {
+          success: true,
+          user: updatedAdminUser,
+          token,
+          account: {
+            email: targetEmail,
+            isCustom: true,
+            updatedAt,
+          },
+        });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
     }
   }
 
@@ -1923,6 +2026,24 @@ export const handleApiRequest = async (req, res, next) => {
     }
     if (req.method === 'DELETE' && !isAdminSession) {
       return sendJSON(res, 401, { error: 'Authentification administrateur requise.' });
+    }
+  }
+
+  // 6) Read access to classes, lessons, exams, grades, logbook, devoir-prime, solutions strictly requires authenticated session
+  if (
+    req.method === 'GET' &&
+    (
+      pathname === '/api/classes' || pathname.startsWith('/api/classes/') ||
+      pathname === '/api/lessons' || pathname.startsWith('/api/lessons/') ||
+      pathname === '/api/exams' || pathname.startsWith('/api/exams/') ||
+      pathname === '/api/grades' || pathname.startsWith('/api/grades/') ||
+      pathname === '/api/logbook' || pathname.startsWith('/api/logbook/') ||
+      pathname === '/api/devoir-prime' || pathname.startsWith('/api/devoir-prime/') ||
+      pathname === '/api/solutions' || pathname.startsWith('/api/solutions/')
+    )
+  ) {
+    if (!session) {
+      return sendJSON(res, 401, { error: 'Authentification requise pour accéder à ces données.' });
     }
   }
 
@@ -2954,7 +3075,10 @@ export const handleApiRequest = async (req, res, next) => {
   if (pathname === '/api/config') {
     if (req.method === 'GET') {
       const fileConfig = readDataFile('config.json', {});
-      const sanitizeCfg = (c) => (isAdminSession ? c : filterPublicConfig(c));
+      const sanitizeCfg = (c) => {
+        const { admin_credentials: _ac, ...withoutCreds } = (c || {});
+        return isAdminSession ? withoutCreds : filterPublicConfig(withoutCreds);
+      };
       if (isMySqlActive) {
         try {
           const [rows] = await dbPool.query('SELECT key_name, value FROM tbl_config');
@@ -2992,7 +3116,7 @@ export const handleApiRequest = async (req, res, next) => {
         ]);
 
         for (const [k, v] of Object.entries(payload || {})) {
-          if (!k || v === undefined) continue;
+          if (!k || v === undefined || k === 'admin_credentials') continue;
           let finalVal = v;
 
           // Deep-merge nested config objects (especially ai_settings) so saving one API key NEVER wipes out other providers!

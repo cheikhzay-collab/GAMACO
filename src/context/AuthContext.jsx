@@ -693,8 +693,7 @@ export function AuthProvider({ children }) {
           } else if (active) {
             setUser(prev => {
               if (!prev) return null;
-              const isAdmin = session.user.email?.toLowerCase().trim() === 'admin@lconq.ma' ||
-                              session.user.user_metadata?.role === 'admin' ||
+              const isAdmin = session.user.user_metadata?.role === 'admin' ||
                               prev.role === 'admin';
               return {
                 ...prev,
@@ -1848,7 +1847,7 @@ export function AuthProvider({ children }) {
     };
 
     loadConfigAndExams();
-  }, []);
+  }, [user?.uid, user?.role]);
 
   // Fetch User-specific data (progress, history, activity, leaderboard) when a student logs in
   useEffect(() => {
@@ -2085,9 +2084,15 @@ export function AuthProvider({ children }) {
     return request;
   };
 
+  const updateAuthenticatedUser = useCallback((nextUser) => {
+    if (!nextUser) return;
+    setUser(nextUser);
+    safeSetItem('user', JSON.stringify(nextUser));
+  }, []);
+
   return (
     <AuthContext.Provider value={{ 
-      user, users, login, logout, register, loginWithGoogle: loginGoogle, exams, refreshExams, isRefreshingExams, addExam, updateUserTier, updateProfile,
+      user, updateAuthenticatedUser, users, login, logout, register, loginWithGoogle: loginGoogle, exams, refreshExams, isRefreshingExams, addExam, updateUserTier, updateProfile,
       toggleExamStatus, updateExamDetails, deleteExam, toggleArchiveExam,
       plans, getPlans: getPlansConfig, getPlansConfig, activateSubscription, cancelSubscription, updateStudentCRM, deleteStudent, addPlan, removePlan, updatePlan,
       activationCodes, generateActivationCodes, redeemActivationCode,

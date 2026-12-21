@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail } from 'lucide-react';
 import { getAllClasses } from '../services/classService';
+import { localDb } from '../lib/localDbClient';
 import {
   DEFAULT_EXAM_SYSTEM_PROMPT,
   DEFAULT_LESSON_SYSTEM_PROMPT,
@@ -58,6 +59,8 @@ const getSoftColorForClass = (className) => {
 
 export default function AdminSettings() {
   const { 
+    user,
+    updateAuthenticatedUser,
     profName: initialProfName,
     profPhone: initialProfPhone,
     profSchool: initialProfSchool,
@@ -935,6 +938,90 @@ export default function AdminSettings() {
     await updateBrandingConfig(buildCurrentBrandingPayload());
     setBrandSaved(true);
     setTimeout(() => setBrandSaved(false), 2500);
+  };
+
+  // ── Admin Account Credentials (Gmail & Password) ──────────────────────────
+  const [adminAccountEmail, setAdminAccountEmail] = useState(() => user?.email || '');
+  const [adminActiveEmail, setAdminActiveEmail] = useState(() => user?.email || '');
+  const [adminIsCustom, setAdminIsCustom] = useState(false);
+  const [adminAccountUpdatedAt, setAdminAccountUpdatedAt] = useState(null);
+  const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [showAdminCurrentPwd, setShowAdminCurrentPwd] = useState(false);
+  const [showAdminNewPwd, setShowAdminNewPwd] = useState(false);
+  const [adminAccountSaving, setAdminAccountSaving] = useState(false);
+  const [adminAccountError, setAdminAccountError] = useState('');
+  const [adminAccountSavedMsg, setAdminAccountSavedMsg] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    localDb.get('/admin/account', { fresh: true })
+      .then((res) => {
+        if (!active || !res) return;
+        if (res.email) {
+          setAdminAccountEmail(res.email);
+          setAdminActiveEmail(res.email);
+        }
+        setAdminIsCustom(Boolean(res.isCustom));
+        setAdminAccountUpdatedAt(res.updatedAt || null);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const handleSaveAdminAccount = async (e) => {
+    e?.preventDefault();
+    setAdminAccountError('');
+    setAdminAccountSavedMsg('');
+
+    const cleanEmail = (adminAccountEmail || '').toLowerCase().trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAdminAccountError('Veuillez saisir une adresse Gmail ou email valide.');
+      return;
+    }
+    if (!adminCurrentPassword) {
+      setAdminAccountError('Veuillez saisir votre mot de passe actuel pour confirmer le changement.');
+      return;
+    }
+    if (adminNewPassword && adminNewPassword.length < 6) {
+      setAdminAccountError('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+      return;
+    }
+    if (adminNewPassword !== adminConfirmPassword) {
+      setAdminAccountError('La confirmation du nouveau mot de passe ne correspond pas.');
+      return;
+    }
+
+    setAdminAccountSaving(true);
+    try {
+      const res = await localDb.put('/admin/account', {
+        currentPassword: adminCurrentPassword,
+        newEmail: cleanEmail,
+        newPassword: adminNewPassword || undefined,
+      });
+      if (res?.token) {
+        try { localStorage.setItem('auth_token', res.token); } catch {}
+      }
+      if (res?.user && typeof updateAuthenticatedUser === 'function') {
+        updateAuthenticatedUser(res.user);
+      }
+      setAdminActiveEmail(res?.account?.email || cleanEmail);
+      setAdminAccountEmail(res?.account?.email || cleanEmail);
+      setAdminIsCustom(true);
+      setAdminAccountUpdatedAt(res?.account?.updatedAt || new Date().toISOString());
+      setAdminCurrentPassword('');
+      setAdminNewPassword('');
+      setAdminConfirmPassword('');
+      setAdminAccountSavedMsg(
+        `Identifiants mis à jour avec succès (${res?.account?.email || cleanEmail}). L'ancien accès par défaut est désormais désactivé.`
+      );
+      setTimeout(() => setAdminAccountSavedMsg(''), 6000);
+    } catch (err) {
+      setAdminAccountError(err?.message || 'Impossible de mettre à jour les identifiants.');
+    } finally {
+      setAdminAccountSaving(false);
+    }
   };
 
   // ── PDF Styling Settings ───────────────────────────────────────────────────
@@ -4450,6 +4537,250 @@ export default function AdminSettings() {
                     Enregistrer l&apos;identité
                   </button>
                 </div>
+              </div>
+
+              {/* 🔐 Admin Login Account Security Card (Gmail & Password Management) */}
+              <div
+                id="admin-account-security-card"
+                className="bento-card"
+                style={{
+                  border: adminIsCustom
+                    ? '1.5px solid rgba(16, 185, 129, 0.3)'
+                    : '1.5px solid rgba(245, 158, 11, 0.42)',
+                }}
+              >
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '1rem',
+                  marginBottom: '1.25rem',
+                  paddingBottom: '1rem',
+                  borderBottom: '1px solid var(--border)',
+                  flexWrap: 'wrap'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                    <div style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '12px',
+                      background: adminIsCustom ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                      border: adminIsCustom ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: adminIsCustom ? '#10b981' : '#d97706',
+                      flexShrink: 0
+                    }}>
+                      <ShieldCheck size={20} />
+                    </div>
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 850, color: 'var(--text-main)', lineHeight: 1.25 }}>
+                        Compte de Connexion Administrateur (Gmail &amp; Mot de passe)
+                      </h2>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-subtle)' }}>
+                        Remplacez l&apos;identifiant par défaut par votre propre adresse Gmail et un mot de passe personnel sécurisé
+                      </span>
+                    </div>
+                  </div>
+
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.35rem 0.8rem',
+                    borderRadius: '99px',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    background: adminIsCustom ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.14)',
+                    color: adminIsCustom ? '#059669' : '#b45309',
+                    border: adminIsCustom ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)',
+                  }}>
+                    {adminIsCustom ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                    {adminIsCustom ? 'Compte sécurisé personnalisé' : 'Identifiants par défaut — modification recommandée'}
+                  </span>
+                </div>
+
+                {/* Current Active Email Banner */}
+                <div style={{
+                  padding: '0.8rem 1rem',
+                  borderRadius: '12px',
+                  background: 'var(--bg-glass)',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.6rem',
+                  marginBottom: '1.25rem',
+                  fontSize: '0.82rem',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Mail size={15} style={{ color: 'var(--violet)' }} />
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Identifiant de connexion actif :</span>
+                    <strong style={{ color: 'var(--text-main)', fontFamily: 'monospace', fontSize: '0.86rem' }}>
+                      {adminActiveEmail || '—'}
+                    </strong>
+                  </div>
+                  {adminAccountUpdatedAt && (
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-subtle)' }}>
+                      Dernière mise à jour : {new Date(adminAccountUpdatedAt).toLocaleDateString('fr-FR')}
+                    </span>
+                  )}
+                </div>
+
+                {adminAccountError && (
+                  <div style={{
+                    padding: '0.8rem 1rem',
+                    borderRadius: '12px',
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.28)',
+                    color: '#dc2626',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}>
+                    <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                    <span>{adminAccountError}</span>
+                  </div>
+                )}
+
+                {adminAccountSavedMsg && (
+                  <div style={{
+                    padding: '0.85rem 1rem',
+                    borderRadius: '12px',
+                    background: 'rgba(16, 185, 129, 0.1)',
+                    border: '1px solid rgba(16, 185, 129, 0.32)',
+                    color: '#059669',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}>
+                    <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                    <span>{adminAccountSavedMsg}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveAdminAccount}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="settings-field">
+                      <label className="settings-label" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'none' }}>
+                        Adresse Gmail / Email du Directeur *
+                      </label>
+                      <input
+                        type="email"
+                        className="input-control"
+                        placeholder="Ex: votre.nom@gmail.com"
+                        value={adminAccountEmail}
+                        onChange={e => setAdminAccountEmail(e.target.value)}
+                        disabled={adminAccountSaving}
+                        required
+                      />
+                    </div>
+
+                    <div className="settings-field">
+                      <label className="settings-label" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'none' }}>
+                        Mot de passe actuel *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showAdminCurrentPwd ? 'text' : 'password'}
+                          className="input-control"
+                          placeholder="Saisissez le mot de passe actuel"
+                          value={adminCurrentPassword}
+                          onChange={e => setAdminCurrentPassword(e.target.value)}
+                          disabled={adminAccountSaving}
+                          required
+                          style={{ paddingRight: '2.75rem' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminCurrentPwd(v => !v)}
+                          style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer' }}
+                        >
+                          {showAdminCurrentPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="settings-field">
+                      <label className="settings-label" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'none' }}>
+                        Nouveau mot de passe (min. 6 caractères)
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showAdminNewPwd ? 'text' : 'password'}
+                          className="input-control"
+                          placeholder="Laisser vide pour conserver l'actuel"
+                          value={adminNewPassword}
+                          onChange={e => setAdminNewPassword(e.target.value)}
+                          disabled={adminAccountSaving}
+                          style={{ paddingRight: '2.75rem' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminNewPwd(v => !v)}
+                          style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer' }}
+                        >
+                          {showAdminNewPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="settings-field">
+                      <label className="settings-label" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'none' }}>
+                        Confirmer le nouveau mot de passe
+                      </label>
+                      <input
+                        type={showAdminNewPwd ? 'text' : 'password'}
+                        className="input-control"
+                        placeholder="Retapez le nouveau mot de passe"
+                        value={adminConfirmPassword}
+                        onChange={e => setAdminConfirmPassword(e.target.value)}
+                        disabled={adminAccountSaving}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '1rem',
+                    marginTop: '1.25rem',
+                    paddingTop: '1rem',
+                    borderTop: '1px solid var(--border)',
+                  }}>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--text-subtle)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Lock size={13} />
+                      Enregistré de façon chiffrée (scrypt) dans la base de données. L&apos;ancien accès par défaut est immédiatement désactivé.
+                    </span>
+
+                    <button
+                      type="submit"
+                      disabled={adminAccountSaving}
+                      className="btn"
+                      style={{
+                        padding: '0.68rem 1.5rem',
+                        borderRadius: '12px',
+                        fontWeight: 800,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      {adminAccountSaving ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+                      <span>{adminAccountSaving ? 'Enregistrement...' : 'Mettre à jour Gmail & Mot de passe'}</span>
+                    </button>
+                  </div>
+                </form>
               </div>
 
             </div>

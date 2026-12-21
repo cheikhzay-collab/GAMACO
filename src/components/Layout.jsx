@@ -140,17 +140,7 @@ export default function Layout() {
     );
   }
 
-  const publicPaths = ['/schools', '/study/suites-numeriques', '/exam', '/study', '/scanner', '/scan', '/national-exams'];
-  const isPublicPath = publicPaths.some(p => 
-    location.pathname === p || 
-    location.pathname.startsWith('/schools/') || 
-    location.pathname.startsWith('/exam') ||
-    location.pathname.startsWith('/study') ||
-    location.pathname.startsWith('/scanner') ||
-    location.pathname.startsWith('/scan')
-  );
-
-  if (!user && !isPublicPath) {
+  if (!user) {
     return <Navigate to="/login" replace />;
   }
 
