@@ -15,7 +15,7 @@ import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/ge
 
 import {
   ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2,
-  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronRight,
+  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
   BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy
 } from 'lucide-react';
@@ -3234,54 +3234,142 @@ export default function AdminClassDetail() {
         </div>
       )}
 
-      {/* Quick Grader (Numpad) Modal */}
+      {/* Quick Grader (Numpad) Modal — Zero-Scroll Mobile Sheet & Ergonomic Desktop */}
       {showQuickGrader && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: isMobile ? '0.5rem' : '1rem' }}>
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0,0,0,0.72)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 9999,
+          padding: isMobile ? 0 : '0.85rem'
+        }}>
           <div className="glass-panel animate-scale-in" style={{
-            padding: isMobile ? '1.25rem 1rem' : '2rem', maxWidth: '900px', width: '100%', height: isMobile ? '94vh' : '95vh', maxHeight: '740px',
-            border: '1px solid var(--border)', position: 'relative', margin: 'auto', display: 'flex', flexDirection: 'column',
-            overflow: 'hidden', borderRadius: isMobile ? '16px' : '24px', background: '#18181b'
+            padding: isMobile
+              ? '0.6rem 0.75rem calc(0.65rem + env(safe-area-inset-bottom, 0px))'
+              : '1.35rem 1.5rem',
+            maxWidth: isMobile ? '100%' : '900px',
+            width: '100%',
+            height: isMobile ? '100dvh' : 'min(94dvh, 740px)',
+            maxHeight: isMobile ? '100dvh' : '94dvh',
+            border: isMobile ? 'none' : '1px solid var(--border)',
+            position: 'relative',
+            margin: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            borderRadius: isMobile ? 0 : '22px',
+            background: '#18181b',
+            touchAction: 'manipulation'
           }}>
-            {/* Close Button */}
-            <button
-              onClick={() => setShowQuickGrader(false)}
-              style={{ position: 'absolute', top: '1.25rem', right: '1.25rem', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.25rem', transition: 'color 0.2s' }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
-              onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
-            >
-              <X size={24} />
-            </button>
+            {/* Header — ultra-compact single row on mobile */}
+            {isMobile ? (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.45rem',
+                paddingBottom: '0.55rem',
+                marginBottom: '0.5rem',
+                borderBottom: '1px solid var(--border)',
+                flexShrink: 0
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
+                  <div style={{ width: 28, height: 28, borderRadius: '8px', background: 'rgba(124,58,237,0.16)', color: 'var(--violet)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <FileSpreadsheet size={15} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {quickGraderControl || 'Saisie Numpad'}
+                    </div>
+                    <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                      {classObj?.name}{quickGraderControl ? ` • ${quickGraderStudentIdx + 1}/${sortedStudents.length}` : ''}
+                    </div>
+                  </div>
+                </div>
 
-            {/* Header */}
-            <div style={{ marginBottom: '1.5rem', borderBottom: '1px solid var(--border)', paddingBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <FileSpreadsheet className="text-violet" size={24} /> Saisie Rapide des Notes (Numpad)
-                </h3>
-                <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Saisissez les notes de la classe {classObj?.name} rapidement à l'aide du pavé numérique.
-                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                  {quickGraderControl && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickGraderControl('')}
+                      style={{
+                        padding: '0.34rem 0.55rem', borderRadius: '8px', fontSize: '0.7rem', fontWeight: 700,
+                        background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)', color: 'var(--text-muted)', cursor: 'pointer'
+                      }}
+                    >
+                      Contrôle
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleQuickSaveAndClose}
+                    style={{
+                      padding: '0.36rem 0.65rem', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 800,
+                      color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.45)', background: 'rgba(168, 85, 247, 0.14)',
+                      cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.28rem'
+                    }}
+                  >
+                    <Save size={13} /> Sauver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickGrader(false)}
+                    aria-label="Fermer"
+                    style={{
+                      width: 30, height: 30, borderRadius: '8px', background: 'rgba(255,255,255,0.06)',
+                      border: '1px solid var(--border)', color: 'var(--text-muted)', cursor: 'pointer',
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
+            ) : (
+              <div style={{ marginBottom: '1rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.28rem', fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <FileSpreadsheet className="text-violet" size={22} /> Saisie Rapide des Notes (Numpad)
+                  </h3>
+                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    Saisissez les notes de la classe {classObj?.name} rapidement à l'aide du pavé numérique.
+                  </p>
+                </div>
 
-              {/* Header Actions */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginRight: '2.5rem' }}>
-                <button
-                  type="button"
-                  onClick={handleQuickSaveAndClose}
-                  style={{
-                    padding: '0.55rem 1.1rem', borderRadius: '10px',
-                    fontSize: '0.85rem', fontWeight: 800, color: '#c084fc',
-                    border: '1px solid rgba(168, 85, 247, 0.4)', background: 'rgba(168, 85, 247, 0.12)', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', gap: '0.4rem',
-                    transition: 'all 0.15s ease'
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(168, 85, 247, 0.25)'; e.currentTarget.style.color = '#d8b4fe'; }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'rgba(168, 85, 247, 0.12)'; e.currentTarget.style.color = '#c084fc'; }}
-                >
-                  <Save size={15} /> Sauver & Fermer
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <button
+                    type="button"
+                    onClick={handleQuickSaveAndClose}
+                    style={{
+                      padding: '0.5rem 1rem', borderRadius: '10px',
+                      fontSize: '0.82rem', fontWeight: 800, color: '#c084fc',
+                      border: '1px solid rgba(168, 85, 247, 0.4)', background: 'rgba(168, 85, 247, 0.12)', cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: '0.4rem',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Save size={15} /> Sauver &amp; Fermer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickGrader(false)}
+                    aria-label="Fermer"
+                    style={{
+                      width: 34, height: 34, borderRadius: '10px', background: 'rgba(255,255,255,0.06)',
+                      border: '1px solid var(--border)', color: 'var(--text-muted)', cursor: 'pointer',
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Main Modal Content */}
             {!quickGraderControl ? (
@@ -3381,18 +3469,267 @@ export default function AdminClassDetail() {
                   </form>
                 </div>
               </div>
+            ) : isMobile ? (
+              /* Step 2 (Mobile Zero-Scroll Layout) */
+              (() => {
+                const student = sortedStudents[quickGraderStudentIdx];
+                const progressPct = sortedStudents.length > 0 ? Math.round(((quickGraderStudentIdx + 1) / sortedStudents.length) * 100) : 0;
+                return (
+                  <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '0.48rem', overflow: 'hidden' }}>
+                    {/* Compact Student Navigator Ribbon with Prev/Next */}
+                    <div style={{
+                      flexShrink: 0,
+                      background: 'rgba(255,255,255,0.03)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '13px',
+                      padding: '0.45rem 0.5rem 0.5rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.38rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          disabled={quickGraderStudentIdx === 0}
+                          onClick={handleQuickGraderPrev}
+                          aria-label="Élève précédent"
+                          style={{
+                            width: 36, height: 38, borderRadius: '10px', flexShrink: 0,
+                            background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
+                            color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            opacity: quickGraderStudentIdx === 0 ? 0.3 : 1, cursor: 'pointer'
+                          }}
+                        >
+                          <ChevronLeft size={18} />
+                        </button>
+
+                        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <div style={{
+                            width: 34, height: 34, borderRadius: '50%', flexShrink: 0,
+                            background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontSize: '0.9rem', fontWeight: 900, color: '#fff'
+                          }}>
+                            {student?.name?.charAt(0) || '?'}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <select
+                              value={quickGraderStudentIdx}
+                              onChange={(e) => {
+                                const idx = parseInt(e.target.value, 10);
+                                setQuickGraderStudentIdx(idx);
+                                const sel = sortedStudents[idx];
+                                const existingGrade = classObj.grades?.[sel.id]?.[quickGraderControl];
+                                setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
+                              }}
+                              style={{
+                                width: '100%', background: 'transparent', border: 'none', color: '#fff',
+                                fontSize: '0.88rem', fontWeight: 800, outline: 'none', padding: 0, cursor: 'pointer'
+                              }}
+                            >
+                              {sortedStudents.map((st, sIdx) => {
+                                const sc = classObj.grades?.[st.id]?.[quickGraderControl];
+                                const scDisplay = sc !== null && sc !== undefined ? `${sc}/20` : 'Sans note';
+                                return (
+                                  <option key={st.id} value={sIdx} style={{ background: '#27272a', color: '#fff' }}>
+                                    {sIdx + 1}. {st.name} ({scDisplay})
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <div style={{ fontSize: '0.68rem', color: 'var(--text-subtle)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Massar : <strong style={{ color: 'var(--text-muted)' }}>{student?.massarCode || student?.id || '—'}</strong> • {quickGraderStudentIdx + 1}/{sortedStudents.length} ({progressPct}%)
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={quickGraderStudentIdx === sortedStudents.length - 1}
+                          onClick={handleQuickGraderNext}
+                          aria-label="Élève suivant"
+                          style={{
+                            width: 36, height: 38, borderRadius: '10px', flexShrink: 0,
+                            background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
+                            color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                            opacity: quickGraderStudentIdx === sortedStudents.length - 1 ? 0.3 : 1, cursor: 'pointer'
+                          }}
+                        >
+                          <ChevronRight size={18} />
+                        </button>
+                      </div>
+
+                      <div style={{ width: '100%', height: '3px', background: 'rgba(255,255,255,0.07)', borderRadius: '99px', overflow: 'hidden' }}>
+                        <div style={{ width: `${progressPct}%`, height: '100%', background: 'linear-gradient(90deg, var(--violet), var(--emerald))', transition: 'width 0.25s ease' }} />
+                      </div>
+                    </div>
+
+                    {/* Compact Split Score + Auto-Next Bar */}
+                    <div style={{
+                      flexShrink: 0,
+                      background: 'rgba(0,0,0,0.42)',
+                      borderRadius: '13px',
+                      border: '1px solid var(--border)',
+                      padding: '0.45rem 0.85rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase' }}>Note</span>
+                        <span style={{ fontSize: '1.65rem', fontWeight: 900, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums', color: quickGraderValue === '' ? 'rgba(255,255,255,0.2)' : quickGraderValue === 'ABS' ? 'var(--danger)' : 'var(--emerald)' }}>
+                          {quickGraderValue === '' ? '--' : quickGraderValue}
+                        </span>
+                        {quickGraderValue !== '' && quickGraderValue !== 'ABS' && (
+                          <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', fontWeight: 700 }}>/ 20</span>
+                        )}
+                      </div>
+
+                      <label
+                        htmlFor="autoAdvanceCheckMobile"
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                          padding: '0.34rem 0.6rem', borderRadius: '9px',
+                          background: quickGraderAutoAdvance ? 'rgba(99,102,241,0.16)' : 'rgba(255,255,255,0.04)',
+                          border: `1px solid ${quickGraderAutoAdvance ? 'rgba(99,102,241,0.45)' : 'var(--border)'}`,
+                          fontSize: '0.7rem', fontWeight: 800, color: quickGraderAutoAdvance ? '#c7d2fe' : 'var(--text-muted)',
+                          cursor: 'pointer', userSelect: 'none'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          id="autoAdvanceCheckMobile"
+                          checked={quickGraderAutoAdvance}
+                          onChange={(e) => setQuickGraderAutoAdvance(e.target.checked)}
+                          style={{ width: '14px', height: '14px', accentColor: 'var(--violet)', cursor: 'pointer', margin: 0 }}
+                        />
+                        Auto ⚡
+                      </label>
+                    </div>
+
+                    {/* Adaptive Proportional Numpad Grid (Fills remaining height with zero scroll) */}
+                    <div style={{
+                      flex: 1,
+                      minHeight: 0,
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, 1fr)',
+                      gridTemplateRows: 'repeat(4, minmax(42px, 1fr))',
+                      gap: '0.45rem'
+                    }}>
+                      {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(digit => (
+                        <button
+                          key={digit}
+                          type="button"
+                          onClick={() => handleNumpadInput(digit)}
+                          style={{
+                            background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
+                            borderRadius: '13px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
+                            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            minHeight: 0, height: '100%'
+                          }}
+                        >
+                          {digit}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => handleNumpadInput('C')}
+                        style={{
+                          background: '#ef4444', border: 'none', borderRadius: '13px',
+                          fontSize: '0.96rem', fontWeight: 800, color: '#fff', cursor: 'pointer', minHeight: 0, height: '100%'
+                        }}
+                      >
+                        Effacer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNumpadInput('0')}
+                        style={{
+                          background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
+                          borderRadius: '13px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
+                          cursor: 'pointer', minHeight: 0, height: '100%'
+                        }}
+                      >
+                        0
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNumpadInput('⌫')}
+                        style={{
+                          background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
+                          borderRadius: '13px', fontSize: '1.3rem', fontWeight: 800, color: '#fff',
+                          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0, height: '100%'
+                        }}
+                      >
+                        ⌫
+                      </button>
+                    </div>
+
+                    {/* Single-Row Decimal Shortcuts (.00 / .25 / .50 / .75) */}
+                    <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.45rem' }}>
+                      {['.00', '.25', '.50', '.75'].map(val => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => handleNumpadInput(val)}
+                          style={{
+                            background: 'rgba(52, 211, 153, 0.14)', border: '1px solid rgba(52, 211, 153, 0.38)',
+                            borderRadius: '11px', height: '42px', fontSize: '1rem', fontWeight: 900,
+                            color: '#34d399', cursor: 'pointer'
+                          }}
+                        >
+                          {val}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Thumb-Zone Bottom Action Row */}
+                    <div style={{ flexShrink: 0, display: 'flex', gap: '0.45rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickGraderValue('ABS');
+                          if (quickGraderAutoAdvance) saveQuickGradeAndGoNext('ABS');
+                        }}
+                        style={{
+                          flex: '0.32', height: '48px', borderRadius: '12px',
+                          fontSize: '0.92rem', fontWeight: 800, color: '#f87171',
+                          border: '1px solid rgba(239, 68, 68, 0.42)', background: 'rgba(239, 68, 68, 0.14)', cursor: 'pointer'
+                        }}
+                      >
+                        Absent
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleQuickSaveCurrent}
+                        className="btn"
+                        style={{
+                          flex: '1', height: '48px', borderRadius: '12px',
+                          fontSize: '0.95rem', fontWeight: 850,
+                          background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                          color: '#fff', border: 'none', cursor: 'pointer',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem'
+                        }}
+                      >
+                        <Save size={16} /> Enregistrer &amp; Suivant
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()
             ) : (
-              /* Step 2: The Grader Dashboard */
-              <div style={{ flex: 1, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '320px 1fr', gap: isMobile ? '1rem' : '2rem', overflow: isMobile ? 'auto' : 'hidden' }}>
+              /* Step 2 (Desktop Two-Column Layout — Flexible Numpad Height, Zero Clipping) */
+              <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '300px 1fr', gap: '1.5rem', overflow: 'hidden' }}>
 
                 {/* Left Column: Student Detail & Selector */}
                 <div style={{
-                  display: 'flex', flexDirection: 'column', gap: isMobile ? '1rem' : '1.5rem',
-                  borderRight: isMobile ? 'none' : '1px solid var(--border)',
-                  borderBottom: isMobile ? '1px solid var(--border)' : 'none',
-                  paddingRight: isMobile ? 0 : '2rem',
-                  paddingBottom: isMobile ? '1rem' : 0,
-                  overflowY: isMobile ? 'visible' : 'auto'
+                  display: 'flex', flexDirection: 'column', gap: '1rem',
+                  borderRight: '1px solid var(--border)',
+                  paddingRight: '1.5rem',
+                  minHeight: 0,
+                  overflowY: 'auto'
                 }}>
 
                   {/* Select Control Dropdown & change button */}
@@ -3477,19 +3814,19 @@ export default function AdminClassDetail() {
                 </div>
 
                 {/* Right Column: Score Display & Numpad */}
-                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', paddingBottom: '0.5rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', minHeight: 0, gap: '0.65rem' }}>
 
                   {/* Huge Score Screen */}
                   <div style={{
-                    background: 'rgba(0,0,0,0.4)', borderRadius: '16px', border: '1px solid var(--border)',
-                    padding: '1rem 1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    minHeight: '80px', marginBottom: '1rem'
+                    background: 'rgba(0,0,0,0.4)', borderRadius: '14px', border: '1px solid var(--border)',
+                    padding: '0.7rem 1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    flexShrink: 0
                   }}>
                     <div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Note à attribuer</div>
-                      <div style={{ fontSize: '2rem', fontWeight: 900, color: quickGraderValue === '' ? 'rgba(255,255,255,0.15)' : quickGraderValue === 'ABS' ? 'var(--danger)' : 'var(--emerald)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Note à attribuer</div>
+                      <div style={{ fontSize: '1.85rem', fontWeight: 900, lineHeight: 1.1, color: quickGraderValue === '' ? 'rgba(255,255,255,0.15)' : quickGraderValue === 'ABS' ? 'var(--danger)' : 'var(--emerald)' }}>
                         {quickGraderValue === '' ? '- -' : quickGraderValue}
-                        {quickGraderValue !== '' && quickGraderValue !== 'ABS' && <span style={{ fontSize: '1.2rem', color: 'var(--text-muted)', fontWeight: 700 }}> / 20</span>}
+                        {quickGraderValue !== '' && quickGraderValue !== 'ABS' && <span style={{ fontSize: '1.15rem', color: 'var(--text-muted)', fontWeight: 700 }}> / 20</span>}
                       </div>
                     </div>
 
@@ -3508,10 +3845,14 @@ export default function AdminClassDetail() {
                     </div>
                   </div>
 
-                  {/* Numpad Grid */}
+                  {/* Numpad Grid — scales proportionally so bottom buttons never clip */}
                   <div style={{
-                    display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.65rem',
-                    flex: 1, marginBottom: '1rem'
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gridTemplateRows: 'repeat(4, minmax(44px, 1fr))',
+                    gap: '0.55rem',
+                    flex: 1,
+                    minHeight: 0
                   }}>
                     {/* Digits 1-9 */}
                     {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(digit => (
@@ -3521,8 +3862,8 @@ export default function AdminClassDetail() {
                         onClick={() => handleNumpadInput(digit)}
                         style={{
                           background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
-                          borderRadius: '14px', fontSize: '1.5rem', fontWeight: 800, color: '#fff',
-                          cursor: 'pointer', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '64px'
+                          borderRadius: '12px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
+                          cursor: 'pointer', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0, height: '100%'
                         }}
                         onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                         onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3537,8 +3878,8 @@ export default function AdminClassDetail() {
                       onClick={() => handleNumpadInput('C')}
                       style={{
                         background: '#ef4444', border: 'none',
-                        borderRadius: '14px', fontSize: '1.15rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s ease', height: '64px'
+                        borderRadius: '12px', fontSize: '1.05rem', fontWeight: 800, color: '#fff',
+                        cursor: 'pointer', transition: 'all 0.15s ease', minHeight: 0, height: '100%'
                       }}
                       onMouseEnter={e => e.currentTarget.style.background = '#dc2626'}
                       onMouseLeave={e => e.currentTarget.style.background = '#ef4444'}
@@ -3550,8 +3891,8 @@ export default function AdminClassDetail() {
                       onClick={() => handleNumpadInput('0')}
                       style={{
                         background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
-                        borderRadius: '14px', fontSize: '1.5rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s', height: '64px'
+                        borderRadius: '12px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
+                        cursor: 'pointer', transition: 'all 0.15s', minHeight: 0, height: '100%'
                       }}
                       onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3563,8 +3904,8 @@ export default function AdminClassDetail() {
                       onClick={() => handleNumpadInput('⌫')}
                       style={{
                         background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
-                        borderRadius: '14px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                        borderRadius: '12px', fontSize: '1.35rem', fontWeight: 800, color: '#fff',
+                        cursor: 'pointer', transition: 'all 0.15s', minHeight: 0, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center'
                       }}
                       onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3574,7 +3915,7 @@ export default function AdminClassDetail() {
                   </div>
 
                   {/* Decimal Shortcuts Row */}
-                  <div className="mobile-2col-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.65rem', marginBottom: '1rem' }}>
+                  <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.55rem' }}>
                     {['.00', '.25', '.50', '.75'].map(val => (
                       <button
                         key={val}
@@ -3582,7 +3923,7 @@ export default function AdminClassDetail() {
                         onClick={() => handleNumpadInput(val)}
                         style={{
                           background: 'rgba(52, 211, 153, 0.15)', border: '1px solid rgba(52, 211, 153, 0.4)',
-                          borderRadius: '12px', padding: '0.85rem 0', fontSize: '1.15rem', fontWeight: 900,
+                          borderRadius: '11px', padding: '0.62rem 0', fontSize: '1.05rem', fontWeight: 900,
                           color: '#34d399', cursor: 'pointer', transition: 'all 0.15s'
                         }}
                         onMouseEnter={e => { e.currentTarget.style.background = 'rgba(52, 211, 153, 0.25)'; }}
@@ -3594,7 +3935,7 @@ export default function AdminClassDetail() {
                   </div>
 
                   {/* Absent and Save Buttons */}
-                  <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <div style={{ flexShrink: 0, display: 'flex', gap: '0.65rem' }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -3604,8 +3945,8 @@ export default function AdminClassDetail() {
                         }
                       }}
                       style={{
-                        flex: '0.3', padding: '0.85rem', borderRadius: '12px',
-                        fontSize: '1rem', fontWeight: 800, color: '#f87171',
+                        flex: '0.3', padding: '0.72rem', borderRadius: '12px',
+                        fontSize: '0.95rem', fontWeight: 800, color: '#f87171',
                         border: '1px solid rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.15)', cursor: 'pointer',
                         transition: 'all 0.15s ease'
                       }}
@@ -3620,26 +3961,26 @@ export default function AdminClassDetail() {
                       onClick={handleQuickSaveCurrent}
                       className="btn"
                       style={{
-                        flex: '1', padding: '0.85rem', borderRadius: '12px',
-                        fontSize: '1rem', fontWeight: 800, background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                        flex: '1', padding: '0.72rem', borderRadius: '12px',
+                        fontSize: '0.95rem', fontWeight: 800, background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
                         color: '#fff', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
                         transition: 'opacity 0.15s ease'
                       }}
                       onMouseEnter={e => e.currentTarget.style.opacity = '0.9'}
                       onMouseLeave={e => e.currentTarget.style.opacity = '1'}
                     >
-                      <Save size={18} /> Enregistrer & Suivant
+                      <Save size={17} /> Enregistrer &amp; Suivant
                     </button>
                   </div>
 
                   {/* Previous / Next Manual Navigation */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.75rem' }}>
+                  <div style={{ flexShrink: 0, display: 'flex', justifyContent: 'space-between' }}>
                     <button
                       type="button"
                       disabled={quickGraderStudentIdx === 0}
                       onClick={handleQuickGraderPrev}
                       className="btn-outline"
-                      style={{ padding: '0.5rem 1rem', borderRadius: '8px', fontSize: '0.8rem', opacity: quickGraderStudentIdx === 0 ? 0.3 : 1, cursor: 'pointer' }}
+                      style={{ padding: '0.42rem 0.85rem', borderRadius: '8px', fontSize: '0.78rem', opacity: quickGraderStudentIdx === 0 ? 0.3 : 1, cursor: 'pointer' }}
                     >
                       ← Élève Précédent
                     </button>
@@ -3649,7 +3990,7 @@ export default function AdminClassDetail() {
                       disabled={quickGraderStudentIdx === sortedStudents.length - 1}
                       onClick={handleQuickGraderNext}
                       className="btn-outline"
-                      style={{ padding: '0.5rem 1rem', borderRadius: '8px', fontSize: '0.8rem', opacity: quickGraderStudentIdx === sortedStudents.length - 1 ? 0.3 : 1, cursor: 'pointer' }}
+                      style={{ padding: '0.42rem 0.85rem', borderRadius: '8px', fontSize: '0.78rem', opacity: quickGraderStudentIdx === sortedStudents.length - 1 ? 0.3 : 1, cursor: 'pointer' }}
                     >
                       Ignorer / Suivant →
                     </button>
