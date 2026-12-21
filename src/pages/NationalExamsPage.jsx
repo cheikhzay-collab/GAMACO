@@ -27,10 +27,12 @@ import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { openNationalExamsBookPrintWindow } from '../utils/generateNationalExamsBookPDF';
 import NationalExamTemplate from '../components/NationalExamTemplate';
 import DevoirPrimeTemplate from '../components/DevoirPrimeTemplate';
+import useIsMobile from '../hooks/useIsMobile';
 
 export default function NationalExamsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const isMobile = useIsMobile(768);
   const isAdmin = user?.role === 'admin' || user?.role === 'prof' || user?.role === 'teacher';
 
   const [exams, setExams] = useState([]);
@@ -1444,213 +1446,310 @@ export default function NationalExamsPage() {
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0, 0, 0, 0.7)',
+          background: 'rgba(0, 0, 0, 0.72)',
           backdropFilter: 'blur(5px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 99999,
-          padding: '1.5rem'
+          padding: isMobile ? 0 : '1.25rem'
         }}>
           <div style={{
-            background: 'var(--bg-main)',
-            borderRadius: '20px',
-            maxWidth: '1000px',
+            background: '#f1f5f9',
+            borderRadius: isMobile ? 0 : '20px',
+            maxWidth: isMobile ? '100%' : '1020px',
             width: '100%',
-            height: '92vh',
+            height: isMobile ? '100dvh' : '92vh',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.35)',
+            boxShadow: isMobile ? 'none' : '0 25px 60px rgba(0,0,0,0.35)',
             direction: 'ltr'
           }}>
             {/* Modal Preview Header */}
             <div style={{
-              padding: '0.85rem 1.5rem',
-              background: '#005086',
+              padding: isMobile ? '0.6rem 0.75rem' : '0.85rem 1.5rem',
+              background: 'linear-gradient(135deg, #004578 0%, #005c9e 100%)',
               color: '#ffffff',
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: isMobile ? 'column' : 'row',
+              alignItems: isMobile ? 'stretch' : 'center',
               justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '0.75rem'
+              flexWrap: isMobile ? 'nowrap' : 'wrap',
+              gap: isMobile ? '0.5rem' : '0.75rem',
+              flexShrink: 0,
+              boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <Award size={22} />
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800 }}>{previewExam.titleFr}</h3>
-                  <span style={{ fontSize: '0.75rem', opacity: 0.85 }}>{previewExam.sessionFr} • {previewExam.branchFr}</span>
+              {/* Row 1: Title + Close X */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem',
+                minWidth: 0,
+                flex: isMobile ? '0 0 auto' : '1 1 260px',
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.5rem' : '0.75rem', minWidth: 0, flex: 1 }}>
+                  <Award size={isMobile ? 19 : 22} style={{ color: '#fde68a', flexShrink: 0 }} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <h3 style={{
+                      margin: 0,
+                      fontSize: isMobile ? '0.88rem' : '1.02rem',
+                      fontWeight: 800,
+                      color: '#ffffff',
+                      lineHeight: 1.25,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: isMobile ? 'nowrap' : 'normal',
+                    }}>
+                      {previewExam.titleFr}
+                    </h3>
+                    <span style={{
+                      display: 'block',
+                      fontSize: isMobile ? '0.68rem' : '0.75rem',
+                      color: 'rgba(255,255,255,0.86)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}>
+                      {previewExam.sessionFr} • {previewExam.branchFr}
+                    </span>
+                  </div>
                 </div>
+
+                {isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewExam(null)}
+                    aria-label="Fermer"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: '50%',
+                      background: 'rgba(255,255,255,0.18)',
+                      border: '1px solid rgba(255,255,255,0.28)',
+                      color: '#ffffff',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <X size={17} />
+                  </button>
+                )}
               </div>
 
-              {/* Template Switcher & Print Button */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', background: 'rgba(255,255,255,0.15)', borderRadius: '99px', padding: '2px' }}>
+              {/* Controls: Template Switcher + Chrono + Actions */}
+              <div style={{
+                display: 'flex',
+                flexDirection: isMobile ? 'column' : 'row',
+                alignItems: isMobile ? 'stretch' : 'center',
+                gap: isMobile ? '0.45rem' : '0.65rem',
+                flexWrap: isMobile ? 'nowrap' : 'wrap',
+              }}>
+                {/* Switcher */}
+                <div style={{
+                  display: 'flex',
+                  background: 'rgba(255,255,255,0.15)',
+                  borderRadius: '99px',
+                  padding: '2px',
+                  width: isMobile ? '100%' : 'auto',
+                }}>
                   <button
                     type="button"
                     onClick={() => setPreviewTemplateMode('official')}
                     style={{
-                      padding: '0.35rem 0.85rem',
+                      flex: isMobile ? 1 : 'initial',
+                      padding: isMobile ? '0.32rem 0.5rem' : '0.35rem 0.85rem',
                       borderRadius: '99px',
                       border: 'none',
                       background: previewTemplateMode === 'official' ? '#ffffff' : 'transparent',
                       color: previewTemplateMode === 'official' ? '#005086' : '#ffffff',
                       fontWeight: 700,
-                      fontSize: '0.75rem',
-                      cursor: 'pointer'
+                      fontSize: isMobile ? '0.73rem' : '0.75rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    Modèle National Officiel
+                    {isMobile ? 'Modèle Officiel' : 'Modèle National Officiel'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPreviewTemplateMode('prime')}
                     style={{
-                      padding: '0.35rem 0.85rem',
+                      flex: isMobile ? 1 : 'initial',
+                      padding: isMobile ? '0.32rem 0.5rem' : '0.35rem 0.85rem',
                       borderRadius: '99px',
                       border: 'none',
                       background: previewTemplateMode === 'prime' ? '#ffffff' : 'transparent',
                       color: previewTemplateMode === 'prime' ? '#005086' : '#ffffff',
                       fontWeight: 700,
-                      fontSize: '0.75rem',
-                      cursor: 'pointer'
+                      fontSize: isMobile ? '0.73rem' : '0.75rem',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     ⭐ DEVOIR PRIME
                   </button>
                 </div>
 
-                {/* Interactive Training Chrono (Student & Preview) */}
+                {/* Action Dock */}
                 <div style={{
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
-                  background: 'rgba(255,255,255,0.14)',
-                  border: '1px solid rgba(255,255,255,0.28)',
-                  borderRadius: '8px',
-                  padding: '0.28rem 0.6rem',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
+                  gap: isMobile ? '0.38rem' : '0.6rem',
+                  flexWrap: 'wrap',
+                  justifyContent: isMobile ? 'space-between' : 'flex-end',
                 }}>
-                  <Clock size={14} />
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatChrono(chronoSeconds)}</span>
-                  <button
-                    type="button"
-                    onClick={() => setChronoRunning(r => !r)}
-                    title={chronoRunning ? 'Mettre en pause' : 'Démarrer le chronomètre'}
-                    style={{
-                      background: chronoRunning ? '#f59e0b' : '#10b981',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '6px',
-                      width: '24px',
-                      height: '24px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {chronoRunning ? <Pause size={12} /> : <Play size={12} />}
-                  </button>
-                  {chronoSeconds > 0 && (
+                  {/* Interactive Training Chrono */}
+                  <div style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    background: 'rgba(255,255,255,0.14)',
+                    border: '1px solid rgba(255,255,255,0.28)',
+                    borderRadius: '8px',
+                    padding: isMobile ? '0.22rem 0.45rem' : '0.28rem 0.6rem',
+                    fontSize: isMobile ? '0.72rem' : '0.76rem',
+                    fontWeight: 800,
+                    color: '#ffffff',
+                  }}>
+                    <Clock size={13} />
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatChrono(chronoSeconds)}</span>
                     <button
                       type="button"
-                      onClick={() => { setChronoRunning(false); setChronoSeconds(0); }}
-                      title="Réinitialiser"
+                      onClick={() => setChronoRunning(r => !r)}
+                      title={chronoRunning ? 'Mettre en pause' : 'Démarrer le chronomètre'}
                       style={{
-                        background: 'rgba(255,255,255,0.2)',
+                        background: chronoRunning ? '#f59e0b' : '#10b981',
                         color: '#fff',
                         border: 'none',
                         borderRadius: '6px',
-                        width: '24px',
-                        height: '24px',
+                        width: isMobile ? '22px' : '24px',
+                        height: isMobile ? '22px' : '24px',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer'
                       }}
                     >
-                      <RotateCcw size={12} />
+                      {chronoRunning ? <Pause size={11} /> : <Play size={11} />}
+                    </button>
+                    {chronoSeconds > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => { setChronoRunning(false); setChronoSeconds(0); }}
+                        title="Réinitialiser"
+                        style={{
+                          background: 'rgba(255,255,255,0.2)',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: '6px',
+                          width: isMobile ? '22px' : '24px',
+                          height: isMobile ? '22px' : '24px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <RotateCcw size={11} />
+                      </button>
+                    )}
+                  </div>
+
+                  {!isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleExamDone(previewExam.id)}
+                      style={{
+                        background: completedNatIds.includes(String(previewExam.id)) ? '#10b981' : 'rgba(255,255,255,0.15)',
+                        color: '#ffffff',
+                        border: '1px solid rgba(255,255,255,0.35)',
+                        padding: isMobile ? '0.32rem 0.55rem' : '0.38rem 0.8rem',
+                        borderRadius: '8px',
+                        fontWeight: 700,
+                        fontSize: isMobile ? '0.72rem' : '0.76rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <CheckCircle2 size={13} />
+                      <span>{completedNatIds.includes(String(previewExam.id)) ? 'Terminé ✓' : (isMobile ? 'Fait' : 'Marquer fait')}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewShowSolutions(v => !v)}
+                    style={{
+                      background: previewShowSolutions ? '#10b981' : 'rgba(255,255,255,0.15)',
+                      color: '#ffffff',
+                      border: '1px solid rgba(255,255,255,0.35)',
+                      padding: isMobile ? '0.32rem 0.6rem' : '0.38rem 0.8rem',
+                      borderRadius: '8px',
+                      fontWeight: 700,
+                      fontSize: isMobile ? '0.72rem' : '0.76rem',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <BookOpen size={13} />
+                    <span>{previewShowSolutions ? 'Corrigé ✓' : (isMobile ? 'Corrigé' : 'Afficher corrigé')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handlePrintSingleExam(previewExam, previewTemplateMode, previewShowSolutions)}
+                    style={{
+                      background: '#ffffff',
+                      color: '#005086',
+                      border: 'none',
+                      padding: isMobile ? '0.34rem 0.68rem' : '0.4rem 0.95rem',
+                      borderRadius: '8px',
+                      fontWeight: 800,
+                      fontSize: isMobile ? '0.73rem' : '0.8rem',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <Printer size={14} /> <span>{isMobile ? 'PDF' : 'Imprimer PDF'}</span>
+                  </button>
+
+                  {!isMobile && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewExam(null)}
+                      style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: '4px' }}
+                    >
+                      <X size={22} />
                     </button>
                   )}
                 </div>
-
-                {!isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleExamDone(previewExam.id)}
-                    style={{
-                      background: completedNatIds.includes(String(previewExam.id)) ? '#10b981' : 'rgba(255,255,255,0.15)',
-                      color: '#ffffff',
-                      border: '1px solid rgba(255,255,255,0.35)',
-                      padding: '0.38rem 0.8rem',
-                      borderRadius: '8px',
-                      fontWeight: 700,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.35rem'
-                    }}
-                  >
-                    <CheckCircle2 size={14} />
-                    <span>{completedNatIds.includes(String(previewExam.id)) ? 'Terminé ✓' : 'Marquer fait'}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewShowSolutions(v => !v)}
-                  style={{
-                    background: previewShowSolutions ? '#10b981' : 'rgba(255,255,255,0.15)',
-                    color: '#ffffff',
-                    border: '1px solid rgba(255,255,255,0.35)',
-                    padding: '0.38rem 0.8rem',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '0.76rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem'
-                  }}
-                >
-                  <BookOpen size={14} /> <span>{previewShowSolutions ? 'Corrigé activé' : 'Afficher corrigé'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handlePrintSingleExam(previewExam, previewTemplateMode, previewShowSolutions)}
-                  style={{
-                    background: '#ffffff',
-                    color: '#005086',
-                    border: 'none',
-                    padding: '0.4rem 0.95rem',
-                    borderRadius: '8px',
-                    fontWeight: 800,
-                    fontSize: '0.8rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.4rem'
-                  }}
-                >
-                  <Printer size={15} /> <span>Imprimer PDF</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPreviewExam(null)}
-                  style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: '4px' }}
-                >
-                  <X size={22} />
-                </button>
               </div>
             </div>
 
             {/* Modal Preview Body */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '1.5rem', background: '#ffffff' }}>
+            <div style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              WebkitOverflowScrolling: 'touch',
+              padding: isMobile ? '0.35rem 0.25rem 1.25rem' : '1.5rem',
+              background: '#f1f5f9',
+            }}>
               {previewTemplateMode === 'prime' ? (
                 <DevoirPrimeTemplate
                   lesson={previewExam}

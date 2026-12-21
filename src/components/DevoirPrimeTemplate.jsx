@@ -811,7 +811,7 @@ export default function DevoirPrimeTemplate({
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       {/* ── TOP STICKY CONTROL BAR ── */}
       <div
-        className="glass-panel no-print"
+        className="glass-panel no-print dp-control-bar"
         style={{
           padding: '1rem 1.25rem',
           borderRadius: '14px',
@@ -1143,7 +1143,7 @@ export default function DevoirPrimeTemplate({
 
       {/* ── FAITHFUL A4 DOCUMENT SHEET PREVIEW ── */}
       <div
-        className={isArabicDoc ? 'dp-rtl-sheet' : 'dp-ltr-sheet'}
+        className={`dp-sheet-card ${isArabicDoc ? 'dp-rtl-sheet' : 'dp-ltr-sheet'}`}
         style={{
           width: '100%',
           maxWidth: '860px',
@@ -1155,6 +1155,7 @@ export default function DevoirPrimeTemplate({
           boxShadow: '0 8px 30px rgba(15, 23, 42, 0.14)',
           border: '1px solid #cbd5e1',
           fontFamily: "'STIX Two Text', 'Times New Roman', 'Tajawal', serif",
+          boxSizing: 'border-box',
         }}
       >
         <style>{`
@@ -1164,6 +1165,25 @@ export default function DevoirPrimeTemplate({
           }
           .dp-rtl-zone .katex-display {
             margin: 0.3em 0 !important;
+            max-width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+          }
+          .dp-col-page { width: 96px; }
+          .dp-col-label { width: 92px; }
+          .dp-col-handle { width: 188px; }
+          .dp-col-brand { width: 185px; }
+          @media screen and (max-width: 680px) {
+            .dp-control-bar { padding: 0.7rem 0.85rem !important; border-radius: 10px !important; gap: 0.6rem !important; }
+            .dp-sheet-card { padding: 12px 10px !important; border-radius: 8px !important; font-size: 9.5pt !important; overflow-x: hidden; }
+            .dp-col-page { width: 52px !important; }
+            .dp-col-label { width: 52px !important; font-size: 10px !important; }
+            .dp-col-handle { width: 104px !important; font-size: 10px !important; }
+            .dp-col-brand { width: 108px !important; font-size: 10px !important; }
+            .dp-col-brand img { max-height: 30px !important; max-width: 90px !important; }
+            .dp-sheet-card table { font-size: 9.5px !important; }
+            .dp-cover-title-text { font-size: 14px !important; }
+            .dp-cover-subtitle-text { font-size: 11px !important; }
           }
         `}</style>
         {/* ── 1. PAGE 1 OFFICIAL COVER HEADER ── */}
@@ -1172,7 +1192,7 @@ export default function DevoirPrimeTemplate({
             <tbody>
               <tr>
                 {/* Left: Page Diagonal Box */}
-                <td style={{ width: '96px', border: '1.5px solid #000', padding: 0, verticalAlign: 'top', textAlign: 'center' }}>
+                <td className="dp-col-page" style={{ border: '1.5px solid #000', padding: 0, verticalAlign: 'top', textAlign: 'center' }}>
                   <div style={{ fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', padding: '5px 4px', borderBottom: '1.4px solid #000', background: '#fafafa' }}>
                     الصفحة
                   </div>
@@ -1187,15 +1207,15 @@ export default function DevoirPrimeTemplate({
 
                 {/* Center: Title + Semester + Teacher */}
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '8px 10px', verticalAlign: 'middle' }}>
-                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '21px', fontWeight: 900, lineHeight: 1.2, marginBottom: '3px' }}>
+                  <div className="dp-cover-title-text" style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '21px', fontWeight: 900, lineHeight: 1.2, marginBottom: '3px' }}>
                     {meta.title}
                   </div>
                   {meta.isNational && (
-                    <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
+                    <div className="dp-cover-subtitle-text" style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '13.5px', fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>
                       الامتحان الوطني الموحد لنيل شهادة البكالوريا
                     </div>
                   )}
-                  <div style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
+                  <div className="dp-cover-subtitle-text" style={{ fontFamily: 'Tajawal, sans-serif', fontSize: '14.5px', fontWeight: 800, marginBottom: '4px' }}>
                     – {meta.semester} {meta.academicYear} –
                   </div>
                   {meta.teacher && !meta.teacher.includes('Professeur') ? (
@@ -1213,7 +1233,7 @@ export default function DevoirPrimeTemplate({
                 {(() => {
                   const activeMinistryLogo = authMinistryLogo || getGlobalPrimeSettings().ministryLogo || meta.ministryLogo || '';
                   return (
-                    <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '5px 6px', verticalAlign: 'middle' }}>
+                    <td className="dp-col-brand" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '5px 6px', verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '2px', minHeight: '38px' }}>
                         {activeMinistryLogo ? (
                           <img
@@ -1239,41 +1259,41 @@ export default function DevoirPrimeTemplate({
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', marginTop: '-1.5px' }}>
             <tbody>
               <tr>
-                <td colSpan={2} style={{ width: '188px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 700, fontSize: '13px' }}>
+                <td colSpan={2} className="dp-col-handle" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 700, fontSize: '13px' }}>
                   {meta.handle}
                 </td>
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 900, fontSize: '14px' }}>
                   الموضوع
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 800, fontSize: '14px', letterSpacing: '0.5px' }}>
+                <td className="dp-col-brand" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontWeight: 800, fontSize: '14px', letterSpacing: '0.5px' }}>
                   {meta.brandName}
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
+                <td className="dp-col-page" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
                   {meta.duration}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td className="dp-col-label" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   مدة الإنجاز
                 </td>
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontSize: '13px' }}>
                   {meta.subject}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td className="dp-col-brand" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المادة
                 </td>
               </tr>
               <tr>
-                <td style={{ width: '96px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
+                <td className="dp-col-page" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 700, fontSize: '13px' }}>
                   {meta.coefficient}
                 </td>
-                <td style={{ width: '92px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td className="dp-col-label" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 6px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   المعامل
                 </td>
                 <td style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 600, fontSize: '12.5px' }}>
                   {meta.branch}
                 </td>
-                <td style={{ width: '185px', border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
+                <td className="dp-col-brand" style={{ border: '1.5px solid #000', textAlign: 'center', padding: '4px 8px', fontFamily: 'Tajawal, sans-serif', fontWeight: 800, fontSize: '13px', background: '#fafafa' }}>
                   الشعبة والمسلك
                 </td>
               </tr>
