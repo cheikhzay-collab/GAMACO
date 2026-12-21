@@ -4,6 +4,7 @@ import { useParams, useNavigate, useLocation, Navigate, useSearchParams } from '
 import { useAuth } from '../context/AuthContext';
 import { getClassById, getAllClasses, updateClass, saveClassLevelProgram, removeCompetitionFromClass, updateCompetitionGrade } from '../services/classService';
 import { getAllUsers, createUserDoc, updateUserDoc } from '../services/userService';
+import { localDb } from '../lib/localDbClient';
 import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllExams, getExamById, getExamQuestionsOnly } from '../services/examService';
@@ -1463,6 +1464,62 @@ export default function AdminClassDetail() {
               </button>
               <button
                 onClick={() => {
+                  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+                  const win = window.open('', '_blank', 'width=900,height=700');
+                  if (!win) return;
+                  const siteUrl = esc(window.location.origin);
+                  const cardsHtml = sortedStudents.map((st, idx) => {
+                    const studentNum = String(st.studentNumber ?? st.numero ?? (idx + 1)).padStart(2, '0');
+                    const code = st.massarCode || st.id || '—';
+                    const stEmail = st.email || `${String(code).toLowerCase()}@lconq.ma`;
+                    const defPass = getDefaultStudentPassword(st);
+                    return `
+                      <div class="card">
+                        <div class="card-top">
+                          <span class="cls">${esc(classObj?.name || 'Classe')}</span>
+                          <span class="num">N° ${esc(studentNum)}</span>
+                        </div>
+                        <div class="name">${esc(st.name || 'Élève')}</div>
+                        <div class="row"><span>Code Massar :</span><strong>${esc(code)}</strong></div>
+                        <div class="row"><span>Email :</span><code>${esc(stEmail)}</code></div>
+                        <div class="row"><span>Mot de passe initial :</span><code>${esc(defPass)}</code></div>
+                        <div class="url">Connexion : ${siteUrl}/login</div>
+                      </div>
+                    `;
+                  }).join('');
+                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cartes d'Accès — ${esc(classObj?.name || 'Classe')}</title>
+                    <style>
+                      body { font-family: 'Inter', Arial, sans-serif; margin: 16px; color: #0f172a; }
+                      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
+                      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+                      .card { border: 1.5px dashed #334155; border-radius: 10px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; background: #fff; }
+                      .card-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #1e3a8a; margin-bottom: 4px; }
+                      .name { font-size: 14px; font-weight: 900; margin-bottom: 6px; color: #0f172a; }
+                      .row { font-size: 11.5px; margin: 3px 0; display: flex; justify-content: space-between; gap: 6px; }
+                      .row code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+                      .url { margin-top: 7px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #475569; }
+                      @media print { .no-print { display: none; } body { margin: 8mm; } }
+                    </style></head><body>
+                    <div class="head">
+                      <div><strong>Cartes d'Accès Élèves — ${esc(classObj?.name || '')}</strong><div style="font-size:12px;color:#475569">${sortedStudents.length} élèves</div></div>
+                      <button class="no-print" onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Imprimer / PDF</button>
+                    </div>
+                    <div class="grid">${cardsHtml}</div>
+                  </body></html>`);
+                  win.document.close();
+                }}
+                className="btn-outline"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
+                  borderColor: 'rgba(99,102,241,0.45)', color: 'var(--violet)', fontWeight: 700
+                }}
+                title="Imprimer les cartes d'identifiants individuelles pour chaque élève de la classe"
+              >
+                <Key size={15} /> Cartes d&apos;Accès (PDF)
+              </button>
+              <button
+                onClick={() => {
                   openStudentProgressPrintWindow(
                     students,
                     classObj,
@@ -1551,6 +1608,62 @@ export default function AdminClassDetail() {
                 title="Analyse diagnostique des résultats et génération des fiches de soutien et remédiation"
               >
                 <Sparkles size={15} /> Diagnostic & Soutien (IA)
+              </button>
+              <button
+                onClick={() => {
+                  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+                  const win = window.open('', '_blank', 'width=900,height=700');
+                  if (!win) return;
+                  const siteUrl = esc(window.location.origin);
+                  const cardsHtml = sortedStudents.map((st, idx) => {
+                    const studentNum = String(st.studentNumber ?? st.numero ?? (idx + 1)).padStart(2, '0');
+                    const code = st.massarCode || st.id || '—';
+                    const stEmail = st.email || `${String(code).toLowerCase()}@lconq.ma`;
+                    const defPass = getDefaultStudentPassword(st);
+                    return `
+                      <div class="card">
+                        <div class="card-top">
+                          <span class="cls">${esc(classObj?.name || 'Classe')}</span>
+                          <span class="num">N° ${esc(studentNum)}</span>
+                        </div>
+                        <div class="name">${esc(st.name || 'Élève')}</div>
+                        <div class="row"><span>Code Massar :</span><strong>${esc(code)}</strong></div>
+                        <div class="row"><span>Email :</span><code>${esc(stEmail)}</code></div>
+                        <div class="row"><span>Mot de passe initial :</span><code>${esc(defPass)}</code></div>
+                        <div class="url">Connexion : ${siteUrl}/login</div>
+                      </div>
+                    `;
+                  }).join('');
+                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cartes d'Accès — ${esc(classObj?.name || 'Classe')}</title>
+                    <style>
+                      body { font-family: 'Inter', Arial, sans-serif; margin: 16px; color: #0f172a; }
+                      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
+                      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+                      .card { border: 1.5px dashed #334155; border-radius: 10px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; background: #fff; }
+                      .card-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #1e3a8a; margin-bottom: 4px; }
+                      .name { font-size: 14px; font-weight: 900; margin-bottom: 6px; color: #0f172a; }
+                      .row { font-size: 11.5px; margin: 3px 0; display: flex; justify-content: space-between; gap: 6px; }
+                      .row code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+                      .url { margin-top: 7px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #475569; }
+                      @media print { .no-print { display: none; } body { margin: 8mm; } }
+                    </style></head><body>
+                    <div class="head">
+                      <div><strong>Cartes d'Accès Élèves — ${esc(classObj?.name || '')}</strong><div style="font-size:12px;color:#475569">${sortedStudents.length} élèves</div></div>
+                      <button class="no-print" onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Imprimer / PDF</button>
+                    </div>
+                    <div class="grid">${cardsHtml}</div>
+                  </body></html>`);
+                  win.document.close();
+                }}
+                className="btn-outline"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
+                  borderColor: 'rgba(99,102,241,0.45)', color: 'var(--violet)', fontWeight: 700
+                }}
+                title="Imprimer les cartes d'identifiants individuelles pour chaque élève de la classe"
+              >
+                <Key size={15} /> Cartes d&apos;Accès (PDF)
               </button>
               <button
                 onClick={() => {
@@ -2048,20 +2161,21 @@ export default function AdminClassDetail() {
                               onClick={async () => {
                                 try {
                                   const code = s.massarCode || s.id;
-                                  await createUserDoc(code, {
-                                    id: s.id || code,
-                                    name: s.name || 'Élève',
+                                  const uid = s.id || code;
+                                  await localDb.post('/admin/reset-student-password', {
+                                    id: uid,
                                     email: s.email || `${String(code).toLowerCase()}@lconq.ma`,
                                     password: defaultPass,
-                                    role: 'student',
-                                    tier: 'premium',
-                                    level: classObj?.level || '',
-                                    classId: id,
-                                    className: classObj?.name || id,
-                                    massarCode: code,
-                                    dob: s.dob || '01/01/2009',
-                                    studentNumber: studentNum,
-                                    hasCustomPassword: false,
+                                    isCustom: false,
+                                    profile: {
+                                      name: s.name || 'Élève',
+                                      level: classObj?.level || '',
+                                      classId: id,
+                                      className: classObj?.name || id,
+                                      massarCode: code,
+                                      dob: s.dob || '01/01/2009',
+                                      studentNumber: studentNum,
+                                    },
                                   });
                                   setStudents((prev) => prev.map((st) => st.id === s.id ? { ...st, hasCustomPassword: false } : st));
                                   setSuccess(`Mot de passe réinitialisé pour ${s.name} : ${defaultPass}`);

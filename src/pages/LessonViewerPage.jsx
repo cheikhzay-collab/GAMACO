@@ -1846,8 +1846,11 @@ export default function LessonViewerPage() {
   return (
     <div className={`lesson-viewer-container ${uiStyle === 'classic' ? 'classic-view-active' : ''}`} style={{
       minHeight: '100vh',
-      padding: '1.5rem 0',
+      padding: isMobile ? '0.65rem 0.35rem 5rem' : '1.5rem 0',
       maxWidth: '1200px',
+      width: '100%',
+      overflowX: 'clip',
+      boxSizing: 'border-box',
       margin: '0 auto',
       position: 'relative',
       '--reader-scale': readerScale

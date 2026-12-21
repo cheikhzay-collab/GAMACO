@@ -5,8 +5,9 @@ import {
   Trophy, Flame, Target, BrainCircuit,
   Zap, Camera, CheckCircle2,
   FileText, Play, ArrowRight, ArrowLeft,
-  BookOpen, Award, Sparkles, UserCog, GraduationCap, X
+  BookOpen, Award, Sparkles, UserCog, GraduationCap, X, KeyRound
 } from 'lucide-react';
+import { localDb } from '../lib/localDbClient';
 
 import { getActiveLessons } from '../services/lessonService';
 import { getAllClasses } from '../services/classService';
@@ -58,6 +59,9 @@ export default function StudentDashboard() {
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [savingPwd, setSavingPwd] = useState(false);
+  const [pwdFeedback, setPwdFeedback] = useState({ type: '', text: '' });
 
   useEffect(() => {
     setProfileForm({
@@ -1221,6 +1225,94 @@ export default function StudentDashboard() {
                   {savingProfile ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
               </div>
+            </form>
+
+            {/* Student Password Change Section */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwdFeedback({ type: '', text: '' });
+                if (!pwdForm.currentPassword || pwdForm.newPassword.length < 6) {
+                  setPwdFeedback({ type: 'error', text: 'Mot de passe actuel requis et nouveau mot de passe d’au moins 6 caractères.' });
+                  return;
+                }
+                if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+                  setPwdFeedback({ type: 'error', text: 'La confirmation du mot de passe ne correspond pas.' });
+                  return;
+                }
+                setSavingPwd(true);
+                try {
+                  await localDb.post('/auth/change-password', {
+                    currentPassword: pwdForm.currentPassword,
+                    newPassword: pwdForm.newPassword,
+                  });
+                  setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                  setPwdFeedback({ type: 'success', text: 'Votre mot de passe personnel a été modifié avec succès.' });
+                } catch (err) {
+                  setPwdFeedback({ type: 'error', text: err?.message || 'Erreur lors du changement de mot de passe.' });
+                } finally {
+                  setSavingPwd(false);
+                }
+              }}
+              style={{
+                marginTop: '1.1rem',
+                paddingTop: '1rem',
+                borderTop: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <KeyRound size={14} color="var(--violet)" />
+                <span>Sécurité : Modifier mon mot de passe</span>
+              </div>
+
+              <input
+                type="password"
+                className="input-control"
+                placeholder="Mot de passe actuel (ou date JJMMAAAA)"
+                value={pwdForm.currentPassword}
+                onChange={e => setPwdForm(p => ({ ...p, currentPassword: e.target.value }))}
+                style={{ width: '100%' }}
+              />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                <input
+                  type="password"
+                  className="input-control"
+                  placeholder="Nouveau (min 6 car.)"
+                  value={pwdForm.newPassword}
+                  onChange={e => setPwdForm(p => ({ ...p, newPassword: e.target.value }))}
+                  style={{ width: '100%' }}
+                />
+                <input
+                  type="password"
+                  className="input-control"
+                  placeholder="Confirmer"
+                  value={pwdForm.confirmPassword}
+                  onChange={e => setPwdForm(p => ({ ...p, confirmPassword: e.target.value }))}
+                  style={{ width: '100%' }}
+                />
+              </div>
+
+              {pwdFeedback.text && (
+                <div style={{
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  color: pwdFeedback.type === 'success' ? 'var(--emerald)' : 'var(--danger)',
+                }}>
+                  {pwdFeedback.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn-outline"
+                disabled={savingPwd}
+                style={{ alignSelf: 'flex-end', padding: '0.48rem 0.95rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800, borderColor: 'var(--violet)', color: 'var(--violet)' }}
+              >
+                {savingPwd ? 'Modification...' : 'Mettre à jour le mot de passe'}
+              </button>
             </form>
           </div>
         </div>

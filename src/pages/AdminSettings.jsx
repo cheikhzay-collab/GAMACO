@@ -953,6 +953,24 @@ export default function AdminSettings() {
   const [adminAccountSaving, setAdminAccountSaving] = useState(false);
   const [adminAccountError, setAdminAccountError] = useState('');
   const [adminAccountSavedMsg, setAdminAccountSavedMsg] = useState('');
+  const [adminGoogleClientId, setAdminGoogleClientId] = useState('');
+  const [adminHasRecoveryCode, setAdminHasRecoveryCode] = useState(false);
+  const [generatedRecoveryCode, setGeneratedRecoveryCode] = useState('');
+  const [generatingRecovery, setGeneratingRecovery] = useState(false);
+  const [securityLogs, setSecurityLogs] = useState([]);
+  const [loadingSecurityLogs, setLoadingSecurityLogs] = useState(false);
+  const [revokingSessions, setRevokingSessions] = useState(false);
+
+  const fetchSecurityLogs = async () => {
+    setLoadingSecurityLogs(true);
+    try {
+      const res = await localDb.get('/admin/security-logs', { fresh: true });
+      if (Array.isArray(res?.logs)) setSecurityLogs(res.logs);
+    } catch {}
+    finally {
+      setLoadingSecurityLogs(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -965,10 +983,46 @@ export default function AdminSettings() {
         }
         setAdminIsCustom(Boolean(res.isCustom));
         setAdminAccountUpdatedAt(res.updatedAt || null);
+        setAdminHasRecoveryCode(Boolean(res.hasRecoveryCode));
+        setAdminGoogleClientId(res.googleClientId || '');
       })
       .catch(() => {});
+    fetchSecurityLogs();
     return () => { active = false; };
   }, []);
+
+  const handleGenerateRecoveryCode = async () => {
+    setGeneratingRecovery(true);
+    setAdminAccountError('');
+    try {
+      const res = await localDb.post('/admin/recovery-code', {});
+      if (res?.recoveryCode) {
+        setGeneratedRecoveryCode(res.recoveryCode);
+        setAdminHasRecoveryCode(true);
+      }
+    } catch (err) {
+      setAdminAccountError(err?.message || 'Impossible de générer le code de récupération.');
+    } finally {
+      setGeneratingRecovery(false);
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    setRevokingSessions(true);
+    setAdminAccountError('');
+    try {
+      const res = await localDb.post('/admin/revoke-sessions', {});
+      if (res?.token) {
+        try { localStorage.setItem('auth_token', res.token); } catch {}
+      }
+      setAdminAccountSavedMsg('Toutes les autres sessions sur les autres appareils ont été déconnectées.');
+      setTimeout(() => setAdminAccountSavedMsg(''), 5000);
+    } catch (err) {
+      setAdminAccountError(err?.message || 'Impossible de révoquer les sessions.');
+    } finally {
+      setRevokingSessions(false);
+    }
+  };
 
   const handleSaveAdminAccount = async (e) => {
     e?.preventDefault();
@@ -999,6 +1053,7 @@ export default function AdminSettings() {
         currentPassword: adminCurrentPassword,
         newEmail: cleanEmail,
         newPassword: adminNewPassword || undefined,
+        googleClientId: adminGoogleClientId.trim(),
       });
       if (res?.token) {
         try { localStorage.setItem('auth_token', res.token); } catch {}
@@ -4746,6 +4801,21 @@ export default function AdminSettings() {
                         disabled={adminAccountSaving}
                       />
                     </div>
+
+                    <div className="settings-field" style={{ gridColumn: '1 / -1' }}>
+                      <label className="settings-label" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)', textTransform: 'none' }}>
+                        Google OAuth Client ID (optionnel — active « Continuer avec Google » uniquement pour votre Gmail)
+                      </label>
+                      <input
+                        type="text"
+                        className="input-control"
+                        placeholder="Ex: 1234567890-xxxx.apps.googleusercontent.com (laisser vide pour désactiver)"
+                        value={adminGoogleClientId}
+                        onChange={e => setAdminGoogleClientId(e.target.value)}
+                        disabled={adminAccountSaving}
+                        style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
+                      />
+                    </div>
                   </div>
 
                   <div style={{
@@ -4781,6 +4851,174 @@ export default function AdminSettings() {
                     </button>
                   </div>
                 </form>
+
+                {/* Emergency Recovery Code + Remote Session Revocation */}
+                <div style={{
+                  marginTop: '1.25rem',
+                  paddingTop: '1.1rem',
+                  borderTop: '1px dashed var(--border)',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                  gap: '1rem',
+                }}>
+                  <div style={{
+                    padding: '0.95rem 1rem',
+                    borderRadius: '12px',
+                    background: 'var(--bg-glass)',
+                    border: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.55rem',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                        Code de secours d&apos;urgence (1 utilisation)
+                      </strong>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 700, color: adminHasRecoveryCode ? '#10b981' : '#d97706' }}>
+                        {adminHasRecoveryCode ? 'Actif' : 'Non généré'}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                      Permet de récupérer l&apos;accès Directeur avec votre Gmail en cas d&apos;oubli du mot de passe.
+                    </span>
+                    {generatedRecoveryCode && (
+                      <div style={{
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '8px',
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                      }}>
+                        <code style={{ fontWeight: 900, fontSize: '0.88rem', color: '#059669' }}>{generatedRecoveryCode}</code>
+                        <button
+                          type="button"
+                          onClick={() => navigator.clipboard?.writeText(generatedRecoveryCode)}
+                          className="btn-secondary-outline"
+                          style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem', borderRadius: '6px' }}
+                        >
+                          <Copy size={12} /> Copier
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleGenerateRecoveryCode}
+                      disabled={generatingRecovery}
+                      className="btn-secondary-outline"
+                      style={{ alignSelf: 'flex-start', padding: '0.45rem 0.85rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                    >
+                      <KeyRound size={13} />
+                      {generatingRecovery ? 'Génération...' : (adminHasRecoveryCode ? 'Régénérer un nouveau code' : 'Générer un code de secours')}
+                    </button>
+                  </div>
+
+                  <div style={{
+                    padding: '0.95rem 1rem',
+                    borderRadius: '12px',
+                    background: 'var(--bg-glass)',
+                    border: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '0.55rem',
+                  }}>
+                    <div>
+                      <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)', display: 'block', marginBottom: '0.25rem' }}>
+                        Contrôle des appareils connectés
+                      </strong>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                        Révoque instantanément toutes les sessions actives sur les autres téléphones ou ordinateurs.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRevokeOtherSessions}
+                      disabled={revokingSessions}
+                      style={{
+                        alignSelf: 'flex-start',
+                        padding: '0.48rem 0.9rem',
+                        borderRadius: '9px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        color: '#dc2626',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <Lock size={13} />
+                      {revokingSessions ? 'Déconnexion...' : 'Déconnecter tous les autres appareils'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recent Login Audit Trail */}
+                <div style={{ marginTop: '1.1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem', gap: '0.5rem' }}>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      Journal récent des connexions ({securityLogs.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={fetchSecurityLogs}
+                      disabled={loadingSecurityLogs}
+                      className="btn-secondary-outline"
+                      style={{ padding: '0.3rem 0.7rem', borderRadius: '8px', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                    >
+                      <RefreshCw size={12} className={loadingSecurityLogs ? 'animate-spin' : ''} /> Actualiser
+                    </button>
+                  </div>
+                  {securityLogs.length === 0 ? (
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-subtle)' }}>
+                      Aucune tentative enregistrée pour le moment.
+                    </div>
+                  ) : (
+                    <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      {securityLogs.slice(0, 15).map((log) => {
+                        const isOk = log.status === 'success' || log.status === 'google' || log.status === 'recovery';
+                        const statusLabel = log.status === 'blocked' ? 'Bloqué (Rate-limit)' : (log.status === 'failed' ? 'Échec' : (log.status === 'google' ? 'Google OK' : (log.status === 'recovery' ? 'Secours OK' : 'Succès')));
+                        return (
+                          <div key={log.id} style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            padding: '0.45rem 0.7rem',
+                            borderRadius: '8px',
+                            background: 'var(--bg-glass)',
+                            border: '1px solid var(--border)',
+                            fontSize: '0.73rem',
+                            flexWrap: 'wrap',
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+                              <span style={{
+                                padding: '0.12rem 0.45rem',
+                                borderRadius: '99px',
+                                fontWeight: 800,
+                                fontSize: '0.67rem',
+                                background: isOk ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)',
+                                color: isOk ? '#059669' : '#dc2626',
+                              }}>
+                                {statusLabel}
+                              </span>
+                              <strong style={{ color: 'var(--text-main)', fontFamily: 'monospace' }}>{log.email || '—'}</strong>
+                              <span style={{ color: 'var(--text-subtle)' }}>({log.role})</span>
+                            </div>
+                            <span style={{ color: 'var(--text-subtle)', fontSize: '0.7rem' }}>
+                              {log.ip} • {new Date(log.at).toLocaleString('fr-FR')}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
             </div>

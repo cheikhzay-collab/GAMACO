@@ -944,6 +944,35 @@ export function AuthProvider({ children }) {
     clearLocalSessionData();
   }, [user?.uid, user?.id, clearLocalSessionData]);
 
+  // ── Automatic 30-minute inactivity logout ───────────────────────────────
+  useEffect(() => {
+    if (!user) return undefined;
+    const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
+    let timerId = null;
+
+    const triggerInactivityLogout = () => {
+      logoutUser().catch(() => {});
+      clearLocalSessionData();
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login?inactive=1';
+      }
+    };
+
+    const resetTimer = () => {
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(triggerInactivityLogout, INACTIVITY_LIMIT_MS);
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [user, clearLocalSessionData]);
+
   // ── Sync state across multiple tabs/windows via localStorage events ──
   useEffect(() => {
     const handleStorageChange = (e) => {
