@@ -837,6 +837,26 @@ export default function LevelsPage() {
               right: 0;
               height: 3.5px;
             }
+            @media (max-width: 768px) {
+              .lv-progress-banner {
+                padding: 0.85rem 1rem;
+                border-radius: 15px;
+                gap: 0.75rem;
+              }
+              .lv-dock {
+                padding: 0.8rem 0.85rem;
+                border-radius: 15px;
+                gap: 0.65rem;
+              }
+              .lv-search-wrap {
+                max-width: 100%;
+                flex-basis: 100%;
+              }
+              .lv-bento-card {
+                padding: 1rem;
+                border-radius: 15px;
+              }
+            }
           `}</style>
 
           {/* Branch Progress & Quick Study Bar */}

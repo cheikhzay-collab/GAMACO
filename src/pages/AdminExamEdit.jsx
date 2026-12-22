@@ -34,25 +34,43 @@ const LATEX_SYMBOLS = [
   { label: '±', latex: '\\pm' },
 ];
 
-function LatexToolbar({ onInsert }) {
+function LatexToolbar({ onInsert, isMobile = false }) {
   return (
-    <div style={{
-      display: 'flex', gap: 4, flexWrap: 'wrap',
-      background: 'var(--bg-hover)', padding: '5px 6px',
-      borderRadius: 8, border: '1px solid var(--border)',
-      marginBottom: '0.4rem'
-    }}>
+    <div
+      className={isMobile ? 'mobile-editor-chip-rail' : undefined}
+      style={{
+        display: 'flex',
+        gap: isMobile ? 6 : 4,
+        flexWrap: isMobile ? 'nowrap' : 'wrap',
+        overflowX: isMobile ? 'auto' : 'visible',
+        WebkitOverflowScrolling: 'touch',
+        scrollbarWidth: 'none',
+        background: 'var(--surface-2, var(--bg-hover))',
+        padding: isMobile ? '6px 8px' : '5px 6px',
+        borderRadius: 10,
+        border: '1px solid var(--border)',
+        marginBottom: '0.45rem'
+      }}
+    >
       {LATEX_SYMBOLS.map(sym => (
         <button
           key={sym.label}
           type="button"
+          onMouseDown={e => e.preventDefault()}
           onClick={() => onInsert(sym.latex)}
           title={sym.latex}
           style={{
-            padding: '0.18rem 0.48rem', fontSize: '0.7rem',
-            borderRadius: 5, border: '1px solid var(--border)',
-            background: 'var(--bg-glass)', color: 'var(--text-muted)',
-            cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600,
+            padding: isMobile ? '0.32rem 0.65rem' : '0.18rem 0.48rem',
+            fontSize: isMobile ? '0.78rem' : '0.7rem',
+            borderRadius: isMobile ? 8 : 5,
+            border: '1px solid var(--border)',
+            background: 'var(--surface-1, var(--bg-glass))',
+            color: 'var(--text-main)',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+            fontWeight: 700,
+            flexShrink: 0,
+            minHeight: isMobile ? '34px' : 'auto',
             transition: 'all 0.15s'
           }}
           onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; e.currentTarget.style.color = 'var(--text-main)'; }}
@@ -419,6 +437,7 @@ export default function AdminExamEdit() {
   const [questionsLoading, setQuestionsLoading] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [previewSide, setPreviewSide] = useState('front');
+  const [mobileShowPreview, setMobileShowPreview] = useState(false);
   const [saved, setSaved] = useState(false);
   const [hasUnsaved, setHasUnsaved] = useState(false);
   const [isUploadingImg, setIsUploadingImg] = useState(false);
@@ -872,71 +891,70 @@ Tu dois analyser la question et :
   /* ───────────────── RENDER ───────────────── */
   return (
     <>
-    <div className="animate-fade-in" style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', flexDirection: 'column', height: isMobile ? 'auto' : 'calc(100vh - 80px)', minHeight: isMobile ? 'auto' : 600, paddingBottom: isMobile ? '5.5rem' : 0 }}>
+    <div className="animate-fade-in" style={{ maxWidth: 1400, margin: '0 auto', display: 'flex', flexDirection: 'column', height: isMobile ? 'auto' : 'calc(100vh - 80px)', minHeight: isMobile ? 'auto' : 600, paddingBottom: isMobile ? 'calc(6.2rem + env(safe-area-inset-bottom, 0px))' : 0 }}>
 
       {/* ══ Top header bar ══════════════════════════════════════ */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 0 1.25rem 0', borderBottom: '1px solid var(--border)',
+        padding: isMobile ? '0 0 0.85rem 0' : '0 0 1.25rem 0', borderBottom: '1px solid var(--border)',
         flexShrink: 0, flexWrap: 'wrap', gap: '0.75rem'
       }}>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.65rem' : '1rem', flex: 1, minWidth: 0 }}>
           <button
             type="button"
             onClick={goBack}
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
-              padding: '0.45rem 0.85rem', borderRadius: 10,
+              padding: isMobile ? '0.48rem 0.65rem' : '0.45rem 0.85rem', borderRadius: 10,
               border: '1px solid var(--border)', background: 'var(--bg-glass)',
               color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.82rem',
-              fontWeight: 600, transition: 'all 0.2s'
+              fontWeight: 600, transition: 'all 0.2s', flexShrink: 0
             }}
             onMouseEnter={e => { e.currentTarget.style.color = 'var(--text-main)'; e.currentTarget.style.borderColor = 'var(--border-hover)'; }}
             onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
           >
-            <ArrowLeft size={14} /> Bibliothèque
+            <ArrowLeft size={15} /> {!isMobile && 'Bibliothèque'}
           </button>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: isMobile ? '1.15rem' : '1.35rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
+              <h1 style={{ margin: 0, fontSize: isMobile ? '1.08rem' : '1.35rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: isMobile ? 'nowrap' : 'normal', maxWidth: isMobile ? '62vw' : 'none' }}>
                 {editName || exam.name}
               </h1>
-              <span style={{
-                background: 'rgba(239, 68, 68, 0.12)',
-                color: '#ef4444',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                padding: '0.15rem 0.55rem',
-                borderRadius: '6px',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem'
-              }}>
-                🏛️ Édition de l&apos;examen
-              </span>
-              {hasUnsaved && (
-                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--warning)', background: 'rgba(245,158,11,0.12)', padding: '0.15rem 0.45rem', borderRadius: 6, border: '1px solid rgba(245,158,11,0.25)' }}>
+              {!isMobile && (
+                <span style={{
+                  background: 'rgba(223, 113, 122, 0.14)',
+                  color: 'var(--danger)',
+                  border: '1px solid rgba(223, 113, 122, 0.3)',
+                  padding: '0.15rem 0.55rem',
+                  borderRadius: '6px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem'
+                }}>
+                  🏛️ Édition de l&apos;examen
+                </span>
+              )}
+              {!isMobile && hasUnsaved && (
+                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--warning)', background: 'var(--warning-soft)', padding: '0.15rem 0.45rem', borderRadius: 6, border: '1px solid rgba(223,170,86,0.28)' }}>
                   ● Non sauvegardé
                 </span>
               )}
             </div>
-            <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 3 }}>
-              {exam.school}{exam.year ? ` · ${exam.year}` : ''} · {localQuestions.length} questions • Édition interactive QCM, astuces et figures
+            <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
+              {exam.school}{exam.year ? ` · ${exam.year}` : ''} · {localQuestions.length} questions
             </p>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
-          {saved && (
+        <div style={{ display: 'flex', gap: isMobile ? '0.45rem' : '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {!isMobile && saved && (
             <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8rem', color: 'var(--emerald)', fontWeight: 700 }}>
               <CheckCircle2 size={14} /> Sauvegardé !
             </span>
           )}
-
-          {/* Separator */}
-          <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 0.15rem' }} />
 
           {/* Export CSV */}
           <button
@@ -946,16 +964,16 @@ Tu dois analyser la question et :
             title={`Exporter ${localQuestions.length} questions en CSV`}
             style={{
               display: 'flex', alignItems: 'center', gap: 5,
-              padding: '0.5rem 0.95rem', borderRadius: 9,
-              border: '1px solid rgba(16,185,129,0.35)',
-              background: 'rgba(16,185,129,0.08)',
+              padding: isMobile ? '0.45rem 0.7rem' : '0.5rem 0.95rem', borderRadius: 9,
+              border: '1px solid rgba(82,193,158,0.35)',
+              background: 'var(--emerald-soft)',
               color: localQuestions.length === 0 ? 'var(--text-muted)' : 'var(--emerald)',
               cursor: localQuestions.length === 0 ? 'not-allowed' : 'pointer',
-              fontSize: '0.82rem', fontWeight: 700, transition: 'all 0.2s',
+              fontSize: isMobile ? '0.76rem' : '0.82rem', fontWeight: 700, transition: 'all 0.2s',
               opacity: localQuestions.length === 0 ? 0.45 : 1
             }}
           >
-            <Download size={13} /> Export CSV
+            <Download size={13} /> {isMobile ? 'CSV ↓' : 'Export CSV'}
           </button>
 
           {/* Import CSV */}
@@ -964,16 +982,16 @@ Tu dois analyser la question et :
             title="Importer des questions depuis un fichier CSV"
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '0.5rem 0.95rem', borderRadius: 9,
-              border: '1px solid rgba(124,58,237,0.35)',
-              background: 'rgba(124,58,237,0.08)',
+              padding: isMobile ? '0.45rem 0.7rem' : '0.5rem 0.95rem', borderRadius: 9,
+              border: '1px solid rgba(139,146,246,0.35)',
+              background: 'var(--violet-soft)',
               color: 'var(--violet)',
               cursor: 'pointer',
-              fontSize: '0.82rem', fontWeight: 700, transition: 'all 0.2s',
+              fontSize: isMobile ? '0.76rem' : '0.82rem', fontWeight: 700, transition: 'all 0.2s',
               userSelect: 'none'
             }}
           >
-            <FileUp size={13} /> Import CSV
+            <FileUp size={13} /> {isMobile ? 'CSV ↑' : 'Import CSV'}
           </label>
           <input
             id="csv-import-input"
@@ -986,37 +1004,40 @@ Tu dois analyser la question et :
             <span style={{ fontSize: '0.75rem', color: 'var(--danger)', maxWidth: 180 }}>{importError}</span>
           )}
 
-          <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 0.15rem' }} />
-
-          <button
-            type="button"
-            onClick={() => navigate('/admin/exams')}
-            className="btn-ghost"
-            style={{ padding: '0.55rem 1.1rem', fontSize: '0.82rem', borderRadius: 10 }}
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="btn"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.55rem 1.4rem', fontSize: '0.85rem', borderRadius: 10 }}
-          >
-            <Save size={14} /> Enregistrer
-          </button>
+          {!isMobile && (
+            <>
+              <div style={{ width: 1, height: 24, background: 'var(--border)', margin: '0 0.15rem' }} />
+              <button
+                type="button"
+                onClick={() => navigate('/admin/exams')}
+                className="btn-ghost"
+                style={{ padding: '0.55rem 1.1rem', fontSize: '0.82rem', borderRadius: 10 }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                className="btn"
+                style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.55rem 1.4rem', fontSize: '0.85rem', borderRadius: 10 }}
+              >
+                <Save size={14} /> Enregistrer
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setShowVariantModal(true)}
             title="Générer, comparer et imprimer le Modèle B (Anti-Triche & Isomorphisme Pédagogique)"
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
-              padding: '0.55rem 1.1rem', fontSize: '0.82rem', borderRadius: 10,
-              background: 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)',
+              padding: isMobile ? '0.45rem 0.8rem' : '0.55rem 1.1rem', fontSize: isMobile ? '0.76rem' : '0.82rem', borderRadius: 10,
+              background: 'var(--btn-primary-bg)',
               color: '#fff', border: 'none', fontWeight: 700, cursor: 'pointer',
-              boxShadow: '0 2px 10px rgba(139,92,246,0.3)'
+              boxShadow: 'var(--btn-primary-shadow)'
             }}
           >
-            <Shuffle size={14} /> Modèle B (Anti-Triche)
+            <Shuffle size={14} /> {isMobile ? 'Modèle B' : 'Modèle B (Anti-Triche)'}
           </button>
         </div>
       </div>
@@ -1141,12 +1162,88 @@ Tu dois analyser la question et :
           </div>
         )}
 
-        {/* ── TAB 2: Questions (3-column layout) ── */}
+        {/* ── TAB 2: Questions (Desktop 3-col / Mobile Pill Strip + Switchable Editor/Preview) ── */}
         {activeTab === 'questions' && (
-          <div className="animate-fade-in" style={{ flex: 1, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '260px 1fr 380px', gap: '1.5rem', overflow: isMobile ? 'visible' : 'hidden' }}>
+          <div className="animate-fade-in" style={{ flex: 1, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '260px 1fr 380px', gap: isMobile ? '0.85rem' : '1.5rem', overflow: isMobile ? 'visible' : 'hidden' }}>
 
-            {/* ── Column A: Question list ── */}
-            <div className="glass-panel" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.45rem', overflowY: 'auto', scrollbarWidth: 'thin', maxHeight: isMobile ? '250px' : 'none' }}>
+            {/* ── Column A: Desktop Vertical Question List OR Mobile Horizontal Pills Strip ── */}
+            {isMobile ? (
+              <div
+                className="mobile-editor-pill-strip"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.42rem',
+                  overflowX: 'auto',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  padding: '0.35rem 0.1rem',
+                }}
+              >
+                {localQuestions.map((qq, idx) => {
+                  const isSelected = selectedIdx === idx;
+                  return (
+                    <button
+                      key={qq.id || idx}
+                      type="button"
+                      onClick={() => setSelectedIdx(idx)}
+                      style={{
+                        padding: '0.4rem 0.72rem',
+                        borderRadius: '99px',
+                        border: isSelected ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                        background: isSelected ? 'var(--violet)' : 'var(--surface-1, var(--bg-card))',
+                        color: isSelected ? '#fff' : 'var(--text-main)',
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                        minHeight: '36px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>Q{idx + 1}</span>
+                      {qq.correct_answer && (
+                        <span style={{
+                          fontSize: '0.66rem',
+                          padding: '1px 5px',
+                          borderRadius: '99px',
+                          background: isSelected ? 'rgba(255,255,255,0.22)' : 'var(--emerald-soft)',
+                          color: isSelected ? '#fff' : 'var(--emerald)',
+                        }}>
+                          {qq.correct_answer}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={handleAddQuestion}
+                  style={{
+                    padding: '0.4rem 0.78rem',
+                    borderRadius: '99px',
+                    border: '1px dashed var(--violet)',
+                    background: 'var(--violet-soft)',
+                    color: 'var(--violet)',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    minHeight: '36px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Plus size={13} /> Ajouter
+                </button>
+              </div>
+            ) : (
+            <div className="glass-panel" style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.45rem', overflowY: 'auto', scrollbarWidth: 'thin' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', padding: '0 0.25rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: 6 }}>
                 Questions ({localQuestions.length})
                 {questionsLoading && (
@@ -1216,9 +1313,11 @@ Tu dois analyser la question et :
                 <Plus size={14} /> Ajouter une question
               </button>
             </div>
+            )}
 
-            {/* ── Column B: Question editor ── */}
-            <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.5rem 2rem', overflowY: 'auto', scrollbarWidth: 'thin', display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+            {/* ── Column B: Question editor (hidden on mobile when preview mode active) ── */}
+            {(!isMobile || !mobileShowPreview) && (
+            <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.5rem 2rem', overflowY: 'auto', scrollbarWidth: 'thin', display: 'flex', flexDirection: 'column', gap: isMobile ? '1.35rem' : '1.75rem' }}>
               {/* Navigation header */}
               {localQuestions.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
@@ -1275,7 +1374,7 @@ Tu dois analyser la question et :
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--violet)', marginBottom: '0.6rem' }}>
                       <FileText size={13} /> 1 · Énoncé
                     </div>
-                    <LatexToolbar onInsert={latex => insertLatex(`q-txt-${selectedIdx}`, latex, 'question')} />
+                    <LatexToolbar isMobile={isMobile} onInsert={latex => insertLatex(`q-txt-${selectedIdx}`, latex, 'question')} />
                     <textarea
                       id={`q-txt-${selectedIdx}`}
                       value={q.question || ''}
@@ -1366,7 +1465,7 @@ Tu dois analyser la question et :
                     <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '1.25rem' }}>
                       <div>
                         <label style={{ display: 'block', marginBottom: '0.45rem', color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 700 }}>Astuce / Explication</label>
-                        <LatexToolbar onInsert={latex => insertLatex(`q-astuce-${selectedIdx}`, latex, 'astuce')} />
+                        <LatexToolbar isMobile={isMobile} onInsert={latex => insertLatex(`q-astuce-${selectedIdx}`, latex, 'astuce')} />
                         <textarea
                           id={`q-astuce-${selectedIdx}`}
                           value={q.astuce || ''}
@@ -1378,7 +1477,7 @@ Tu dois analyser la question et :
                       </div>
                       <div>
                         <label style={{ display: 'block', marginBottom: '0.45rem', color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 700 }}>Trick (Raccourci rapide)</label>
-                        <LatexToolbar onInsert={latex => insertLatex(`q-trick-${selectedIdx}`, latex, 'trick')} />
+                        <LatexToolbar isMobile={isMobile} onInsert={latex => insertLatex(`q-trick-${selectedIdx}`, latex, 'trick')} />
                         <textarea
                           id={`q-trick-${selectedIdx}`}
                           value={q.trick || ''}
@@ -1551,9 +1650,11 @@ Tu dois analyser la question et :
                 </div>
               )}
             </div>
+            )}
 
             {/* ── Column C: Live preview ── */}
-            <div className="glass-panel" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: isMobile ? '350px' : 'none' }}>
+            {(!isMobile || mobileShowPreview) && (
+            <div className="glass-panel" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: isMobile ? '380px' : 'none' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Eye size={11} /> Aperçu en direct
               </div>
@@ -1561,6 +1662,7 @@ Tu dois analyser la question et :
                 <CardPreview question={q} side={previewSide} onFlip={setPreviewSide} />
               </div>
             </div>
+            )}
 
           </div>
         )}
@@ -1720,10 +1822,11 @@ Tu dois analyser la question et :
       }}
     />
 
-    {/* ── MOBILE FLOATING QUICK-SAVE BAR ── */}
+    {/* ── MOBILE FLOATING QUICK-SAVE DOCK (Theme-Adaptive) ── */}
     {isMobile && (
       <div
-        dir="rtl"
+        dir="ltr"
+        className="mobile-editor-dock"
         style={{
           position: 'fixed',
           bottom: 0,
@@ -1731,55 +1834,70 @@ Tu dois analyser la question et :
           right: 0,
           zIndex: 150,
           padding: '0.55rem 0.85rem calc(0.55rem + env(safe-area-inset-bottom, 0px))',
-          background: 'rgba(15, 23, 42, 0.94)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          borderTop: '1px solid rgba(255, 255, 255, 0.12)',
-          boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.35)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '0.6rem',
+          gap: '0.55rem',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', minWidth: 0, flex: 1 }}>
           {hasUnsaved ? (
-            <span style={{ fontSize: '0.78rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#fbbf24', display: 'inline-block' }} />
-              Modifications non sauvegardées
+            <span style={{ fontSize: '0.76rem', color: '#d97706', display: 'flex', alignItems: 'center', gap: '0.32rem', fontWeight: 800 }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block', flexShrink: 0 }} />
+              Non sauvegardé
             </span>
           ) : saved ? (
-            <span style={{ fontSize: '0.78rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700 }}>
-              <CheckCircle2 size={14} /> Enregistré avec succès
+            <span style={{ fontSize: '0.76rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: '0.32rem', fontWeight: 800 }}>
+              <CheckCircle2 size={14} /> Enregistré
             </span>
           ) : (
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              {localQuestions.length} questions prêtes
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {localQuestions.length} questions
             </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+          {activeTab === 'questions' && (
+            <button
+              type="button"
+              onClick={() => setMobileShowPreview(p => !p)}
+              className="btn-outline"
+              style={{
+                padding: '0.45rem 0.78rem',
+                borderRadius: '10px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                minHeight: '40px',
+              }}
+            >
+              {mobileShowPreview ? <><FileText size={14} /> Éditer</> : <><Eye size={14} /> Aperçu</>}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSave}
             className="btn"
             style={{
-              padding: '0.45rem 1.15rem',
-              borderRadius: '8px',
+              padding: '0.45rem 1.05rem',
+              borderRadius: '10px',
               fontSize: '0.82rem',
               fontWeight: 900,
-              background: hasUnsaved ? '#4f46e5' : '#10b981',
+              background: hasUnsaved ? 'var(--violet, #4f46e5)' : '#10b981',
               color: '#fff',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.35rem',
-              boxShadow: hasUnsaved ? '0 0 14px rgba(79, 70, 229, 0.55)' : 'none',
+              minHeight: '40px',
+              boxShadow: hasUnsaved ? '0 4px 16px rgba(99, 102, 241, 0.38)' : 'none',
               cursor: 'pointer',
             }}
           >
             <Save size={15} />
-            <span>Enregistrer l&apos;examen</span>
+            <span>Enregistrer</span>
           </button>
         </div>
       </div>

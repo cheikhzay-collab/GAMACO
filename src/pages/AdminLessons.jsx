@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import TranslateModal from '../components/TranslateModal';
 import LessonBulkEditModal from '../components/LessonBulkEditModal';
+import useIsMobile from '../hooks/useIsMobile';
 import { renderWithMath } from '../utils/mathRenderer';
 import { normalizeLevel, buildPdfDocumentTitle } from '../utils/levelHelpers';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
@@ -48,13 +49,13 @@ const getLevelLabel = (rawLevel) => {
 
 const LESSON_DOC_META = {
   devoir_prime: { label: '⭐ DEVOIR PRIME', color: '#d97706', bg: 'rgba(245,158,11,0.14)', accent: '#f59e0b' },
-  homework:     { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', accent: '#ef4444' },
-  exercises:    { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245,158,11,0.1)', accent: '#f59e0b' },
-  summary:      { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.12)', accent: '#10b981' },
-  concours:     { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', accent: '#10b981' },
-  national:     { label: 'Examen National', color: '#9333ea', bg: 'rgba(168,85,247,0.1)', accent: '#a855f7' },
-  ebook:        { label: 'E-Book', color: '#0284c7', bg: 'rgba(2,132,199,0.12)', accent: '#0ea5e9' },
-  course:       { label: 'Cours', color: '#4f46e5', bg: 'rgba(59,130,246,0.1)', accent: '#6366f1' },
+  homework: { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', accent: '#ef4444' },
+  exercises: { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245,158,11,0.1)', accent: '#f59e0b' },
+  summary: { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.12)', accent: '#10b981' },
+  concours: { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', accent: '#10b981' },
+  national: { label: 'Examen National', color: '#9333ea', bg: 'rgba(168,85,247,0.1)', accent: '#a855f7' },
+  ebook: { label: 'E-Book', color: '#0284c7', bg: 'rgba(2,132,199,0.12)', accent: '#0ea5e9' },
+  course: { label: 'Cours', color: '#4f46e5', bg: 'rgba(59,130,246,0.1)', accent: '#6366f1' },
 };
 
 const getLessonDocMeta = (l) => {
@@ -66,6 +67,7 @@ const getLessonDocMeta = (l) => {
 export default function AdminLessons() {
   const { user, loading, profName, profPhone, addExam } = useAuth();
   const navigate = useNavigate();
+  const isMobile = useIsMobile(900);
 
   // Component States — Warmed up instantly from local cache to eliminate reload lag
   const [lessons, setLessons] = useState(() => {
@@ -822,6 +824,39 @@ ${sectionsContentText}
             right: 0;
             height: 3.5px;
           }
+          .al-pill-rail {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            width: 100%;
+            padding: 2px 0;
+          }
+          .al-pill-rail::-webkit-scrollbar {
+            display: none;
+          }
+          @media (max-width: 768px) {
+            .admin-kpi-grid {
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              gap: 0.65rem !important;
+            }
+            .al-kpi-card {
+              padding: 0.78rem 0.85rem !important;
+              border-radius: 14px !important;
+              gap: 0.65rem !important;
+            }
+            .al-dock {
+              padding: 0.78rem !important;
+              border-radius: 16px !important;
+              gap: 0.6rem !important;
+            }
+            .al-bento-card {
+              padding: 1rem 1rem 0.9rem !important;
+              border-radius: 16px !important;
+            }
+          }
         `}</style>
 
         {/* ── Page Header ── */}
@@ -1277,6 +1312,45 @@ ${sectionsContentText}
             </select>
           </div>
 
+          {isMobile && (
+            <div className="al-pill-rail">
+              {[
+                { id: 'Tous', label: 'Tous types' },
+                { id: 'course', label: 'Cours' },
+                { id: 'summary', label: 'Résumé' },
+                { id: 'exercises', label: 'Exercices' },
+                { id: 'devoir_prime', label: '⭐ PRIME' },
+                { id: 'homework', label: 'Devoir' },
+                { id: 'national', label: 'National' },
+                { id: 'ebook', label: 'E-Book' },
+              ].map(chip => {
+                const active = selectedDocTypeFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setSelectedDocTypeFilter(chip.id)}
+                    style={{
+                      padding: '0.35rem 0.72rem',
+                      borderRadius: '99px',
+                      border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: active ? 'var(--violet-soft)' : 'var(--surface-2, var(--bg-glass))',
+                      color: active ? 'var(--violet)' : 'var(--text-muted)',
+                      fontSize: '0.75rem',
+                      fontWeight: active ? 800 : 600,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      minHeight: '34px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
         </div>
 
         {/* ── Lessons List ── */}
@@ -1361,8 +1435,8 @@ ${sectionsContentText}
                     {/* Title */}
                     <Link
                       to={`/admin/lessons/${l.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      target={isMobile ? undefined : '_blank'}
+                      rel={isMobile ? undefined : 'noopener noreferrer'}
                       style={{ textDecoration: 'none' }}
                     >
                       <h3 style={{
@@ -1436,31 +1510,33 @@ ${sectionsContentText}
                       </div>
 
                       {/* Action buttons */}
-                      <div style={{ display: 'flex', gap: '0.22rem', flexShrink: 0 }}>
+                      <div style={{ display: 'flex', gap: isMobile ? '0.32rem' : '0.22rem', flexShrink: 0 }}>
                         <Link
                           to={`/admin/lessons/${l.id}`}
-                          target="_blank" rel="noopener noreferrer"
+                          target={isMobile ? undefined : '_blank'}
+                          rel={isMobile ? undefined : 'noopener noreferrer'}
                           className="btn-outline"
                           title="Consulter"
-                          style={{ padding: '0.38rem', borderRadius: '7px', border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', color: 'inherit', textDecoration: 'none' }}
+                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', color: 'inherit', textDecoration: 'none' }}
                         >
-                          <Eye size={13} />
+                          <Eye size={isMobile ? 15 : 13} />
                         </Link>
                         <Link
                           to={`/admin/lessons/${l.id}/edit`}
-                          target="_blank" rel="noopener noreferrer"
+                          target={isMobile ? undefined : '_blank'}
+                          rel={isMobile ? undefined : 'noopener noreferrer'}
                           className="btn-outline"
                           title="Modifier"
-                          style={{ padding: '0.38rem', borderRadius: '7px', border: '1px solid rgba(113,109,242,0.3)', color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(113,109,242,0.3)', color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
                         >
-                          <Edit size={13} />
+                          <Edit size={isMobile ? 15 : 13} />
                         </Link>
                         <button
                           onClick={() => setShowTranslateModal(l)}
                           className="btn-outline" title="Traduire"
-                          style={{ padding: '0.38rem', borderRadius: '7px', border: '1px solid rgba(66,133,244,0.3)', color: '#4285F4' }}
+                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(110, 176, 236, 0.35)', color: 'var(--sky, #4285F4)' }}
                         >
-                          <Languages size={13} />
+                          <Languages size={isMobile ? 15 : 13} />
                         </button>
                         <button
                           onClick={() => handleToggleArchive(l.id, !isLessonArchived(l))}
@@ -1468,20 +1544,20 @@ ${sectionsContentText}
                           className="btn-outline"
                           title={isLessonArchived(l) ? 'Restaurer dans la bibliothèque' : 'Archiver la fiche'}
                           style={{
-                            padding: '0.38rem', borderRadius: '7px',
-                            border: isLessonArchived(l) ? '1px solid rgba(16,185,129,0.35)' : '1px solid rgba(245,158,11,0.35)',
-                            color: isLessonArchived(l) ? 'var(--emerald)' : '#d97706',
+                            padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px',
+                            border: isLessonArchived(l) ? '1px solid rgba(82, 193, 158, 0.35)' : '1px solid rgba(223, 170, 86, 0.35)',
+                            color: isLessonArchived(l) ? 'var(--emerald)' : 'var(--warning, #d97706)',
                             opacity: archivingLessonId === l.id ? 0.5 : 1
                           }}
                         >
-                          {isLessonArchived(l) ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                          {isLessonArchived(l) ? <ArchiveRestore size={isMobile ? 15 : 13} /> : <Archive size={isMobile ? 15 : 13} />}
                         </button>
                         <button
                           onClick={() => setShowConfirmDelete(l.id)}
                           className="btn-outline" title="Supprimer"
-                          style={{ padding: '0.38rem', borderRadius: '7px', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--danger)' }}
+                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(223, 113, 122, 0.35)', color: 'var(--danger)' }}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={isMobile ? 15 : 13} />
                         </button>
                       </div>
                     </div>
@@ -1789,26 +1865,28 @@ ${sectionsContentText}
       {selectedLessonIds.length > 0 && (
         <div className="floating-bulk-bar" style={{
           position: 'fixed',
-          bottom: '2rem',
+          bottom: isMobile ? 'calc(4.85rem + env(safe-area-inset-bottom, 0px))' : '2rem',
           left: '50%',
           transform: 'translateX(-50%)',
           zIndex: 9999,
-          background: 'rgba(15, 23, 42, 0.94)',
-          backdropFilter: 'blur(16px)',
-          border: '1px solid rgba(255, 255, 255, 0.18)',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(99, 102, 241, 0.25)',
+          background: 'var(--surface-1, rgba(21, 26, 36, 0.94))',
+          backdropFilter: 'blur(20px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+          border: '1px solid var(--border-hover, rgba(139, 146, 246, 0.35))',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(139, 146, 246, 0.18)',
           borderRadius: '16px',
-          padding: '0.65rem 1.25rem',
+          padding: isMobile ? '0.6rem 0.85rem' : '0.65rem 1.25rem',
           display: 'flex',
           alignItems: 'center',
-          gap: '0.85rem',
+          gap: isMobile ? '0.55rem' : '0.85rem',
           maxWidth: '94vw',
-          flexWrap: 'wrap'
+          flexWrap: 'wrap',
+          color: 'var(--text-main)'
         }}>
           {/* Badge with count */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderRight: '1px solid rgba(255,255,255,0.15)', paddingRight: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderRight: '1px solid var(--border)', paddingRight: '0.85rem' }}>
             <span style={{
-              background: 'linear-gradient(135deg, var(--violet), #8b5cf6)',
+              background: 'var(--btn-primary-bg, linear-gradient(135deg, var(--violet), #8b5cf6))',
               color: '#ffffff',
               borderRadius: '8px',
               padding: '0.2rem 0.6rem',
@@ -1817,7 +1895,7 @@ ${sectionsContentText}
             }}>
               {selectedLessonIds.length}
             </span>
-            <span style={{ fontSize: '0.82rem', color: '#ffffff', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.82rem', color: 'var(--text-main)', fontWeight: 700 }}>
               sélectionnée{selectedLessonIds.length > 1 ? 's' : ''}
             </span>
           </div>

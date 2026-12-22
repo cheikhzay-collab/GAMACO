@@ -805,7 +805,7 @@ export default function LessonViewerPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, loading: authLoading, profName, profPhone, profAcademicYear, trackDownload } = useAuth();
+  const { user, loading: authLoading, profName, profPhone, profAcademicYear, trackDownload, theme } = useAuth();
 
   // Smart back navigation: return to the page that opened this lesson
   const goBack = () => {
@@ -846,6 +846,8 @@ export default function LessonViewerPage() {
   });
   const [readProgress, setReadProgress] = useState(0);
   const [tocOpen, setTocOpen] = useState(false);
+  const [nightPaperOverride, setNightPaperOverride] = useState(null); // null -> follows theme | 'night' | 'paper'
+  const isNightReading = nightPaperOverride !== null ? nightPaperOverride === 'night' : theme === 'dark';
 
   const updateReaderScale = (delta) => {
     setReaderScale(prev => {
@@ -1844,7 +1846,7 @@ export default function LessonViewerPage() {
   const displayTotalPointsDenom = hasSavedPrimeExercises && activePointsSum > 0 ? activePointsSum : (header?.total_points || 20);
 
   return (
-    <div className={`lesson-viewer-container ${uiStyle === 'classic' ? 'classic-view-active' : ''}`} style={{
+    <div className={`lesson-viewer-container ${uiStyle === 'classic' ? 'classic-view-active' : ''} ${isNightReading && !isExporting ? 'night-reading-active' : ''}`} style={{
       minHeight: '100vh',
       padding: isMobile ? '0.65rem 0.35rem 5rem' : '1.5rem 0',
       maxWidth: '1200px',
@@ -2382,6 +2384,97 @@ export default function LessonViewerPage() {
         .classic-view-active .section-title-pill { color: #005086 !important; }
         .classic-view-active .accent-green-text { color: #009688 !important; }
         .classic-view-active .solution-link-btn { color: #b91c1c !important; }
+
+        /* ── TRUE NIGHT READING MODE (Screen-only, preserves print/PDF crisp white) ── */
+        @media screen {
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .sheet-container,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .sheet-body,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .summary-preview-frame,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .ebook-preview-frame,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .cm-sheet,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .dp-sheet {
+            background: var(--surface-1, #191F2B) !important;
+            color: var(--text-main, #D9E0EC) !important;
+            border-color: var(--border) !important;
+            box-shadow: var(--shadow-card) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(
+            .subsection-card,
+            .exercise-body-box,
+            .fiche-pedagogique-compact-header,
+            .compact-meta-bar,
+            .homework-row
+          ) {
+            background: var(--surface-2, #202736) !important;
+            color: var(--text-main, #D9E0EC) !important;
+            border-color: var(--border) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(
+            [style*="background: #ffffff"],
+            [style*="background:#ffffff"],
+            [style*="background: #fff"],
+            [style*="background:#fff"],
+            [style*="background: #f8fafc"],
+            [style*="background:#f8fafc"],
+            [style*="background: rgb(255, 255, 255)"],
+            [style*="background-color: #ffffff"],
+            [style*="background-color:#ffffff"]
+          ) {
+            background: var(--surface-2, #202736) !important;
+            background-color: var(--surface-2, #202736) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(
+            [style*="color: #0f172a"],
+            [style*="color:#0f172a"],
+            [style*="color: #1e293b"],
+            [style*="color:#1e293b"],
+            [style*="color: #1a202c"],
+            [style*="color:#1a202c"],
+            [style*="color: #334155"],
+            [style*="color:#334155"],
+            [style*="color: #475569"],
+            [style*="color:#475569"],
+            [style*="color: rgb(15, 23, 42)"],
+            [style*="color: rgb(30, 41, 59)"],
+            .sheet-body p,
+            .sheet-body li,
+            .cm-sheet p,
+            .dp-sheet p,
+            .homework-content-textarea
+          ) {
+            color: var(--text-main, #D9E0EC) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .katex {
+            color: var(--text-main, #E2E8F4) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(.section-title-pill, [style*="color: #005086"], [style*="color:#005086"]) {
+            color: #9CA2FB !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(th, .sheet-table th) {
+            background: var(--surface-3, #273042) !important;
+            color: var(--text-main, #D9E0EC) !important;
+            border-color: var(--border) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) :is(td, .sheet-table td) {
+            border-color: var(--border) !important;
+            color: var(--text-main, #D9E0EC) !important;
+          }
+
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .sheet-body img,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .cm-sheet img,
+          .lesson-viewer-container.night-reading-active:not(.exporting-pdf) .dp-sheet img {
+            background: rgba(244, 246, 250, 0.94) !important;
+            border-radius: 10px;
+            padding: 4px;
+          }
+        }
 
         /* Sheet top header */
         .sheet-header-banner {
@@ -3438,6 +3531,29 @@ export default function LessonViewerPage() {
             )}
           </button>
 
+          {/* Night Reading Paper Toggle */}
+          <button
+            type="button"
+            onClick={() => setNightPaperOverride(isNightReading ? 'paper' : 'night')}
+            className="btn-outline"
+            style={{
+              padding: '0.45rem 0.85rem',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              borderRadius: '99px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              background: isNightReading ? 'var(--violet-soft)' : 'var(--bg-card)',
+              color: isNightReading ? 'var(--violet)' : 'var(--text-main)',
+              borderColor: isNightReading ? 'var(--violet)' : 'var(--border)',
+              cursor: 'pointer'
+            }}
+            title={isNightReading ? 'Basculer vers fond papier clair' : 'Activer la lecture nocturne douce'}
+          >
+            {isNightReading ? <><Sun size={14} /> Papier clair</> : <><Moon size={14} /> Lecture nuit</>}
+          </button>
+
           {/* PDF Download button */}
           <button
             onClick={handleExportPDF}
@@ -3520,14 +3636,17 @@ export default function LessonViewerPage() {
           />
         </div>
       ) : isEbook && viewEbookMode ? (
-        <div style={{
-          background: '#ffffff',
-          borderRadius: '12px',
-          padding: '1.25rem',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-          marginBottom: '2rem',
-          overflowX: 'auto'
-        }}>
+        <div
+          className="ebook-preview-frame"
+          style={{
+            background: '#ffffff',
+            borderRadius: '12px',
+            padding: '1.25rem',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
+            marginBottom: '2rem',
+            overflowX: 'auto'
+          }}
+        >
           <EbookTemplate
             data={lesson}
             columnsCount={ebookColumns}
@@ -5398,6 +5517,21 @@ export default function LessonViewerPage() {
               }}
             >
               A+
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNightPaperOverride(isNightReading ? 'paper' : 'night')}
+              aria-label={isNightReading ? 'Papier clair' : 'Lecture nuit'}
+              title={isNightReading ? 'Papier clair' : 'Lecture nuit'}
+              style={{
+                minHeight: '34px', minWidth: '34px', borderRadius: '99px', border: 'none',
+                background: isNightReading ? 'var(--violet-soft)' : 'rgba(148, 163, 184, 0.16)',
+                color: isNightReading ? 'var(--violet)' : 'inherit',
+                cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.45rem'
+              }}
+            >
+              {isNightReading ? <Sun size={14} /> : <Moon size={14} />}
             </button>
 
             {sections.length > 1 && !viewDevoirPrimeMode && !viewSummaryMode && !(isEbook && viewEbookMode) && !(isCourseDocument(lesson) && !isDirectEdit) && (

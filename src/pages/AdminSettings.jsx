@@ -1677,10 +1677,10 @@ export default function AdminSettings() {
            box-shadow: var(--shadow-card) !important;
          }
          
-         body.dark-theme .settings-tab-bar {
-           background: rgba(20, 22, 32, 0.78) !important;
-           border-color: rgba(255, 255, 255, 0.08) !important;
-           box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3) !important;
+         body:not(.light-theme) .settings-tab-bar {
+           background: var(--bg-card) !important;
+           border-color: var(--border) !important;
+           box-shadow: var(--shadow-card) !important;
          }
          
          .settings-tab-bar::-webkit-scrollbar {
@@ -1714,9 +1714,9 @@ export default function AdminSettings() {
            box-shadow: 0 6px 18px -4px rgba(79, 70, 229, 0.38);
            z-index: 0;
          }
-         body.dark-theme .tab-active-indicator {
-           background: linear-gradient(135deg, var(--violet) 0%, #4F46E5 100%);
-           box-shadow: 0 6px 18px var(--violet-glow);
+         body:not(.light-theme) .tab-active-indicator {
+           background: var(--btn-primary-bg);
+           box-shadow: var(--btn-primary-shadow);
          }
 
          .modern-tab-btn {
@@ -1747,8 +1747,8 @@ export default function AdminSettings() {
          .modern-tab-btn:hover {
            color: var(--violet) !important;
          }
-         body.dark-theme .modern-tab-btn:hover {
-           color: #fff !important;
+         body:not(.light-theme) .modern-tab-btn:hover {
+           color: var(--text-main) !important;
          }
          
          .modern-tab-btn.active {
@@ -1903,7 +1903,7 @@ export default function AdminSettings() {
 
          /* Inputs & Controls */
          .input-control {
-           background: rgba(255, 255, 255, 0.015) !important;
+           background: var(--bg-glass) !important;
            backdrop-filter: blur(4px);
            border: 1px solid var(--border) !important;
            border-radius: 12px !important;
@@ -1917,8 +1917,8 @@ export default function AdminSettings() {
          }
          .input-control:focus {
            border-color: var(--violet) !important;
-           background: rgba(139, 92, 246, 0.015) !important;
-           box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02), 0 0 0 3px rgba(139, 92, 246, 0.15) !important;
+           background: var(--surface-2, rgba(139, 146, 246, 0.06)) !important;
+           box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02), 0 0 0 3px var(--violet-glow) !important;
          }
 
          /* Switches styling */
@@ -2017,9 +2017,9 @@ export default function AdminSettings() {
             text-transform: uppercase;
             letter-spacing: 0.05em;
           }
-          body.dark-theme .timetable-hdr {
-            background: rgba(17, 17, 21, 0.85) !important;
-            color: #fff !important;
+          body:not(.light-theme) .timetable-hdr {
+            background: rgba(25, 31, 43, 0.92) !important;
+            color: var(--text-main) !important;
           }
           
           .timetable-top-left-hdr {
@@ -2037,9 +2037,9 @@ export default function AdminSettings() {
             border-right: 0.5px solid var(--border);
             text-align: center;
           }
-          body.dark-theme .timetable-top-left-hdr {
-            background: rgba(17, 17, 21, 0.95) !important;
-            color: #fff !important;
+          body:not(.light-theme) .timetable-top-left-hdr {
+            background: rgba(25, 31, 43, 0.96) !important;
+            color: var(--text-main) !important;
           }
 
           .timetable-time-cell {
@@ -2059,9 +2059,9 @@ export default function AdminSettings() {
             padding: 0.45rem 0.35rem;
             border-radius: 6px;
           }
-          body.dark-theme .timetable-time-cell {
-            background: rgba(24, 24, 30, 0.9) !important;
-            color: #fff !important;
+          body:not(.light-theme) .timetable-time-cell {
+            background: rgba(32, 39, 54, 0.92) !important;
+            color: var(--text-main) !important;
             box-shadow: 4px 0 10px rgba(0,0,0,0.2);
           }
 
@@ -2107,9 +2107,9 @@ export default function AdminSettings() {
             background: linear-gradient(135deg, rgba(79, 70, 229, 0.06) 0%, rgba(79, 70, 229, 0.01) 100%) !important;
             box-shadow: 0 2px 8px rgba(79, 70, 229, 0.04);
           }
-          body.dark-theme .timetable-card.active {
-            background: linear-gradient(135deg, rgba(139, 92, 246, 0.08) 0%, rgba(139, 92, 246, 0.02) 100%) !important;
-            box-shadow: 0 2px 8px rgba(139, 92, 246, 0.04);
+          body:not(.light-theme) .timetable-card.active {
+            background: linear-gradient(135deg, rgba(139, 146, 246, 0.12) 0%, rgba(139, 146, 246, 0.03) 100%) !important;
+            box-shadow: 0 2px 8px rgba(139, 146, 246, 0.06);
           }
 
           .timetable-select {
@@ -2217,8 +2217,8 @@ export default function AdminSettings() {
             border-radius: 12px;
             margin-bottom: 1.75rem;
           }
-          body.dark-theme .logbook-subtabs-bar {
-            background: rgba(255, 255, 255, 0.02) !important;
+          body:not(.light-theme) .logbook-subtabs-bar {
+            background: var(--surface-2, rgba(255, 255, 255, 0.04)) !important;
           }
 
           .logbook-subtab-btn {
@@ -2240,8 +2240,8 @@ export default function AdminSettings() {
             color: var(--text-main) !important;
             background: rgba(0, 0, 0, 0.01);
           }
-          body.dark-theme .logbook-subtab-btn:hover {
-            background: rgba(255, 255, 255, 0.01);
+          body:not(.light-theme) .logbook-subtab-btn:hover {
+            background: var(--bg-hover);
           }
           
           .logbook-subtab-btn.active {
@@ -2249,10 +2249,10 @@ export default function AdminSettings() {
             background: #ffffff !important;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
           }
-          body.dark-theme .logbook-subtab-btn.active {
-            color: #ffffff !important;
-            background: rgba(255, 255, 255, 0.08) !important;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+          body:not(.light-theme) .logbook-subtab-btn.active {
+            color: var(--text-main) !important;
+            background: var(--surface-1, rgba(255, 255, 255, 0.1)) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
           }
           
           body.light-theme .logbook-subtabs-bar {

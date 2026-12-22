@@ -1750,77 +1750,56 @@ export default function AdminClassDetail() {
         </div>
       )}
 
-      {/* Tabs list */}
-      <div className="mobile-tabs-scroll" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: '2rem', gap: '1.5rem', overflowX: 'auto', whiteSpace: 'nowrap', WebkitOverflowScrolling: 'touch' }}>
-        <button
-          onClick={() => setActiveTab('students')}
-          style={{
-            background: 'none', border: 'none', padding: '0.75rem 0.25rem',
-            color: activeTab === 'students' ? 'var(--violet)' : 'var(--text-muted)',
-            fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer',
-            borderBottom: activeTab === 'students' ? '2.5px solid var(--violet)' : 'none',
-            display: 'flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s',
-            flexShrink: 0
-          }}
-        >
-          <Users size={16} /> Liste des Élèves
-        </button>
-
-        <button
-          onClick={() => setActiveTab('homework')}
-          style={{
-            background: 'none', border: 'none', padding: '0.75rem 0.25rem',
-            color: activeTab === 'homework' ? 'var(--violet)' : 'var(--text-muted)',
-            fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer',
-            borderBottom: activeTab === 'homework' ? '2.5px solid var(--violet)' : 'none',
-            display: 'flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s',
-            flexShrink: 0
-          }}
-        >
-          <CheckSquare size={16} /> Suivi des Devoirs
-        </button>
-
-        <button
-          onClick={() => setActiveTab('grades')}
-          style={{
-            background: 'none', border: 'none', padding: '0.75rem 0.25rem',
-            color: activeTab === 'grades' ? 'var(--violet)' : 'var(--text-muted)',
-            fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer',
-            borderBottom: activeTab === 'grades' ? '2.5px solid var(--violet)' : 'none',
-            display: 'flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s',
-            flexShrink: 0
-          }}
-        >
-          <FileSpreadsheet size={16} /> Notes des Contrôles
-        </button>
-
-        <button
-          onClick={() => setActiveTab('program')}
-          style={{
-            background: 'none', border: 'none', padding: '0.75rem 0.25rem',
-            color: activeTab === 'program' ? 'var(--violet)' : 'var(--text-muted)',
-            fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer',
-            borderBottom: activeTab === 'program' ? '2.5px solid var(--violet)' : 'none',
-            display: 'flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s',
-            flexShrink: 0
-          }}
-        >
-          <Activity size={16} /> Programme
-        </button>
-
-        <button
-          onClick={() => setActiveTab('competitions')}
-          style={{
-            background: 'none', border: 'none', padding: '0.75rem 0.25rem',
-            color: activeTab === 'competitions' ? 'var(--violet)' : 'var(--text-muted)',
-            fontWeight: 700, fontSize: '0.92rem', cursor: 'pointer',
-            borderBottom: activeTab === 'competitions' ? '2.5px solid var(--violet)' : 'none',
-            display: 'flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s',
-            flexShrink: 0
-          }}
-        >
-          <Award size={16} /> Carnet des Concours (OMR)
-        </button>
+      {/* Tabs list (Modern Pill Chips on Mobile, Clean Underline Tabs on Desktop) */}
+      <div
+        className="mobile-tabs-scroll"
+        style={{
+          display: 'flex',
+          borderBottom: isMobile ? 'none' : '1px solid var(--border)',
+          marginBottom: isMobile ? '1.15rem' : '2rem',
+          gap: isMobile ? '0.45rem' : '1.5rem',
+          overflowX: 'auto',
+          whiteSpace: 'nowrap',
+          WebkitOverflowScrolling: 'touch',
+          scrollbarWidth: 'none',
+          paddingBottom: isMobile ? '0.2rem' : 0,
+        }}
+      >
+        {[
+          { key: 'students', label: 'Liste des Élèves', icon: Users },
+          { key: 'homework', label: 'Suivi des Devoirs', icon: CheckSquare },
+          { key: 'grades', label: 'Notes des Contrôles', icon: FileSpreadsheet },
+          { key: 'program', label: 'Programme', icon: Activity },
+          { key: 'competitions', label: 'Carnet des Concours (OMR)', icon: Award },
+        ].map(({ key, label, icon: TabIcon }) => {
+          const isActive = activeTab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              style={{
+                background: isMobile ? (isActive ? 'var(--violet-soft)' : 'var(--surface-1, var(--bg-card))') : 'none',
+                border: isMobile ? `1px solid ${isActive ? 'var(--violet)' : 'var(--border)'}` : 'none',
+                borderRadius: isMobile ? '99px' : 0,
+                padding: isMobile ? '0.48rem 0.9rem' : '0.75rem 0.25rem',
+                color: isActive ? 'var(--violet)' : 'var(--text-muted)',
+                fontWeight: isActive ? 800 : 700,
+                fontSize: isMobile ? '0.82rem' : '0.92rem',
+                cursor: 'pointer',
+                borderBottom: !isMobile && isActive ? '2.5px solid var(--violet)' : (isMobile ? `1px solid ${isActive ? 'var(--violet)' : 'var(--border)'}` : 'none'),
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.42rem',
+                transition: 'all 0.2s',
+                flexShrink: 0,
+                minHeight: isMobile ? '38px' : 'auto',
+              }}
+            >
+              <TabIcon size={15} /> {label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Search Input for active tab */}
