@@ -1,13 +1,30 @@
 // src/services/queryCache.js
 // ─────────────────────────────────────────────────────────────────────────────
 // High-Performance 3-Layer Cache Engine: Memory → IndexedDB → localStorage
-// Features: SWR, In-flight deduplication, Smart TTL tiers, Prefetch API,
-//           Cache versioning, Auto-eviction, Cross-tab sync via BroadcastChannel
+// Features: SWR, Timeout-guarded In-flight deduplication, Smart TTL tiers,
+//           Mobile-resilient IDB (abort/close/quota safe), Cross-tab sync
 // ─────────────────────────────────────────────────────────────────────────────
 
 const CACHE_VERSION = 3; // Bump to wipe stale caches on schema changes
 const IDB_DB_NAME   = 'lconq_cache_v' + CACHE_VERSION;
 const IDB_STORE     = 'queries';
+
+const IDB_OPEN_TIMEOUT_MS = 1200;
+const IDB_READ_TIMEOUT_MS = 1200;
+const IDB_WRITE_TIMEOUT_MS = 2500;
+const IN_FLIGHT_STALE_MS  = 25000;
+const MAX_PERSIST_JSON_CHARS = 3_500_000;
+
+const withTimeout = (promise, ms, fallbackValue) => {
+  let timerId = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timerId = setTimeout(() => resolve(fallbackValue), ms);
+  });
+  return Promise.race([
+    promise.finally(() => { if (timerId) clearTimeout(timerId); }),
+    timeoutPromise,
+  ]);
+};
 
 // ── Smart TTL Tiers (ms) ─────────────────────────────────────────────────────
 const TTL = {
@@ -38,7 +55,7 @@ const detectTTL = (key) => {
   return { staleTime: TTL.DYNAMIC, cacheTime: TTL.DYNAMIC_MAX };
 };
 
-// ── IndexedDB Adapter ─────────────────────────────────────────────────────────
+// ── IndexedDB Adapter (Abort/Close/Timeout Resilient for Mobile) ─────────────
 class IDBAdapter {
   constructor() {
     this._db = null;
@@ -46,11 +63,17 @@ class IDBAdapter {
     this._supported = typeof indexedDB !== 'undefined';
   }
 
-  _open() {
-    if (this._ready) return this._ready;
-    if (!this._supported) return Promise.resolve(null);
+  _resetHandle() {
+    this._db = null;
+    this._ready = null;
+  }
 
-    this._ready = new Promise((resolve) => {
+  _open() {
+    if (!this._supported) return Promise.resolve(null);
+    if (this._db) return Promise.resolve(this._db);
+    if (this._ready) return this._ready;
+
+    const openPromise = new Promise((resolve) => {
       try {
         const req = indexedDB.open(IDB_DB_NAME, 1);
         req.onupgradeneeded = (e) => {
@@ -59,13 +82,36 @@ class IDBAdapter {
             db.createObjectStore(IDB_STORE, { keyPath: 'key' });
           }
         };
-        req.onsuccess  = (e) => { this._db = e.target.result; resolve(this._db); };
-        req.onerror    = ()  => { this._supported = false; resolve(null); };
-        req.onblocked  = ()  => { this._supported = false; resolve(null); };
+        req.onsuccess = (e) => {
+          const db = e.target.result;
+          db.onversionchange = () => {
+            try { db.close(); } catch {}
+            this._resetHandle();
+          };
+          db.onclose = () => {
+            this._resetHandle();
+          };
+          this._db = db;
+          resolve(db);
+        };
+        req.onerror = () => {
+          this._ready = null;
+          resolve(null);
+        };
+        req.onblocked = () => {
+          this._ready = null;
+          resolve(null);
+        };
       } catch {
         this._supported = false;
+        this._ready = null;
         resolve(null);
       }
+    });
+
+    this._ready = withTimeout(openPromise, IDB_OPEN_TIMEOUT_MS, null).then((db) => {
+      if (!db) this._ready = null;
+      return db;
     });
     return this._ready;
   }
@@ -73,66 +119,108 @@ class IDBAdapter {
   async get(key) {
     const db = await this._open();
     if (!db) return null;
-    return new Promise((resolve) => {
-      try {
-        const tx   = db.transaction(IDB_STORE, 'readonly');
-        const req  = tx.objectStore(IDB_STORE).get(key);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror   = () => resolve(null);
-      } catch { resolve(null); }
-    });
+    return withTimeout(
+      new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+          tx.onabort = () => resolve(null);
+          tx.onerror = () => resolve(null);
+        } catch {
+          this._resetHandle();
+          resolve(null);
+        }
+      }),
+      IDB_READ_TIMEOUT_MS,
+      null
+    );
   }
 
   async set(key, entry) {
     const db = await this._open();
     if (!db) return;
-    return new Promise((resolve) => {
-      try {
-        const tx  = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put({ key, ...entry });
-        tx.oncomplete = () => resolve();
-        tx.onerror    = () => resolve();
-      } catch { resolve(); }
-    });
+    return withTimeout(
+      new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put({ key, ...entry });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          this._resetHandle();
+          resolve();
+        }
+      }),
+      IDB_WRITE_TIMEOUT_MS,
+      undefined
+    );
   }
 
   async delete(key) {
     const db = await this._open();
     if (!db) return;
-    return new Promise((resolve) => {
-      try {
-        const tx  = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror    = () => resolve();
-      } catch { resolve(); }
-    });
+    return withTimeout(
+      new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          this._resetHandle();
+          resolve();
+        }
+      }),
+      IDB_READ_TIMEOUT_MS,
+      undefined
+    );
   }
 
   async getAllKeys() {
     const db = await this._open();
     if (!db) return [];
-    return new Promise((resolve) => {
-      try {
-        const tx   = db.transaction(IDB_STORE, 'readonly');
-        const req  = tx.objectStore(IDB_STORE).getAllKeys();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror   = () => resolve([]);
-      } catch { resolve([]); }
-    });
+    return withTimeout(
+      new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).getAllKeys();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+          tx.onabort = () => resolve([]);
+          tx.onerror = () => resolve([]);
+        } catch {
+          this._resetHandle();
+          resolve([]);
+        }
+      }),
+      IDB_READ_TIMEOUT_MS,
+      []
+    );
   }
 
   async clear() {
     const db = await this._open();
     if (!db) return;
-    return new Promise((resolve) => {
-      try {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).clear();
-        tx.oncomplete = () => resolve();
-        tx.onerror    = () => resolve();
-      } catch { resolve(); }
-    });
+    return withTimeout(
+      new Promise((resolve) => {
+        try {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          this._resetHandle();
+          resolve();
+        }
+      }),
+      IDB_WRITE_TIMEOUT_MS,
+      undefined
+    );
   }
 }
 
@@ -158,7 +246,7 @@ class QueryCacheManager {
   constructor() {
     /** @type {Map<string, {data: any, timestamp: number}>} */
     this.memoryCache = new Map();
-    /** @type {Map<string, Promise<any>>} */
+    /** @type {Map<string, {promise: Promise<any>, startedAt: number}>} */
     this.inFlightRequests = new Map();
     /** @type {Map<string, Set<Function>>} */
     this.listeners = new Map();
@@ -178,6 +266,32 @@ class QueryCacheManager {
           }
         };
       } catch {}
+    }
+
+    // Clear stale in-flight promises and reset IDB handle when mobile resumes
+    if (typeof window !== 'undefined') {
+      const handleMobileResume = () => {
+        this.idb._resetHandle();
+        this.resetStaleInFlight(3000);
+      };
+      window.addEventListener('online', () => {
+        this.inFlightRequests.clear();
+      });
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) handleMobileResume();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') handleMobileResume();
+      });
+    }
+  }
+
+  resetStaleInFlight(maxAgeMs = IN_FLIGHT_STALE_MS) {
+    const now = Date.now();
+    for (const [k, rec] of this.inFlightRequests.entries()) {
+      if (!rec || (now - rec.startedAt) > maxAgeMs) {
+        this.inFlightRequests.delete(k);
+      }
     }
   }
 
@@ -204,7 +318,7 @@ class QueryCacheManager {
     const mem = this.memoryCache.get(normKey);
     if (mem?.data !== undefined) return mem;
 
-    // 2. IndexedDB (async, persistent, large capacity)
+    // 2. IndexedDB (timeout-guarded, async, persistent)
     const idbEntry = await this.idb.get(normKey);
     if (idbEntry?.data !== undefined) {
       this.memoryCache.set(normKey, { data: idbEntry.data, timestamp: idbEntry.timestamp });
@@ -224,9 +338,7 @@ class QueryCacheManager {
   // ── Write ────────────────────────────────────────────────────────────────
 
   /**
-   * Set data in all cache layers.
-   * Large data (arrays > 5 items or strings > 10KB) → IDB only.
-   * Small data → IDB + localStorage (for instant cold-start reads).
+   * Set data in cache layers with mobile quota protection.
    */
   set(key, data, persist = true) {
     const normKey = this._normalizeKey(key);
@@ -236,17 +348,35 @@ class QueryCacheManager {
     this.memoryCache.set(normKey, entry);
 
     if (persist) {
-      const isLarge = Array.isArray(data)
-        ? data.length > 5
-        : typeof data === 'string'
-          ? data.length > 10_000
-          : false;
+      let estimatedSize = 0;
+      let isLarge = false;
+      try {
+        if (Array.isArray(data)) {
+          isLarge = data.length > 5;
+          if (data.length > 0 && data.length <= 250) {
+            estimatedSize = JSON.stringify(data).length;
+          } else if (data.length > 250) {
+            estimatedSize = MAX_PERSIST_JSON_CHARS + 1;
+          }
+        } else if (typeof data === 'string') {
+          isLarge = data.length > 10_000;
+          estimatedSize = data.length;
+        } else if (data && typeof data === 'object') {
+          const serializedLen = JSON.stringify(data).length;
+          isLarge = serializedLen > 10_000;
+          estimatedSize = serializedLen;
+        }
+      } catch {
+        estimatedSize = MAX_PERSIST_JSON_CHARS + 1;
+      }
 
-      // Layer 2: IndexedDB (fire-and-forget, non-blocking)
-      this.idb.set(normKey, entry).catch(() => {});
+      // Layer 2: IndexedDB (skip overly huge blobs on mobile so IDB transactions never abort/stall)
+      if (estimatedSize <= MAX_PERSIST_JSON_CHARS) {
+        this.idb.set(normKey, entry).catch(() => {});
+      }
 
       // Layer 3: localStorage for small data only (instant warm-up on next load)
-      if (!isLarge) {
+      if (!isLarge && estimatedSize <= 50_000) {
         lsSet(normKey, entry);
       }
     }
@@ -268,15 +398,15 @@ class QueryCacheManager {
 
   /** Internal invalidation (no broadcast, also handles prefix matching). */
   _localInvalidate(normKey) {
-    // Exact key
     this.memoryCache.delete(normKey);
+    this.inFlightRequests.delete(normKey);
     lsDelete(normKey);
     this.idb.delete(normKey).catch(() => {});
 
-    // Prefix-based sweep on memory cache
     for (const k of this.memoryCache.keys()) {
       if (k !== normKey && k.startsWith(normKey)) {
         this.memoryCache.delete(k);
+        this.inFlightRequests.delete(k);
         lsDelete(k);
         this.idb.delete(k).catch(() => {});
       }
@@ -287,16 +417,6 @@ class QueryCacheManager {
 
   /**
    * Fetch with Stale-While-Revalidate + deduplication.
-   * Auto-detects TTL tier from cache key if not specified.
-   *
-   * @param {string|Array} key
-   * @param {() => Promise<any>} fetcher
-   * @param {Object} [options]
-   * @param {number}   [options.staleTime]
-   * @param {number}   [options.cacheTime]
-   * @param {boolean}  [options.forceRefresh]
-   * @param {boolean}  [options.persist]
-   * @param {Function} [options.onBackgroundUpdate]
    */
   async fetchWithCache(key, fetcher, options = {}) {
     const normKey = this._normalizeKey(key);
@@ -309,38 +429,47 @@ class QueryCacheManager {
       onBackgroundUpdate = null,
     } = options;
 
+    // Fast path when forceRefresh is explicitly requested: never wait on IndexedDB
+    if (forceRefresh) {
+      return this._deduplicatedFetch(normKey, fetcher, persist, true);
+    }
+
     const now    = Date.now();
     const cached = await this.get(normKey);
     const isEmptyArray = cached && Array.isArray(cached.data) && cached.data.length === 0;
 
     // ── Fresh cache → return immediately (0ms) ──────────────────────────
-    if (!forceRefresh && cached && !isEmptyArray && (now - cached.timestamp) < staleTime) {
+    if (cached && !isEmptyArray && (now - cached.timestamp) < staleTime) {
       return cached.data;
     }
 
     // ── Stale cache → return stale immediately + revalidate in background
-    if (!forceRefresh && cached && !isEmptyArray && (now - cached.timestamp) < cacheTime) {
+    if (cached && !isEmptyArray && (now - cached.timestamp) < cacheTime) {
       this._revalidateInBackground(normKey, fetcher, persist, onBackgroundUpdate);
       return cached.data;
     }
 
-    // ── No cache / expired / forced → deduplicated fetch ───────────────
-    return this._deduplicatedFetch(normKey, fetcher, persist);
+    // ── No cache / expired → deduplicated fetch ─────────────────────────
+    return this._deduplicatedFetch(normKey, fetcher, persist, false);
   }
 
   _revalidateInBackground(normKey, fetcher, persist, callback) {
-    if (this.inFlightRequests.has(normKey)) return;
-    this._deduplicatedFetch(normKey, fetcher, persist)
+    const existing = this.inFlightRequests.get(normKey);
+    if (existing && (Date.now() - existing.startedAt) < IN_FLIGHT_STALE_MS) return;
+    this._deduplicatedFetch(normKey, fetcher, persist, false)
       .then(fresh => { if (callback) callback(fresh); })
       .catch(err  => console.warn(`[Cache] BG revalidation failed '${normKey}':`, err));
   }
 
-  async _deduplicatedFetch(normKey, fetcher, persist) {
-    if (this.inFlightRequests.has(normKey)) {
-      return this.inFlightRequests.get(normKey);
+  async _deduplicatedFetch(normKey, fetcher, persist, forceFresh = false) {
+    const existing = this.inFlightRequests.get(normKey);
+    if (!forceFresh && existing && (Date.now() - existing.startedAt) < IN_FLIGHT_STALE_MS) {
+      return existing.promise;
     }
 
-    const promise = (async () => {
+    const startedAt = Date.now();
+    let timerId = null;
+    const rawPromise = (async () => {
       try {
         const fresh = await fetcher();
         if (fresh !== undefined && fresh !== null) {
@@ -348,30 +477,42 @@ class QueryCacheManager {
         }
         return fresh;
       } finally {
-        this.inFlightRequests.delete(normKey);
+        if (timerId) clearTimeout(timerId);
+        const cur = this.inFlightRequests.get(normKey);
+        if (cur && cur.startedAt === startedAt) {
+          this.inFlightRequests.delete(normKey);
+        }
       }
     })();
 
-    this.inFlightRequests.set(normKey, promise);
-    return promise;
+    const guardedPromise = Promise.race([
+      rawPromise,
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => {
+          const cur = this.inFlightRequests.get(normKey);
+          if (cur && cur.startedAt === startedAt) {
+            this.inFlightRequests.delete(normKey);
+          }
+          reject(new Error(`Timeout while loading '${normKey}'`));
+        }, IN_FLIGHT_STALE_MS + 2000);
+      })
+    ]);
+
+    this.inFlightRequests.set(normKey, { promise: guardedPromise, startedAt });
+    return guardedPromise;
   }
 
   // ── Prefetch API ─────────────────────────────────────────────────────────
 
-  /**
-   * Prefetch data into cache without blocking the caller.
-   * Safe to call multiple times — deduplicates automatically.
-   */
   prefetch(key, fetcher, options = {}) {
     const normKey = this._normalizeKey(key);
     const cached  = this.getSync(normKey);
     const auto    = detectTTL(normKey);
     const stale   = options.staleTime ?? auto.staleTime;
 
-    // Already fresh — skip
     if (cached && (Date.now() - cached.timestamp) < stale) return;
-    // Already loading — skip
-    if (this.inFlightRequests.has(normKey)) return;
+    const existing = this.inFlightRequests.get(normKey);
+    if (existing && (Date.now() - existing.startedAt) < IN_FLIGHT_STALE_MS) return;
 
     this.fetchWithCache(key, fetcher, { ...options, persist: true })
       .catch(err => console.warn(`[Cache] Prefetch failed '${normKey}':`, err));
@@ -397,13 +538,11 @@ class QueryCacheManager {
 
   // ── Maintenance ──────────────────────────────────────────────────────────
 
-  /** Warm the memory cache from IDB on app startup (call once). */
   async warmUp(keys) {
     const warmKeys = keys || [];
-    await Promise.all(warmKeys.map(k => this.get(k)));
+    await Promise.all(warmKeys.map(k => this.get(k).catch(() => null)));
   }
 
-  /** Evict expired entries from IDB to prevent unbounded growth. */
   async evictExpired(maxAgeMs = TTL.STATIC) {
     try {
       const allKeys = await this.idb.getAllKeys();
@@ -420,7 +559,6 @@ class QueryCacheManager {
     } catch {}
   }
 
-  /** Clear everything. */
   async clearAll() {
     this.memoryCache.clear();
     this.inFlightRequests.clear();

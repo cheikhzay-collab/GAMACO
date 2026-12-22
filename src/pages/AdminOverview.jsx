@@ -121,9 +121,9 @@ export default function AdminOverview() {
       setLoading(true);
       try {
         const [cls, les, entries] = await Promise.all([
-          getAllClasses(),
-          getAllLessons(),
-          getLogbookEntries(),
+          getAllClasses().catch(() => []),
+          getAllLessons().catch(() => []),
+          getLogbookEntries().catch(() => []),
           getAllUsers().catch(() => [])
         ]);
         setClasses(cls || []);

@@ -694,7 +694,9 @@ export default function AdminClasses() {
               <span>Classes actives</span>
               <FolderOpen size={15} color="var(--violet)" />
             </div>
-            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classes.length}</div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+              {loading && classes.length === 0 ? '—' : classes.length}
+            </div>
             <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-subtle)' }}>
               {classSummary.cycleCounts['2bac']} Bac2 • {classSummary.cycleCounts['1bac']} Bac1 • {classSummary.cycleCounts.tc} TC
             </div>
@@ -705,7 +707,9 @@ export default function AdminClasses() {
               <span>Total Élèves</span>
               <Users size={15} color="var(--emerald)" />
             </div>
-            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{classSummary.totalStudentsCount}</div>
+            <div style={{ fontSize: '1.55rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
+              {loading && classes.length === 0 ? '—' : classSummary.totalStudentsCount}
+            </div>
             <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--emerald)' }}>
               Synchronisés via Massar
             </div>

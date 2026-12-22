@@ -1,34 +1,47 @@
 // src/lib/localDbClient.js
 // Client API wrapper for communicating with the API backend.
+// Hardened for mobile reliability: full-body abort timeout, longer write/upload budgets,
+// stale in-flight cleanup on app/tab resume, and 401 session-expired notification.
 
 const getBaseUrl = () => '/api';
 const getPingUrl = () => '/ping';
 
 const PROBE_TIMEOUT_MS = 2500;
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 18000;
+const MUTATION_TIMEOUT_MS = 45000;
 const AI_REQUEST_TIMEOUT_MS = 120000;
-const OFFLINE_COOLDOWN_MS = 5000;
+const OFFLINE_COOLDOWN_MS = 3500;
 const GET_CACHE_TTL_MS = 2000;
 
 let companionAvailable = null;
 let companionUnavailableUntil = 0;
 let companionProbe = null;
-const inFlightGets = new Map();
+let lastAuthExpiredNotifyAt = 0;
+const inFlightGets = new Map(); // endpoint -> { promise, startedAt, controller }
 const getCache = new Map();
 
-// Immediately clear offline cooldown when mobile app wakes up or regains connectivity
+// Immediately recover transport & clear stale pre-sleep in-flight GETs when mobile resumes
 if (typeof window !== 'undefined') {
-  const resetTransportState = () => {
+  const resetTransportState = (abortStale = false) => {
     companionAvailable = null;
     companionUnavailableUntil = 0;
     getCache.clear();
+    if (abortStale) {
+      const now = Date.now();
+      for (const [ep, entry] of inFlightGets.entries()) {
+        if (!entry || (now - entry.startedAt) > 2500) {
+          try { entry?.controller?.abort(); } catch {}
+          inFlightGets.delete(ep);
+        }
+      }
+    }
   };
-  window.addEventListener('online', resetTransportState);
+  window.addEventListener('online', () => resetTransportState(true));
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) resetTransportState();
+    if (e.persisted) resetTransportState(true);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') resetTransportState();
+    if (document.visibilityState === 'visible') resetTransportState(true);
   });
 }
 
@@ -36,6 +49,17 @@ const unavailableError = () => {
   const error = new Error('Database API server unavailable');
   error.code = 'API_UNAVAILABLE';
   return error;
+};
+
+const notifyAuthExpiredIfNeeded = (endpoint) => {
+  if (typeof window === 'undefined') return;
+  if (String(endpoint || '').startsWith('/auth/')) return;
+  const now = Date.now();
+  if (now - lastAuthExpiredNotifyAt < 8000) return;
+  lastAuthExpiredNotifyAt = now;
+  try {
+    window.dispatchEvent(new CustomEvent('gamaco:auth-expired', { detail: { endpoint } }));
+  } catch {}
 };
 
 const probeCompanion = async (force = false) => {
@@ -87,14 +111,19 @@ const request = async (endpoint, options = {}, retried = false) => {
     ...(options.headers || {})
   };
 
-  const { timeoutMs: customTimeoutMs, ...fetchOptions } = options;
-  const isAiEndpoint = endpoint.startsWith('/gemini/') || endpoint.startsWith('/openai/');
-  const isGetMethod = !fetchOptions.method || fetchOptions.method.toUpperCase() === 'GET';
+  const { timeoutMs: customTimeoutMs, externalController, ...fetchOptions } = options;
+  const methodUpper = (fetchOptions.method || 'GET').toUpperCase();
+  const isAiEndpoint = endpoint.startsWith('/gemini/') || endpoint.startsWith('/openai/') || endpoint.startsWith('/deepseek/');
+  const isGetMethod = methodUpper === 'GET';
+  const isMutation = methodUpper === 'POST' || methodUpper === 'PUT' || methodUpper === 'DELETE';
+
   const effectiveTimeoutMs = Number(customTimeoutMs) > 0
     ? Number(customTimeoutMs)
-    : (isAiEndpoint ? AI_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+    : (isAiEndpoint
+        ? AI_REQUEST_TIMEOUT_MS
+        : (isMutation ? MUTATION_TIMEOUT_MS : REQUEST_TIMEOUT_MS));
 
-  const controller = new AbortController();
+  const controller = externalController || new AbortController();
   const timeoutId = setTimeout(() => {
     try {
       controller.abort(new DOMException(`Request timeout after ${Math.round(effectiveTimeoutMs / 1000)}s`, 'TimeoutError'));
@@ -113,11 +142,10 @@ const request = async (endpoint, options = {}, retried = false) => {
 
   try {
     const response = await fetch(url, config);
-    clearTimeout(timeoutId);
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json') && response.status === 200) {
-      // Static-only host or deploy-restart window returned HTML instead of API JSON
       if (isGetMethod && !retried) {
+        clearTimeout(timeoutId);
         await new Promise((r) => setTimeout(r, 400));
         if (await probeCompanion(true)) {
           return request(endpoint, options, true);
@@ -130,51 +158,70 @@ const request = async (endpoint, options = {}, retried = false) => {
     companionAvailable = true;
     if (!response.ok) {
       const errBody = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        notifyAuthExpiredIfNeeded(endpoint);
+      }
       const httpErr = new Error(errBody.error || `HTTP error! status: ${response.status}`);
       httpErr.status = response.status;
       throw httpErr;
     }
+    // Keep AbortController active until body download & JSON parsing finish cleanly
     return await response.json();
   } catch (error) {
-    clearTimeout(timeoutId);
     if (error.code === 'API_UNAVAILABLE') throw error;
     const isTransientNetErr = !isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError' || error.name === 'TimeoutError');
     if (isTransientNetErr && isGetMethod && !retried) {
+      clearTimeout(timeoutId);
       await new Promise((r) => setTimeout(r, 350));
       if (await probeCompanion(true)) {
         return request(endpoint, options, true);
       }
     }
-    if (!isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError' || error.name === 'TimeoutError')) {
+    // Only mark offline for GET/ping failures — never poison future GETs when a large POST upload times out!
+    if (isGetMethod && !isAiEndpoint && (error.name === 'AbortError' || error.name === 'TypeError' || error.name === 'TimeoutError')) {
       companionAvailable = false;
       companionUnavailableUntil = Date.now() + OFFLINE_COOLDOWN_MS;
     } else if (error.code !== 'COMPANION_UNAVAILABLE') {
       console.warn(`[LocalDB Client] Request to ${endpoint} failed:`, error.message);
     }
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
 const get = (endpoint, { fresh = false } = {}) => {
+  const now = Date.now();
   if (!fresh) {
     const cached = getCache.get(endpoint);
-    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+    if (cached && cached.expiresAt > now) return Promise.resolve(cached.value);
 
     const pending = inFlightGets.get(endpoint);
-    if (pending) return pending;
+    if (pending && (now - pending.startedAt) < REQUEST_TIMEOUT_MS) {
+      return pending.promise;
+    }
+    if (pending) {
+      try { pending.controller?.abort(); } catch {}
+      inFlightGets.delete(endpoint);
+    }
   }
 
-  const getRequest = request(endpoint, { method: 'GET' })
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  const getRequest = request(endpoint, { method: 'GET', externalController: controller })
     .then((value) => {
       getCache.set(endpoint, { value, expiresAt: Date.now() + GET_CACHE_TTL_MS });
       return value;
     })
     .finally(() => {
-      inFlightGets.delete(endpoint);
+      const cur = inFlightGets.get(endpoint);
+      if (cur && cur.startedAt === startedAt) {
+        inFlightGets.delete(endpoint);
+      }
     });
 
   if (!fresh) {
-    inFlightGets.set(endpoint, getRequest);
+    inFlightGets.set(endpoint, { promise: getRequest, startedAt, controller });
   }
   return getRequest;
 };
@@ -182,6 +229,11 @@ const get = (endpoint, { fresh = false } = {}) => {
 const mutate = async (endpoint, options) => {
   const result = await request(endpoint, options);
   getCache.clear();
+  // Also abort/clear any overlapping in-flight GETs so post-mutation reads get fresh server state
+  for (const [ep, entry] of inFlightGets.entries()) {
+    try { entry?.controller?.abort(); } catch {}
+    inFlightGets.delete(ep);
+  }
   return result;
 };
 

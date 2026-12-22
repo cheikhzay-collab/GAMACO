@@ -561,6 +561,8 @@ const initMySQL = async () => {
           connectionLimit: 10,
           queueLimit: 0,
           connectTimeout: 4000,
+          enableKeepAlive: true,
+          keepAliveInitialDelay: 10000,
           charset: 'utf8mb4'
         });
 
@@ -2841,6 +2843,7 @@ export const handleApiRequest = async (req, res, next) => {
               ]
             ).catch(() => { });
 
+            const dpSolutionPromises = [];
             for (const ex of dpExercises) {
               for (const q of (ex.questions || [])) {
                 if (!q || q.isStem) continue;
@@ -2848,29 +2851,37 @@ export const handleApiRequest = async (req, res, next) => {
                 if (hasSol) {
                   const solId = `dp-sol-${targetId}-${q.id}`.slice(0, 128);
                   const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
-                  await dbPool.query(
-                    `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
-                     VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
-                     ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
-                    [solId, targetId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
-                  ).catch(() => { });
+                  dpSolutionPromises.push(
+                    dbPool.query(
+                      `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
+                       VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
+                       ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
+                      [solId, targetId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
+                    ).catch(() => { })
+                  );
                 }
               }
             }
+            if (dpSolutionPromises.length > 0) {
+              await Promise.all(dpSolutionPromises);
+            }
           }
 
-          // Auto-sync standard section solutions into tbl_solutions
+          // Auto-sync standard section solutions into tbl_solutions in parallel
           const secs = Array.isArray(lesson.content?.sections) ? lesson.content.sections : (Array.isArray(lesson.sections) ? lesson.sections : []);
-          for (const sec of secs) {
-            if (sec && sec.id && sec.solution && String(sec.solution).trim()) {
+          const secSolutionPromises = secs
+            .filter(sec => sec && sec.id && sec.solution && String(sec.solution).trim())
+            .map(sec => {
               const solId = `sol-${targetId}-${sec.id}`.slice(0, 128);
-              await dbPool.query(
+              return dbPool.query(
                 `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
                  VALUES (?, ?, ?, '', ?, ?, NULL)
                  ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), doc_type = VALUES(doc_type), updated_at = NOW()`,
                 [solId, targetId, String(sec.id).slice(0, 128), docType, String(sec.solution)]
               ).catch(() => { });
-            }
+            });
+          if (secSolutionPromises.length > 0) {
+            await Promise.all(secSolutionPromises);
           }
         }
         const lessons = readDataFile('lessons.json', []);

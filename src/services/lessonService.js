@@ -150,7 +150,10 @@ const saveLocalStorageLessons = (lessons) => {
 export const saveSingleLessonToLocalStorage = (lesson) => {
   if (!lesson?.id) return;
   try {
-    localStorage.setItem(`lconq_lesson_${lesson.id}`, JSON.stringify(lesson));
+    const serialized = JSON.stringify(lesson);
+    // Avoid thrashing mobile localStorage quota when a lesson contains large embedded images
+    if (serialized.length > 1_200_000) return;
+    localStorage.setItem(`lconq_lesson_${lesson.id}`, serialized);
   } catch (_) {
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -159,7 +162,10 @@ export const saveSingleLessonToLocalStorage = (lesson) => {
           localStorage.removeItem(key);
         }
       }
-      localStorage.setItem(`lconq_lesson_${lesson.id}`, JSON.stringify(lesson));
+      const serializedRetry = JSON.stringify(lesson);
+      if (serializedRetry.length <= 1_200_000) {
+        localStorage.setItem(`lconq_lesson_${lesson.id}`, serializedRetry);
+      }
     } catch (_) {}
   }
 };
@@ -736,6 +742,7 @@ export const updateLesson = async (lessonId, updates) => {
     if (err?.status === 401 || err?.status === 403) {
       throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer les modifications.', { cause: err });
     }
+    throw new Error(err?.message || 'Impossible de synchroniser les modifications avec le serveur.', { cause: err });
   }
 
   return { 

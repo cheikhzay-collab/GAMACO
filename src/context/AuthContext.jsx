@@ -91,7 +91,7 @@ const sanitizeText = (s) => {
  * Handles: string "A) text", string "text", or already-object { id, text }.
  */
 const normalizeOption = (opt, index) => {
-  const letters = ['A','B','C','D','E'];
+  const letters = ['A', 'B', 'C', 'D', 'E'];
   if (typeof opt === 'string') {
     // Match "A) text" or "A. text" or "A- text" patterns
     const match = opt.match(/^([A-Ea-e])\s*[).\-:]\s*(.*)/s);
@@ -121,18 +121,18 @@ const sanitizeExams = (exams) => {
     ...exam,
     questions: Array.isArray(exam.questions)
       ? exam.questions.map(q => ({
-          ...q,
-          question: sanitizeText(q.question),
-          context:  sanitizeText(q.context),
-          astuce:   sanitizeText(q.astuce),
-          trick:    sanitizeText(q.trick),
-          options:  Array.isArray(q.options)
-            ? q.options.map((opt, i) => {
-                const normalized = normalizeOption(opt, i);
-                return { id: normalized.id, text: sanitizeText(normalized.text) };
-              })
-            : q.options,
-        }))
+        ...q,
+        question: sanitizeText(q.question),
+        context: sanitizeText(q.context),
+        astuce: sanitizeText(q.astuce),
+        trick: sanitizeText(q.trick),
+        options: Array.isArray(q.options)
+          ? q.options.map((opt, i) => {
+            const normalized = normalizeOption(opt, i);
+            return { id: normalized.id, text: sanitizeText(normalized.text) };
+          })
+          : q.options,
+      }))
       : exam.questions,
   }));
 };
@@ -178,7 +178,7 @@ const loadAndMigrateExams = () => {
       return { exams: defaultSeed, needsSave: true };
     }
     const parsed = JSON.parse(raw);
-    
+
     // Ensure QVVOBFE7 is always present in the loaded list for testing
     const hasQVV = parsed.some(e => e.id === "QVVOBFE7");
     if (!hasQVV) {
@@ -230,10 +230,10 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
       topicMap[topic].total++;
       if (!p) return;
       const { repetitions, easeFactor, nextReviewDate, stability } = p;
-      
+
       // Calculate question mastery weight
       let weight = 0;
-      
+
       // Fallback stability calculation for older card records
       const cardStability = stability !== undefined && stability !== null
         ? stability
@@ -308,8 +308,8 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
   }
 
   // Global mastery percentage is relative to totalCards in active exams (curriculum coverage)
-  const globalMasteryPct = totalCards > 0 
-    ? Math.round((totalWeightedMasterySum / totalCards) * 100) 
+  const globalMasteryPct = totalCards > 0
+    ? Math.round((totalWeightedMasterySum / totalCards) * 100)
     : 0;
 
   // Dynamic live rank based on real leaderboard or XP fallback
@@ -363,7 +363,7 @@ export function AuthProvider({ children }) {
       const migratedProgress = {};
       Object.entries(parsed).forEach(([id, card]) => {
         if (!card) return;
-        
+
         let difficulty = card.difficulty;
         let stability = card.stability;
         let repetitions = card.repetitions;
@@ -407,7 +407,7 @@ export function AuthProvider({ children }) {
           if (isNaN(easeFactor)) easeFactor = 2.5;
           migrated = true;
         }
-        
+
         // Date checks
         const checkLastDate = new Date(lastReviewDate);
         if (!lastReviewDate || isNaN(checkLastDate.getTime())) {
@@ -694,7 +694,7 @@ export function AuthProvider({ children }) {
             setUser(prev => {
               if (!prev) return null;
               const isAdmin = session.user.user_metadata?.role === 'admin' ||
-                              prev.role === 'admin';
+                prev.role === 'admin';
               return {
                 ...prev,
                 uid: session.user.id,
@@ -775,7 +775,7 @@ export function AuthProvider({ children }) {
 
 
 
-  
+
   // Theme & Eye Comfort Management
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('theme') || 'light';
@@ -850,10 +850,10 @@ export function AuthProvider({ children }) {
       const entries = Object.entries(progress);
       const toSave = entries.length > 800
         ? Object.fromEntries(
-            entries
-              .sort(([, a], [, b]) => new Date(a.nextReviewDate) - new Date(b.nextReviewDate))
-              .slice(0, 800)
-          )
+          entries
+            .sort(([, a], [, b]) => new Date(a.nextReviewDate) - new Date(b.nextReviewDate))
+            .slice(0, 800)
+        )
         : progress;
       safeSetItem('progress', JSON.stringify(toSave));
     }, 1000);
@@ -884,7 +884,7 @@ export function AuthProvider({ children }) {
       date: new Date().toISOString(),
       ...result
     };
-    
+
     if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
       const userId = user.uid || user.id;
       try {
@@ -917,7 +917,7 @@ export function AuthProvider({ children }) {
       if (questionIds.length === 0) return;
 
       console.log(`[Sync] Starting sync of ${questionIds.length} offline progress cards...`);
-      
+
       // Sync each card
       await Promise.all(questionIds.map(async (qId) => {
         const item = queue[qId];
@@ -931,7 +931,7 @@ export function AuthProvider({ children }) {
           console.warn(`[Sync] Failed to sync question ${qId}:`, err);
         }
       }));
-      
+
       console.log('[Sync] Offline progress sync completed.');
     } catch (err) {
       console.warn('[Sync] Error during sync offline data:', err);
@@ -953,7 +953,7 @@ export function AuthProvider({ children }) {
     let timerId = null;
 
     const triggerInactivityLogout = () => {
-      logoutUser().catch(() => {});
+      logoutUser().catch(() => { });
       clearLocalSessionData();
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         window.location.href = '/login?inactive=1';
@@ -973,6 +973,30 @@ export function AuthProvider({ children }) {
       if (timerId) clearTimeout(timerId);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
+  }, [user, clearLocalSessionData]);
+
+  // ── Handle API 401 auth expiration gracefully without wiping valid sessions ──
+  useEffect(() => {
+    if (!user) return undefined;
+    let checking = false;
+    const handleAuthExpiredEvent = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const verifiedUser = await getCurrentSessionUser();
+        if (!verifiedUser) {
+          clearLocalSessionData();
+          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+            window.location.href = '/login?expired=1';
+          }
+        }
+      } catch (_) {}
+      finally {
+        checking = false;
+      }
+    };
+    window.addEventListener('gamaco:auth-expired', handleAuthExpiredEvent);
+    return () => window.removeEventListener('gamaco:auth-expired', handleAuthExpiredEvent);
   }, [user, clearLocalSessionData]);
 
   // ── Sync state across multiple tabs/windows via localStorage events ──
@@ -1107,7 +1131,7 @@ export function AuthProvider({ children }) {
       isArchived: false,
       dateAdded: new Date().toISOString()
     };
-    
+
     try {
       const newId = await dbAddExam(newExam);
       setExams(prev => [...prev, { id: newId, ...newExam }]);
@@ -1131,8 +1155,8 @@ export function AuthProvider({ children }) {
 
   const updateExamDetails = async (examId, updates) => {
     try {
-      const determinedLevel = updates.level !== undefined 
-        ? updates.level 
+      const determinedLevel = updates.level !== undefined
+        ? updates.level
         : (updates.school ? mapLegacySchoolToLevel(updates.school) : undefined);
       const fullUpdates = determinedLevel !== undefined ? { ...updates, level: determinedLevel } : updates;
 
@@ -1222,7 +1246,7 @@ export function AuthProvider({ children }) {
         console.warn("[Auth] Failed to update profiles table, falling back to auth metadata:", dbErr.message);
         try {
           // Attempt to update Supabase auth metadata as a fallback
-          
+
         } catch (authErr) {
           console.warn("[Auth] Failed to update auth metadata:", authErr.message);
         }
@@ -1248,7 +1272,7 @@ export function AuthProvider({ children }) {
         parsed = null;
       }
     }
-    
+
     // Default fallback plans aligned with the new Premium L'CONQ mockup
     const defaultPlans = [
       {
@@ -1470,7 +1494,7 @@ export function AuthProvider({ children }) {
         return [];
       }
     }
-    
+
     // Seed some default test codes
     return [
       {
@@ -1526,11 +1550,11 @@ export function AuthProvider({ children }) {
 
   const redeemActivationCode = async (codeStr) => {
     const cleanCode = codeStr.trim().toUpperCase();
-    
+
     if (!user) {
       throw new Error("Seuls les élèves connectés peuvent activer un abonnement.");
     }
-    
+
     const foundIdx = activationCodes.findIndex(c => c.code.toUpperCase() === cleanCode);
     if (foundIdx === -1) {
       throw new Error("Code d'activation invalide. Veuillez vérifier la saisie.");
@@ -1543,7 +1567,7 @@ export function AuthProvider({ children }) {
     if (!plan) {
       throw new Error("Plan d'abonnement introuvable pour ce code.");
     }
-    
+
     const updatedCodes = [...activationCodes];
     updatedCodes[foundIdx] = {
       ...codeObj,
@@ -1886,11 +1910,11 @@ export function AuthProvider({ children }) {
 
     const loadStudentData = async () => {
       const userId = user.uid || user.id;
-      
+
       // Clear local storage and state if logging in as a different user to prevent data cross-talk
       const lastSyncedUser = localStorage.getItem('last_synced_user_id');
       let lastSyncedAt = localStorage.getItem('progress_last_synced_at');
-      
+
       if (lastSyncedUser !== userId) {
         localStorage.removeItem('progress_last_synced_at');
         localStorage.setItem('last_synced_user_id', userId);
@@ -1933,10 +1957,10 @@ export function AuthProvider({ children }) {
     };
 
     loadStudentData();
-  // FIX #3: Depend only on the user ID, NOT the whole user object.
-  // Previously, any XP/streak update to `user` triggered a full re-sync
-  // (multiple database queries at once), causing request floods on mobile.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // FIX #3: Depend only on the user ID, NOT the whole user object.
+    // Previously, any XP/streak update to `user` triggered a full re-sync
+    // (multiple database queries at once), causing request floods on mobile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, user?.id]);
 
 
@@ -1968,15 +1992,15 @@ export function AuthProvider({ children }) {
   const trackDownload = async (downloadData) => {
     if (!user || (!user.uid && !user.id)) return;
     const userId = user.uid || user.id;
-    
+
     const newEntry = {
       ...downloadData,
       downloadedAt: new Date().toISOString()
     };
-    
+
     const updatedDownloads = [newEntry, ...(user.downloads || [])].slice(0, 100);
     setUser(prev => ({ ...prev, downloads: updatedDownloads }));
-    
+
     if (SUPABASE_ENABLED) {
       try {
         await logUserDownload(userId, downloadData);
@@ -2000,7 +2024,7 @@ export function AuthProvider({ children }) {
   // Live online status heartbeat (updates updated_at every 5 minutes)
   useEffect(() => {
     if (!user || (!user.uid && !user.id) || user.role === 'admin') return;
-    
+
     const sendHeartbeat = async () => {
       try {
         const userId = user.uid || user.id;
@@ -2011,7 +2035,7 @@ export function AuthProvider({ children }) {
         console.warn('[Heartbeat] Failed to update online status:', err);
       }
     };
-    
+
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 5 * 60 * 1000);
     return () => clearInterval(interval);
@@ -2122,7 +2146,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ 
+    <AuthContext.Provider value={{
       user, updateAuthenticatedUser, users, login, logout, register, loginWithGoogle: loginGoogle, exams, refreshExams, isRefreshingExams, addExam, updateUserTier, updateProfile,
       toggleExamStatus, updateExamDetails, deleteExam, toggleArchiveExam,
       plans, getPlans: getPlansConfig, getPlansConfig, activateSubscription, cancelSubscription, updateStudentCRM, deleteStudent, addPlan, removePlan, updatePlan,
