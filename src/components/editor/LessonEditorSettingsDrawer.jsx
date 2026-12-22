@@ -2,6 +2,7 @@
 // Clean slide-over settings & global styling drawer for AdminLessonEdit.
 // Keeps secondary settings neatly tucked away until needed.
 
+import { useState, useEffect } from 'react';
 import { X, Settings2, Palette, CheckCheck, BookOpen, Users } from 'lucide-react';
 
 export const MOROCCAN_LEVELS = [
@@ -36,6 +37,17 @@ export default function LessonEditorSettingsDrawer({
   onChangeGlobalStyle,
   onApplyGlobalStyle,
 }) {
+  const [isMobileView, setIsMobileView] = useState(
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
+
+  useEffect(() => {
+    const check = () => setIsMobileView(window.innerWidth <= 768);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
   if (!isOpen) return null;
 
   const {
@@ -57,10 +69,11 @@ export default function LessonEditorSettingsDrawer({
         position: 'fixed',
         inset: 0,
         zIndex: 1200,
-        background: 'rgba(15, 23, 42, 0.55)',
-        backdropFilter: 'blur(4px)',
+        background: 'rgba(15, 23, 42, 0.58)',
+        backdropFilter: 'blur(5px)',
         display: 'flex',
-        justifyContent: 'flex-end',
+        justifyContent: isMobileView ? 'center' : 'flex-end',
+        alignItems: isMobileView ? 'flex-end' : 'stretch',
       }}
       onClick={onClose}
     >
@@ -68,39 +81,48 @@ export default function LessonEditorSettingsDrawer({
         onClick={e => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '460px',
-          height: '100%',
-          background: 'var(--bg-card)',
-          borderLeft: '1px solid var(--border)',
+          maxWidth: isMobileView ? '100%' : '460px',
+          height: isMobileView ? 'auto' : '100%',
+          maxHeight: isMobileView ? '90dvh' : '100%',
+          background: 'var(--surface-1, var(--bg-card))',
+          borderLeft: isMobileView ? 'none' : '1px solid var(--border)',
+          borderTop: isMobileView ? '1px solid var(--border)' : 'none',
+          borderRadius: isMobileView ? '22px 22px 0 0' : '0',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '-12px 0 40px rgba(0, 0, 0, 0.25)',
+          boxShadow: isMobileView ? '0 -12px 40px rgba(0, 0, 0, 0.28)' : '-12px 0 40px rgba(0, 0, 0, 0.25)',
         }}
       >
+        {isMobileView && (
+          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '0.55rem' }}>
+            <div style={{ width: '40px', height: '4px', borderRadius: '99px', background: 'var(--border)' }} />
+          </div>
+        )}
+
         {/* Drawer Header */}
         <div style={{
-          padding: '1rem 1.25rem',
+          padding: isMobileView ? '0.65rem 1rem 0.8rem' : '1rem 1.25rem',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, fontSize: '1rem', color: 'var(--text-main)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, fontSize: isMobileView ? '0.96rem' : '1rem', color: 'var(--text-main)' }}>
             <Settings2 size={18} style={{ color: 'var(--violet)' }} />
-            <span>Paramètres du document &amp; mise en page</span>
+            <span>{isMobileView ? 'Paramètres du document' : 'Paramètres du document & mise en page'}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="btn-outline"
-            style={{ padding: '0.35rem', borderRadius: '8px' }}
+            style={{ width: '36px', height: '36px', padding: 0, borderRadius: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            <X size={16} />
+            <X size={17} />
           </button>
         </div>
 
         {/* Drawer Body */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1.15rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <div style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', padding: isMobileView ? '0.95rem 1rem' : '1.15rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
           {/* 1. Core Identity */}
           <section style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.82rem', fontWeight: 800, color: 'var(--violet)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -118,7 +140,7 @@ export default function LessonEditorSettingsDrawer({
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobileView ? '1fr' : '1fr 1fr', gap: '0.65rem' }}>
               <div>
                 <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>Type de document</label>
                 <select
@@ -148,7 +170,7 @@ export default function LessonEditorSettingsDrawer({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.6rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobileView ? '1fr 1fr' : '1fr 1fr 1fr', gap: '0.6rem' }}>
               <div>
                 <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>Langue</label>
                 <select
@@ -311,22 +333,22 @@ export default function LessonEditorSettingsDrawer({
               ))}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
-              <select className="input-control" value={globalStyle.fontSize} onChange={e => onChangeGlobalStyle('fontSize', e.target.value)} style={{ padding: '0.4rem', fontSize: '0.76rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobileView ? '1fr' : '1fr 1fr 1fr', gap: '0.5rem' }}>
+              <select className="input-control" value={globalStyle.fontSize} onChange={e => onChangeGlobalStyle('fontSize', e.target.value)} style={{ padding: '0.45rem', fontSize: '0.8rem' }}>
                 <option value="">Taille normale</option>
                 <option value="8.5pt">8.5pt</option>
                 <option value="9.2pt">9.2pt</option>
                 <option value="10pt">10pt</option>
                 <option value="11pt">11pt</option>
               </select>
-              <select className="input-control" value={globalStyle.lineHeight} onChange={e => onChangeGlobalStyle('lineHeight', e.target.value)} style={{ padding: '0.4rem', fontSize: '0.76rem' }}>
+              <select className="input-control" value={globalStyle.lineHeight} onChange={e => onChangeGlobalStyle('lineHeight', e.target.value)} style={{ padding: '0.45rem', fontSize: '0.8rem' }}>
                 <option value="">Interligne normal</option>
                 <option value="1.3">1.3 Compact</option>
                 <option value="1.55">1.55 Standard</option>
                 <option value="1.75">1.75 Aéré</option>
                 <option value="2.0">2.0 Large</option>
               </select>
-              <select className="input-control" value={globalStyle.scope} onChange={e => onChangeGlobalStyle('scope', e.target.value)} style={{ padding: '0.4rem', fontSize: '0.76rem' }}>
+              <select className="input-control" value={globalStyle.scope} onChange={e => onChangeGlobalStyle('scope', e.target.value)} style={{ padding: '0.45rem', fontSize: '0.8rem' }}>
                 <option value="all">Tout le document</option>
                 <option value="exercises">Exercices uniquement</option>
                 <option value="course">Cours uniquement</option>
@@ -337,7 +359,7 @@ export default function LessonEditorSettingsDrawer({
               type="button"
               onClick={onApplyGlobalStyle}
               className="btn"
-              style={{ width: '100%', padding: '0.55rem', fontSize: '0.82rem', fontWeight: 800, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', borderRadius: '9px' }}
+              style={{ width: '100%', padding: isMobileView ? '0.7rem' : '0.55rem', fontSize: '0.84rem', fontWeight: 800, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', borderRadius: '10px' }}
             >
               <CheckCheck size={15} /> Appliquer le style aux sections
             </button>
@@ -345,8 +367,8 @@ export default function LessonEditorSettingsDrawer({
         </div>
 
         {/* Drawer Footer */}
-        <div style={{ padding: '0.85rem 1.25rem', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onClose} className="btn" style={{ padding: '0.5rem 1.25rem', borderRadius: '9px', fontSize: '0.84rem', fontWeight: 800 }}>
+        <div style={{ padding: isMobileView ? '0.8rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px))' : '0.85rem 1.25rem', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end', background: 'var(--surface-2, transparent)' }}>
+          <button type="button" onClick={onClose} className="btn" style={{ width: isMobileView ? '100%' : 'auto', padding: isMobileView ? '0.72rem 1.25rem' : '0.5rem 1.25rem', borderRadius: '10px', fontSize: '0.86rem', fontWeight: 800, justifyContent: 'center' }}>
             Terminer
           </button>
         </div>

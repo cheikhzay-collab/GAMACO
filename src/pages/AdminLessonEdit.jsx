@@ -1087,277 +1087,488 @@ export default function AdminLessonEdit() {
     : sections.map((sec, idx) => ({ sec, idx }));
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-main)', paddingBottom: isMobile ? '5.5rem' : '3.5rem' }}>
-      {/* SINGLE SLIM 56px STICKY TOP BAR */}
+    <div style={{ minHeight: '100vh', background: 'var(--bg-main)', paddingBottom: isMobile ? 'calc(6.4rem + env(safe-area-inset-bottom, 0px))' : '3.5rem' }}>
+      {/* SINGLE SLIM STICKY TOP BAR (Adaptive Mobile App Bar + Desktop Ribbon) */}
       <header
+        className={isMobile ? 'mobile-editor-topbar' : undefined}
         style={{
           position: 'sticky',
           top: 0,
           zIndex: 90,
           height: isMobile ? 'auto' : '58px',
-          padding: isMobile ? '0.5rem 0.75rem' : '0 1.15rem',
+          padding: isMobile ? '0.45rem 0.65rem 0.5rem' : '0 1.15rem',
           background: 'var(--bg-card)',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
-          alignItems: 'center',
+          flexDirection: isMobile ? 'column' : 'row',
+          alignItems: isMobile ? 'stretch' : 'center',
           justifyContent: 'space-between',
-          flexWrap: isMobile ? 'wrap' : 'nowrap',
-          gap: '0.65rem',
+          gap: isMobile ? '0.45rem' : '0.65rem',
           boxShadow: '0 2px 12px rgba(0, 0, 0, 0.05)',
         }}
       >
-        {/* Left: Back + Inline Editable Title + Type Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flex: 1, minWidth: 0 }}>
-          <button
-            type="button"
-            onClick={goBack}
-            className="btn-outline"
-            style={{ padding: '0.38rem 0.55rem', borderRadius: '8px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.8rem', fontWeight: 700 }}
-            title="Retour"
-          >
-            <ArrowLeft size={15} />
-            {!isMobile && <span>Retour</span>}
-          </button>
-
-          {isMobile && !isDevoirPrimeVisual && (
-            <button
-              type="button"
-              onClick={() => setOutlineOpenMobile(v => !v)}
-              className="btn-outline"
-              style={{ padding: '0.38rem 0.55rem', borderRadius: '8px', flexShrink: 0 }}
-              title="Plan du document"
-            >
-              <PanelLeft size={16} />
-            </button>
-          )}
-
-          <input
-            type="text"
-            value={ficheTitle}
-            onChange={e => setFicheTitle(e.target.value)}
-            placeholder="Titre du document..."
-            style={{
-              flex: 1,
-              minWidth: '120px',
-              maxWidth: '380px',
-              padding: '0.32rem 0.55rem',
-              borderRadius: '8px',
-              border: '1px solid transparent',
-              background: 'transparent',
-              color: 'var(--text-main)',
-              fontWeight: 800,
-              fontSize: '0.94rem',
-              outline: 'none',
-              textOverflow: 'ellipsis',
-            }}
-            onFocus={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.background = 'var(--bg-main)'; }}
-            onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'transparent'; }}
-          />
-
-          {!isMobile && (
-            <span
-              style={{
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                padding: '0.18rem 0.55rem',
-                borderRadius: '99px',
-                background: docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(99, 102, 241, 0.12)',
-                color: docType === 'devoir_prime' ? '#b45309' : 'var(--violet)',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              {docTypeObj.labelFr}
-            </span>
-          )}
-        </div>
-
-        {/* Center: View Mode Switcher OR Devoir Prime Mode Toggle */}
-        {(docType === 'devoir_prime' || docType === 'national') ? (
-          <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '9px', background: 'rgba(148, 163, 184, 0.12)', border: '1px solid var(--border)', flexShrink: 0 }}>
-            <button
-              type="button"
-              onClick={() => setPrimeVisualMode(true)}
-              style={{
-                padding: '0.3rem 0.65rem',
-                borderRadius: '7px',
-                border: 'none',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                background: primeVisualMode ? 'var(--violet)' : 'transparent',
-                color: primeVisualMode ? '#fff' : 'var(--text-muted)',
-              }}
-            >
-              ⭐ {docType === 'national' ? 'Modèle DEVOIR PRIME (National)' : 'Éditeur DEVOIR PRIME'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrimeVisualMode(false)}
-              style={{
-                padding: '0.3rem 0.65rem',
-                borderRadius: '7px',
-                border: 'none',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                background: !primeVisualMode ? 'var(--violet)' : 'transparent',
-                color: !primeVisualMode ? '#fff' : 'var(--text-muted)',
-              }}
-            >
-              📋 Éditeur de sections
-            </button>
-          </div>
-        ) : (
-          <div
-            style={{
-              display: 'inline-flex',
-              padding: '3px',
-              borderRadius: '9px',
-              background: 'rgba(148, 163, 184, 0.12)',
-              border: '1px solid var(--border)',
-              flexShrink: 0,
-            }}
-          >
-            {[
-              { id: 'split', label: 'Édition + Aperçu', icon: Columns },
-              { id: 'write', label: 'Rédaction', icon: Edit3 },
-              { id: 'preview', label: 'Aperçu', icon: Eye },
-            ].map(({ id: m, label, icon: Icon }) => (
+        {isMobile ? (
+          <>
+            {/* Mobile Top Row: Back, Editable Title, Compact Action Icons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
               <button
-                key={m}
                 type="button"
-                onClick={() => handleSetViewMode(m)}
+                onClick={goBack}
+                className="btn-outline"
+                style={{ width: '38px', height: '38px', padding: 0, borderRadius: '10px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                title="Retour"
+              >
+                <ArrowLeft size={16} />
+              </button>
+
+              <input
+                type="text"
+                value={ficheTitle}
+                onChange={e => setFicheTitle(e.target.value)}
+                placeholder="Titre du document..."
                 style={{
-                  padding: isMobile ? '0.28rem 0.45rem' : '0.3rem 0.65rem',
-                  borderRadius: '7px',
-                  border: 'none',
-                  fontSize: '0.75rem',
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0.38rem 0.55rem',
+                  borderRadius: '9px',
+                  border: '1px solid transparent',
+                  background: 'transparent',
+                  color: 'var(--text-main)',
                   fontWeight: 800,
-                  cursor: 'pointer',
-                  background: viewMode === m ? 'var(--violet)' : 'transparent',
-                  color: viewMode === m ? '#fff' : 'var(--text-muted)',
+                  fontSize: '0.95rem',
+                  outline: 'none',
+                  textOverflow: 'ellipsis',
+                }}
+                onFocus={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.background = 'var(--bg-main)'; }}
+                onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'transparent'; }}
+              />
+
+              {!isDevoirPrimeVisual && (
+                <button
+                  type="button"
+                  disabled={undoStack.length === 0}
+                  onClick={handleUndo}
+                  className="btn-outline"
+                  style={{ width: '38px', height: '38px', padding: 0, borderRadius: '10px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', opacity: undoStack.length === 0 ? 0.35 : 1 }}
+                  title={`Annuler (${undoStack.length})`}
+                >
+                  <Undo2 size={16} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="btn-outline"
+                style={{ width: '38px', height: '38px', padding: 0, borderRadius: '10px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                title="Imprimer ou exporter en PDF"
+              >
+                <Printer size={16} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="btn-outline"
+                style={{ width: '38px', height: '38px', padding: 0, borderRadius: '10px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                title="Paramètres du document et mise en page"
+              >
+                <Settings2 size={16} />
+              </button>
+            </div>
+
+            {/* Mobile Sub-Row: Devoir Prime switcher OR Fast Section Navigator Pill Strip */}
+            {(docType === 'devoir_prime' || docType === 'national') ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', padding: '3px', borderRadius: '10px', background: 'var(--surface-2, rgba(148, 163, 184, 0.12))', border: '1px solid var(--border)', gap: '3px' }}>
+                <button
+                  type="button"
+                  onClick={() => setPrimeVisualMode(true)}
+                  style={{
+                    padding: '0.38rem 0.5rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    background: primeVisualMode ? 'var(--violet)' : 'transparent',
+                    color: primeVisualMode ? '#fff' : 'var(--text-muted)',
+                  }}
+                >
+                  ⭐ {docType === 'national' ? 'National PRIME' : 'DEVOIR PRIME'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrimeVisualMode(false)}
+                  style={{
+                    padding: '0.38rem 0.5rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    background: !primeVisualMode ? 'var(--violet)' : 'transparent',
+                    color: !primeVisualMode ? '#fff' : 'var(--text-muted)',
+                  }}
+                >
+                  📋 Sections ({sections.length})
+                </button>
+              </div>
+            ) : null}
+
+            {!isDevoirPrimeVisual && (
+              <div
+                className="mobile-editor-pill-strip"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.38rem',
+                  overflowX: 'auto',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  paddingBottom: '2px',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOutlineOpenMobile(true)}
+                  style={{
+                    padding: '0.34rem 0.65rem',
+                    borderRadius: '99px',
+                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                    background: 'rgba(99, 102, 241, 0.12)',
+                    color: 'var(--violet)',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    flexShrink: 0,
+                    minHeight: '34px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <PanelLeft size={13} /> Plan ({sections.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFocusMode(f => !f)}
+                  style={{
+                    padding: '0.34rem 0.6rem',
+                    borderRadius: '99px',
+                    border: '1px solid var(--border)',
+                    background: focusMode ? 'var(--surface-2, rgba(148,163,184,0.1))' : 'rgba(14, 165, 233, 0.12)',
+                    color: focusMode ? 'var(--text-main)' : '#0284c7',
+                    fontSize: '0.73rem',
+                    fontWeight: 800,
+                    flexShrink: 0,
+                    minHeight: '34px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {focusMode ? 'Mode Focus' : 'Tout voir'}
+                </button>
+
+                {sections.map((sec, idx) => {
+                  const active = safeActiveIdx === idx;
+                  const shortLabel = (sec.title || sec.section_header || (sec.type === 'exercise' ? `Exo ${idx + 1}` : `Sec ${idx + 1}`))
+                    .replace(/\*\*/g, '')
+                    .trim();
+                  return (
+                    <button
+                      key={sec.id || idx}
+                      type="button"
+                      onClick={() => {
+                        setActiveIdx(idx);
+                        if (!focusMode) setFocusMode(true);
+                      }}
+                      style={{
+                        padding: '0.34rem 0.68rem',
+                        borderRadius: '99px',
+                        border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                        background: active ? 'var(--violet)' : 'var(--surface-1, var(--bg-card))',
+                        color: active ? '#ffffff' : 'var(--text-main)',
+                        fontSize: '0.74rem',
+                        fontWeight: active ? 800 : 600,
+                        whiteSpace: 'nowrap',
+                        maxWidth: '155px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        flexShrink: 0,
+                        minHeight: '34px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {idx + 1}. {shortLabel}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => handleAddSection('exercise')}
+                  style={{
+                    padding: '0.34rem 0.65rem',
+                    borderRadius: '99px',
+                    border: '1px dashed rgba(220, 38, 38, 0.45)',
+                    background: 'rgba(220, 38, 38, 0.08)',
+                    color: '#dc2626',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.2rem',
+                    flexShrink: 0,
+                    minHeight: '34px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Plus size={13} /> Exo
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Desktop Left: Back + Inline Editable Title + Type Pill */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flex: 1, minWidth: 0 }}>
+              <button
+                type="button"
+                onClick={goBack}
+                className="btn-outline"
+                style={{ padding: '0.38rem 0.55rem', borderRadius: '8px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.8rem', fontWeight: 700 }}
+                title="Retour"
+              >
+                <ArrowLeft size={15} />
+                <span>Retour</span>
+              </button>
+
+              <input
+                type="text"
+                value={ficheTitle}
+                onChange={e => setFicheTitle(e.target.value)}
+                placeholder="Titre du document..."
+                style={{
+                  flex: 1,
+                  minWidth: '120px',
+                  maxWidth: '380px',
+                  padding: '0.32rem 0.55rem',
+                  borderRadius: '8px',
+                  border: '1px solid transparent',
+                  background: 'transparent',
+                  color: 'var(--text-main)',
+                  fontWeight: 800,
+                  fontSize: '0.94rem',
+                  outline: 'none',
+                  textOverflow: 'ellipsis',
+                }}
+                onFocus={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.background = 'var(--bg-main)'; }}
+                onBlur={e => { e.target.style.borderColor = 'transparent'; e.target.style.background = 'transparent'; }}
+              />
+
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  padding: '0.18rem 0.55rem',
+                  borderRadius: '99px',
+                  background: docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(99, 102, 241, 0.12)',
+                  color: docType === 'devoir_prime' ? '#b45309' : 'var(--violet)',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {docTypeObj.labelFr}
+              </span>
+            </div>
+
+            {/* Desktop Center: View Mode Switcher OR Devoir Prime Mode Toggle */}
+            {(docType === 'devoir_prime' || docType === 'national') ? (
+              <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '9px', background: 'rgba(148, 163, 184, 0.12)', border: '1px solid var(--border)', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => setPrimeVisualMode(true)}
+                  style={{
+                    padding: '0.3rem 0.65rem',
+                    borderRadius: '7px',
+                    border: 'none',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    background: primeVisualMode ? 'var(--violet)' : 'transparent',
+                    color: primeVisualMode ? '#fff' : 'var(--text-muted)',
+                  }}
+                >
+                  ⭐ {docType === 'national' ? 'Modèle DEVOIR PRIME (National)' : 'Éditeur DEVOIR PRIME'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrimeVisualMode(false)}
+                  style={{
+                    padding: '0.3rem 0.65rem',
+                    borderRadius: '7px',
+                    border: 'none',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    background: !primeVisualMode ? 'var(--violet)' : 'transparent',
+                    color: !primeVisualMode ? '#fff' : 'var(--text-muted)',
+                  }}
+                >
+                  📋 Éditeur de sections
+                </button>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  padding: '3px',
+                  borderRadius: '9px',
+                  background: 'rgba(148, 163, 184, 0.12)',
+                  border: '1px solid var(--border)',
+                  flexShrink: 0,
+                }}
+              >
+                {[
+                  { id: 'split', label: 'Édition + Aperçu', icon: Columns },
+                  { id: 'write', label: 'Rédaction', icon: Edit3 },
+                  { id: 'preview', label: 'Aperçu', icon: Eye },
+                ].map(({ id: m, label, icon: Icon }) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handleSetViewMode(m)}
+                    style={{
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: viewMode === m ? 'var(--violet)' : 'transparent',
+                      color: viewMode === m ? '#fff' : 'var(--text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                    }}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Desktop Right: Undo, Settings, Print PDF, Sync Status, Primary Save */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+              {!isDevoirPrimeVisual && (
+                <button
+                  type="button"
+                  disabled={undoStack.length === 0}
+                  onClick={handleUndo}
+                  className="btn-outline"
+                  style={{ padding: '0.36rem 0.5rem', borderRadius: '8px', opacity: undoStack.length === 0 ? 0.35 : 1 }}
+                  title={`Annuler (${undoStack.length})`}
+                >
+                  <Undo2 size={15} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="btn-outline"
+                style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                title="Paramètres du document et mise en page"
+              >
+                <Settings2 size={15} />
+                <span>Paramètres</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="btn-outline"
+                style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                title="Imprimer ou exporter en PDF"
+              >
+                <Printer size={15} />
+                <span>PDF</span>
+              </button>
+
+              {/* Compact Live DB Sync Pill */}
+              <div
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '0.24rem 0.55rem',
+                  borderRadius: '99px',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.3rem',
+                  background: autoSaving || saving
+                    ? 'rgba(99, 102, 241, 0.12)'
+                    : hasUnsavedChanges
+                      ? 'rgba(245, 158, 11, 0.14)'
+                      : 'rgba(16, 185, 129, 0.12)',
+                  color: autoSaving || saving
+                    ? 'var(--violet)'
+                    : hasUnsavedChanges
+                      ? '#d97706'
+                      : '#059669',
                 }}
+                title="État de synchronisation avec MySQL"
               >
-                <Icon size={13} />
-                {!isMobile && <span>{label}</span>}
-              </button>
-            ))}
-          </div>
-        )}
+                {autoSaving || saving ? (
+                  <><Loader2 size={12} className="animate-spin" /> Enregistrement...</>
+                ) : hasUnsavedChanges ? (
+                  <>● Modifications non enregistrées</>
+                ) : (
+                  <>
+                    {syncOk ? <Cloud size={12} /> : <CloudOff size={12} />}
+                    {lastSavedTime ? `Enregistré ${lastSavedTime}` : 'Enregistré'}
+                  </>
+                )}
+              </div>
 
-        {/* Right: Undo, Settings, Print PDF, Sync Status, Primary Save */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-          {!isDevoirPrimeVisual && (
-            <button
-              type="button"
-              disabled={undoStack.length === 0}
-              onClick={handleUndo}
-              className="btn-outline"
-              style={{ padding: '0.36rem 0.5rem', borderRadius: '8px', opacity: undoStack.length === 0 ? 0.35 : 1 }}
-              title={`Annuler (${undoStack.length})`}
-            >
-              <Undo2 size={15} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="btn-outline"
-            style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-            title="Paramètres du document et mise en page"
-          >
-            <Settings2 size={15} />
-            {!isMobile && <span>Paramètres</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrintPdf}
-            className="btn-outline"
-            style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-            title="Imprimer ou exporter en PDF"
-          >
-            <Printer size={15} />
-            {!isMobile && <span>PDF</span>}
-          </button>
-
-          {/* Compact Live DB Sync Pill */}
-          {!isMobile && (
-            <div
-              style={{
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                padding: '0.24rem 0.55rem',
-                borderRadius: '99px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                background: autoSaving || saving
-                  ? 'rgba(99, 102, 241, 0.12)'
-                  : hasUnsavedChanges
-                    ? 'rgba(245, 158, 11, 0.14)'
-                    : 'rgba(16, 185, 129, 0.12)',
-                color: autoSaving || saving
-                  ? 'var(--violet)'
-                  : hasUnsavedChanges
-                    ? '#d97706'
-                    : '#059669',
-              }}
-              title="État de synchronisation avec MySQL"
-            >
-              {autoSaving || saving ? (
-                <><Loader2 size={12} className="animate-spin" /> Enregistrement...</>
-              ) : hasUnsavedChanges ? (
-                <>● Modifications non enregistrées</>
-              ) : (
-                <>
-                  {syncOk ? <Cloud size={12} /> : <CloudOff size={12} />}
-                  {lastSavedTime ? `Enregistré ${lastSavedTime}` : 'Enregistré'}
-                </>
+              {!isDevoirPrimeVisual && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => performSave({ silent: false })}
+                  className="btn"
+                  style={{
+                    padding: '0.4rem 0.85rem',
+                    borderRadius: '9px',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    boxShadow: hasUnsavedChanges ? '0 0 0 2px rgba(99, 102, 241, 0.35)' : 'none',
+                  }}
+                  title="Enregistrer dans la base de données (Ctrl+S)"
+                >
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  <span>Enregistrer</span>
+                </button>
               )}
             </div>
-          )}
-
-          {!isDevoirPrimeVisual && (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => performSave({ silent: false })}
-              className="btn"
-              style={{
-                padding: '0.4rem 0.85rem',
-                borderRadius: '9px',
-                fontSize: '0.82rem',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                boxShadow: hasUnsavedChanges ? '0 0 0 2px rgba(99, 102, 241, 0.35)' : 'none',
-              }}
-              title="Enregistrer dans la base de données (Ctrl+S)"
-            >
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              <span>Enregistrer</span>
-            </button>
-          )}
-        </div>
+          </>
+        )}
       </header>
 
-      {/* Non-blocking Toast / Error Banner */}
+      {/* Non-blocking Toast / Error Banner (clears mobile dock cleanly) */}
       {(toast || error) && (
         <div
           style={{
             position: 'fixed',
-            bottom: '1.25rem',
+            bottom: isMobile ? 'calc(4.9rem + env(safe-area-inset-bottom, 0px))' : '1.25rem',
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 1300,
-            padding: '0.6rem 1.15rem',
+            maxWidth: 'calc(100vw - 1.5rem)',
+            padding: '0.62rem 1.15rem',
             borderRadius: '99px',
             background: error ? '#dc2626' : '#0f172a',
             color: '#fff',
@@ -1415,26 +1626,48 @@ export default function AdminLessonEdit() {
               style={{
                 position: 'fixed',
                 inset: 0,
-                zIndex: 1100,
-                background: 'rgba(15, 23, 42, 0.5)',
+                zIndex: 1150,
+                background: 'rgba(15, 23, 42, 0.56)',
+                backdropFilter: 'blur(5px)',
                 display: 'flex',
+                alignItems: 'flex-end',
               }}
               onClick={() => setOutlineOpenMobile(false)}
             >
-              <div onClick={e => e.stopPropagation()} style={{ padding: '0.75rem', height: '100%' }}>
-                <LessonEditorOutline
-                  sections={sections}
-                  activeIdx={safeActiveIdx}
-                  onSelectSection={(idx) => { setActiveIdx(idx); setOutlineOpenMobile(false); }}
-                  focusMode={focusMode}
-                  onToggleFocusMode={setFocusMode}
-                  onAddSection={handleAddSection}
-                  onMoveSection={handleMoveSection}
-                  onSolveAll={handleSolveAll}
-                  solvingAll={solvingAll}
-                  solveAllProgress={solveAllProgress}
-                  isArMode={isArMode}
-                />
+              <div
+                onClick={e => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  height: '82dvh',
+                  borderRadius: '22px 22px 0 0',
+                  overflow: 'hidden',
+                  background: 'var(--surface-1, var(--bg-card))',
+                  borderTop: '1px solid var(--border)',
+                  boxShadow: '0 -12px 40px rgba(0, 0, 0, 0.28)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '0.5rem' }}>
+                  <div style={{ width: '40px', height: '4px', borderRadius: '99px', background: 'var(--border)' }} />
+                </div>
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <LessonEditorOutline
+                    sections={sections}
+                    activeIdx={safeActiveIdx}
+                    onSelectSection={(idx) => { setActiveIdx(idx); setOutlineOpenMobile(false); }}
+                    focusMode={focusMode}
+                    onToggleFocusMode={setFocusMode}
+                    onAddSection={(type) => { handleAddSection(type); setOutlineOpenMobile(false); }}
+                    onMoveSection={handleMoveSection}
+                    onSolveAll={handleSolveAll}
+                    solvingAll={solvingAll}
+                    solveAllProgress={solveAllProgress}
+                    isArMode={isArMode}
+                    isMobile={true}
+                    onCloseMobile={() => setOutlineOpenMobile(false)}
+                  />
+                </div>
               </div>
             </div>
           ) : null}
@@ -1623,10 +1856,11 @@ export default function AdminLessonEdit() {
         isArMode={isArMode}
       />
 
-      {/* ── MOBILE FLOATING QUICK-SAVE BAR ── */}
-      {isMobile && (
+      {/* ── MOBILE FLOATING QUICK-SAVE DOCK (Theme-Adaptive Frosted Surface) ── */}
+      {isMobile && !isDevoirPrimeVisual && (
         <div
           dir="ltr"
+          className="mobile-editor-dock"
           style={{
             position: 'fixed',
             bottom: 0,
@@ -1634,11 +1868,6 @@ export default function AdminLessonEdit() {
             right: 0,
             zIndex: 150,
             padding: '0.55rem 0.85rem calc(0.55rem + env(safe-area-inset-bottom, 0px))',
-            background: 'rgba(15, 23, 42, 0.94)',
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.12)',
-            boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -1648,38 +1877,39 @@ export default function AdminLessonEdit() {
           {/* Status info */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flex: 1 }}>
             {autoSaving || saving ? (
-              <span style={{ fontSize: '0.78rem', color: '#818cf8', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700 }}>
-                <Loader2 size={14} className="animate-spin" /> Enregistrement...
+              <span style={{ fontSize: '0.78rem', color: 'var(--violet, #6366f1)', display: 'flex', alignItems: 'center', gap: '0.32rem', fontWeight: 800 }}>
+                <Loader2 size={14} className="animate-spin" /> Sync...
               </span>
             ) : hasUnsavedChanges ? (
-              <span style={{ fontSize: '0.78rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700 }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#fbbf24', display: 'inline-block' }} />
-                Modifications non enregistrées
+              <span style={{ fontSize: '0.76rem', color: '#d97706', display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 800 }}>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b', display: 'inline-block', flexShrink: 0 }} />
+                Non enregistré
               </span>
             ) : (
-              <span style={{ fontSize: '0.76rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.3rem', fontWeight: 700 }}>
-                <CheckCircle2 size={14} /> {lastSavedTime ? `Enregistré ${lastSavedTime}` : 'Enregistré sur le serveur'}
+              <span style={{ fontSize: '0.75rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: '0.32rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <CheckCircle2 size={14} style={{ flexShrink: 0 }} /> {lastSavedTime ? `Enregistré ${lastSavedTime}` : 'Synchronisé'}
               </span>
             )}
           </div>
 
           {/* Action buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
             <button
               type="button"
-              onClick={() => handleSetViewMode(viewMode === 'write' ? 'preview' : 'write')}
+              onClick={() => handleSetViewMode(viewMode === 'preview' ? 'write' : 'preview')}
               className="btn-outline"
               style={{
-                padding: '0.42rem 0.7rem',
-                borderRadius: '8px',
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                background: 'rgba(255, 255, 255, 0.08)',
-                color: '#fff',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                padding: '0.46rem 0.78rem',
+                borderRadius: '10px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                minHeight: '40px',
               }}
             >
-              {viewMode === 'write' ? 'Aperçu' : 'Rédaction'}
+              {viewMode === 'preview' ? <><Edit3 size={14} /> Éditer</> : <><Eye size={14} /> Aperçu</>}
             </button>
 
             <button
@@ -1688,16 +1918,17 @@ export default function AdminLessonEdit() {
               onClick={() => performSave({ silent: false })}
               className="btn"
               style={{
-                padding: '0.42rem 1.1rem',
-                borderRadius: '8px',
-                fontSize: '0.82rem',
+                padding: '0.46rem 1.05rem',
+                borderRadius: '10px',
+                fontSize: '0.84rem',
                 fontWeight: 900,
-                background: hasUnsavedChanges ? '#4f46e5' : '#10b981',
+                background: hasUnsavedChanges ? 'var(--violet, #4f46e5)' : '#10b981',
                 color: '#fff',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.35rem',
-                boxShadow: hasUnsavedChanges ? '0 0 14px rgba(79, 70, 229, 0.55)' : 'none',
+                gap: '0.38rem',
+                minHeight: '40px',
+                boxShadow: hasUnsavedChanges ? '0 4px 16px rgba(99, 102, 241, 0.38)' : 'none',
                 cursor: 'pointer',
               }}
             >

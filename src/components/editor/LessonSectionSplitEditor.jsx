@@ -8,7 +8,8 @@ import {
   ChevronUp, ChevronDown, MoreHorizontal, Copy, Trash2, Plus,
   Sparkles, Wand2, Loader2, CheckCircle2, ChevronRight,
   Image as ImageIcon, Crop, Upload, Sigma, AlertTriangle,
-  AlignLeft, AlignCenter, AlignRight, Heading, Table as TableIcon
+  AlignLeft, AlignCenter, AlignRight, Heading, Table as TableIcon,
+  Eye, FileText
 } from 'lucide-react';
 import { renderWithMath, autoRepairMathText, repairMathExpression, wrapStandaloneLatexCommands } from '../../utils/mathRenderer';
 import { ensureMathDelimiters } from '../../utils/devoirPrimeHelpers';
@@ -273,6 +274,7 @@ export default function LessonSectionSplitEditor({
   const [solutionExpanded, setSolutionExpanded] = useState(
     Boolean(section.solution && String(section.solution).trim())
   );
+  const [mobileTab, setMobileTab] = useState('content'); // 'content' | 'solution' | 'media' | 'preview'
   const [uploadingImg, setUploadingImg] = useState(false);
   const [copiedToken, setCopiedToken] = useState('');
   const [repairFeedback, setRepairFeedback] = useState(null); // null | 'fixed' | 'clean'
@@ -287,6 +289,7 @@ export default function LessonSectionSplitEditor({
     setShowHeaderField(Boolean(section.section_header));
     setSolutionExpanded(Boolean(section.solution && String(section.solution).trim()));
     setMenuOpen(false);
+    setMobileTab('content');
   }, [section.id, secIdx]);
 
   // Close overflow menu on outside click
@@ -474,16 +477,159 @@ export default function LessonSectionSplitEditor({
     }
   };
 
-  const handleChipClick = (latex) => {
-    // If neither content nor solution textarea is currently focused, focus content first
+  const handleChipClick = (latex, preferredField = null) => {
     const activeEl = document.activeElement;
-    if (activeEl !== contentRef.current && activeEl !== solutionRef.current) {
-      if (contentRef.current) {
-        contentRef.current.focus();
-        onRegisterActiveTextarea?.(secIdx, 'content', contentRef.current);
+    const isContentFocused = activeEl === contentRef.current;
+    const isSolutionFocused = activeEl === solutionRef.current;
+    if (!isContentFocused && !isSolutionFocused) {
+      const targetField = preferredField || (isMobile && mobileTab === 'solution' ? 'solution' : 'content');
+      const targetEl = targetField === 'solution' ? solutionRef.current : contentRef.current;
+      if (targetEl) {
+        targetEl.focus();
+        onRegisterActiveTextarea?.(secIdx, targetField, targetEl);
       }
     }
     onInsertSnippet?.(latex);
+  };
+
+  const renderQuickMathRibbon = (targetField = 'content') => {
+    const targetRef = targetField === 'solution' ? solutionRef.current : contentRef.current;
+    const btnPad = isMobile ? '0.34rem 0.62rem' : '0.18rem 0.42rem';
+    const btnFont = isMobile ? '0.8rem' : '0.74rem';
+    return (
+      <div
+        className={isMobile ? 'mobile-editor-chip-rail' : undefined}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: isMobile ? '0.38rem' : '0.28rem',
+          flexWrap: isMobile ? 'nowrap' : 'wrap',
+          overflowX: isMobile ? 'auto' : 'visible',
+          WebkitOverflowScrolling: 'touch',
+          scrollbarWidth: 'none',
+          padding: isMobile ? '0.42rem 0.5rem' : '0.38rem 0.5rem',
+          borderRadius: '10px',
+          background: 'var(--surface-2, rgba(148, 163, 184, 0.08))',
+          border: '1px solid var(--border)',
+        }}
+      >
+        {isMobile && (
+          <button
+            type="button"
+            title="Encadrer / insérer des délimiteurs $...$"
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => handleChipClick('$$', targetField)}
+            style={{
+              padding: btnPad,
+              borderRadius: '8px',
+              border: '1px solid rgba(2, 132, 199, 0.35)',
+              background: 'rgba(14, 165, 233, 0.1)',
+              color: '#0284c7',
+              fontSize: btnFont,
+              fontWeight: 800,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              cursor: 'pointer',
+              flexShrink: 0,
+              minHeight: '34px',
+            }}
+          >
+            $…$
+          </button>
+        )}
+
+        {QUICK_CHIPS.map(chip => (
+          <button
+            key={chip.label}
+            type="button"
+            title={chip.title}
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => handleChipClick(chip.latex, targetField)}
+            style={{
+              padding: btnPad,
+              borderRadius: isMobile ? '8px' : '6px',
+              border: '1px solid var(--border)',
+              background: 'var(--surface-1, var(--bg-card))',
+              color: 'var(--text-main)',
+              fontSize: btnFont,
+              fontWeight: 700,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              cursor: 'pointer',
+              flexShrink: 0,
+              minHeight: isMobile ? '34px' : 'auto',
+            }}
+          >
+            {chip.label}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => onOpenLatexPalette?.(secIdx, targetField, targetRef)}
+          style={{
+            padding: isMobile ? '0.34rem 0.7rem' : '0.18rem 0.48rem',
+            borderRadius: isMobile ? '8px' : '6px',
+            border: '1px solid rgba(99, 102, 241, 0.4)',
+            background: 'rgba(99, 102, 241, 0.14)',
+            color: 'var(--violet)',
+            fontSize: isMobile ? '0.78rem' : '0.73rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            flexShrink: 0,
+            minHeight: isMobile ? '34px' : 'auto',
+          }}
+          title="Ouvrir la palette complète de symboles mathématiques"
+        >
+          <Sigma size={13} /> Symboles +
+        </button>
+
+        <button
+          type="button"
+          onMouseDown={e => e.preventDefault()}
+          onClick={handleRepairLatex}
+          style={{
+            marginLeft: isMobile ? 0 : 'auto',
+            padding: isMobile ? '0.34rem 0.72rem' : '0.18rem 0.5rem',
+            borderRadius: isMobile ? '8px' : '6px',
+            border: repairFeedback === 'fixed'
+              ? '1px solid #059669'
+              : repairFeedback === 'clean'
+                ? '1px solid #0284c7'
+                : '1px solid rgba(16, 185, 129, 0.35)',
+            background: repairFeedback === 'fixed'
+              ? '#10b981'
+              : repairFeedback === 'clean'
+                ? '#e0f2fe'
+                : 'rgba(16, 185, 129, 0.1)',
+            color: repairFeedback === 'fixed'
+              ? '#ffffff'
+              : repairFeedback === 'clean'
+                ? '#0369a1'
+                : '#059669',
+            fontSize: isMobile ? '0.76rem' : '0.72rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            transition: 'all 0.15s ease',
+            flexShrink: 0,
+            minHeight: isMobile ? '34px' : 'auto',
+          }}
+          title="Réparation automatique des formules LaTeX, fractions et racines"
+        >
+          <Wand2 size={12} />
+          {repairFeedback === 'fixed'
+            ? 'Corrigé ✓'
+            : repairFeedback === 'clean'
+              ? 'LaTeX conforme ✓'
+              : 'Corriger LaTeX'}
+        </button>
+      </div>
+    );
   };
 
   const handleLocalFileChange = async (e) => {
@@ -506,9 +652,14 @@ export default function LessonSectionSplitEditor({
     }
   };
 
-  const showEditorPane = viewMode === 'split' || viewMode === 'write';
-  const showPreviewPane = viewMode === 'split' || viewMode === 'preview';
+  const isMobilePreviewTab = isMobile && viewMode !== 'preview' && mobileTab === 'preview';
+  const showEditorPane = !isMobilePreviewTab && (viewMode === 'split' || viewMode === 'write');
+  const showPreviewPane = viewMode === 'split' || viewMode === 'preview' || isMobilePreviewTab;
   const gridCols = !isMobile && viewMode === 'split' ? 'minmax(0, 1.05fr) minmax(0, 0.95fr)' : 'minmax(0, 1fr)';
+  const mediaTotalCount = imageItems.length + tableItems.length;
+  const mobileShowContent = !isMobile || mobileTab === 'content';
+  const mobileShowSolution = !isMobile || mobileTab === 'solution';
+  const mobileShowMedia = !isMobile || mobileTab === 'media';
 
   const renderPreviewImages = (bucket) => {
     const matching = imageItems.filter(({ item, figId }) => {
@@ -542,12 +693,12 @@ export default function LessonSectionSplitEditor({
       {/* 1. CLEAN CARD HEADER */}
       <div
         style={{
-          padding: '0.65rem 0.9rem',
+          padding: isMobile ? '0.65rem 0.75rem' : '0.65rem 0.9rem',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '0.5rem',
+          gap: isMobile ? '0.45rem' : '0.5rem',
           background: 'rgba(148, 163, 184, 0.04)',
           borderTopLeftRadius: '12px',
           borderTopRightRadius: '12px',
@@ -558,7 +709,7 @@ export default function LessonSectionSplitEditor({
           style={{
             fontSize: '0.72rem',
             fontWeight: 900,
-            padding: '0.18rem 0.45rem',
+            padding: '0.2rem 0.48rem',
             borderRadius: '6px',
             background: typeMeta.bg,
             color: typeMeta.color,
@@ -573,7 +724,7 @@ export default function LessonSectionSplitEditor({
           value={section.type || 'content'}
           onChange={e => onUpdateSection(secIdx, 'type', e.target.value)}
           style={{
-            padding: '0.32rem 0.5rem',
+            padding: isMobile ? '0.38rem 0.55rem' : '0.32rem 0.5rem',
             borderRadius: '8px',
             border: `1px solid ${typeMeta.color}44`,
             background: typeMeta.bg,
@@ -582,101 +733,37 @@ export default function LessonSectionSplitEditor({
             fontSize: '0.78rem',
             cursor: 'pointer',
             outline: 'none',
+            minHeight: isMobile ? '36px' : 'auto',
           }}
         >
           {SECTION_TYPES.map(t => (
             <option key={t.id} value={t.id} style={{ background: 'var(--bg-card)', color: 'var(--text-main)' }}>
-              {t.label} ({t.labelFr})
+              {isMobile ? t.label : `${t.label} (${t.labelFr})`}
             </option>
           ))}
         </select>
 
-        {/* Editable Section Title */}
-        <input
-          type="text"
-          value={section.title || ''}
-          onChange={e => onUpdateSection(secIdx, 'title', e.target.value)}
-          placeholder={section.type === 'exercise' ? 'Ex: Exercice 1 — Limites...' : 'Titre du paragraphe...'}
-          style={{
-            flex: 1,
-            minWidth: '170px',
-            padding: '0.35rem 0.65rem',
-            borderRadius: '8px',
-            border: '1px solid var(--border)',
-            background: 'var(--bg-main)',
-            color: 'var(--text-main)',
-            fontWeight: 800,
-            fontSize: '0.88rem',
-            outline: 'none',
-            direction: secIsAr ? 'rtl' : 'ltr',
-          }}
-        />
-
-        {/* Points Input (Exercises only) */}
-        {section.type === 'exercise' && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-            <input
-              type="text"
-              value={section.points ?? ''}
-              onChange={e => onUpdateSection(secIdx, 'points', e.target.value)}
-              placeholder="pts"
-              title="Barème de l'exercice"
-              style={{
-                width: '58px',
-                padding: '0.32rem 0.45rem',
-                borderRadius: '8px',
-                border: '1px solid rgba(2, 132, 199, 0.35)',
-                background: 'rgba(14, 165, 233, 0.08)',
-                color: '#0284c7',
-                fontWeight: 800,
-                fontSize: '0.8rem',
-                textAlign: 'center',
-                outline: 'none',
-              }}
-            />
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>pts</span>
-            {pointsCheck && !pointsCheck.isValid && pointsCheck.calculatedSum > 0 && (
-              <span
-                title={`La somme des sous-questions (${pointsCheck.calculatedSum}) diffère du barème total`}
-                style={{
-                  fontSize: '0.7rem',
-                  fontWeight: 800,
-                  color: '#d97706',
-                  background: 'rgba(245, 158, 11, 0.14)',
-                  padding: '0.16rem 0.4rem',
-                  borderRadius: '6px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                }}
-              >
-                <AlertTriangle size={11} /> ∑={pointsCheck.calculatedSum}
-              </span>
-            )}
-          </div>
-        )}
-
         {/* Move Up / Down + Overflow Menu */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', marginLeft: 'auto' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', marginLeft: 'auto', order: isMobile ? 2 : 5 }}>
           <button
             type="button"
             disabled={secIdx === 0}
             onClick={() => onMoveSection(secIdx, 'up')}
             className="btn-outline"
-            style={{ padding: '0.3rem', borderRadius: '7px', opacity: secIdx === 0 ? 0.3 : 1 }}
+            style={{ padding: isMobile ? '0.42rem' : '0.3rem', borderRadius: '8px', opacity: secIdx === 0 ? 0.3 : 1, minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center' }}
             title="Monter"
           >
-            <ChevronUp size={14} />
+            <ChevronUp size={isMobile ? 16 : 14} />
           </button>
           <button
             type="button"
             disabled={secIdx === totalSections - 1}
             onClick={() => onMoveSection(secIdx, 'down')}
             className="btn-outline"
-            style={{ padding: '0.3rem', borderRadius: '7px', opacity: secIdx === totalSections - 1 ? 0.3 : 1 }}
+            style={{ padding: isMobile ? '0.42rem' : '0.3rem', borderRadius: '8px', opacity: secIdx === totalSections - 1 ? 0.3 : 1, minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center' }}
             title="Descendre"
           >
-            <ChevronDown size={14} />
+            <ChevronDown size={isMobile ? 16 : 14} />
           </button>
 
           {/* Overflow Options Menu */}
@@ -686,13 +773,16 @@ export default function LessonSectionSplitEditor({
               onClick={() => setMenuOpen(o => !o)}
               className="btn-outline"
               style={{
-                padding: '0.3rem 0.45rem',
-                borderRadius: '7px',
+                padding: isMobile ? '0.42rem 0.5rem' : '0.3rem 0.45rem',
+                borderRadius: '8px',
+                minWidth: isMobile ? '36px' : 'auto',
+                minHeight: isMobile ? '36px' : 'auto',
+                justifyContent: 'center',
                 background: menuOpen ? 'rgba(99, 102, 241, 0.14)' : 'transparent',
               }}
               title="Options de mise en forme & actions"
             >
-              <MoreHorizontal size={15} />
+              <MoreHorizontal size={isMobile ? 16 : 15} />
             </button>
 
             {menuOpen && (
@@ -720,7 +810,7 @@ export default function LessonSectionSplitEditor({
                   onClick={() => { setShowHeaderField(v => !v); setMenuOpen(false); }}
                   style={{
                     width: '100%',
-                    padding: '0.4rem 0.55rem',
+                    padding: '0.45rem 0.55rem',
                     borderRadius: '8px',
                     border: '1px solid var(--border)',
                     background: 'transparent',
@@ -753,8 +843,8 @@ export default function LessonSectionSplitEditor({
                           onUpdateSection(secIdx, 'bg_color', p.val);
                         }}
                         style={{
-                          width: '22px',
-                          height: '22px',
+                          width: '24px',
+                          height: '24px',
                           borderRadius: '50%',
                           background: p.swatch,
                           border: `2px solid ${(section.bgColor || 'transparent') === p.val ? 'var(--violet)' : p.border}`,
@@ -807,7 +897,7 @@ export default function LessonSectionSplitEditor({
                     type="button"
                     onClick={() => { onDuplicateSection(secIdx); setMenuOpen(false); }}
                     style={{
-                      padding: '0.4rem',
+                      padding: '0.45rem',
                       borderRadius: '8px',
                       border: '1px solid var(--border)',
                       background: 'transparent',
@@ -827,7 +917,7 @@ export default function LessonSectionSplitEditor({
                     type="button"
                     onClick={() => { onDeleteSection(secIdx); setMenuOpen(false); }}
                     style={{
-                      padding: '0.4rem',
+                      padding: '0.45rem',
                       borderRadius: '8px',
                       border: '1px solid rgba(239, 68, 68, 0.35)',
                       background: 'rgba(239, 68, 68, 0.08)',
@@ -848,7 +938,148 @@ export default function LessonSectionSplitEditor({
             )}
           </div>
         </div>
+
+        {/* Editable Section Title + Points (full-width clean row on mobile) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem',
+            flex: isMobile ? '1 0 100%' : '1 1 200px',
+            order: isMobile ? 4 : 3,
+            minWidth: 0,
+          }}
+        >
+          <input
+            type="text"
+            value={section.title || ''}
+            onChange={e => onUpdateSection(secIdx, 'title', e.target.value)}
+            placeholder={section.type === 'exercise' ? 'Ex: Exercice 1 — Limites...' : 'Titre du paragraphe...'}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: isMobile ? '0.48rem 0.7rem' : '0.35rem 0.65rem',
+              borderRadius: '9px',
+              border: '1px solid var(--border)',
+              background: 'var(--bg-main)',
+              color: 'var(--text-main)',
+              fontWeight: 800,
+              fontSize: isMobile ? '0.96rem' : '0.88rem',
+              outline: 'none',
+              direction: secIsAr ? 'rtl' : 'ltr',
+            }}
+          />
+
+          {/* Points Input (Exercises only) */}
+          {section.type === 'exercise' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={section.points ?? ''}
+                onChange={e => onUpdateSection(secIdx, 'points', e.target.value)}
+                placeholder="pts"
+                title="Barème de l'exercice"
+                style={{
+                  width: isMobile ? '54px' : '58px',
+                  padding: isMobile ? '0.45rem 0.35rem' : '0.32rem 0.45rem',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(2, 132, 199, 0.35)',
+                  background: 'rgba(14, 165, 233, 0.08)',
+                  color: '#0284c7',
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  textAlign: 'center',
+                  outline: 'none',
+                }}
+              />
+              {!isMobile && <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>pts</span>}
+              {pointsCheck && !pointsCheck.isValid && pointsCheck.calculatedSum > 0 && (
+                <span
+                  title={`La somme des sous-questions (${pointsCheck.calculatedSum}) diffère du barème total`}
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    color: '#d97706',
+                    background: 'rgba(245, 158, 11, 0.14)',
+                    padding: '0.18rem 0.4rem',
+                    borderRadius: '6px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                  }}
+                >
+                  <AlertTriangle size={11} /> ∑={pointsCheck.calculatedSum}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* MOBILE SEGMENTED SECTION SUB-TABS (Énoncé / Corrigé / Médias / Aperçu) */}
+      {isMobile && viewMode !== 'preview' && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '4px',
+            padding: '0.42rem 0.65rem',
+            borderBottom: '1px solid var(--border)',
+            background: 'var(--surface-2, rgba(148, 163, 184, 0.06))',
+          }}
+        >
+          {[
+            { id: 'content', label: 'Énoncé', icon: FileText, active: mobileTab === 'content' },
+            {
+              id: 'solution',
+              label: hasSolution ? 'Corrigé ✓' : 'Corrigé',
+              icon: CheckCircle2,
+              active: mobileTab === 'solution',
+              accent: hasSolution ? '#059669' : null,
+            },
+            {
+              id: 'media',
+              label: mediaTotalCount > 0 ? `Médias (${mediaTotalCount})` : 'Médias',
+              icon: ImageIcon,
+              active: mobileTab === 'media',
+            },
+            { id: 'preview', label: 'Aperçu', icon: Eye, active: mobileTab === 'preview' },
+          ].map(tab => {
+            const TabIcon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setMobileTab(tab.id);
+                  if (tab.id === 'solution') setSolutionExpanded(true);
+                }}
+                style={{
+                  padding: '0.42rem 0.25rem',
+                  borderRadius: '8px',
+                  border: tab.active ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid transparent',
+                  background: tab.active ? 'var(--surface-1, var(--bg-card))' : 'transparent',
+                  color: tab.active ? 'var(--violet)' : (tab.accent || 'var(--text-muted)'),
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                  whiteSpace: 'nowrap',
+                  boxShadow: tab.active ? '0 2px 8px rgba(15, 23, 42, 0.06)' : 'none',
+                  minHeight: '36px',
+                }}
+              >
+                <TabIcon size={13} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Optional Grand Section Header Input */}
       {showHeaderField && (
@@ -879,7 +1110,7 @@ export default function LessonSectionSplitEditor({
         {showEditorPane && (
           <div
             style={{
-              padding: '0.85rem',
+              padding: isMobile ? '0.72rem' : '0.85rem',
               borderRight: showPreviewPane && !isMobile ? '1px solid var(--border)' : 'none',
               display: 'flex',
               flexDirection: 'column',
@@ -887,236 +1118,160 @@ export default function LessonSectionSplitEditor({
               minWidth: 0,
             }}
           >
-            {/* Inline Quick LaTeX Chips Bar (Never blocks text!) */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.28rem',
-                flexWrap: 'wrap',
-                padding: '0.38rem 0.5rem',
-                borderRadius: '9px',
-                background: 'rgba(148, 163, 184, 0.08)',
-                border: '1px solid var(--border)',
-              }}
-            >
-              {QUICK_CHIPS.map(chip => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  title={chip.title}
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => handleChipClick(chip.latex)}
-                  style={{
-                    padding: '0.18rem 0.42rem',
-                    borderRadius: '6px',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-card)',
-                    color: 'var(--text-main)',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {chip.label}
-                </button>
-              ))}
+            {mobileShowContent && (
+              <>
+                {renderQuickMathRibbon('content')}
 
-              <button
-                type="button"
-                onMouseDown={e => e.preventDefault()}
-                onClick={() => onOpenLatexPalette?.(secIdx, 'content', contentRef.current)}
-                style={{
-                  padding: '0.18rem 0.48rem',
-                  borderRadius: '6px',
-                  border: '1px solid rgba(99, 102, 241, 0.4)',
-                  background: 'rgba(99, 102, 241, 0.12)',
-                  color: 'var(--violet)',
-                  fontSize: '0.73rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                }}
-                title="Ouvrir la palette complète de symboles mathématiques"
-              >
-                <Sigma size={12} /> Symboles +
-              </button>
-
-              <button
-                type="button"
-                onMouseDown={e => e.preventDefault()}
-                onClick={handleRepairLatex}
-                style={{
-                  marginLeft: 'auto',
-                  padding: '0.18rem 0.5rem',
-                  borderRadius: '6px',
-                  border: repairFeedback === 'fixed'
-                    ? '1px solid #059669'
-                    : repairFeedback === 'clean'
-                      ? '1px solid #0284c7'
-                      : '1px solid rgba(16, 185, 129, 0.35)',
-                  background: repairFeedback === 'fixed'
-                    ? '#10b981'
-                    : repairFeedback === 'clean'
-                      ? '#e0f2fe'
-                      : 'rgba(16, 185, 129, 0.1)',
-                  color: repairFeedback === 'fixed'
-                    ? '#ffffff'
-                    : repairFeedback === 'clean'
-                      ? '#0369a1'
-                      : '#059669',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  transition: 'all 0.15s ease',
-                }}
-                title="Réparation automatique des formules LaTeX, fractions et racines"
-              >
-                <Wand2 size={11} />
-                {repairFeedback === 'fixed'
-                  ? 'Corrigé ✓'
-                  : repairFeedback === 'clean'
-                    ? 'LaTeX conforme ✓'
-                    : 'Corriger LaTeX'}
-              </button>
-            </div>
-
-            {/* Content Textarea */}
-            <div>
-              <textarea
-                ref={contentRef}
-                value={section.content || ''}
-                onFocus={e => onRegisterActiveTextarea?.(secIdx, 'content', e.target)}
-                onChange={e => onUpdateSection(secIdx, 'content', e.target.value)}
-                rows={Math.min(18, Math.max(6, (section.content || '').split('\n').length + 2))}
-                placeholder={
-                  section.type === 'exercise'
-                    ? 'Saisissez l’énoncé ici... Ex: Calculer $\\lim_{x \\to 0} \\dfrac{\\sin x}{x}$'
-                    : 'Saisissez le contenu ici avec formules LaTeX entre $...$'
-                }
-                style={{
-                  width: '100%',
-                  padding: '0.75rem 0.85rem',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-main)',
-                  color: 'var(--text-main)',
-                  fontSize: '0.88rem',
-                  lineHeight: 1.65,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                  resize: 'vertical',
-                  outline: 'none',
-                  direction: secIsAr ? 'rtl' : 'ltr',
-                }}
-              />
-            </div>
-
-            {/* Collapsible Solution Box */}
-            <div
-              style={{
-                borderRadius: '10px',
-                border: `1px solid ${hasSolution ? 'rgba(16, 185, 129, 0.38)' : 'var(--border)'}`,
-                background: hasSolution ? 'rgba(16, 185, 129, 0.04)' : 'rgba(148, 163, 184, 0.03)',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  padding: '0.48rem 0.7rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                  cursor: 'pointer',
-                }}
-                onClick={() => setSolutionExpanded(v => !v)}
-              >
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800, fontSize: '0.8rem', color: hasSolution ? '#059669' : 'var(--text-main)' }}>
-                  <ChevronRight
-                    size={15}
-                    style={{
-                      transform: solutionExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.15s ease',
-                    }}
-                  />
-                  <CheckCircle2 size={14} style={{ color: hasSolution ? '#10b981' : 'var(--text-muted)' }} />
-                  <span>Corrigé</span>
-                  {hasSolution && (
-                    <span style={{ fontSize: '0.68rem', padding: '0.08rem 0.4rem', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.15)', color: '#059669' }}>
-                      Prêt ✓
-                    </span>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isSolving}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSolutionExpanded(true);
-                    onSolveSection?.(secIdx);
-                  }}
-                  style={{
-                    padding: '0.26rem 0.6rem',
-                    borderRadius: '7px',
-                    border: '1px solid rgba(245, 158, 11, 0.45)',
-                    background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(99, 102, 241, 0.12))',
-                    color: 'var(--text-main)',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: isSolving ? 'wait' : 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                  }}
-                >
-                  {isSolving ? (
-                    <><Loader2 size={12} className="animate-spin" /> Résolution...</>
-                  ) : (
-                    <><Sparkles size={12} style={{ color: '#f59e0b' }} /> Résoudre avec l&apos;IA</>
-                  )}
-                </button>
-              </div>
-
-              {solutionExpanded && (
-                <div style={{ padding: '0 0.7rem 0.7rem' }}>
+                {/* Content Textarea */}
+                <div>
                   <textarea
-                    ref={solutionRef}
-                    value={section.solution || ''}
-                    onFocus={e => onRegisterActiveTextarea?.(secIdx, 'solution', e.target)}
-                    onChange={e => onUpdateSection(secIdx, 'solution', e.target.value)}
-                    rows={Math.min(16, Math.max(4, (section.solution || '').split('\n').length + 1))}
-                    placeholder="Saisissez le corrigé détaillé ou cliquez sur Résoudre avec l’IA..."
+                    ref={contentRef}
+                    value={section.content || ''}
+                    onFocus={e => onRegisterActiveTextarea?.(secIdx, 'content', e.target)}
+                    onChange={e => onUpdateSection(secIdx, 'content', e.target.value)}
+                    rows={isMobile
+                      ? Math.min(20, Math.max(9, (section.content || '').split('\n').length + 2))
+                      : Math.min(18, Math.max(6, (section.content || '').split('\n').length + 2))}
+                    placeholder={
+                      section.type === 'exercise'
+                        ? 'Saisissez l’énoncé ici... Ex: Calculer $\\lim_{x \\to 0} \\dfrac{\\sin x}{x}$'
+                        : 'Saisissez le contenu ici avec formules LaTeX entre $...$'
+                    }
                     style={{
                       width: '100%',
-                      padding: '0.65rem 0.75rem',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      padding: isMobile ? '0.75rem 0.85rem' : '0.75rem 0.85rem',
+                      borderRadius: '11px',
+                      border: '1px solid var(--border)',
                       background: 'var(--bg-main)',
                       color: 'var(--text-main)',
-                      fontSize: '0.84rem',
-                      lineHeight: 1.6,
+                      fontSize: isMobile ? '1rem' : '0.88rem',
+                      lineHeight: 1.65,
                       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                       resize: 'vertical',
                       outline: 'none',
+                      minHeight: isMobile ? '220px' : 'auto',
                       direction: secIsAr ? 'rtl' : 'ltr',
                     }}
                   />
                 </div>
-              )}
-            </div>
+              </>
+            )}
+
+            {/* Collapsible Solution Box (or direct tab on mobile) */}
+            {mobileShowSolution && (
+              <div
+                style={{
+                  borderRadius: '11px',
+                  border: `1px solid ${hasSolution ? 'rgba(16, 185, 129, 0.38)' : 'var(--border)'}`,
+                  background: hasSolution ? 'rgba(16, 185, 129, 0.04)' : 'rgba(148, 163, 184, 0.03)',
+                  overflow: 'hidden',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: isMobile ? '0.6rem' : 0,
+                }}
+              >
+                <div
+                  style={{
+                    padding: isMobile ? '0.6rem 0.75rem' : '0.48rem 0.7rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    cursor: isMobile ? 'default' : 'pointer',
+                  }}
+                  onClick={() => { if (!isMobile) setSolutionExpanded(v => !v); }}
+                >
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 800, fontSize: '0.82rem', color: hasSolution ? '#059669' : 'var(--text-main)' }}>
+                    {!isMobile && (
+                      <ChevronRight
+                        size={15}
+                        style={{
+                          transform: solutionExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.15s ease',
+                        }}
+                      />
+                    )}
+                    <CheckCircle2 size={14} style={{ color: hasSolution ? '#10b981' : 'var(--text-muted)' }} />
+                    <span>Corrigé</span>
+                    {hasSolution && (
+                      <span style={{ fontSize: '0.68rem', padding: '0.08rem 0.4rem', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.15)', color: '#059669' }}>
+                        Prêt ✓
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSolving}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSolutionExpanded(true);
+                      onSolveSection?.(secIdx);
+                    }}
+                    style={{
+                      padding: isMobile ? '0.42rem 0.85rem' : '0.26rem 0.6rem',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(245, 158, 11, 0.45)',
+                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(99, 102, 241, 0.12))',
+                      color: 'var(--text-main)',
+                      fontSize: isMobile ? '0.78rem' : '0.74rem',
+                      fontWeight: 800,
+                      cursor: isSolving ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      minHeight: isMobile ? '36px' : 'auto',
+                    }}
+                  >
+                    {isSolving ? (
+                      <><Loader2 size={13} className="animate-spin" /> Résolution...</>
+                    ) : (
+                      <><Sparkles size={13} style={{ color: '#f59e0b' }} /> Résoudre avec l&apos;IA</>
+                    )}
+                  </button>
+                </div>
+
+                {(solutionExpanded || isMobile) && (
+                  <div style={{ padding: isMobile ? '0 0.72rem 0.75rem' : '0 0.7rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                    {isMobile && renderQuickMathRibbon('solution')}
+                    <textarea
+                      ref={solutionRef}
+                      value={section.solution || ''}
+                      onFocus={e => onRegisterActiveTextarea?.(secIdx, 'solution', e.target)}
+                      onChange={e => onUpdateSection(secIdx, 'solution', e.target.value)}
+                      rows={isMobile
+                        ? Math.min(18, Math.max(8, (section.solution || '').split('\n').length + 2))
+                        : Math.min(16, Math.max(4, (section.solution || '').split('\n').length + 1))}
+                      placeholder="Saisissez le corrigé détaillé ou cliquez sur Résoudre avec l’IA..."
+                      style={{
+                        width: '100%',
+                        padding: '0.7rem 0.8rem',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        background: 'var(--bg-main)',
+                        color: 'var(--text-main)',
+                        fontSize: isMobile ? '1rem' : '0.84rem',
+                        lineHeight: 1.6,
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+                        resize: 'vertical',
+                        outline: 'none',
+                        minHeight: isMobile ? '200px' : 'auto',
+                        direction: secIsAr ? 'rtl' : 'ltr',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Compact Figures / Images Strip */}
+            {mobileShowMedia && (
+              <>
             <div
               style={{
-                padding: '0.55rem 0.7rem',
-                borderRadius: '10px',
+                padding: isMobile ? '0.68rem' : '0.55rem 0.7rem',
+                borderRadius: '11px',
                 border: '1px dashed var(--border)',
                 background: 'rgba(148, 163, 184, 0.03)',
                 display: 'flex',
@@ -1124,11 +1279,11 @@ export default function LessonSectionSplitEditor({
                 gap: '0.55rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
-                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <ImageIcon size={13} /> Figures &amp; images ({imageItems.length})
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <ImageIcon size={14} /> Figures &amp; images ({imageItems.length})
                 </span>
-                <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1141,18 +1296,18 @@ export default function LessonSectionSplitEditor({
                     disabled={uploadingImg}
                     onClick={() => fileInputRef.current?.click()}
                     className="btn-outline"
-                    style={{ padding: '0.25rem 0.55rem', fontSize: '0.73rem', fontWeight: 700, borderRadius: '7px', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                    style={{ padding: isMobile ? '0.42rem 0.75rem' : '0.25rem 0.55rem', fontSize: isMobile ? '0.78rem' : '0.73rem', fontWeight: 700, borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minHeight: isMobile ? '38px' : 'auto' }}
                   >
-                    {uploadingImg ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+                    {uploadingImg ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
                     Importer une image
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenCropper?.(secIdx, null)}
                     className="btn-outline"
-                    style={{ padding: '0.25rem 0.55rem', fontSize: '0.73rem', fontWeight: 700, borderRadius: '7px', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                    style={{ padding: isMobile ? '0.42rem 0.75rem' : '0.25rem 0.55rem', fontSize: isMobile ? '0.78rem' : '0.73rem', fontWeight: 700, borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', minHeight: isMobile ? '38px' : 'auto' }}
                   >
-                    <Crop size={12} /> Recadrer PDF
+                    <Crop size={13} /> Recadrer PDF
                   </button>
                 </div>
               </div>
@@ -1611,6 +1766,8 @@ export default function LessonSectionSplitEditor({
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1618,9 +1775,9 @@ export default function LessonSectionSplitEditor({
         {showPreviewPane && (
           <div
             style={{
-              padding: '1rem 1.15rem',
-              background: '#f8fafc',
-              color: '#0f172a',
+              padding: isMobile ? '0.72rem' : '1rem 1.15rem',
+              background: 'var(--surface-2, #f8fafc)',
+              color: 'var(--text-main, #0f172a)',
               borderBottomLeftRadius: !showEditorPane ? '13px' : 0,
               borderBottomRightRadius: '13px',
               minWidth: 0,
@@ -1634,8 +1791,9 @@ export default function LessonSectionSplitEditor({
                 borderLeft: secIsAr ? `1px solid ${typeMeta.color}33` : `4px solid ${typeMeta.color}`,
                 borderRight: secIsAr ? `4px solid ${typeMeta.color}` : `1px solid ${typeMeta.color}33`,
                 borderRadius: '10px',
-                padding: '0.95rem 1.1rem',
+                padding: isMobile ? '0.8rem 0.9rem' : '0.95rem 1.1rem',
                 boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+                color: '#0f172a',
                 fontSize: section.fontSize || '0.93rem',
                 lineHeight: section.lineHeight || 1.65,
               }}

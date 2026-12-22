@@ -14,6 +14,7 @@
 html {
   scroll-behavior: smooth;
 }
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -21,10 +22,11 @@ html {
 }
 
 @media screen {
+
   .exercise-section-wrapper,
   .exam-list-item,
   .exam-card-premium,
-  .logbook-mobile-cards > div > div {
+  .logbook-mobile-cards>div>div {
     content-visibility: auto;
     contain-intrinsic-size: auto 170px;
   }
@@ -63,6 +65,7 @@ body:not(.light-theme).eye-comfort {
     opacity: 0;
     transform: translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -70,6 +73,7 @@ body:not(.light-theme).eye-comfort {
 }
 
 @media (max-width: 1024px) {
+
   html,
   body,
   #root,
@@ -89,6 +93,7 @@ body:not(.light-theme).eye-comfort {
   body::-webkit-scrollbar {
     display: none;
   }
+
   body {
     scrollbar-width: none;
   }
@@ -407,11 +412,13 @@ body:not(.light-theme).eye-comfort {
     gap: 0.65rem !important;
     margin-bottom: 1.15rem !important;
   }
-  .admin-kpi-grid > .glass-panel,
+
+  .admin-kpi-grid>.glass-panel,
   .dash-stat {
     padding: 0.9rem 0.85rem !important;
     gap: 0.55rem !important;
   }
+
   .dash-stat {
     display: flex !important;
     flex-direction: column !important;
@@ -424,7 +431,8 @@ body:not(.light-theme).eye-comfort {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
   }
-  .admin-archive-switcher > button {
+
+  .admin-archive-switcher>button {
     justify-content: center !important;
     padding: 0.55rem 0.5rem !important;
     font-size: 0.8rem !important;
@@ -435,6 +443,7 @@ body:not(.light-theme).eye-comfort {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
+
   .logbook-signatures-grid {
     grid-template-columns: 1fr !important;
     gap: 0.75rem !important;
@@ -472,21 +481,25 @@ body:not(.light-theme).eye-comfort {
     max-width: 100% !important;
     padding-bottom: 4px !important;
   }
+
   .logbook-subtabs-bar::-webkit-scrollbar,
   .settings-tab-bar::-webkit-scrollbar,
   .settings-tabs-bar::-webkit-scrollbar,
   .mobile-scroll-row::-webkit-scrollbar {
     display: none;
   }
-  .logbook-subtabs-bar > button,
-  .settings-tab-bar > button,
-  .settings-tabs-bar > button {
+
+  .logbook-subtabs-bar>button,
+  .settings-tab-bar>button,
+  .settings-tabs-bar>button {
     flex-shrink: 0 !important;
     white-space: nowrap !important;
   }
+
   .settings-tab-bar .tab-desc {
     display: none !important;
   }
+
   .settings-tab-bar .modern-tab-btn {
     padding: 0.5rem 0.75rem !important;
     min-height: 40px !important;
@@ -508,11 +521,13 @@ body:not(.light-theme).eye-comfort {
     scrollbar-width: thin !important;
     padding: 0.35rem 0.15rem !important;
   }
+
   .katex-display::-webkit-scrollbar,
   .markdown-table-wrapper::-webkit-scrollbar {
     height: 3px;
     display: block;
   }
+
   .katex-display::-webkit-scrollbar-thumb,
   .markdown-table-wrapper::-webkit-scrollbar-thumb {
     background: rgba(113, 109, 242, 0.35);
@@ -549,6 +564,7 @@ body:not(.light-theme).eye-comfort {
     padding: 0.85rem !important;
     border-radius: 14px !important;
   }
+
   .cm-two-col,
   .cm-header-grid {
     grid-template-columns: 1fr !important;
@@ -569,8 +585,9 @@ body:not(.light-theme).eye-comfort {
     padding: 0.65rem 0.65rem calc(0.65rem + env(safe-area-inset-bottom, 0px)) !important;
     align-items: flex-end !important;
   }
-  .modal-overlay > div,
-  .modal-backdrop > div {
+
+  .modal-overlay>div,
+  .modal-backdrop>div {
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1.25rem) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
@@ -635,12 +652,69 @@ body:not(.light-theme).eye-comfort {
     border-color: rgba(120, 100, 72, 0.22);
     color: #2A231B;
   }
+
+  /* ── 8. MOBILE LESSON EDITOR SHELL & CONFORTS ── */
+  .mobile-editor-topbar {
+    background: rgba(15, 23, 42, 0.9) !important;
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    padding-top: calc(0.45rem + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  body.light-theme .mobile-editor-topbar {
+    background: rgba(255, 255, 255, 0.92) !important;
+  }
+
+  body.light-theme.eye-comfort .mobile-editor-topbar {
+    background: rgba(244, 238, 224, 0.95) !important;
+    border-bottom-color: rgba(120, 100, 72, 0.2) !important;
+  }
+
+  body:not(.light-theme).eye-comfort .mobile-editor-topbar {
+    background: rgba(24, 22, 19, 0.94) !important;
+    border-bottom-color: rgba(245, 230, 200, 0.1) !important;
+  }
+
+  .mobile-editor-dock {
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 -6px 26px rgba(0, 0, 0, 0.3);
+    color: #f8fafc;
+  }
+
+  body.light-theme .mobile-editor-dock {
+    background: rgba(255, 255, 255, 0.94);
+    border-top: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+    color: #0f172a;
+  }
+
+  body.light-theme.eye-comfort .mobile-editor-dock {
+    background: rgba(247, 242, 230, 0.96);
+    border-top: 1px solid rgba(120, 100, 72, 0.22);
+    box-shadow: 0 -6px 22px rgba(68, 55, 36, 0.1);
+    color: #2A231B;
+  }
+
+  body:not(.light-theme).eye-comfort .mobile-editor-dock {
+    background: rgba(26, 24, 20, 0.95);
+    border-top: 1px solid rgba(245, 230, 200, 0.11);
+    color: #E7E0D3;
+  }
+
+  .mobile-editor-pill-strip::-webkit-scrollbar,
+  .mobile-editor-chip-rail::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* ── Logbook Responsive Cards vs Desktop/Print Table ── */
 .logbook-mobile-cards {
   display: none;
 }
+
 .logbook-desktop-table-wrap {
   display: block;
 }
@@ -649,16 +723,19 @@ body:not(.light-theme).eye-comfort {
   .logbook-mobile-cards {
     display: block;
   }
+
   .logbook-desktop-table-wrap {
     display: none;
   }
 }
 
 @media print {
+
   .logbook-mobile-cards,
   .mobile-reader-dock {
     display: none !important;
   }
+
   .logbook-desktop-table-wrap {
     display: block !important;
   }
@@ -666,8 +743,13 @@ body:not(.light-theme).eye-comfort {
 
 /* ── Reusable Shimmer Skeleton Cards ── */
 @keyframes skeletonShimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
 }
 
 .skeleton-card {
@@ -693,6 +775,7 @@ body:not(.light-theme).eye-comfort {
     padding-left: 0.55rem !important;
     padding-right: 0.55rem !important;
   }
+
   .mob-nav-label {
     font-size: 0.62rem !important;
   }

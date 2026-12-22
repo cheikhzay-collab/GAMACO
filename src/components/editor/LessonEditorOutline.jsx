@@ -4,7 +4,7 @@
 
 import {
   Plus, Sparkles, ChevronUp, ChevronDown, CheckCircle2,
-  Image as ImageIcon, Loader2, Layers, Target, BookOpen
+  Image as ImageIcon, Loader2, Layers, Target, BookOpen, X
 } from 'lucide-react';
 import { validateExercisePoints } from '../../utils/scoreBalancingValidator';
 
@@ -34,6 +34,8 @@ export default function LessonEditorOutline({
   solvingAll = false,
   solveAllProgress = null,
   isArMode = false,
+  isMobile = false,
+  onCloseMobile,
 }) {
   const totalPoints = sections.reduce((sum, sec) => {
     if (sec.type !== 'exercise') return sum;
@@ -49,45 +51,59 @@ export default function LessonEditorOutline({
   return (
     <aside
       style={{
-        width: '265px',
+        width: isMobile ? '100%' : '265px',
         flexShrink: 0,
-        position: 'sticky',
-        top: '74px',
-        maxHeight: 'calc(100vh - 92px)',
+        position: isMobile ? 'static' : 'sticky',
+        top: isMobile ? 'auto' : '74px',
+        maxHeight: isMobile ? '100%' : 'calc(100vh - 92px)',
+        height: isMobile ? '100%' : 'auto',
         display: 'flex',
         flexDirection: 'column',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border)',
-        borderRadius: '14px',
+        background: 'var(--surface-1, var(--bg-card))',
+        border: isMobile ? 'none' : '1px solid var(--border)',
+        borderRadius: isMobile ? '0' : '14px',
         overflow: 'hidden',
-        boxShadow: '0 4px 18px rgba(0, 0, 0, 0.06)',
+        boxShadow: isMobile ? 'none' : '0 4px 18px rgba(0, 0, 0, 0.06)',
       }}
     >
       {/* Top Outline Header */}
       <div style={{
-        padding: '0.8rem 0.9rem',
+        padding: isMobile ? '0.9rem 1rem 0.75rem' : '0.8rem 0.9rem',
         borderBottom: '1px solid var(--border)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.55rem',
+        gap: '0.6rem',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-          <span style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Layers size={15} style={{ color: 'var(--violet)' }} />
+          <span style={{ fontWeight: 800, fontSize: isMobile ? '0.95rem' : '0.84rem', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            <Layers size={isMobile ? 17 : 15} style={{ color: 'var(--violet)' }} />
             Plan du document ({sections.length})
           </span>
-          {totalPoints > 0 && (
-            <span style={{
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              padding: '0.12rem 0.45rem',
-              borderRadius: '99px',
-              background: 'rgba(14, 165, 233, 0.14)',
-              color: '#0284c7',
-            }}>
-              {Number(totalPoints.toFixed(2))} pts
-            </span>
-          )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            {totalPoints > 0 && (
+              <span style={{
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                padding: '0.16rem 0.5rem',
+                borderRadius: '99px',
+                background: 'rgba(14, 165, 233, 0.14)',
+                color: '#0284c7',
+              }}>
+                {Number(totalPoints.toFixed(2))} pts
+              </span>
+            )}
+            {isMobile && onCloseMobile && (
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="btn-outline"
+                style={{ width: '36px', height: '36px', padding: 0, borderRadius: '10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                title="Fermer le plan"
+              >
+                <X size={17} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Focus vs All Switcher */}
@@ -173,27 +189,27 @@ export default function LessonEditorOutline({
                 key={sec.id || idx}
                 onClick={() => onSelectSection(idx)}
                 style={{
-                  padding: '0.5rem 0.6rem',
-                  borderRadius: '9px',
+                  padding: isMobile ? '0.68rem 0.78rem' : '0.5rem 0.6rem',
+                  borderRadius: isMobile ? '12px' : '9px',
                   cursor: 'pointer',
                   border: isSelected ? '1.5px solid var(--violet)' : '1px solid transparent',
-                  background: isSelected ? 'rgba(99, 102, 241, 0.1)' : 'transparent',
+                  background: isSelected ? 'rgba(99, 102, 241, 0.11)' : (isMobile ? 'var(--surface-2, rgba(148,163,184,0.05))' : 'transparent'),
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '0.45rem',
+                  gap: isMobile ? '0.6rem' : '0.45rem',
                   transition: 'all 0.14s ease',
                 }}
               >
                 <span style={{
-                  fontSize: '0.67rem',
+                  fontSize: '0.68rem',
                   fontWeight: 800,
-                  padding: '0.12rem 0.38rem',
-                  borderRadius: '5px',
+                  padding: isMobile ? '0.2rem 0.45rem' : '0.12rem 0.38rem',
+                  borderRadius: '6px',
                   background: meta.bg,
                   color: meta.color,
                   flexShrink: 0,
                 }}>
-                  {meta.label}
+                  {idx + 1}. {meta.label}
                 </span>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -226,24 +242,52 @@ export default function LessonEditorOutline({
                 </div>
 
                 {/* Compact Up / Down Reorder */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', opacity: isSelected ? 1 : 0.45 }} onClick={e => e.stopPropagation()}>
+                <div style={{ display: 'flex', flexDirection: isMobile ? 'row' : 'column', gap: isMobile ? '4px' : '1px', opacity: (isSelected || isMobile) ? 1 : 0.45 }} onClick={e => e.stopPropagation()}>
                   <button
                     type="button"
                     disabled={idx === 0}
                     onClick={() => onMoveSection(idx, 'up')}
-                    style={{ background: 'none', border: 'none', padding: 0, cursor: idx === 0 ? 'default' : 'pointer', color: 'var(--text-muted)', opacity: idx === 0 ? 0.25 : 1, lineHeight: 1 }}
+                    style={{
+                      background: isMobile ? 'var(--surface-1, transparent)' : 'none',
+                      border: isMobile ? '1px solid var(--border)' : 'none',
+                      borderRadius: isMobile ? '8px' : 0,
+                      width: isMobile ? '32px' : 'auto',
+                      height: isMobile ? '32px' : 'auto',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                      cursor: idx === 0 ? 'default' : 'pointer',
+                      color: 'var(--text-muted)',
+                      opacity: idx === 0 ? 0.25 : 1,
+                      lineHeight: 1,
+                    }}
                     title="Monter"
                   >
-                    <ChevronUp size={12} />
+                    <ChevronUp size={isMobile ? 16 : 12} />
                   </button>
                   <button
                     type="button"
                     disabled={idx === sections.length - 1}
                     onClick={() => onMoveSection(idx, 'down')}
-                    style={{ background: 'none', border: 'none', padding: 0, cursor: idx === sections.length - 1 ? 'default' : 'pointer', color: 'var(--text-muted)', opacity: idx === sections.length - 1 ? 0.25 : 1, lineHeight: 1 }}
+                    style={{
+                      background: isMobile ? 'var(--surface-1, transparent)' : 'none',
+                      border: isMobile ? '1px solid var(--border)' : 'none',
+                      borderRadius: isMobile ? '8px' : 0,
+                      width: isMobile ? '32px' : 'auto',
+                      height: isMobile ? '32px' : 'auto',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                      cursor: idx === sections.length - 1 ? 'default' : 'pointer',
+                      color: 'var(--text-muted)',
+                      opacity: idx === sections.length - 1 ? 0.25 : 1,
+                      lineHeight: 1,
+                    }}
                     title="Descendre"
                   >
-                    <ChevronDown size={12} />
+                    <ChevronDown size={isMobile ? 16 : 12} />
                   </button>
                 </div>
               </div>
@@ -254,29 +298,29 @@ export default function LessonEditorOutline({
 
       {/* Footer Quick Add + AI Solve All */}
       <div style={{
-        padding: '0.65rem',
+        padding: isMobile ? '0.75rem 0.9rem calc(0.85rem + env(safe-area-inset-bottom, 0px))' : '0.65rem',
         borderTop: '1px solid var(--border)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.45rem',
-        background: 'rgba(148, 163, 184, 0.04)',
+        gap: '0.5rem',
+        background: 'var(--surface-2, rgba(148, 163, 184, 0.04))',
       }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
           <button
             type="button"
             onClick={() => onAddSection('content')}
             className="btn-outline"
-            style={{ padding: '0.4rem 0.5rem', fontSize: '0.75rem', fontWeight: 800, justifyContent: 'center', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+            style={{ padding: isMobile ? '0.55rem 0.6rem' : '0.4rem 0.5rem', minHeight: isMobile ? '42px' : 'auto', fontSize: isMobile ? '0.82rem' : '0.75rem', fontWeight: 800, justifyContent: 'center', borderRadius: '10px', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
           >
-            <Plus size={13} /> Paragraphe
+            <Plus size={14} /> Paragraphe
           </button>
           <button
             type="button"
             onClick={() => onAddSection('exercise')}
             className="btn-outline"
-            style={{ padding: '0.4rem 0.5rem', fontSize: '0.75rem', fontWeight: 800, justifyContent: 'center', borderRadius: '8px', color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.35)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+            style={{ padding: isMobile ? '0.55rem 0.6rem' : '0.4rem 0.5rem', minHeight: isMobile ? '42px' : 'auto', fontSize: isMobile ? '0.82rem' : '0.75rem', fontWeight: 800, justifyContent: 'center', borderRadius: '10px', color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.35)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
           >
-            <Plus size={13} /> Exercice
+            <Plus size={14} /> Exercice
           </button>
         </div>
 
@@ -287,18 +331,19 @@ export default function LessonEditorOutline({
             onClick={onSolveAll}
             style={{
               width: '100%',
-              padding: '0.45rem 0.65rem',
-              borderRadius: '8px',
+              padding: isMobile ? '0.6rem 0.75rem' : '0.45rem 0.65rem',
+              minHeight: isMobile ? '44px' : 'auto',
+              borderRadius: '10px',
               border: '1px solid rgba(245, 158, 11, 0.45)',
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(99, 102, 241, 0.12))',
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(99, 102, 241, 0.14))',
               color: 'var(--text-main)',
               fontWeight: 800,
-              fontSize: '0.75rem',
+              fontSize: isMobile ? '0.82rem' : '0.75rem',
               cursor: solvingAll ? 'wait' : 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '0.35rem',
+              gap: '0.4rem',
             }}
           >
             {solvingAll ? (

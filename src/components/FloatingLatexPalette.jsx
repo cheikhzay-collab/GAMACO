@@ -198,10 +198,20 @@ export default function FloatingLatexPalette({
   const [isMinimized, setIsMinimized] = useState(false);
   const [lastInserted, setLastInserted] = useState(null);
 
-  // Position state (Draggable)
+  // Position state (Draggable on desktop, native bottom sheet on mobile)
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false
+  );
   const dragStartRef = useRef({ mouseX: 0, mouseY: 0, posX: 0, posY: 0 });
+
+  useEffect(() => {
+    const check = () => setIsMobileView(window.innerWidth <= 768);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
 
   // Filter items by search query across all categories
   const filteredItems = searchQuery.trim()
@@ -263,16 +273,18 @@ export default function FloatingLatexPalette({
     <div
       style={{
         position: 'fixed',
-        bottom: '2.5rem',
-        right: '2.5rem',
-        transform: `translate(${position.x}px, ${position.y}px)`,
+        bottom: isMobileView ? 0 : '2.5rem',
+        right: isMobileView ? 0 : '2.5rem',
+        left: isMobileView ? 0 : 'auto',
+        transform: isMobileView ? 'none' : `translate(${position.x}px, ${position.y}px)`,
         zIndex: 99999,
-        width: isMinimized ? '280px' : '480px',
-        maxWidth: '92vw',
-        background: '#ffffff',
-        borderRadius: '12px',
-        border: '1.5px solid #005086',
-        boxShadow: '0 16px 40px rgba(0, 80, 134, 0.22), 0 2px 8px rgba(0,0,0,0.1)',
+        width: isMobileView ? '100%' : (isMinimized ? '280px' : '480px'),
+        maxWidth: isMobileView ? '100%' : '92vw',
+        background: 'var(--surface-1, var(--bg-card))',
+        borderRadius: isMobileView ? '20px 20px 0 0' : '14px',
+        border: isMobileView ? 'none' : '1.5px solid rgba(99, 102, 241, 0.45)',
+        borderTop: isMobileView ? '1.5px solid rgba(99, 102, 241, 0.45)' : '1.5px solid rgba(99, 102, 241, 0.45)',
+        boxShadow: isMobileView ? '0 -12px 36px rgba(0, 0, 0, 0.28)' : '0 16px 40px rgba(0, 80, 134, 0.22), 0 2px 8px rgba(0,0,0,0.1)',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
@@ -280,112 +292,116 @@ export default function FloatingLatexPalette({
         transition: isDragging ? 'none' : 'box-shadow 0.2s ease'
       }}
     >
-      {/* ── DRAGGABLE HEADER ── */}
+      {/* ── DRAGGABLE HEADER (Desktop) / BOTTOM SHEET HEADER (Mobile) ── */}
       <div
-        onMouseDown={handleDragMouseDown}
+        onMouseDown={isMobileView ? undefined : handleDragMouseDown}
         style={{
-          background: 'linear-gradient(135deg, #005086, #0284c7)',
+          background: 'linear-gradient(135deg, var(--violet, #5854B8), #0284c7)',
           color: '#ffffff',
-          padding: '0.6rem 0.85rem',
+          padding: isMobileView ? '0.7rem 0.95rem' : '0.6rem 0.85rem',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          cursor: 'move',
+          cursor: isMobileView ? 'default' : 'move',
           userSelect: 'none'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-          <Sparkles size={15} style={{ color: '#fef08a' }} />
-          <span style={{ fontWeight: 900, fontSize: '0.82rem', letterSpacing: '0.02em' }}>
-            {isArMode ? 'رموز وصيغ لاتك (LaTeX)' : 'Symboles & Formules LaTeX'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0 }}>
+          <Sparkles size={15} style={{ color: '#fef08a', flexShrink: 0 }} />
+          <span style={{ fontWeight: 900, fontSize: isMobileView ? '0.86rem' : '0.82rem', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+            {isArMode ? 'رموز وصيغ لاتك (LaTeX)' : 'Symboles LaTeX'}
           </span>
           <span style={{
             background: 'rgba(255,255,255,0.2)',
             color: '#ffffff',
-            padding: '0.1rem 0.45rem',
+            padding: '0.12rem 0.48rem',
             borderRadius: '12px',
             fontSize: '0.68rem',
-            fontWeight: 700
+            fontWeight: 700,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
           }}>
             {activeTargetLabel}
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
           <button
             type="button"
             onClick={() => setIsMinimized(prev => !prev)}
             title={isMinimized ? 'Agrandir' : 'Réduire'}
             style={{
-              background: 'transparent',
+              background: 'rgba(255,255,255,0.12)',
               border: 'none',
+              borderRadius: '7px',
               color: '#ffffff',
               cursor: 'pointer',
-              padding: '0.2rem',
+              padding: isMobileView ? '0.38rem' : '0.2rem',
               display: 'flex',
               alignItems: 'center'
             }}
           >
-            {isMinimized ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
+            {isMinimized ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
           </button>
           <button
             type="button"
             onClick={onClose}
             title="Fermer la palette"
             style={{
-              background: 'rgba(255,255,255,0.15)',
+              background: 'rgba(255,255,255,0.18)',
               border: 'none',
               color: '#ffffff',
-              borderRadius: '4px',
+              borderRadius: '7px',
               cursor: 'pointer',
-              padding: '0.2rem',
+              padding: isMobileView ? '0.38rem' : '0.2rem',
               display: 'flex',
               alignItems: 'center'
             }}
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       </div>
 
       {/* ── EXPANDED BODY ── */}
       {!isMinimized && (
-        <div style={{ display: 'flex', flexDirection: 'column', maxHeight: '420px', background: '#f8fafc' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', maxHeight: isMobileView ? '52dvh' : '420px', background: 'var(--surface-2, var(--bg-main))' }}>
           
           {/* Quick Search & Instruction Bar */}
-          <div style={{ padding: '0.5rem 0.75rem', background: '#ffffff', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ padding: '0.55rem 0.75rem', background: 'var(--surface-1, var(--bg-card))', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
-              <Search size={13} style={{ position: 'absolute', left: '0.55rem', color: '#94a3b8' }} />
+              <Search size={14} style={{ position: 'absolute', left: '0.6rem', color: 'var(--text-muted)' }} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder={isArMode ? 'بحث عن رمز (مثال: lim, frac, sqrt, R)...' : 'Rechercher un symbole (ex: lim, frac, sqrt, R)...'}
+                placeholder={isArMode ? 'بحث عن رمز (مثال: lim, frac, sqrt, R)...' : 'Rechercher un symbole (lim, frac, sqrt, R)...'}
                 style={{
                   width: '100%',
-                  padding: '0.35rem 0.5rem 0.35rem 1.75rem',
-                  fontSize: '0.78rem',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
+                  padding: isMobileView ? '0.45rem 0.6rem 0.45rem 1.9rem' : '0.35rem 0.5rem 0.35rem 1.75rem',
+                  fontSize: isMobileView ? '0.9rem' : '0.78rem',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-main)',
                   outline: 'none',
-                  color: '#1e293b'
+                  color: 'var(--text-main)'
                 }}
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  style={{ position: 'absolute', right: '0.4rem', background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+                  style={{ position: 'absolute', right: '0.4rem', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
                 >
-                  <X size={12} />
+                  <X size={13} />
                 </button>
               )}
             </div>
 
             {lastInserted && (
-              <span style={{ fontSize: '0.7rem', color: '#16a34a', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.2rem', whiteSpace: 'nowrap' }}>
-                <Check size={12} /> Inséré !
+              <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.2rem', whiteSpace: 'nowrap' }}>
+                <Check size={13} /> Inséré !
               </span>
             )}
           </div>
@@ -395,10 +411,11 @@ export default function FloatingLatexPalette({
             <div style={{
               display: 'flex',
               overflowX: 'auto',
-              background: '#f1f5f9',
-              borderBottom: '1px solid #cbd5e1',
-              padding: '0.25rem 0.4rem',
-              gap: '0.25rem',
+              WebkitOverflowScrolling: 'touch',
+              background: 'var(--surface-2, var(--bg-main))',
+              borderBottom: '1px solid var(--border)',
+              padding: '0.35rem 0.55rem',
+              gap: '0.32rem',
               scrollbarWidth: 'none'
             }}>
               {LATEX_CATEGORIES.map(cat => {
@@ -410,15 +427,16 @@ export default function FloatingLatexPalette({
                     onMouseDown={e => e.preventDefault()}
                     onClick={() => setActiveTab(cat.id)}
                     style={{
-                      background: isCurrent ? '#005086' : '#ffffff',
-                      color: isCurrent ? '#ffffff' : '#334155',
-                      border: isCurrent ? '1px solid #005086' : '1px solid #cbd5e1',
-                      borderRadius: '5px',
-                      padding: '0.25rem 0.55rem',
-                      fontSize: '0.72rem',
+                      background: isCurrent ? 'var(--violet, #5854B8)' : 'var(--surface-1, var(--bg-card))',
+                      color: isCurrent ? '#ffffff' : 'var(--text-main)',
+                      border: isCurrent ? '1px solid var(--violet, #5854B8)' : '1px solid var(--border)',
+                      borderRadius: '8px',
+                      padding: isMobileView ? '0.35rem 0.7rem' : '0.25rem 0.55rem',
+                      fontSize: isMobileView ? '0.78rem' : '0.72rem',
                       fontWeight: isCurrent ? 800 : 600,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
+                      minHeight: isMobileView ? '34px' : 'auto',
                       transition: 'all 0.15s'
                     }}
                   >
@@ -431,17 +449,19 @@ export default function FloatingLatexPalette({
 
           {/* Symbol Buttons Grid */}
           <div style={{
-            padding: '0.65rem 0.75rem',
+            padding: isMobileView ? '0.7rem' : '0.65rem 0.75rem',
             overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
             flex: 1,
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(75px, 1fr))',
-            gap: '0.45rem',
-            maxHeight: '300px'
+            gridTemplateColumns: isMobileView ? 'repeat(auto-fill, minmax(84px, 1fr))' : 'repeat(auto-fill, minmax(75px, 1fr))',
+            gap: isMobileView ? '0.45rem' : '0.45rem',
+            maxHeight: isMobileView ? '34dvh' : '300px',
+            paddingBottom: isMobileView ? 'calc(0.85rem + env(safe-area-inset-bottom, 0px))' : '0.65rem',
           }}>
             {filteredItems.length === 0 ? (
-              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1.5rem 0', color: '#64748b', fontSize: '0.8rem' }}>
-                Aucun symbole ne correspond à "{searchQuery}"
+              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1.5rem 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                Aucun symbole ne correspond à &quot;{searchQuery}&quot;
               </div>
             ) : (
               filteredItems.map((item, idx) => (
@@ -452,32 +472,22 @@ export default function FloatingLatexPalette({
                   onClick={() => handleSymbolClick(item.latex)}
                   title={`${item.title} — Cliquer pour insérer (${item.latex})`}
                   style={{
-                    background: '#ffffff',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px',
+                    background: 'var(--surface-1, var(--bg-card))',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
                     padding: '0.45rem 0.35rem',
-                    fontSize: '0.78rem',
+                    fontSize: '0.8rem',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    minHeight: '44px',
+                    minHeight: isMobileView ? '48px' : '44px',
                     boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                     transition: 'all 0.12s ease'
                   }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.borderColor = '#005086';
-                    e.currentTarget.style.background = '#f0f9ff';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.borderColor = '#cbd5e1';
-                    e.currentTarget.style.background = '#ffffff';
-                    e.currentTarget.style.transform = 'none';
-                  }}
                 >
-                  <span style={{ fontWeight: 800, color: '#005086', fontSize: '0.82rem', pointerEvents: 'none' }}>
+                  <span style={{ fontWeight: 800, color: 'var(--violet, #5854B8)', fontSize: isMobileView ? '0.86rem' : '0.82rem', pointerEvents: 'none' }}>
                     {item.label}
                   </span>
                 </button>
@@ -485,21 +495,22 @@ export default function FloatingLatexPalette({
             )}
           </div>
 
-          {/* Quick Tip Footer */}
-          <div style={{
-            padding: '0.4rem 0.75rem',
-            background: '#ffffff',
-            borderTop: '1px solid #e2e8f0',
-            fontSize: '0.68rem',
-            color: '#64748b',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
-            <span>💡 {isArMode ? 'انقر على أي رمز لإدراجه مباشرة في موضع المؤشر' : 'Cliquer pour insérer directement à la position du curseur'}</span>
-            <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Auto $...$</span>
-          </div>
-
+          {/* Quick Tip Footer (Desktop) */}
+          {!isMobileView && (
+            <div style={{
+              padding: '0.4rem 0.75rem',
+              background: 'var(--surface-1, var(--bg-card))',
+              borderTop: '1px solid var(--border)',
+              fontSize: '0.68rem',
+              color: 'var(--text-muted)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <span>💡 {isArMode ? 'انقر على أي رمز لإدراجه مباشرة في موضع المؤشر' : 'Cliquer pour insérer directement à la position du curseur'}</span>
+              <span style={{ opacity: 0.75, fontStyle: 'italic' }}>Auto $...$</span>
+            </div>
+          )}
         </div>
       )}
     </div>
