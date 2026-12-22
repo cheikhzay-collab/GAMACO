@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import useIsMobile from '../hooks/useIsMobile';
 import { getLessonById, updateLesson } from '../services/lessonService';
+import { getPublicLessonById } from '../services/homeShowcaseService';
 import { extractPointsTableFromSections, saveGrade, calculateTotalPointsFromTable } from '../services/gradeService';
 import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService';
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
@@ -801,7 +802,7 @@ const calculateTotalPoints = (text, isArabicMode, fallbackHeader = '') => {
   return `${totalStr} ${ptsWord}`;
 };
 
-export default function LessonViewerPage() {
+export default function LessonViewerPage({ publicMode = false }) {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -809,6 +810,10 @@ export default function LessonViewerPage() {
 
   // Smart back navigation: return to the page that opened this lesson
   const goBack = () => {
+    if (publicMode) {
+      navigate('/');
+      return;
+    }
     if (location.state?.from) {
       navigate(location.state.from);
       return;
@@ -1016,7 +1021,7 @@ export default function LessonViewerPage() {
       setLoading(true);
       setError('');
       try {
-        const data = await getLessonById(id);
+        const data = publicMode ? await getPublicLessonById(id) : await getLessonById(id);
         if (!data) {
           setError("Ce cours n'existe pas ou a été supprimé.");
         } else {
@@ -3305,7 +3310,7 @@ export default function LessonViewerPage() {
             display: 'inline-flex', alignItems: 'center', gap: '0.4rem', border: '1px solid var(--border)'
           }}
         >
-          <ArrowLeft size={15} /> Retour
+          <ArrowLeft size={15} /> {publicMode ? "Accueil" : "Retour"}
         </button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -3555,27 +3560,47 @@ export default function LessonViewerPage() {
           </button>
 
           {/* PDF Download button */}
-          <button
-            onClick={handleExportPDF}
-            disabled={isExporting}
-            className="btn"
-            style={{
-              padding: '0.45rem 1rem',
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              borderRadius: '99px',
-              background: 'linear-gradient(135deg, #005086, #007cc6)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              cursor: isExporting ? 'not-allowed' : 'pointer'
-            }}
-            title={viewSummaryMode ? 'Télécharger PDF (3 Colonnes)' : 'Télécharger PDF'}
-          >
-            {isExporting
-              ? <><Loader size={15} style={{ animation: 'spin 1s linear infinite' }} /> Export...</>
-              : <><Download size={15} /> Télécharger PDF</>}
-          </button>
+          {(!publicMode || lesson?.publicSettings?.allowPublicPdf !== false) && (
+            <button
+              onClick={handleExportPDF}
+              disabled={isExporting}
+              className="btn"
+              style={{
+                padding: '0.45rem 1rem',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                borderRadius: '99px',
+                background: 'linear-gradient(135deg, #005086, #007cc6)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                cursor: isExporting ? 'not-allowed' : 'pointer'
+              }}
+              title={viewSummaryMode ? 'Télécharger PDF (3 Colonnes)' : 'Télécharger PDF'}
+            >
+              {isExporting
+                ? <><Loader size={15} style={{ animation: 'spin 1s linear infinite' }} /> Export...</>
+                : <><Download size={15} /> Télécharger PDF</>}
+            </button>
+          )}
+
+          {publicMode && !user && (
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="btn-outline"
+              style={{
+                padding: '0.45rem 0.9rem',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                borderRadius: '99px',
+                borderColor: 'var(--violet)',
+                color: 'var(--violet)',
+              }}
+            >
+              Se connecter
+            </button>
+          )}
 
           {/* Student Completion Pill */}
           {user && user.role !== 'admin' && (
@@ -3630,9 +3655,9 @@ export default function LessonViewerPage() {
         <div style={{ marginBottom: '2rem' }}>
           <DevoirPrimeTemplate
             lesson={lesson}
-            editable={user?.role === 'admin'}
+            editable={user?.role === 'admin' && !publicMode}
             isConvertedPreview={!isDevoirPrime}
-            onSave={user?.role === 'admin' ? handleSaveDevoirPrime : null}
+            onSave={user?.role === 'admin' && !publicMode ? handleSaveDevoirPrime : null}
           />
         </div>
       ) : isEbook && viewEbookMode ? (
@@ -3684,7 +3709,7 @@ export default function LessonViewerPage() {
         <div style={{ marginBottom: '2rem' }}>
           <CourseMasterTemplate
             lesson={lesson}
-            isAdmin={user?.role === 'admin'}
+            isAdmin={user?.role === 'admin' && !publicMode}
             onEditClick={() => navigate(`/admin/lessons/${id}/edit`, { state: { from: window.location.pathname } })}
             onSolveSection={(origIdx) => {
               const targetSec = (lesson?.content?.sections || lesson?.sections || [])[origIdx];

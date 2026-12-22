@@ -7,6 +7,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Login from './pages/Login';
 
 // Protected pages & utilities are lazy-loaded so initial boot stays fast.
+const PublicHomePage     = lazy(() => import('./pages/PublicHomePage'));
+const AdminHomeManager   = lazy(() => import('./pages/AdminHomeManager'));
 const CommandPalette     = lazy(() => import('./components/CommandPalette'));
 const Layout             = lazy(() => import('./components/Layout'));
 const StudentDashboard   = lazy(() => import('./pages/StudentDashboard'));
@@ -159,8 +161,14 @@ function AppContent() {
       const path = location.pathname;
       let title = "L'CONQ";
 
-      if (path === '/login' || path === '/') {
+      if (path === '/') {
+        title = "Accueil — Lycée Qualifiant · L'CONQ";
+      } else if (path === '/login') {
         title = "Connexion — L'CONQ";
+      } else if (path === '/admin/home-showcase') {
+        title = "Admin : Vitrine Accueil — L'CONQ";
+      } else if (path.startsWith('/vitrine/lesson/')) {
+        title = "Ressource Publique — L'CONQ";
       } else if (path === '/register') {
         title = "Inscription — L'CONQ";
       } else if (path === '/dashboard') {
@@ -221,8 +229,9 @@ function AppContent() {
       <OAuthRedirectGuard />
       <Suspense fallback={<LoadingFallback />}>
         <Routes>
-          {/* Public routes — redirect to login if already authenticated */}
-          <Route path="/" element={<GuestRoute><Login /></GuestRoute>} />
+          {/* Public Showcase Home & Guest Reader Routes */}
+          <Route path="/" element={<PublicHomePage />} />
+          <Route path="/vitrine/lesson/:id" element={<LessonViewerPage publicMode={true} />} />
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
@@ -243,6 +252,7 @@ function AppContent() {
 
             {/* Admin-only Routes — wrapped with AdminRoute guard */}
             <Route path="/admin/dashboard" element={<AdminRoute><AdminOverview /></AdminRoute>} />
+            <Route path="/admin/home-showcase" element={<AdminRoute><AdminHomeManager /></AdminRoute>} />
             <Route path="/admin/national-exams" element={<AdminRoute><NationalExamsPage /></AdminRoute>} />
             <Route path="/admin/exams" element={<AdminRoute><AdminExams /></AdminRoute>} />
             <Route path="/admin/exams/:id/edit" element={<AdminRoute><AdminExamEdit /></AdminRoute>} />
@@ -266,8 +276,8 @@ function AppContent() {
             <Route path="/admin/self-learning" element={<AdminRoute><AdminSelfLearning /></AdminRoute>} />
           </Route>
 
-          {/* Fallback — redirect to login */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* Fallback — redirect unknown routes to Public Home */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </>

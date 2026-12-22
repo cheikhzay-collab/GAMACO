@@ -225,7 +225,7 @@ function getRequestSession(req) {
       if (storedEmail && String(verified.email || '').toLowerCase().trim() !== String(storedEmail).toLowerCase().trim()) {
         return null;
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   return verified;
@@ -279,9 +279,9 @@ const appendLoginAuditLog = async ({ email, role, status, ip, req, reason = '' }
       dbPool.query(
         "INSERT INTO tbl_config (key_name, value) VALUES ('security_login_logs', ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW()",
         [JSON.stringify(next)]
-      ).catch(() => {});
+      ).catch(() => { });
     }
-  } catch (_) {}
+  } catch (_) { }
 };
 
 const bumpSessionEpoch = async () => {
@@ -292,7 +292,7 @@ const bumpSessionEpoch = async () => {
     await dbPool.query(
       "INSERT INTO tbl_config (key_name, value) VALUES ('session_epoch', ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW()",
       [JSON.stringify(nextEpoch)]
-    ).catch(() => {});
+    ).catch(() => { });
   }
   return nextEpoch;
 };
@@ -312,7 +312,7 @@ const getStoredAdminCredentials = async () => {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
   return (stored && stored.email && stored.passwordHash) ? stored : null;
 };
@@ -768,6 +768,41 @@ const initMySQL = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_home_showcase (
+        lesson_id VARCHAR(64) PRIMARY KEY,
+        level VARCHAR(100) NOT NULL DEFAULT '',
+        category VARCHAR(32) NOT NULL DEFAULT 'course',
+        is_approved TINYINT(1) NOT NULL DEFAULT 0,
+        is_featured TINYINT(1) NOT NULL DEFAULT 0,
+        display_order INT NOT NULL DEFAULT 100,
+        custom_title TEXT,
+        custom_badge VARCHAR(64) DEFAULT '',
+        approved_by VARCHAR(100) DEFAULT 'admin',
+        approved_at DATETIME DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_showcase_approved (is_approved, category, level),
+        INDEX idx_showcase_order (display_order, updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_home_settings (
+        id VARCHAR(32) PRIMARY KEY,
+        hero_title TEXT,
+        hero_title_ar TEXT,
+        hero_subtitle TEXT,
+        hero_subtitle_ar TEXT,
+        announcement_text TEXT,
+        show_solutions_public TINYINT(1) NOT NULL DEFAULT 1,
+        show_stats_banner TINYINT(1) NOT NULL DEFAULT 1,
+        allow_public_pdf TINYINT(1) NOT NULL DEFAULT 1,
+        data LONGTEXT,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     // Run safe column migrations to upgrade existing tables without dropping data
     const safeAlters = [
       "ALTER TABLE tbl_lessons MODIFY COLUMN title TEXT",
@@ -818,6 +853,8 @@ const initMySQL = async () => {
       ['tbl_devoir_prime', 'idx_dp_updated', 'updated_at'],
       ['tbl_solutions', 'idx_sol_updated', 'updated_at'],
       ['tbl_self_learning', 'idx_sl_updated', 'updated_at'],
+      ['tbl_home_showcase', 'idx_showcase_approved', 'is_approved, category, level'],
+      ['tbl_home_showcase', 'idx_showcase_order', 'display_order, updated_at'],
     ];
     for (const [tbl, idxName, cols] of indexSpecs) {
       await ensureIndex(connection, database, tbl, idxName, cols);
@@ -1884,6 +1921,337 @@ export const handleApiRequest = async (req, res, next) => {
     });
   }
 
+  // ── Home Showcase Helpers (shared by /api/public/* & /api/admin/home-showcase*) ──
+  const classifyShowcaseCategory = (docType) => {
+    const dt = String(docType || '').toLowerCase().trim();
+    if (dt === 'exercises') return 'exercises';
+    if (dt === 'homework' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
+    return 'course';
+  };
+
+  const getDefaultHomeSettings = () => ({
+    id: 'default',
+    heroTitle: 'Mathématiques au Lycée Qualifiant',
+    heroTitleAr: 'الرياضيات بالثانوي التأهيلي',
+    heroSubtitle: 'Cours structurés, séries d’exercices ciblées et devoirs corrigés conformes au programme officiel marocain.',
+    heroSubtitleAr: 'دروس منظمة، سلاسل تمارين منتقاة وفروض محروسة مصححة وفق التوجيهات التربوية الرسمية.',
+    announcementText: '',
+    showSolutionsPublic: true,
+    showStatsBanner: true,
+    allowPublicPdf: true,
+  });
+
+  const loadHomeSettings = async () => {
+    const defaults = getDefaultHomeSettings();
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query("SELECT * FROM tbl_home_settings WHERE id = 'default' LIMIT 1");
+        if (rows.length > 0) {
+          const r = rows[0];
+          const extra = safeJsonParse(r.data, {});
+          return {
+            ...defaults,
+            ...(typeof extra === 'object' && extra ? extra : {}),
+            heroTitle: r.hero_title || defaults.heroTitle,
+            heroTitleAr: r.hero_title_ar || defaults.heroTitleAr,
+            heroSubtitle: r.hero_subtitle || defaults.heroSubtitle,
+            heroSubtitleAr: r.hero_subtitle_ar || defaults.heroSubtitleAr,
+            announcementText: r.announcement_text || '',
+            showSolutionsPublic: r.show_solutions_public !== undefined ? Boolean(r.show_solutions_public) : defaults.showSolutionsPublic,
+            showStatsBanner: r.show_stats_banner !== undefined ? Boolean(r.show_stats_banner) : defaults.showStatsBanner,
+            allowPublicPdf: r.allow_public_pdf !== undefined ? Boolean(r.allow_public_pdf) : defaults.allowPublicPdf,
+          };
+        }
+      } catch (_) { }
+    }
+    const fileSettings = readDataFile('home_settings.json', null);
+    return fileSettings && typeof fileSettings === 'object' ? { ...defaults, ...fileSettings } : defaults;
+  };
+
+  const getPublicBranding = async () => {
+    let cfg = readDataFile('config.json', {});
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT key_name, value FROM tbl_config');
+        if (rows.length > 0) {
+          const merged = { ...cfg };
+          for (const r of rows) merged[r.key_name] = safeJsonParse(r.value, r.value);
+          cfg = merged;
+        }
+      } catch (_) { }
+    }
+    return {
+      profName: cfg?.profName || 'L’CONQ',
+      profSchool: cfg?.profSchool || '',
+      profAcademy: cfg?.profAcademy || '',
+      profCity: cfg?.profCity || '',
+      profSubject: cfg?.profSubject || 'Mathématiques',
+      profAcademicYear: cfg?.profAcademicYear || '2026 / 2027',
+    };
+  };
+
+  const loadHydratedLessonById = async (singleId) => {
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT data, created_at, updated_at FROM tbl_lessons WHERE id = ?', [singleId]);
+        if (rows.length > 0) {
+          const lesson = safeJsonParse(rows[0].data, null);
+          if (lesson) {
+            const createdAt = lesson.createdAt || lesson.created_at || (rows[0].created_at ? new Date(rows[0].created_at).toISOString() : null) || lesson.updatedAt || lesson.updated_at || new Date().toISOString();
+            const updatedAt = lesson.updatedAt || lesson.updated_at || (rows[0].updated_at ? new Date(rows[0].updated_at).toISOString() : null) || createdAt;
+            const docType = lesson.docType || lesson.doc_type || lesson.content?.doc_type || 'course';
+            const isActive = lesson.isActive !== undefined ? Boolean(lesson.isActive) : (lesson.is_active !== undefined ? Boolean(lesson.is_active) : true);
+            const isArchived = lesson.isArchived !== undefined ? Boolean(lesson.isArchived) : (lesson.is_archived !== undefined ? Boolean(lesson.is_archived) : false);
+            const archivedAt = lesson.archivedAt || lesson.archived_at || null;
+
+            lesson.createdAt = createdAt;
+            lesson.created_at = createdAt;
+            lesson.updatedAt = updatedAt;
+            lesson.updated_at = updatedAt;
+            lesson.docType = docType;
+            lesson.doc_type = docType;
+            lesson.isActive = isActive;
+            lesson.is_active = isActive;
+            lesson.isArchived = isArchived;
+            lesson.is_archived = isArchived;
+            lesson.archivedAt = archivedAt;
+            lesson.archived_at = archivedAt;
+
+            try {
+              const [dpRows] = await dbPool.query('SELECT meta_json, exercises_json, updated_at FROM tbl_devoir_prime WHERE lesson_id = ? ORDER BY updated_at DESC LIMIT 1', [singleId]);
+              if (dpRows.length > 0) {
+                const dpMeta = safeJsonParse(dpRows[0].meta_json, null);
+                const dpExs = safeJsonParse(dpRows[0].exercises_json, null);
+                const dpTime = dpRows[0].updated_at ? new Date(dpRows[0].updated_at).getTime() : 0;
+                const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
+                lesson.content = lesson.content || {};
+                if (dpMeta && Object.keys(dpMeta).length > 0 && (!lesson.content.devoir_prime_meta || dpTime >= lessonTime)) {
+                  lesson.content.devoir_prime_meta = dpMeta;
+                }
+                if (Array.isArray(dpExs) && dpExs.length > 0 && (!Array.isArray(lesson.content.devoir_prime_exercises) || lesson.content.devoir_prime_exercises.length === 0 || dpTime >= lessonTime)) {
+                  lesson.content.devoir_prime_exercises = dpExs;
+                }
+              }
+            } catch (_) { }
+
+            try {
+              const [gRows] = await dbPool.query('SELECT total_points, data, updated_at FROM tbl_grades WHERE lesson_id = ? ORDER BY updated_at DESC LIMIT 1', [singleId]);
+              if (gRows.length > 0) {
+                const gData = safeJsonParse(gRows[0].data, {});
+                const gTable = gData?.data?.points_table || gData?.points_table;
+                const gTotal = parseFloat(gData?.total_points || gRows[0].total_points);
+                const gTime = gRows[0].updated_at ? new Date(gRows[0].updated_at).getTime() : 0;
+                const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
+                if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(lesson.content?.points_table) || lesson.content.points_table.length === 0 || gTime >= lessonTime)) {
+                  lesson.content = lesson.content || {};
+                  lesson.content.points_table = gTable;
+                  lesson.content.header = { ...(lesson.content.header || {}), points_table: gTable };
+                  if (Number.isFinite(gTotal) && gTotal > 0) {
+                    lesson.content.total_points = gTotal;
+                    lesson.content.header.total_points = gTotal;
+                  }
+                }
+              }
+            } catch (_) { }
+
+            try {
+              const [solRows] = await dbPool.query("SELECT section_id, question_id, solution_text FROM tbl_solutions WHERE lesson_id = ? AND (question_id IS NULL OR question_id = '')", [singleId]);
+              if (solRows.length > 0) {
+                const solMap = new Map(solRows.map(r => [r.section_id, r.solution_text]));
+                const applySols = (arr) => Array.isArray(arr) ? arr.map(s => (s && s.id && solMap.has(s.id) && (!s.solution || !String(s.solution).trim())) ? { ...s, solution: solMap.get(s.id) } : s) : arr;
+                if (lesson.content?.sections) lesson.content.sections = applySols(lesson.content.sections);
+                if (lesson.sections) lesson.sections = applySols(lesson.sections);
+              }
+            } catch (_) { }
+
+            return lesson;
+          }
+        }
+      } catch (_) { }
+    }
+
+    const lessons = readDataFile('lessons.json', []);
+    const found = lessons.find(l => l.id === singleId);
+    if (!found) return null;
+    const docType = found.docType || found.doc_type || found.content?.doc_type || 'course';
+    const isActive = found.isActive !== undefined ? Boolean(found.isActive) : (found.is_active !== undefined ? Boolean(found.is_active) : true);
+    const hydrated = { ...found, docType, doc_type: docType, isActive, is_active: isActive, content: { ...(found.content || {}) } };
+    const foundTime = new Date(found.updatedAt || found.updated_at || 0).getTime();
+
+    const dpList = readDataFile('devoir_prime.json', []);
+    const dpRec = dpList.find(d => d.lesson_id === singleId || d.id === `dp-${singleId}`);
+    if (dpRec) {
+      const dpTime = new Date(dpRec.updated_at || 0).getTime();
+      if (dpRec.meta && Object.keys(dpRec.meta).length > 0 && (!hydrated.content.devoir_prime_meta || dpTime >= foundTime)) {
+        hydrated.content.devoir_prime_meta = dpRec.meta;
+      }
+      if (Array.isArray(dpRec.exercises) && dpRec.exercises.length > 0 && (!Array.isArray(hydrated.content.devoir_prime_exercises) || hydrated.content.devoir_prime_exercises.length === 0 || dpTime >= foundTime)) {
+        hydrated.content.devoir_prime_exercises = dpRec.exercises;
+      }
+    }
+
+    const gList = readDataFile('grades.json', []);
+    const gRec = gList.find(g => g.lesson_id === singleId || g.lessonId === singleId);
+    if (gRec) {
+      const gTable = gRec?.data?.points_table || gRec?.points_table;
+      const gTotal = parseFloat(gRec?.total_points || gRec?.totalPoints);
+      const gTime = new Date(gRec.updatedAt || gRec.updated_at || 0).getTime();
+      if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(hydrated.content.points_table) || hydrated.content.points_table.length === 0 || gTime >= foundTime)) {
+        hydrated.content.points_table = gTable;
+        hydrated.content.header = { ...(hydrated.content.header || {}), points_table: gTable };
+        if (Number.isFinite(gTotal) && gTotal > 0) {
+          hydrated.content.total_points = gTotal;
+          hydrated.content.header.total_points = gTotal;
+        }
+      }
+    }
+    return hydrated;
+  };
+
+  // ── 1B. PUBLIC VISITOR SHOWCASE ENDPOINTS (Strictly Approved Content Only) ──
+  if (pathname === '/api/public/home' && req.method === 'GET') {
+    const cachedHome = apiResponseCache.get('public:home');
+    if (cachedHome) {
+      return sendCachedJsonPayload(req, res, 200, cachedHome);
+    }
+    try {
+      const [settings, branding] = await Promise.all([loadHomeSettings(), getPublicBranding()]);
+      let approvedEntries = [];
+
+      if (isMySqlActive) {
+        try {
+          const [rows] = await dbPool.query(
+            `SELECT s.lesson_id, s.level AS showcase_level, s.category, s.is_approved, s.is_featured,
+                    s.display_order, s.custom_title, s.custom_badge, s.approved_at,
+                    l.title, l.subject, l.level AS lesson_level, l.doc_type, l.data, l.created_at, l.updated_at
+             FROM tbl_home_showcase s
+             INNER JOIN tbl_lessons l ON s.lesson_id = l.id
+             WHERE s.is_approved = 1
+             ORDER BY s.is_featured DESC, s.display_order ASC, s.updated_at DESC`
+          );
+          approvedEntries = rows.map(r => {
+            const parsed = safeJsonParse(r.data, {});
+            if (parsed?.isArchived === true || parsed?.is_archived === true) return null;
+            const secs = Array.isArray(parsed?.content?.sections) ? parsed.content.sections : (Array.isArray(parsed?.sections) ? parsed.sections : []);
+            const docType = r.doc_type || parsed?.docType || parsed?.doc_type || parsed?.content?.doc_type || 'course';
+            const level = r.showcase_level || r.lesson_level || parsed?.level || parsed?.content?.level || 'common_core_sci';
+            const hasSolutions = secs.some(s => s?.solution && String(s.solution).trim()) ||
+              (Array.isArray(parsed?.content?.devoir_prime_exercises) && parsed.content.devoir_prime_exercises.some(ex => (ex?.questions || []).some(q => (q?.steps || []).length > 0 || q?.finalBox)));
+            return {
+              id: r.lesson_id,
+              title: (r.custom_title && String(r.custom_title).trim()) || r.title || parsed?.title || 'Document sans titre',
+              originalTitle: r.title || parsed?.title || '',
+              subject: r.subject || parsed?.subject || 'Mathématiques',
+              level,
+              docType,
+              category: r.category || classifyShowcaseCategory(docType),
+              isFeatured: Boolean(r.is_featured),
+              displayOrder: Number(r.display_order ?? 100),
+              customBadge: r.custom_badge || '',
+              chapterNumber: parsed?.chapterNumber || parsed?.content?.chapter_number || '',
+              teacher: parsed?.teacher || parsed?.content?.header?.teacher || branding.profName || '',
+              sectionCount: secs.length,
+              hasSolutions,
+              approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+              createdAt: parsed?.createdAt || (r.created_at ? new Date(r.created_at).toISOString() : null),
+              updatedAt: parsed?.updatedAt || (r.updated_at ? new Date(r.updated_at).toISOString() : null),
+            };
+          }).filter(Boolean);
+        } catch (dbErr) {
+          console.warn('[Server] GET /api/public/home MySQL error:', dbErr.message);
+        }
+      }
+
+      if (approvedEntries.length === 0 && !isMySqlActive) {
+        const showcaseList = readDataFile('home_showcase.json', []);
+        const lessonsList = readDataFile('lessons.json', []);
+        const lessonMap = new Map(lessonsList.map(l => [l.id, l]));
+        approvedEntries = showcaseList
+          .filter(s => s && s.isApproved)
+          .sort((a, b) => (Number(b.isFeatured) - Number(a.isFeatured)) || ((a.displayOrder ?? 100) - (b.displayOrder ?? 100)))
+          .map(s => {
+            const l = lessonMap.get(s.lessonId);
+            if (!l || l.isArchived === true || l.is_archived === true) return null;
+            const secs = Array.isArray(l?.content?.sections) ? l.content.sections : (Array.isArray(l?.sections) ? l.sections : []);
+            const docType = l.docType || l.doc_type || l.content?.doc_type || 'course';
+            return {
+              id: l.id,
+              title: (s.customTitle && String(s.customTitle).trim()) || l.title || 'Document',
+              originalTitle: l.title || '',
+              subject: l.subject || 'Mathématiques',
+              level: s.level || l.level || l.content?.level || 'common_core_sci',
+              docType,
+              category: s.category || classifyShowcaseCategory(docType),
+              isFeatured: Boolean(s.isFeatured),
+              displayOrder: Number(s.displayOrder ?? 100),
+              customBadge: s.customBadge || '',
+              chapterNumber: l.chapterNumber || l.content?.chapter_number || '',
+              teacher: l.teacher || l.content?.header?.teacher || branding.profName || '',
+              sectionCount: secs.length,
+              hasSolutions: secs.some(sec => sec?.solution && String(sec.solution).trim()),
+              approvedAt: s.approvedAt || null,
+              createdAt: l.createdAt || null,
+              updatedAt: l.updatedAt || null,
+            };
+          })
+          .filter(Boolean);
+      }
+
+      const payload = buildPrecompressedJson({
+        items: approvedEntries,
+        settings,
+        branding,
+        totalApproved: approvedEntries.length,
+      });
+      apiResponseCache.set('public:home', payload);
+      return sendCachedJsonPayload(req, res, 200, payload);
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname.startsWith('/api/public/lessons/') && req.method === 'GET') {
+    try {
+      const rawId = pathname.replace('/api/public/lessons/', '').trim();
+      const singleId = rawId ? decodeURIComponent(rawId).trim() : '';
+      if (!singleId) return sendJSON(res, 400, { error: 'ID requis' });
+
+      const callerSession = getRequestSession(req);
+      let isApproved = false;
+      if (isMySqlActive) {
+        const [rows] = await dbPool.query('SELECT is_approved FROM tbl_home_showcase WHERE lesson_id = ? LIMIT 1', [singleId]);
+        isApproved = rows.length > 0 && Boolean(rows[0].is_approved);
+      } else {
+        const showcaseList = readDataFile('home_showcase.json', []);
+        isApproved = showcaseList.some(s => s.lessonId === singleId && s.isApproved);
+      }
+
+      if (!isApproved && callerSession?.role !== 'admin') {
+        return sendJSON(res, 403, { error: 'Ce document n’est pas encore publié sur la page d’accueil publique.' });
+      }
+
+      const lesson = await loadHydratedLessonById(singleId);
+      if (!lesson) return sendJSON(res, 404, { error: 'Document introuvable' });
+
+      const settings = await loadHomeSettings();
+      if (!settings.showSolutionsPublic && callerSession?.role !== 'admin') {
+        const stripSecSol = (arr) => Array.isArray(arr) ? arr.map(s => s ? { ...s, solution: '' } : s) : arr;
+        if (lesson.sections) lesson.sections = stripSecSol(lesson.sections);
+        if (lesson.content?.sections) lesson.content.sections = stripSecSol(lesson.content.sections);
+        if (Array.isArray(lesson.content?.devoir_prime_exercises)) {
+          lesson.content.devoir_prime_exercises = lesson.content.devoir_prime_exercises.map(ex => ({
+            ...ex,
+            questions: (ex.questions || []).map(q => ({ ...q, steps: [], leftSteps: [], rightSteps: [], finalBox: '' }))
+          }));
+        }
+      }
+
+      return sendJSON(res, 200, { ...lesson, publicSettings: settings });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   // 2. Authentication Endpoints
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     clearSessionCookie(res);
@@ -1980,7 +2348,7 @@ export const handleApiRequest = async (req, res, next) => {
           try {
             const [cRows] = await dbPool.query('SELECT data FROM tbl_classes');
             allClasses = cRows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
-          } catch (_) {}
+          } catch (_) { }
         } else {
           allClasses = readDataFile('classes.json', []);
         }
@@ -2036,7 +2404,7 @@ export const handleApiRequest = async (req, res, next) => {
               await dbPool.query(
                 'INSERT INTO tbl_users (id, email, password, role, tier, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), password = VALUES(password), role = VALUES(role), tier = VALUES(tier), data = VALUES(data), updated_at = NOW()',
                 [resolvedId, cleanEmail, hashedDobPw, 'student', safeHydrated.tier, JSON.stringify(safeHydrated)]
-              ).catch(() => {});
+              ).catch(() => { });
             } else {
               const users = readDataFile('users.json', []);
               const idx = users.findIndex(u => u.id === resolvedId || (u.email || '').toLowerCase().trim() === cleanEmail);
@@ -2141,7 +2509,7 @@ export const handleApiRequest = async (req, res, next) => {
           "INSERT INTO tbl_config (key_name, value) VALUES ('admin_credentials', ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW()",
           [JSON.stringify(nextCreds)]
         );
-        await dbPool.query("DELETE FROM tbl_config WHERE key_name = 'admin_recovery'").catch(() => {});
+        await dbPool.query("DELETE FROM tbl_config WHERE key_name = 'admin_recovery'").catch(() => { });
       }
       const nextCfg = { ...fileCfg, admin_credentials: nextCreds };
       delete nextCfg.admin_recovery;
@@ -2442,6 +2810,207 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
+  // Admin Home Page Showcase Curation & Public Settings
+  if (pathname === '/api/admin/home-showcase' && req.method === 'GET') {
+    try {
+      const settings = await loadHomeSettings();
+      const showcaseMap = new Map();
+
+      if (isMySqlActive) {
+        const [sRows] = await dbPool.query('SELECT * FROM tbl_home_showcase');
+        for (const r of sRows) {
+          showcaseMap.set(r.lesson_id, {
+            lessonId: r.lesson_id,
+            level: r.level || '',
+            category: r.category || 'course',
+            isApproved: Boolean(r.is_approved),
+            isFeatured: Boolean(r.is_featured),
+            displayOrder: Number(r.display_order ?? 100),
+            customTitle: r.custom_title || '',
+            customBadge: r.custom_badge || '',
+            approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+          });
+        }
+        const [lRows] = await dbPool.query('SELECT id, title, subject, level, doc_type, data, created_at, updated_at FROM tbl_lessons ORDER BY updated_at DESC');
+        const items = lRows.map(r => {
+          const parsed = safeJsonParse(r.data, {});
+          if (parsed?.isArchived === true || parsed?.is_archived === true) return null;
+          const docType = r.doc_type || parsed?.docType || parsed?.doc_type || parsed?.content?.doc_type || 'course';
+          const level = r.level || parsed?.level || parsed?.content?.level || 'common_core_sci';
+          const sc = showcaseMap.get(r.id);
+          const secs = Array.isArray(parsed?.content?.sections) ? parsed.content.sections : (Array.isArray(parsed?.sections) ? parsed.sections : []);
+          return {
+            id: r.id,
+            title: r.title || parsed?.title || 'Sans titre',
+            subject: r.subject || parsed?.subject || 'Mathématiques',
+            level: sc?.level || level,
+            docType,
+            category: sc?.category || classifyShowcaseCategory(docType),
+            teacher: parsed?.teacher || parsed?.content?.header?.teacher || '',
+            sectionCount: secs.length,
+            isActive: parsed?.isActive !== undefined ? Boolean(parsed.isActive) : true,
+            isApproved: sc ? sc.isApproved : false,
+            isFeatured: sc ? sc.isFeatured : false,
+            displayOrder: sc ? sc.displayOrder : 100,
+            customTitle: sc?.customTitle || '',
+            customBadge: sc?.customBadge || '',
+            approvedAt: sc?.approvedAt || null,
+            createdAt: parsed?.createdAt || (r.created_at ? new Date(r.created_at).toISOString() : null),
+            updatedAt: parsed?.updatedAt || (r.updated_at ? new Date(r.updated_at).toISOString() : null),
+          };
+        }).filter(Boolean);
+        return sendJSON(res, 200, { items, settings });
+      }
+
+      const fileShowcase = readDataFile('home_showcase.json', []);
+      for (const s of fileShowcase) showcaseMap.set(s.lessonId, s);
+      const fileLessons = readDataFile('lessons.json', []);
+      const items = fileLessons
+        .filter(l => !(l.isArchived === true || l.is_archived === true))
+        .map(l => {
+          const docType = l.docType || l.doc_type || l.content?.doc_type || 'course';
+          const sc = showcaseMap.get(l.id);
+          const secs = Array.isArray(l?.content?.sections) ? l.content.sections : (Array.isArray(l?.sections) ? l.sections : []);
+          return {
+            id: l.id,
+            title: l.title || 'Sans titre',
+            subject: l.subject || 'Mathématiques',
+            level: sc?.level || l.level || l.content?.level || 'common_core_sci',
+            docType,
+            category: sc?.category || classifyShowcaseCategory(docType),
+            teacher: l.teacher || l.content?.header?.teacher || '',
+            sectionCount: secs.length,
+            isActive: l.isActive !== undefined ? Boolean(l.isActive) : true,
+            isApproved: Boolean(sc?.isApproved),
+            isFeatured: Boolean(sc?.isFeatured),
+            displayOrder: Number(sc?.displayOrder ?? 100),
+            customTitle: sc?.customTitle || '',
+            customBadge: sc?.customBadge || '',
+            approvedAt: sc?.approvedAt || null,
+            createdAt: l.createdAt || null,
+            updatedAt: l.updatedAt || null,
+          };
+        });
+      return sendJSON(res, 200, { items, settings });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/admin/home-showcase/approve' && (req.method === 'POST' || req.method === 'PUT')) {
+    try {
+      const body = await getBody(req);
+      const updates = Array.isArray(body?.updates) ? body.updates : [body];
+      const validUpdates = updates.filter(u => u && String(u.lessonId || u.lesson_id || '').trim());
+      if (validUpdates.length === 0) {
+        return sendJSON(res, 400, { error: 'Aucun document spécifié.' });
+      }
+      const nowIso = new Date().toISOString();
+      const normalized = validUpdates.map(u => {
+        const lessonId = String(u.lessonId || u.lesson_id).trim();
+        const isApproved = u.isApproved !== undefined ? Boolean(u.isApproved) : true;
+        const isFeatured = u.isFeatured !== undefined ? Boolean(u.isFeatured) : false;
+        const displayOrder = Number.isFinite(Number(u.displayOrder)) ? Number(u.displayOrder) : 100;
+        const category = u.category || classifyShowcaseCategory(u.docType);
+        const level = String(u.level || '').trim();
+        const customTitle = String(u.customTitle || '');
+        const customBadge = String(u.customBadge || '').slice(0, 64);
+        return { lessonId, level, category, isApproved, isFeatured, displayOrder, customTitle, customBadge, approvedAt: isApproved ? nowIso : null };
+      });
+
+      if (isMySqlActive) {
+        await withDbTransaction(async (conn) => {
+          for (const item of normalized) {
+            await conn.query(
+              `INSERT INTO tbl_home_showcase (lesson_id, level, category, is_approved, is_featured, display_order, custom_title, custom_badge, approved_by, approved_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 level = VALUES(level),
+                 category = VALUES(category),
+                 is_approved = VALUES(is_approved),
+                 is_featured = VALUES(is_featured),
+                 display_order = VALUES(display_order),
+                 custom_title = VALUES(custom_title),
+                 custom_badge = VALUES(custom_badge),
+                 approved_at = IF(VALUES(is_approved) = 1, COALESCE(approved_at, NOW()), NULL),
+                 updated_at = NOW()`,
+              [
+                item.lessonId,
+                item.level,
+                item.category,
+                item.isApproved ? 1 : 0,
+                item.isFeatured ? 1 : 0,
+                item.displayOrder,
+                item.customTitle,
+                item.customBadge,
+                session?.email || 'admin',
+                item.isApproved ? new Date() : null,
+              ]
+            );
+          }
+        });
+      }
+
+      const fileList = readDataFile('home_showcase.json', []);
+      for (const item of normalized) {
+        const idx = fileList.findIndex(x => x.lessonId === item.lessonId);
+        if (idx > -1) fileList[idx] = { ...fileList[idx], ...item, updatedAt: nowIso };
+        else fileList.push({ ...item, createdAt: nowIso, updatedAt: nowIso });
+      }
+      writeDataFile('home_showcase.json', fileList);
+      invalidateApiCache('public:home');
+      return sendJSON(res, 200, { success: true, updated: normalized });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/admin/home-showcase/settings' && (req.method === 'PUT' || req.method === 'POST')) {
+    try {
+      const body = await getBody(req);
+      const next = {
+        ...getDefaultHomeSettings(),
+        ...(await loadHomeSettings()),
+        ...(body || {}),
+        id: 'default',
+        updatedAt: new Date().toISOString(),
+      };
+      if (isMySqlActive) {
+        await dbPool.query(
+          `INSERT INTO tbl_home_settings (id, hero_title, hero_title_ar, hero_subtitle, hero_subtitle_ar, announcement_text, show_solutions_public, show_stats_banner, allow_public_pdf, data)
+           VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             hero_title = VALUES(hero_title),
+             hero_title_ar = VALUES(hero_title_ar),
+             hero_subtitle = VALUES(hero_subtitle),
+             hero_subtitle_ar = VALUES(hero_subtitle_ar),
+             announcement_text = VALUES(announcement_text),
+             show_solutions_public = VALUES(show_solutions_public),
+             show_stats_banner = VALUES(show_stats_banner),
+             allow_public_pdf = VALUES(allow_public_pdf),
+             data = VALUES(data),
+             updated_at = NOW()`,
+          [
+            String(next.heroTitle || ''),
+            String(next.heroTitleAr || ''),
+            String(next.heroSubtitle || ''),
+            String(next.heroSubtitleAr || ''),
+            String(next.announcementText || ''),
+            next.showSolutionsPublic ? 1 : 0,
+            next.showStatsBanner ? 1 : 0,
+            next.allowPublicPdf ? 1 : 0,
+            JSON.stringify(next),
+          ]
+        );
+      }
+      writeDataFile('home_settings.json', next);
+      invalidateApiCache('public:home');
+      return sendJSON(res, 200, { success: true, settings: next });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   // Admin reset/set password for a specific class student
   if (pathname === '/api/admin/reset-student-password' && req.method === 'POST') {
     if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
@@ -2654,126 +3223,8 @@ export const handleApiRequest = async (req, res, next) => {
 
     if (req.method === 'GET') {
       if (singleId) {
-        if (isMySqlActive) {
-          try {
-            const [rows] = await dbPool.query('SELECT data, created_at, updated_at FROM tbl_lessons WHERE id = ?', [singleId]);
-            if (rows.length > 0) {
-              const lesson = safeJsonParse(rows[0].data, null);
-              if (lesson) {
-                const createdAt = lesson.createdAt || lesson.created_at || (rows[0].created_at ? new Date(rows[0].created_at).toISOString() : null) || lesson.updatedAt || lesson.updated_at || new Date().toISOString();
-                const updatedAt = lesson.updatedAt || lesson.updated_at || (rows[0].updated_at ? new Date(rows[0].updated_at).toISOString() : null) || createdAt;
-                const docType = lesson.docType || lesson.doc_type || lesson.content?.doc_type || 'course';
-                const isActive = lesson.isActive !== undefined ? Boolean(lesson.isActive) : (lesson.is_active !== undefined ? Boolean(lesson.is_active) : true);
-                const isArchived = lesson.isArchived !== undefined ? Boolean(lesson.isArchived) : (lesson.is_archived !== undefined ? Boolean(lesson.is_archived) : false);
-                const archivedAt = lesson.archivedAt || lesson.archived_at || null;
-
-                lesson.createdAt = createdAt;
-                lesson.created_at = createdAt;
-                lesson.updatedAt = updatedAt;
-                lesson.updated_at = updatedAt;
-                lesson.docType = docType;
-                lesson.doc_type = docType;
-                lesson.isActive = isActive;
-                lesson.is_active = isActive;
-                lesson.isArchived = isArchived;
-                lesson.is_archived = isArchived;
-                lesson.archivedAt = archivedAt;
-                lesson.archived_at = archivedAt;
-
-                // Hydrate latest DEVOIR PRIME edits & solutions from tbl_devoir_prime if present
-                try {
-                  const [dpRows] = await dbPool.query('SELECT meta_json, exercises_json, updated_at FROM tbl_devoir_prime WHERE lesson_id = ? ORDER BY updated_at DESC LIMIT 1', [singleId]);
-                  if (dpRows.length > 0) {
-                    const dpMeta = safeJsonParse(dpRows[0].meta_json, null);
-                    const dpExs = safeJsonParse(dpRows[0].exercises_json, null);
-                    const dpTime = dpRows[0].updated_at ? new Date(dpRows[0].updated_at).getTime() : 0;
-                    const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
-                    lesson.content = lesson.content || {};
-                    if (dpMeta && Object.keys(dpMeta).length > 0 && (!lesson.content.devoir_prime_meta || dpTime >= lessonTime)) {
-                      lesson.content.devoir_prime_meta = dpMeta;
-                    }
-                    if (Array.isArray(dpExs) && dpExs.length > 0 && (!Array.isArray(lesson.content.devoir_prime_exercises) || lesson.content.devoir_prime_exercises.length === 0 || dpTime >= lessonTime)) {
-                      lesson.content.devoir_prime_exercises = dpExs;
-                    }
-                  }
-                } catch (_) { }
-
-                // Hydrate latest barème / points_table from tbl_grades if newer or missing
-                try {
-                  const [gRows] = await dbPool.query('SELECT total_points, data, updated_at FROM tbl_grades WHERE lesson_id = ? ORDER BY updated_at DESC LIMIT 1', [singleId]);
-                  if (gRows.length > 0) {
-                    const gData = safeJsonParse(gRows[0].data, {});
-                    const gTable = gData?.data?.points_table || gData?.points_table;
-                    const gTotal = parseFloat(gData?.total_points || gRows[0].total_points);
-                    const gTime = gRows[0].updated_at ? new Date(gRows[0].updated_at).getTime() : 0;
-                    const lessonTime = updatedAt ? new Date(updatedAt).getTime() : 0;
-                    if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(lesson.content?.points_table) || lesson.content.points_table.length === 0 || gTime >= lessonTime)) {
-                      lesson.content = lesson.content || {};
-                      lesson.content.points_table = gTable;
-                      lesson.content.header = { ...(lesson.content.header || {}), points_table: gTable };
-                      if (Number.isFinite(gTotal) && gTotal > 0) {
-                        lesson.content.total_points = gTotal;
-                        lesson.content.header.total_points = gTotal;
-                      }
-                    }
-                  }
-                } catch (_) { }
-
-                // Hydrate latest saved section solutions from tbl_solutions if missing in lesson JSON
-                try {
-                  const [solRows] = await dbPool.query('SELECT section_id, question_id, solution_text FROM tbl_solutions WHERE lesson_id = ? AND (question_id IS NULL OR question_id = \'\')', [singleId]);
-                  if (solRows.length > 0) {
-                    const solMap = new Map(solRows.map(r => [r.section_id, r.solution_text]));
-                    const applySols = (arr) => Array.isArray(arr) ? arr.map(s => (s && s.id && solMap.has(s.id) && (!s.solution || !String(s.solution).trim())) ? { ...s, solution: solMap.get(s.id) } : s) : arr;
-                    if (lesson.content?.sections) lesson.content.sections = applySols(lesson.content.sections);
-                    if (lesson.sections) lesson.sections = applySols(lesson.sections);
-                  }
-                } catch (_) { }
-
-                return sendJSON(res, 200, lesson);
-              }
-            }
-          } catch (_) { }
-        }
-        const lessons = readDataFile('lessons.json', []);
-        const found = lessons.find(l => l.id === singleId);
-        if (found) {
-          const docType = found.docType || found.doc_type || found.content?.doc_type || 'course';
-          const isActive = found.isActive !== undefined ? Boolean(found.isActive) : (found.is_active !== undefined ? Boolean(found.is_active) : true);
-          const hydrated = { ...found, docType, doc_type: docType, isActive, is_active: isActive, content: { ...(found.content || {}) } };
-          const foundTime = new Date(found.updatedAt || found.updated_at || 0).getTime();
-
-          // Local JSON mode: hydrate latest devoir_prime.json & grades.json if newer
-          const dpList = readDataFile('devoir_prime.json', []);
-          const dpRec = dpList.find(d => d.lesson_id === singleId || d.id === `dp-${singleId}`);
-          if (dpRec) {
-            const dpTime = new Date(dpRec.updated_at || 0).getTime();
-            if (dpRec.meta && Object.keys(dpRec.meta).length > 0 && (!hydrated.content.devoir_prime_meta || dpTime >= foundTime)) {
-              hydrated.content.devoir_prime_meta = dpRec.meta;
-            }
-            if (Array.isArray(dpRec.exercises) && dpRec.exercises.length > 0 && (!Array.isArray(hydrated.content.devoir_prime_exercises) || hydrated.content.devoir_prime_exercises.length === 0 || dpTime >= foundTime)) {
-              hydrated.content.devoir_prime_exercises = dpRec.exercises;
-            }
-          }
-
-          const gList = readDataFile('grades.json', []);
-          const gRec = gList.find(g => g.lesson_id === singleId || g.lessonId === singleId);
-          if (gRec) {
-            const gTable = gRec?.data?.points_table || gRec?.points_table;
-            const gTotal = parseFloat(gRec?.total_points || gRec?.totalPoints);
-            const gTime = new Date(gRec.updatedAt || gRec.updated_at || 0).getTime();
-            if (Array.isArray(gTable) && gTable.length > 0 && (!Array.isArray(hydrated.content.points_table) || hydrated.content.points_table.length === 0 || gTime >= foundTime)) {
-              hydrated.content.points_table = gTable;
-              hydrated.content.header = { ...(hydrated.content.header || {}), points_table: gTable };
-              if (Number.isFinite(gTotal) && gTotal > 0) {
-                hydrated.content.total_points = gTotal;
-                hydrated.content.header.total_points = gTotal;
-              }
-            }
-          }
-
-          return sendJSON(res, 200, hydrated);
-        }
+        const hydrated = await loadHydratedLessonById(singleId);
+        if (hydrated) return sendJSON(res, 200, hydrated);
         return sendJSON(res, 404, { error: 'Lesson not found' });
       }
 
@@ -2964,6 +3415,7 @@ export const handleApiRequest = async (req, res, next) => {
         else lessons.unshift(lesson);
         writeDataFile('lessons.json', lessons);
         invalidateApiCache('lessons');
+        invalidateApiCache('public:home');
         return sendJSON(res, 200, { success: true, lesson });
       } catch (err) {
         return sendJSON(res, 500, { error: err.message });
@@ -2984,11 +3436,14 @@ export const handleApiRequest = async (req, res, next) => {
             await conn.query('DELETE FROM tbl_devoir_prime WHERE lesson_id = ?', [id]).catch(() => { });
             await conn.query('DELETE FROM tbl_solutions WHERE lesson_id = ?', [id]).catch(() => { });
             await conn.query('DELETE FROM tbl_grades WHERE lesson_id = ?', [id]).catch(() => { });
+            await conn.query('DELETE FROM tbl_home_showcase WHERE lesson_id = ?', [id]).catch(() => { });
           });
         }
 
         const lessons = readDataFile('lessons.json', []).filter(l => l.id !== id);
         writeDataFile('lessons.json', lessons);
+        const showcaseList = readDataFile('home_showcase.json', []).filter(s => s.lessonId !== id);
+        writeDataFile('home_showcase.json', showcaseList);
         flushPendingWritesSync();
         invalidateApiCache();
 

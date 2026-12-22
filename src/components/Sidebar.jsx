@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, ClipboardList, Sparkles, FileText,
   BookMarked, Camera, GraduationCap, FileUp, Layers, Settings,
   Trophy, BookOpen, Sun, Moon, LogOut, Menu, X, ChevronLeft, ChevronRight,
-  BrainCircuit, ArrowLeft, Award, Eye, Search, Zap
+  BrainCircuit, ArrowLeft, Award, Eye, Search, Zap, Globe
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from './LconqLogo';
@@ -12,6 +12,7 @@ import { getLevelCycleId } from '../utils/levelHelpers';
 
 function getMobileRouteMeta(pathname) {
   if (pathname === '/admin/dashboard') return { title: 'Tableau de bord', isRoot: true };
+  if (pathname === '/admin/home-showcase') return { title: 'Page d’accueil', isRoot: false };
   if (pathname === '/dashboard') return { title: 'Accueil', isRoot: true };
   if (pathname === '/admin/lessons') return { title: 'Fiches & Cours', isRoot: true };
   if (pathname.startsWith('/admin/lessons/')) return { title: 'Édition fiche', isRoot: false };
@@ -157,7 +158,8 @@ export default function Sidebar() {
     {
       title: 'Pilotage',
       items: [
-        { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
+        { to: '/admin/dashboard',     icon: LayoutDashboard, label: 'Tableau de bord' },
+        { to: '/admin/home-showcase', icon: Globe,           label: 'Page d’accueil'  },
       ],
     },
     {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Zap, AlertCircle, Check, Clock, Lock, ShieldCheck, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, Zap, AlertCircle, Check, Clock, Lock, ShieldCheck, KeyRound, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from '../components/LconqLogo';
 import { localDb } from '../lib/localDbClient';
@@ -207,21 +207,31 @@ export default function Login() {
             <LconqLogo size={42} textSize="1.5rem" />
           </div>
 
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            padding: '0.35rem 0.75rem',
-            borderRadius: '99px',
-            background: 'var(--violet-soft)',
-            border: '1px solid rgba(99, 102, 241, 0.22)',
-            color: 'var(--violet)',
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            marginBottom: '1rem',
-          }}>
-            <ShieldCheck size={14} />
-            <span>Accès privé &amp; sécurisé</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="btn-outline"
+              style={{ padding: '0.34rem 0.72rem', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 700 }}
+            >
+              <ArrowLeft size={13} /> Accueil visiteurs
+            </button>
+
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.35rem 0.75rem',
+              borderRadius: '99px',
+              background: 'var(--violet-soft)',
+              border: '1px solid rgba(99, 102, 241, 0.22)',
+              color: 'var(--violet)',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+            }}>
+              <ShieldCheck size={14} />
+              <span>Accès privé &amp; sécurisé</span>
+            </div>
           </div>
 
           <h1 style={{ fontSize: 'clamp(1.6rem, 4vw, 2rem)', fontWeight: 800, marginBottom: '0.4rem', letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
