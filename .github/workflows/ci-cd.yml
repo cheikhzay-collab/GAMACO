@@ -22,13 +22,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
 
       - name: Install Dependencies
-        run: npm ci --prefer-offline --no-audit
+        run: npm install --no-audit --no-fund
 
       - name: Static Code Analysis (ESLint)
-        run: npm run lint || echo "Lint warnings reviewed"
+        run: npx eslint src --quiet
 
   build-and-compile:
     name: Build & Artifact Validation
@@ -42,10 +41,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
 
       - name: Install Dependencies
-        run: npm ci --prefer-offline
+        run: npm install --no-audit --no-fund
 
       - name: Compile Application (Vite 8)
         run: npm run build
