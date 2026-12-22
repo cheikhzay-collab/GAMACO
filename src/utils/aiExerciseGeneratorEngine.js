@@ -450,6 +450,33 @@ async function callGeminiMultimodal({
 }
 
 /**
+ * Extrait et normalise l'objet JSON retourné par parseAiJsonResponse ({ parsed, strategyUsed }).
+ */
+function unwrapParsedAiPayload(rawText) {
+  const res = parseAiJsonResponse(rawText);
+  const obj = res?.parsed !== undefined ? res.parsed : res;
+  if (Array.isArray(obj)) {
+    return { exercises: obj };
+  }
+  if (!obj || typeof obj !== 'object') {
+    return obj;
+  }
+  if (Array.isArray(obj.exercises) && obj.exercises.length > 0) {
+    return obj;
+  }
+  if (Array.isArray(obj.sections) && obj.sections.length > 0) {
+    return { ...obj, exercises: obj.sections };
+  }
+  if (Array.isArray(obj.data?.exercises) && obj.data.exercises.length > 0) {
+    return { ...obj.data };
+  }
+  if (obj.statement || obj.content) {
+    return { sheet_title: obj.sheet_title || obj.title || '', exercises: [obj] };
+  }
+  return obj;
+}
+
+/**
  * Pass 2 : Audit mathématique et vérification de conformité aux programmes marocains.
  */
 async function auditAndRepairDraftWithAI({
@@ -491,7 +518,7 @@ Retourne UNIQUEMENT le JSON corrigé complet avec exactement la même structure 
     maxOutputTokens: 16384
   });
 
-  const parsed = parseAiJsonResponse(rawVerified);
+  const parsed = unwrapParsedAiPayload(rawVerified);
   if (parsed?.exercises && Array.isArray(parsed.exercises) && parsed.exercises.length > 0) {
     return parsed;
   }
@@ -632,7 +659,7 @@ RÈGLE JSON CRITIQUE : Double impérativement les antislashs LaTeX dans les cha�
     maxOutputTokens: 16384
   });
 
-  let parsed = parseAiJsonResponse(rawDraft);
+  let parsed = unwrapParsedAiPayload(rawDraft);
   if (!parsed?.exercises || !Array.isArray(parsed.exercises) || parsed.exercises.length === 0) {
     throw new Error(isAr ? 'لم يتم توليد أي تمرين صالح. يرجى المحاولة مرة أخرى.' : 'Aucun exercice valide n\'a été retourné par l\'IA.');
   }
@@ -779,7 +806,7 @@ Retourne UNIQUEMENT un objet JSON :
     maxOutputTokens: 8192
   });
 
-  const parsed = parseAiJsonResponse(raw);
+  const parsed = unwrapParsedAiPayload(raw);
   const exObj = parsed?.exercises?.[0] || parsed;
   if (!exObj || !(exObj.statement || exObj.content)) {
     throw new Error(isAr ? 'تعذر تحديث التمرين. يرجى المحاولة مرة أخرى.' : 'Réponse invalide lors de la transformation de l\'exercice.');
