@@ -272,9 +272,10 @@ export default function AdminOverview() {
             style={{ 
               marginTop: '1.25rem', 
               marginBottom: 0,
-              background: 'rgba(0, 0, 0, 0.12)',
+              background: 'var(--bg-glass)',
               backdropFilter: 'blur(16px)',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderColor: 'var(--border)',
+              boxShadow: 'none',
             }}
           >
             <div className="dash-ticker__badge">
@@ -316,9 +317,9 @@ export default function AdminOverview() {
             value={totalClasses}
             sub={totalStudents > 0 ? `${totalStudents} élèves inscrits` : 'Accéder aux carnets'}
             Icon={Users}
-            accentColor="#10B981"
-            accentBg="rgba(16, 185, 129, 0.12)"
-            glowColor="rgba(16, 185, 129, 0.08)"
+            accentColor="var(--emerald)"
+            accentBg="var(--emerald-soft)"
+            glowColor="var(--emerald-glow)"
             onClick={() => navigate('/admin/classes')}
             loading={loading}
             delay={0.1}
@@ -328,9 +329,9 @@ export default function AdminOverview() {
             value={totalExams}
             sub={`${totalQuestions} questions crées`}
             Icon={GraduationCap}
-            accentColor="#F59E0B"
-            accentBg="rgba(245, 158, 11, 0.12)"
-            glowColor="rgba(245, 158, 11, 0.08)"
+            accentColor="var(--warning)"
+            accentBg="var(--warning-soft)"
+            glowColor="rgba(223, 170, 86, 0.14)"
             onClick={() => navigate('/admin/exams')}
             loading={loading}
             delay={0.2}
@@ -340,9 +341,9 @@ export default function AdminOverview() {
             value={totalLessons}
             sub="Ressources pédagogiques"
             Icon={FileText}
-            accentColor="#3B82F6"
-            accentBg="rgba(59, 130, 246, 0.12)"
-            glowColor="rgba(59, 130, 246, 0.08)"
+            accentColor="var(--sky, #6EB0EC)"
+            accentBg="var(--sky-soft, rgba(110, 176, 236, 0.11))"
+            glowColor="rgba(110, 176, 236, 0.14)"
             onClick={() => navigate('/admin/lessons')}
             loading={loading}
             delay={0.3}
@@ -352,9 +353,9 @@ export default function AdminOverview() {
             value={currentMonthEntries.length}
             sub={`Séances en ${MONTHS[now.getMonth()]}`}
             Icon={ClipboardList}
-            accentColor="#716DF2"
-            accentBg="rgba(113, 109, 242, 0.12)"
-            glowColor="rgba(113, 109, 242, 0.08)"
+            accentColor="var(--violet)"
+            accentBg="var(--violet-soft)"
+            glowColor="var(--violet-glow)"
             onClick={() => navigate('/admin/logbook')}
             loading={loading}
             delay={0.4}
@@ -465,18 +466,14 @@ export default function AdminOverview() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <button
-                className="dash-ai-btn"
+                className="dash-ai-btn dash-ai-btn--rose"
                 onClick={() => navigate('/admin/ai-generator?type=exercise')}
-                style={{
-                  border: '1px solid rgba(236, 72, 153, 0.35)',
-                  background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.12) 0%, rgba(139, 92, 246, 0.08) 100%)'
-                }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                  <Layers size={20} style={{ color: '#EC4899' }} />
-                  <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>Générer une Série d'Exercices IA</span>
+                  <Layers size={20} />
+                  <span>Générer une Série d'Exercices IA</span>
                 </div>
-                <ArrowUpRight size={15} style={{ opacity: 0.8, color: '#EC4899' }} />
+                <ArrowUpRight size={15} style={{ opacity: 0.78 }} />
               </button>
 
               <button
@@ -663,12 +660,12 @@ export default function AdminOverview() {
             </div>
 
             {/* Bilan & Indicateurs Clés Panel (Fills empty bottom-right space) */}
-            <div className="dash-card dash-card--delay-5" style={{ background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(113, 109, 242, 0.05) 100%)' }}>
+            <div className="dash-card dash-card--delay-5">
               <div className="dash-card__header" style={{ marginBottom: '0.85rem' }}>
                 <div>
                   <h3 className="dash-card__title">
-                    <div style={{ width: 32, height: 32, borderRadius: 10, background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Target size={18} style={{ color: '#3B82F6' }} />
+                    <div style={{ width: 32, height: 32, borderRadius: 10, background: 'var(--sky-soft, rgba(110, 176, 236, 0.12))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Target size={18} style={{ color: 'var(--sky, #6EB0EC)' }} />
                     </div>
                     Bilan & Activité
                   </h3>

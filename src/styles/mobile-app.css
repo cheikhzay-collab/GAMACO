@@ -48,16 +48,16 @@ body.light-theme.eye-comfort {
 }
 
 body:not(.light-theme).eye-comfort {
-  --bg-base: #131210;
-  --bg-card: rgba(28, 26, 23, 0.92);
-  --bg-glass: rgba(255, 245, 224, 0.035);
-  --surface-1: #1C1A17;
-  --surface-2: #25221E;
-  --surface-3: #302C27;
-  --border: rgba(245, 230, 200, 0.09);
-  --text-main: #E7E0D3;
-  --text-muted: #B6AC9B;
-  --text-subtle: #8C8272;
+  --bg-base: #16191D;
+  --bg-card: rgba(29, 33, 38, 0.92);
+  --bg-glass: rgba(236, 229, 214, 0.042);
+  --surface-1: #1D2126;
+  --surface-2: #242930;
+  --surface-3: #2C333C;
+  --border: rgba(226, 218, 202, 0.092);
+  --text-main: #DDD8CE;
+  --text-muted: #ABA59A;
+  --text-subtle: #827C72;
 }
 
 @keyframes mobilePageEnter {
@@ -150,11 +150,11 @@ body:not(.light-theme).eye-comfort {
     align-items: center !important;
     justify-content: space-between !important;
     gap: 0.5rem !important;
-    background: rgba(13, 17, 23, 0.88) !important;
-    backdrop-filter: blur(22px) saturate(165%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 2px 16px rgba(0, 0, 0, 0.14) !important;
+    background: rgba(21, 26, 36, 0.9) !important;
+    backdrop-filter: blur(22px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+    border-bottom: 1px solid rgba(196, 210, 235, 0.095) !important;
+    box-shadow: 0 2px 16px rgba(5, 8, 15, 0.25) !important;
   }
 
   body.light-theme .mobile-header {
@@ -169,8 +169,8 @@ body:not(.light-theme).eye-comfort {
   }
 
   body:not(.light-theme).eye-comfort .mobile-header {
-    background: rgba(22, 20, 18, 0.92) !important;
-    border-bottom-color: rgba(245, 230, 200, 0.09) !important;
+    background: rgba(25, 28, 33, 0.94) !important;
+    border-bottom-color: rgba(226, 218, 202, 0.092) !important;
   }
 
   .mobile-header__actions {
@@ -265,11 +265,11 @@ body:not(.light-theme).eye-comfort {
     right: 0 !important;
     bottom: 0 !important;
     z-index: 350 !important;
-    background: rgba(13, 17, 23, 0.92) !important;
-    backdrop-filter: blur(22px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.22) !important;
+    background: rgba(21, 26, 36, 0.94) !important;
+    backdrop-filter: blur(22px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+    border-top: 1px solid rgba(196, 210, 235, 0.095) !important;
+    box-shadow: 0 -6px 28px rgba(5, 8, 15, 0.3) !important;
     padding: 0.35rem 0.45rem calc(0.42rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 
@@ -285,8 +285,8 @@ body:not(.light-theme).eye-comfort {
   }
 
   body:not(.light-theme).eye-comfort .mobile-bottom-nav {
-    background: rgba(22, 20, 18, 0.94) !important;
-    border-top-color: rgba(245, 230, 200, 0.09) !important;
+    background: rgba(25, 28, 33, 0.95) !important;
+    border-top-color: rgba(226, 218, 202, 0.092) !important;
   }
 
   .mob-nav-items {
@@ -632,12 +632,12 @@ body:not(.light-theme).eye-comfort {
     gap: 0.35rem;
     padding: 0.35rem 0.5rem;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.88);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
-    color: #f8fafc;
+    background: rgba(21, 26, 36, 0.9);
+    backdrop-filter: blur(18px) saturate(155%);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    border: 1px solid rgba(196, 210, 235, 0.12);
+    box-shadow: 0 8px 26px rgba(5, 8, 15, 0.34);
+    color: #D9E0EC;
   }
 
   body.light-theme .mobile-reader-dock {
@@ -653,11 +653,17 @@ body:not(.light-theme).eye-comfort {
     color: #2A231B;
   }
 
+  body:not(.light-theme).eye-comfort .mobile-reader-dock {
+    background: rgba(25, 28, 33, 0.94);
+    border-color: rgba(226, 218, 202, 0.12);
+    color: #DDD8CE;
+  }
+
   /* ── 8. MOBILE LESSON EDITOR SHELL & CONFORTS ── */
   .mobile-editor-topbar {
-    background: rgba(15, 23, 42, 0.9) !important;
-    backdrop-filter: blur(20px) saturate(165%);
-    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    background: rgba(21, 26, 36, 0.92) !important;
+    backdrop-filter: blur(20px) saturate(155%);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
     padding-top: calc(0.45rem + env(safe-area-inset-top, 0px)) !important;
   }
 
@@ -671,17 +677,17 @@ body:not(.light-theme).eye-comfort {
   }
 
   body:not(.light-theme).eye-comfort .mobile-editor-topbar {
-    background: rgba(24, 22, 19, 0.94) !important;
-    border-bottom-color: rgba(245, 230, 200, 0.1) !important;
+    background: rgba(25, 28, 33, 0.94) !important;
+    border-bottom-color: rgba(226, 218, 202, 0.095) !important;
   }
 
   .mobile-editor-dock {
-    background: rgba(15, 23, 42, 0.92);
-    backdrop-filter: blur(22px) saturate(170%);
-    -webkit-backdrop-filter: blur(22px) saturate(170%);
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 -6px 26px rgba(0, 0, 0, 0.3);
-    color: #f8fafc;
+    background: rgba(21, 26, 36, 0.94);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border-top: 1px solid rgba(196, 210, 235, 0.1);
+    box-shadow: 0 -6px 26px rgba(5, 8, 15, 0.32);
+    color: #D9E0EC;
   }
 
   body.light-theme .mobile-editor-dock {
@@ -699,9 +705,9 @@ body:not(.light-theme).eye-comfort {
   }
 
   body:not(.light-theme).eye-comfort .mobile-editor-dock {
-    background: rgba(26, 24, 20, 0.95);
-    border-top: 1px solid rgba(245, 230, 200, 0.11);
-    color: #E7E0D3;
+    background: rgba(25, 28, 33, 0.95);
+    border-top: 1px solid rgba(226, 218, 202, 0.1);
+    color: #DDD8CE;
   }
 
   .mobile-editor-pill-strip::-webkit-scrollbar,
