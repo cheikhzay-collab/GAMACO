@@ -10,7 +10,7 @@ import { normalizeGraphSpec } from './mathGraphPlotter';
 /**
  * Détecte le domaine et le chapitre mathématique marocain concerné à partir de l'énoncé et des métadonnées
  */
-function detectLessonDomain(exerciseContent = '', metadata = {}) {
+export function detectLessonDomain(exerciseContent = '', metadata = {}) {
   const text = `${exerciseContent} ${metadata.docTitle || ''} ${metadata.chapterTitle || ''} ${metadata.sectionTitle || ''} ${metadata.contenus || ''} ${metadata.capacitesAttendues || ''}`.toLowerCase();
 
   if (text.includes('complexe') || text.includes('forme algébrique') || text.includes('argument') || text.includes('module') || text.includes('عقدية') || text.includes('العقدية')) {
@@ -68,7 +68,7 @@ function detectLessonDomain(exerciseContent = '', metadata = {}) {
 /**
  * Génère le bloc des Orientations Pédagogiques Officielles Marocaines adaptées au niveau et au domaine
  */
-function getMoroccanPedagogicalDirectives(normLevel, domain, isAr) {
+export function getMoroccanPedagogicalDirectives(normLevel, domain, isAr) {
   if (isAr) {
     let specificLevelRules;
     let prohibitions;
