@@ -461,6 +461,10 @@ const writeDataFile = (fileName, data) => {
     invalidateApiCache('lessons');
   } else if (fileName === 'exams.json') {
     invalidateApiCache('exams');
+  } else if (fileName === 'classes.json') {
+    invalidateApiCache('classes');
+  } else if (fileName === 'logbook.json') {
+    invalidateApiCache('logbook');
   }
   const localPath = path.join(DATA_DIR, fileName);
   const persistentPath = PERSISTENT_DIR ? path.join(PERSISTENT_DIR, fileName) : null;
@@ -514,9 +518,43 @@ process.on('SIGINT', () => { flushPendingWritesSync(); process.exit(0); });
 process.on('SIGTERM', () => { flushPendingWritesSync(); process.exit(0); });
 process.on('beforeExit', () => { flushPendingWritesSync(); });
 
-// ── MySQL Connection & Management ───────────────────────────────────────────
+// ── MySQL Connection, Transactions & Schema Helpers ───────────────────────────
 let dbPool = null;
 let isMySqlActive = false;
+
+/**
+ * Executes multiple SQL statements atomically inside a single ACID MySQL transaction.
+ */
+const withDbTransaction = async (workFn) => {
+  if (!isMySqlActive || !dbPool) return null;
+  const conn = await dbPool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await workFn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) { }
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
+
+/**
+ * Idempotently creates an index only if it does not yet exist in INFORMATION_SCHEMA.
+ */
+const ensureIndex = async (connection, dbName, tableName, indexName, columnsSql) => {
+  try {
+    const [existing] = await connection.query(
+      'SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1',
+      [dbName, tableName, indexName]
+    );
+    if (existing.length === 0) {
+      await connection.query(`ALTER TABLE ${tableName} ADD INDEX ${indexName} (${columnsSql})`);
+    }
+  } catch (_) { }
+};
 
 const initMySQL = async () => {
   const host = process.env.DB_HOST || '127.0.0.1';
@@ -618,14 +656,15 @@ const initMySQL = async () => {
 
     await connection.query(`
       CREATE TABLE IF NOT EXISTS tbl_logbook (
-        id VARCHAR(64) PRIMARY KEY,
-        class_id VARCHAR(64),
+        id VARCHAR(128) PRIMARY KEY,
+        class_id VARCHAR(128),
         entry_date VARCHAR(20),
         data LONGTEXT NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_logbook_class (class_id),
-        INDEX idx_logbook_date (entry_date)
+        INDEX idx_logbook_date (entry_date),
+        INDEX idx_logbook_class_date (class_id, entry_date)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
@@ -736,10 +775,12 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_lessons MODIFY COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_lessons ADD COLUMN doc_type VARCHAR(64) DEFAULT 'course'",
       "ALTER TABLE tbl_lessons ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
-      "ALTER TABLE tbl_lessons ADD INDEX idx_lessons_doctype (doc_type)",
       "ALTER TABLE tbl_lessons MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_classes MODIFY COLUMN name TEXT",
       "ALTER TABLE tbl_classes MODIFY COLUMN data LONGTEXT NOT NULL",
+      "ALTER TABLE tbl_logbook MODIFY COLUMN id VARCHAR(128) NOT NULL",
+      "ALTER TABLE tbl_logbook MODIFY COLUMN class_id VARCHAR(128)",
+      "ALTER TABLE tbl_logbook MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_exams MODIFY COLUMN title TEXT",
       "ALTER TABLE tbl_exams MODIFY COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_exams MODIFY COLUMN data LONGTEXT NOT NULL",
@@ -751,14 +792,35 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_grades MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN meta_json LONGTEXT",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN exercises_json LONGTEXT NOT NULL",
-      "ALTER TABLE tbl_grades ADD INDEX idx_grades_updated (updated_at)",
-      "ALTER TABLE tbl_devoir_prime ADD INDEX idx_dp_updated (updated_at)",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_text LONGTEXT",
       "ALTER TABLE tbl_self_learning MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT"
     ];
     for (const alt of safeAlters) {
       await connection.query(alt).catch(() => { });
+    }
+
+    // Ensure optimal indexes exist idempotently across every table
+    const indexSpecs = [
+      ['tbl_lessons', 'idx_lessons_doctype', 'doc_type'],
+      ['tbl_lessons', 'idx_lessons_level', 'level'],
+      ['tbl_lessons', 'idx_lessons_updated', 'updated_at'],
+      ['tbl_lessons', 'idx_lessons_doctype_level', 'doc_type, level'],
+      ['tbl_exams', 'idx_exams_level', 'level'],
+      ['tbl_exams', 'idx_exams_updated', 'updated_at'],
+      ['tbl_classes', 'idx_classes_updated', 'updated_at'],
+      ['tbl_logbook', 'idx_logbook_class', 'class_id'],
+      ['tbl_logbook', 'idx_logbook_date', 'entry_date'],
+      ['tbl_logbook', 'idx_logbook_class_date', 'class_id, entry_date'],
+      ['tbl_users', 'idx_users_role', 'role'],
+      ['tbl_users', 'idx_users_updated', 'updated_at'],
+      ['tbl_grades', 'idx_grades_updated', 'updated_at'],
+      ['tbl_devoir_prime', 'idx_dp_updated', 'updated_at'],
+      ['tbl_solutions', 'idx_sol_updated', 'updated_at'],
+      ['tbl_self_learning', 'idx_sl_updated', 'updated_at'],
+    ];
+    for (const [tbl, idxName, cols] of indexSpecs) {
+      await ensureIndex(connection, database, tbl, idxName, cols);
     }
 
     // 1. Synchronize Configuration: MySQL is authoritative (seed from config.json ONLY if tbl_config is empty)
@@ -1137,16 +1199,31 @@ const getBody = (req) => {
     return Promise.resolve(req.body);
   }
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', chunk => { body += chunk.toString(); });
+    const chunks = [];
+    let settled = false;
+    req.on('data', chunk => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
-        resolve(body ? JSON.parse(body) : {});
+        const raw = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : '';
+        resolve(raw ? JSON.parse(raw) : {});
       } catch (err) {
         reject(err);
       }
     });
-    req.on('error', reject);
+    req.on('aborted', () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Requête interrompue par le client'));
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 };
 
@@ -2796,93 +2873,90 @@ export const handleApiRequest = async (req, res, next) => {
         const lessonTotalPoints = parseFloat(lesson.content?.total_points || lesson.content?.header?.total_points || lesson.total_points) || 20;
 
         if (isMySqlActive) {
-          await dbPool.query(
-            'INSERT INTO tbl_lessons (id, title, subject, level, doc_type, total_points, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), subject = VALUES(subject), level = VALUES(level), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
-            [targetId, lesson.title || '', lesson.subject || '', lesson.level || '', docType, lessonTotalPoints, JSON.stringify(lesson)]
-          );
+          await withDbTransaction(async (conn) => {
+            await conn.query(
+              'INSERT INTO tbl_lessons (id, title, subject, level, doc_type, total_points, data) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), subject = VALUES(subject), level = VALUES(level), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
+              [targetId, lesson.title || '', lesson.subject || '', lesson.level || '', docType, lessonTotalPoints, JSON.stringify(lesson)]
+            );
 
-          // Auto-sync barème / points_table into tbl_grades when present in lesson content
-          const ptsTable = lesson.content?.points_table || lesson.content?.header?.points_table || lesson.points_table;
-          if (Array.isArray(ptsTable) && ptsTable.length > 0) {
-            const gradeId = `grade-${targetId}`;
-            const gradePayload = {
-              id: gradeId,
-              lesson_id: targetId,
-              title: lesson.title || '',
-              doc_type: docType,
-              total_points: lessonTotalPoints,
-              data: { points_table: ptsTable, total_points: lessonTotalPoints, title: lesson.title || '', level: lesson.level || '' },
-              updatedAt: now,
-            };
-            await dbPool.query(
-              'INSERT INTO tbl_grades (id, lesson_id, exam_id, class_id, title, doc_type, total_points, data) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
-              [gradeId, targetId, lesson.title || '', docType, lessonTotalPoints, JSON.stringify(gradePayload)]
-            ).catch(() => { });
-          }
+            // Auto-sync barème / points_table into tbl_grades when present in lesson content
+            const ptsTable = lesson.content?.points_table || lesson.content?.header?.points_table || lesson.points_table;
+            if (Array.isArray(ptsTable) && ptsTable.length > 0) {
+              const gradeId = `grade-${targetId}`;
+              const gradePayload = {
+                id: gradeId,
+                lesson_id: targetId,
+                title: lesson.title || '',
+                doc_type: docType,
+                total_points: lessonTotalPoints,
+                data: { points_table: ptsTable, total_points: lessonTotalPoints, title: lesson.title || '', level: lesson.level || '' },
+                updatedAt: now,
+              };
+              await conn.query(
+                'INSERT INTO tbl_grades (id, lesson_id, exam_id, class_id, title, doc_type, total_points, data) VALUES (?, ?, NULL, NULL, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
+                [gradeId, targetId, lesson.title || '', docType, lessonTotalPoints, JSON.stringify(gradePayload)]
+              ).catch(() => { });
+            }
 
-          // Auto-sync DEVOIR PRIME documents into dedicated tbl_devoir_prime table & tbl_solutions
-          if (docType === 'devoir_prime' || lesson.content?.devoir_prime_exercises) {
-            const dpMeta = lesson.content?.devoir_prime_meta || {};
-            const dpExercises = lesson.content?.devoir_prime_exercises || [];
-            const totalPts = parseFloat(lesson.content?.total_points || lesson.total_points) || 20;
-            await dbPool.query(
-              `INSERT INTO tbl_devoir_prime (id, lesson_id, title, level, semester, academic_year, teacher, total_points, meta_json, exercises_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), semester = VALUES(semester), academic_year = VALUES(academic_year), teacher = VALUES(teacher), total_points = VALUES(total_points), meta_json = VALUES(meta_json), exercises_json = VALUES(exercises_json), updated_at = NOW()`,
-              [
-                `dp-${targetId}`,
-                targetId,
-                dpMeta.title || lesson.title || '',
-                dpMeta.level || lesson.level || '',
-                dpMeta.semester || '',
-                dpMeta.academicYear || '',
-                dpMeta.teacher || lesson.teacher || '',
-                totalPts,
-                JSON.stringify(dpMeta),
-                JSON.stringify(dpExercises)
-              ]
-            ).catch(() => { });
+            // Collect all solutions (DEVOIR PRIME + standard sections) and batch-upsert cleanly
+            const solutionRowsToUpsert = [];
+            if (docType === 'devoir_prime' || lesson.content?.devoir_prime_exercises) {
+              const dpMeta = lesson.content?.devoir_prime_meta || {};
+              const dpExercises = lesson.content?.devoir_prime_exercises || [];
+              const totalPts = parseFloat(lesson.content?.total_points || lesson.total_points) || 20;
+              await conn.query(
+                `INSERT INTO tbl_devoir_prime (id, lesson_id, title, level, semester, academic_year, teacher, total_points, meta_json, exercises_json)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), semester = VALUES(semester), academic_year = VALUES(academic_year), teacher = VALUES(teacher), total_points = VALUES(total_points), meta_json = VALUES(meta_json), exercises_json = VALUES(exercises_json), updated_at = NOW()`,
+                [
+                  `dp-${targetId}`,
+                  targetId,
+                  dpMeta.title || lesson.title || '',
+                  dpMeta.level || lesson.level || '',
+                  dpMeta.semester || '',
+                  dpMeta.academicYear || '',
+                  dpMeta.teacher || lesson.teacher || '',
+                  totalPts,
+                  JSON.stringify(dpMeta),
+                  JSON.stringify(dpExercises)
+                ]
+              ).catch(() => { });
 
-            const dpSolutionPromises = [];
-            for (const ex of dpExercises) {
-              for (const q of (ex.questions || [])) {
-                if (!q || q.isStem) continue;
-                const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
-                if (hasSol) {
-                  const solId = `dp-sol-${targetId}-${q.id}`.slice(0, 128);
-                  const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
-                  dpSolutionPromises.push(
-                    dbPool.query(
-                      `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
-                       VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
-                       ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
-                      [solId, targetId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
-                    ).catch(() => { })
-                  );
+              for (const ex of dpExercises) {
+                for (const q of (ex.questions || [])) {
+                  if (!q || q.isStem) continue;
+                  const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
+                  if (hasSol) {
+                    const solId = `dp-sol-${targetId}-${q.id}`.slice(0, 128);
+                    const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
+                    solutionRowsToUpsert.push([
+                      solId, targetId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128),
+                      'devoir_prime', solText, JSON.stringify(q)
+                    ]);
+                  }
                 }
               }
             }
-            if (dpSolutionPromises.length > 0) {
-              await Promise.all(dpSolutionPromises);
-            }
-          }
 
-          // Auto-sync standard section solutions into tbl_solutions in parallel
-          const secs = Array.isArray(lesson.content?.sections) ? lesson.content.sections : (Array.isArray(lesson.sections) ? lesson.sections : []);
-          const secSolutionPromises = secs
-            .filter(sec => sec && sec.id && sec.solution && String(sec.solution).trim())
-            .map(sec => {
-              const solId = `sol-${targetId}-${sec.id}`.slice(0, 128);
-              return dbPool.query(
+            const secs = Array.isArray(lesson.content?.sections) ? lesson.content.sections : (Array.isArray(lesson.sections) ? lesson.sections : []);
+            for (const sec of secs) {
+              if (sec && sec.id && sec.solution && String(sec.solution).trim()) {
+                const solId = `sol-${targetId}-${sec.id}`.slice(0, 128);
+                solutionRowsToUpsert.push([
+                  solId, targetId, String(sec.id).slice(0, 128), '', docType, String(sec.solution), null
+                ]);
+              }
+            }
+
+            if (solutionRowsToUpsert.length > 0) {
+              await conn.query(
                 `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
-                 VALUES (?, ?, ?, '', ?, ?, NULL)
-                 ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), doc_type = VALUES(doc_type), updated_at = NOW()`,
-                [solId, targetId, String(sec.id).slice(0, 128), docType, String(sec.solution)]
+                 VALUES ?
+                 ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), doc_type = VALUES(doc_type), updated_at = NOW()`,
+                [solutionRowsToUpsert]
               ).catch(() => { });
-            });
-          if (secSolutionPromises.length > 0) {
-            await Promise.all(secSolutionPromises);
-          }
+            }
+          });
         }
         const lessons = readDataFile('lessons.json', []);
         const idx = lessons.findIndex(l => l.id === targetId);
@@ -2904,11 +2978,13 @@ export const handleApiRequest = async (req, res, next) => {
 
         let deletedRows = 0;
         if (isMySqlActive) {
-          const [delRes] = await dbPool.query('DELETE FROM tbl_lessons WHERE id = ?', [id]);
-          deletedRows = delRes?.affectedRows || 0;
-          await dbPool.query('DELETE FROM tbl_devoir_prime WHERE lesson_id = ?', [id]).catch(() => { });
-          await dbPool.query('DELETE FROM tbl_solutions WHERE lesson_id = ?', [id]).catch(() => { });
-          await dbPool.query('DELETE FROM tbl_grades WHERE lesson_id = ?', [id]).catch(() => { });
+          await withDbTransaction(async (conn) => {
+            const [delRes] = await conn.query('DELETE FROM tbl_lessons WHERE id = ?', [id]);
+            deletedRows = delRes?.affectedRows || 0;
+            await conn.query('DELETE FROM tbl_devoir_prime WHERE lesson_id = ?', [id]).catch(() => { });
+            await conn.query('DELETE FROM tbl_solutions WHERE lesson_id = ?', [id]).catch(() => { });
+            await conn.query('DELETE FROM tbl_grades WHERE lesson_id = ?', [id]).catch(() => { });
+          });
         }
 
         const lessons = readDataFile('lessons.json', []).filter(l => l.id !== id);
@@ -2945,17 +3021,26 @@ export const handleApiRequest = async (req, res, next) => {
         return sendJSON(res, 404, { error: 'Class not found' });
       }
 
-      const fileClasses = readDataFile('classes.json', []);
+      const cachedClasses = apiResponseCache.get('classes:all');
+      if (cachedClasses) {
+        return sendCachedJsonPayload(req, res, 200, cachedClasses);
+      }
+
       if (isMySqlActive) {
         try {
           const [rows] = await dbPool.query('SELECT data FROM tbl_classes ORDER BY updated_at DESC');
           const classes = rows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
-          return sendJSON(res, 200, classes);
+          const payload = buildPrecompressedJson(classes);
+          apiResponseCache.set('classes:all', payload);
+          return sendCachedJsonPayload(req, res, 200, payload);
         } catch (dbErr) {
           console.warn('[Server] GET /api/classes MySQL error:', dbErr.message);
         }
       }
-      return sendJSON(res, 200, fileClasses);
+      const fileClasses = readDataFile('classes.json', []);
+      const payload = buildPrecompressedJson(fileClasses);
+      apiResponseCache.set('classes:all', payload);
+      return sendCachedJsonPayload(req, res, 200, payload);
     }
 
     if (req.method === 'POST' || req.method === 'PUT') {
@@ -3035,8 +3120,10 @@ export const handleApiRequest = async (req, res, next) => {
         if (!id) return sendJSON(res, 400, { error: 'Missing class id' });
 
         if (isMySqlActive) {
-          await dbPool.query('DELETE FROM tbl_classes WHERE id = ?', [id]);
-          await dbPool.query('DELETE FROM tbl_logbook WHERE class_id = ?', [id]).catch(() => { });
+          await withDbTransaction(async (conn) => {
+            await conn.query('DELETE FROM tbl_classes WHERE id = ?', [id]);
+            await conn.query('DELETE FROM tbl_logbook WHERE class_id = ?', [id]).catch(() => { });
+          });
         }
         const classes = readDataFile('classes.json', []).filter(c => c.id !== id);
         writeDataFile('classes.json', classes);
@@ -3074,6 +3161,13 @@ export const handleApiRequest = async (req, res, next) => {
         return sendJSON(res, 404, { error: 'Logbook entry not found' });
       }
 
+      if (!classIdFilter) {
+        const cachedLogbook = apiResponseCache.get('logbook:all');
+        if (cachedLogbook) {
+          return sendCachedJsonPayload(req, res, 200, cachedLogbook);
+        }
+      }
+
       if (isMySqlActive) {
         try {
           const sql = classIdFilter
@@ -3082,6 +3176,11 @@ export const handleApiRequest = async (req, res, next) => {
           const params = classIdFilter ? [classIdFilter] : [];
           const [rows] = await dbPool.query(sql, params);
           const entries = rows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
+          if (!classIdFilter) {
+            const payload = buildPrecompressedJson(entries);
+            apiResponseCache.set('logbook:all', payload);
+            return sendCachedJsonPayload(req, res, 200, payload);
+          }
           return sendJSON(res, 200, entries);
         } catch (dbErr) {
           console.warn('[Server] GET /api/logbook MySQL error:', dbErr.message);
@@ -3089,8 +3188,12 @@ export const handleApiRequest = async (req, res, next) => {
       }
 
       const fileEntries = readDataFile('logbook.json', []);
-      const filtered = classIdFilter ? fileEntries.filter(e => e.classId === classIdFilter) : fileEntries;
-      return sendJSON(res, 200, filtered);
+      if (!classIdFilter) {
+        const payload = buildPrecompressedJson(fileEntries);
+        apiResponseCache.set('logbook:all', payload);
+        return sendCachedJsonPayload(req, res, 200, payload);
+      }
+      return sendJSON(res, 200, fileEntries.filter(e => e.classId === classIdFilter));
     }
 
     if (req.method === 'POST' || req.method === 'PUT') {
@@ -3104,6 +3207,7 @@ export const handleApiRequest = async (req, res, next) => {
           const savedEntries = [];
           const fileEntries = readDataFile('logbook.json', []);
           const fileMap = new Map(fileEntries.map(e => [e.id, e]));
+          const batchSqlRows = [];
 
           for (const raw of batchList) {
             if (!raw || typeof raw !== 'object') continue;
@@ -3114,17 +3218,26 @@ export const handleApiRequest = async (req, res, next) => {
               createdAt: raw.createdAt || now,
               updatedAt: raw.updatedAt || now
             };
-            if (isMySqlActive) {
-              await dbPool.query(
-                'INSERT INTO tbl_logbook (id, class_id, entry_date, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), data = VALUES(data), updated_at = NOW()',
-                [entry.id, entry.classId || entry.class_id || null, entry.date || null, JSON.stringify(entry)]
-              );
-            }
+            batchSqlRows.push([entry.id, entry.classId || entry.class_id || null, entry.date || null, JSON.stringify(entry)]);
             fileMap.set(entry.id, entry);
             savedEntries.push(entry);
           }
 
+          if (isMySqlActive && batchSqlRows.length > 0) {
+            await withDbTransaction(async (conn) => {
+              // Chunk into batches of 150 rows for safe packet sizes
+              for (let i = 0; i < batchSqlRows.length; i += 150) {
+                const slice = batchSqlRows.slice(i, i + 150);
+                await conn.query(
+                  'INSERT INTO tbl_logbook (id, class_id, entry_date, data) VALUES ? ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), data = VALUES(data), updated_at = NOW()',
+                  [slice]
+                );
+              }
+            });
+          }
+
           writeDataFile('logbook.json', Array.from(fileMap.values()));
+          invalidateApiCache('logbook');
           return sendJSON(res, 200, { success: true, count: savedEntries.length, entries: savedEntries });
         }
 
@@ -3927,43 +4040,62 @@ export const handleApiRequest = async (req, res, next) => {
         }
 
         if (isMySqlActive) {
-          await dbPool.query(
-            `INSERT INTO tbl_devoir_prime (id, lesson_id, title, level, semester, academic_year, teacher, total_points, meta_json, exercises_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), semester = VALUES(semester), academic_year = VALUES(academic_year), teacher = VALUES(teacher), total_points = VALUES(total_points), meta_json = VALUES(meta_json), exercises_json = VALUES(exercises_json), updated_at = NOW()`,
-            [
-              dpId,
-              lessonId,
-              meta.title || body.title || '',
-              meta.level || body.level || '',
-              meta.semester || '',
-              meta.academicYear || '',
-              meta.teacher || '',
-              totalPoints,
-              JSON.stringify(meta),
-              JSON.stringify(exercises)
-            ]
-          );
+          await withDbTransaction(async (conn) => {
+            await conn.query(
+              `INSERT INTO tbl_devoir_prime (id, lesson_id, title, level, semester, academic_year, teacher, total_points, meta_json, exercises_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), semester = VALUES(semester), academic_year = VALUES(academic_year), teacher = VALUES(teacher), total_points = VALUES(total_points), meta_json = VALUES(meta_json), exercises_json = VALUES(exercises_json), updated_at = NOW()`,
+              [
+                dpId,
+                lessonId,
+                meta.title || body.title || '',
+                meta.level || body.level || '',
+                meta.semester || '',
+                meta.academicYear || '',
+                meta.teacher || '',
+                totalPoints,
+                JSON.stringify(meta),
+                JSON.stringify(exercises)
+              ]
+            );
 
-          if (!isLinePatchOnly) {
-            // Mirror every question solution into tbl_solutions
-            for (const ex of exercises) {
-              for (const q of (ex.questions || [])) {
-                if (!q || q.isStem) continue;
-                const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
-                if (hasSol) {
-                  const solId = `dp-sol-${lessonId}-${q.id}`.slice(0, 128);
-                  const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
-                  await dbPool.query(
-                    `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
-                     VALUES (?, ?, ?, ?, 'devoir_prime', ?, ?)
-                     ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
-                    [solId, lessonId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), solText, JSON.stringify(q)]
-                  ).catch(() => { });
+            if (!isLinePatchOnly) {
+              const dpSolRows = [];
+              for (const ex of exercises) {
+                for (const q of (ex.questions || [])) {
+                  if (!q || q.isStem) continue;
+                  const hasSol = (Array.isArray(q.steps) && q.steps.length > 0) || Boolean(q.finalBox) || (Array.isArray(q.leftSteps) && q.leftSteps.length > 0) || (Array.isArray(q.rightSteps) && q.rightSteps.length > 0);
+                  if (hasSol) {
+                    const solId = `dp-sol-${lessonId}-${q.id}`.slice(0, 128);
+                    const solText = [...(q.steps || []), ...(q.leftSteps || []), ...(q.rightSteps || []), q.finalBox || ''].filter(Boolean).join('\n');
+                    dpSolRows.push([solId, lessonId, String(ex.id || 'ex').slice(0, 128), String(q.id || '').slice(0, 128), 'devoir_prime', solText, JSON.stringify(q)]);
+                  }
                 }
               }
+              if (dpSolRows.length > 0) {
+                await conn.query(
+                  `INSERT INTO tbl_solutions (id, lesson_id, section_id, question_id, doc_type, solution_text, solution_json)
+                   VALUES ?
+                   ON DUPLICATE KEY UPDATE solution_text = VALUES(solution_text), solution_json = VALUES(solution_json), updated_at = NOW()`,
+                  [dpSolRows]
+                ).catch(() => { });
+              }
             }
-          }
+
+            const [lRows] = await conn.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
+            if (lRows.length > 0) {
+              const lObj = safeJsonParse(lRows[0].data, {});
+              if (!isLinePatchOnly && meta.title) {
+                lObj.title = meta.title;
+              }
+              lObj.content = { ...(lObj.content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints };
+              lObj.updatedAt = now;
+              await conn.query(
+                'UPDATE tbl_lessons SET title = ?, total_points = ?, data = ?, updated_at = NOW() WHERE id = ?',
+                [lObj.title || '', totalPoints, JSON.stringify(lObj), lessonId]
+              );
+            }
+          });
         }
 
         const dpRecord = { id: dpId, lesson_id: lessonId, title: meta.title || body.title || '', meta, exercises, total_points: totalPoints, updated_at: now };
@@ -3973,24 +4105,6 @@ export const handleApiRequest = async (req, res, next) => {
         else dpList.unshift(dpRecord);
         writeDataFile('devoir_prime.json', dpList);
 
-        // Mirror DEVOIR PRIME edits back into tbl_lessons & lessons.json
-        if (isMySqlActive) {
-          try {
-            const [lRows] = await dbPool.query('SELECT data FROM tbl_lessons WHERE id = ?', [lessonId]);
-            if (lRows.length > 0) {
-              const lObj = safeJsonParse(lRows[0].data, {});
-              if (!isLinePatchOnly && meta.title) {
-                lObj.title = meta.title;
-              }
-              lObj.content = { ...(lObj.content || {}), devoir_prime_meta: meta, devoir_prime_exercises: exercises, total_points: totalPoints };
-              lObj.updatedAt = now;
-              await dbPool.query(
-                'UPDATE tbl_lessons SET title = ?, total_points = ?, data = ?, updated_at = NOW() WHERE id = ?',
-                [lObj.title || '', totalPoints, JSON.stringify(lObj), lessonId]
-              );
-            }
-          } catch (_) { }
-        }
         const lessons = readDataFile('lessons.json', []);
         const lIdx = lessons.findIndex(l => l.id === lessonId);
         if (lIdx > -1) {
@@ -4096,26 +4210,41 @@ export const handleApiRequest = async (req, res, next) => {
         'tbl_exams',
         'tbl_lessons',
         'tbl_classes',
+        'tbl_logbook',
         'tbl_users',
         'tbl_config',
         'tbl_assets',
         'tbl_grades',
         'tbl_devoir_prime',
-        'tbl_solutions'
+        'tbl_solutions',
+        'tbl_self_learning'
       ];
       const report = {};
       if (isMySqlActive && dbPool) {
-        for (const tbl of expectedTables) {
-          try {
-            const [cntRows] = await dbPool.query(`SELECT COUNT(*) AS cnt FROM ${tbl}`);
-            report[tbl] = { exists: true, rows: Number(cntRows?.[0]?.cnt || 0) };
-          } catch (e) {
-            report[tbl] = { exists: false, error: e.message };
-          }
+        const pingStart = Date.now();
+        let dbLatencyMs = null;
+        try {
+          await dbPool.query('SELECT 1');
+          dbLatencyMs = Date.now() - pingStart;
+        } catch (_) { }
+
+        const tableChecks = await Promise.all(
+          expectedTables.map(async (tbl) => {
+            try {
+              const [cntRows] = await dbPool.query(`SELECT COUNT(*) AS cnt FROM ${tbl}`);
+              return [tbl, { exists: true, rows: Number(cntRows?.[0]?.cnt || 0) }];
+            } catch (e) {
+              return [tbl, { exists: false, error: e.message }];
+            }
+          })
+        );
+        for (const [tbl, info] of tableChecks) {
+          report[tbl] = info;
         }
         return sendJSON(res, 200, {
           storage: 'mysql',
           mysqlActive: true,
+          latencyMs: dbLatencyMs,
           tables: report
         });
       }
@@ -4143,22 +4272,25 @@ export const handleApiRequest = async (req, res, next) => {
       // 0. Always take an automatic safety snapshot BEFORE wiping!
       await createDatabaseSnapshot('pre-reset', { force: true });
 
-      // 1. Wipe MySQL tables
+      // 1. Wipe MySQL tables cleanly inside a transaction
       if (isMySqlActive) {
-        await dbPool.query('DELETE FROM tbl_exams');
-        await dbPool.query('DELETE FROM tbl_lessons');
-        await dbPool.query('DELETE FROM tbl_classes');
-        await dbPool.query('DELETE FROM tbl_users');
-        await dbPool.query('DELETE FROM tbl_grades');
-        await dbPool.query('DELETE FROM tbl_devoir_prime').catch(() => { });
-        await dbPool.query('DELETE FROM tbl_solutions').catch(() => { });
-        await dbPool.query('DELETE FROM tbl_assets');
-        if (includeConfig) {
-          await dbPool.query('DELETE FROM tbl_config');
-        } else {
-          // Wipe logbook entries and test data from tbl_config, keeping API keys and branding
-          await dbPool.query("DELETE FROM tbl_config WHERE key_name = 'logbook_entries' OR key_name = 'teacher_schedule_current'");
-        }
+        await withDbTransaction(async (conn) => {
+          await conn.query('DELETE FROM tbl_exams');
+          await conn.query('DELETE FROM tbl_lessons');
+          await conn.query('DELETE FROM tbl_classes');
+          await conn.query('DELETE FROM tbl_logbook').catch(() => { });
+          await conn.query('DELETE FROM tbl_users');
+          await conn.query('DELETE FROM tbl_grades');
+          await conn.query('DELETE FROM tbl_devoir_prime').catch(() => { });
+          await conn.query('DELETE FROM tbl_solutions').catch(() => { });
+          await conn.query('DELETE FROM tbl_self_learning').catch(() => { });
+          await conn.query('DELETE FROM tbl_assets');
+          if (includeConfig) {
+            await conn.query('DELETE FROM tbl_config');
+          } else {
+            await conn.query("DELETE FROM tbl_config WHERE key_name = 'logbook_entries' OR key_name = 'teacher_schedule_current'");
+          }
+        });
         console.log('[Server] MySQL tables successfully emptied.');
       }
 
@@ -4166,10 +4298,12 @@ export const handleApiRequest = async (req, res, next) => {
       writeDataFile('exams.json', []);
       writeDataFile('lessons.json', []);
       writeDataFile('classes.json', []);
+      writeDataFile('logbook.json', []);
       writeDataFile('users.json', []);
       writeDataFile('grades.json', []);
       writeDataFile('devoir_prime.json', []);
       writeDataFile('solutions.json', []);
+      writeDataFile('self_learning.json', []);
       writeDataFile('extraction_tasks.json', []);
 
       if (includeConfig) {
