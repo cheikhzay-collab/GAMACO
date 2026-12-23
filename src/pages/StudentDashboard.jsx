@@ -812,7 +812,103 @@ export default function StudentDashboard() {
         </div>
       </section>
 
-      {/* ── 3. FULL-WIDTH OFFICIAL SYLLABUS FOR STUDENT LEVEL ── */}
+      {/* ── 3. ANALYTICS, EXAMS HISTORY & REMEDIATION GRID ── */}
+      <div className="student-main-grid">
+        {/* Left Column: Mock Exam History */}
+        <div className="student-col">
+          {/* Mock Exam History (already wrapped cleanly in glass-panel inside MockExamHistoryList) */}
+          <MockExamHistoryList
+            mockExamHistory={mockExamHistory}
+            exams={exams}
+            onDownloadReport={handleDownloadReport}
+            onNavigateToLevels={() => navigate('/levels')}
+            onNavigateToScanner={() => navigate('/scanner')}
+          />
+        </div>
+
+        {/* Right Column: Weekly Activity & Diagnostic Remediation */}
+        <aside className="student-col">
+          {/* Weekly Activity Chart (already wrapped cleanly in glass-panel) */}
+          <WeeklyActivityChart data={stats.weeklyActivity} />
+
+          {/* Diagnostic Remediation Hub */}
+          <div className="glass-panel" style={{ padding: '1.35rem 1.45rem', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Target size={16} color="#d97706" />
+                <span>Axes de Remédiation Ciblés</span>
+              </h3>
+              <span style={{
+                fontSize: '0.72rem',
+                fontWeight: 750,
+                padding: '0.18rem 0.55rem',
+                borderRadius: '99px',
+                background: 'var(--bg-glass)',
+                border: '1px solid var(--border)',
+                color: 'var(--text-muted)',
+              }}>
+                {stats.weakTopics.length} axe{stats.weakTopics.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {stats.weakTopics.length === 0 ? (
+                <div style={{ padding: '1.35rem 1rem', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                  <CheckCircle2 size={24} color="var(--emerald)" style={{ margin: '0 auto 0.5rem', display: 'block' }} />
+                  Aucune lacune critique détectée. Vos chapitres maîtrisés apparaîtront ici au fil de vos révisions.
+                </div>
+              ) : (
+                stats.weakTopics.map(({ name, masteryPct }) => (
+                  <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                      <span>{name}</span>
+                      <span style={{ fontVariantNumeric: 'tabular-nums', color: masteryPct < 40 ? 'var(--danger)' : '#d97706' }}>
+                        {masteryPct}% maîtrisé
+                      </span>
+                    </div>
+                    <div style={{ width: '100%', height: '7px', borderRadius: '99px', background: 'var(--bg-glass)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          borderRadius: '99px',
+                          width: `${masteryPct}%`,
+                          background: masteryPct < 40 ? 'var(--danger)' : '#f59e0b',
+                          transition: 'width 0.45s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePrintWeakTopics}
+              disabled={stats.weakTopics.length === 0}
+              className="btn-outline"
+              style={{
+                width: '100%',
+                padding: '0.7rem 1rem',
+                borderRadius: '12px',
+                fontSize: '0.8rem',
+                fontWeight: 750,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.45rem',
+                opacity: stats.weakTopics.length === 0 ? 0.5 : 1,
+                cursor: stats.weakTopics.length === 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              <FileText size={15} color="var(--violet)" />
+              <span>Générer mon Cahier d&apos;Erreurs PDF</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* ── 4. FULL-WIDTH OFFICIAL SYLLABUS FOR STUDENT LEVEL ── */}
       <section className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.35rem 1.5rem', borderRadius: '20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div>
@@ -968,102 +1064,6 @@ export default function StudentDashboard() {
           </div>
         )}
       </section>
-
-      {/* ── 4. ANALYTICS, EXAMS HISTORY & REMEDIATION GRID ── */}
-      <div className="student-main-grid">
-        {/* Left Column: Mock Exam History */}
-        <div className="student-col">
-          {/* Mock Exam History (already wrapped cleanly in glass-panel inside MockExamHistoryList) */}
-          <MockExamHistoryList
-            mockExamHistory={mockExamHistory}
-            exams={exams}
-            onDownloadReport={handleDownloadReport}
-            onNavigateToLevels={() => navigate('/levels')}
-            onNavigateToScanner={() => navigate('/scanner')}
-          />
-        </div>
-
-        {/* Right Column: Weekly Activity & Diagnostic Remediation */}
-        <aside className="student-col">
-          {/* Weekly Activity Chart (already wrapped cleanly in glass-panel) */}
-          <WeeklyActivityChart data={stats.weeklyActivity} />
-
-          {/* Diagnostic Remediation Hub */}
-          <div className="glass-panel" style={{ padding: '1.35rem 1.45rem', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-              <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Target size={16} color="#d97706" />
-                <span>Axes de Remédiation Ciblés</span>
-              </h3>
-              <span style={{
-                fontSize: '0.72rem',
-                fontWeight: 750,
-                padding: '0.18rem 0.55rem',
-                borderRadius: '99px',
-                background: 'var(--bg-glass)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-muted)',
-              }}>
-                {stats.weakTopics.length} axe{stats.weakTopics.length !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              {stats.weakTopics.length === 0 ? (
-                <div style={{ padding: '1.35rem 1rem', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
-                  <CheckCircle2 size={24} color="var(--emerald)" style={{ margin: '0 auto 0.5rem', display: 'block' }} />
-                  Aucune lacune critique détectée. Vos chapitres maîtrisés apparaîtront ici au fil de vos révisions.
-                </div>
-              ) : (
-                stats.weakTopics.map(({ name, masteryPct }) => (
-                  <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                      <span>{name}</span>
-                      <span style={{ fontVariantNumeric: 'tabular-nums', color: masteryPct < 40 ? 'var(--danger)' : '#d97706' }}>
-                        {masteryPct}% maîtrisé
-                      </span>
-                    </div>
-                    <div style={{ width: '100%', height: '7px', borderRadius: '99px', background: 'var(--bg-glass)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          height: '100%',
-                          borderRadius: '99px',
-                          width: `${masteryPct}%`,
-                          background: masteryPct < 40 ? 'var(--danger)' : '#f59e0b',
-                          transition: 'width 0.45s ease',
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePrintWeakTopics}
-              disabled={stats.weakTopics.length === 0}
-              className="btn-outline"
-              style={{
-                width: '100%',
-                padding: '0.7rem 1rem',
-                borderRadius: '12px',
-                fontSize: '0.8rem',
-                fontWeight: 750,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.45rem',
-                opacity: stats.weakTopics.length === 0 ? 0.5 : 1,
-                cursor: stats.weakTopics.length === 0 ? 'not-allowed' : 'pointer',
-              }}
-            >
-              <FileText size={15} color="var(--violet)" />
-              <span>Générer mon Cahier d&apos;Erreurs PDF</span>
-            </button>
-          </div>
-        </aside>
-      </div>
 
       {/* ── Student Profile & Class Grades Modal ── */}
       {showProfileModal && (
