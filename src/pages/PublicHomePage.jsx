@@ -277,10 +277,11 @@ export default function PublicHomePage() {
         >
           {/* Brand */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
-            <LconqLogo size={isMobile ? 34 : 38} />
+            <LconqLogo size={isMobile ? 34 : 38} iconOnly />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 900, fontSize: isMobile ? '0.96rem' : '1.08rem', letterSpacing: '-0.02em', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
-                L&apos;CONQ <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--emerald)' }}>• {branding.profSubject || 'Maths'}</span>
+                L&apos;<span style={{ color: 'var(--violet)' }}>CONQ</span>{' '}
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--emerald)' }}>• {branding.profSubject || 'Mathématiques'}</span>
               </div>
               {!isMobile && (branding.profSchool || branding.profName) && (
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -1349,7 +1350,7 @@ export default function PublicHomePage() {
       >
         <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <LconqLogo size={28} />
+            <LconqLogo size={26} iconOnly />
             <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)' }}>
               L&apos;CONQ · {branding.profSchool || 'Mathématiques Lycée Qualifiant'} {branding.profCity ? `(${branding.profCity})` : ''}
             </span>
