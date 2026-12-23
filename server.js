@@ -3218,6 +3218,7 @@ export const handleApiRequest = async (req, res, next) => {
       pathname === '/api/lessons' || pathname.startsWith('/api/lessons/') ||
       pathname === '/api/exams' || pathname.startsWith('/api/exams/') ||
       pathname === '/api/grades' || pathname.startsWith('/api/grades/') ||
+      pathname === '/api/student/syllabus' ||
       pathname === '/api/logbook' || pathname.startsWith('/api/logbook/') ||
       pathname === '/api/devoir-prime' || pathname.startsWith('/api/devoir-prime/') ||
       pathname === '/api/solutions' || pathname.startsWith('/api/solutions/')
@@ -3225,6 +3226,111 @@ export const handleApiRequest = async (req, res, next) => {
   ) {
     if (!session) {
       return sendJSON(res, 401, { error: 'Authentification requise pour accéder à ces données.' });
+    }
+  }
+
+  // Authenticated Student / User Official Syllabus (all active docs mapped to official Moroccan chapters)
+  if (pathname === '/api/student/syllabus' && req.method === 'GET') {
+    try {
+      const customChapters = await loadCustomChapters();
+      const showcaseMap = new Map();
+      let lessonRows = [];
+
+      if (isMySqlActive) {
+        try {
+          const [sRows] = await dbPool.query(
+            'SELECT lesson_id, level, chapter_key, category, is_approved, is_featured, display_order, custom_title, custom_badge FROM tbl_home_showcase'
+          );
+          for (const r of sRows) {
+            showcaseMap.set(String(r.lesson_id || '').trim(), {
+              level: r.level || '',
+              chapterKey: r.chapter_key || '',
+              category: r.category || '',
+              isApproved: Boolean(r.is_approved),
+              isFeatured: Boolean(r.is_featured),
+              displayOrder: Number(r.display_order ?? 100),
+              customTitle: r.custom_title || '',
+              customBadge: r.custom_badge || '',
+            });
+          }
+          const [lRows] = await dbPool.query(
+            'SELECT id, title, subject, level, doc_type, data, created_at, updated_at FROM tbl_lessons ORDER BY updated_at DESC'
+          );
+          lessonRows = lRows;
+        } catch (dbErr) {
+          console.warn('[Server] GET /api/student/syllabus MySQL error:', dbErr.message);
+        }
+      }
+
+      let mappedItems = [];
+      if (lessonRows.length > 0) {
+        mappedItems = lessonRows.map(r => {
+          const parsed = safeJsonParse(r.data, {});
+          if (parsed?.isArchived === true || parsed?.is_archived === true) return null;
+          if (parsed?.isActive === false || parsed?.is_active === false) return null;
+          const sc = showcaseMap.get(String(r.id || '').trim());
+          const secs = Array.isArray(parsed?.content?.sections) ? parsed.content.sections : (Array.isArray(parsed?.sections) ? parsed.sections : []);
+          const docType = r.doc_type || parsed?.docType || parsed?.doc_type || parsed?.content?.doc_type || 'course';
+          const level = sc?.level || r.level || parsed?.level || parsed?.content?.level || 'common_core_sci';
+          const hasSolutions = secs.some(s => s?.solution && String(s.solution).trim()) ||
+            (Array.isArray(parsed?.content?.devoir_prime_exercises) && parsed.content.devoir_prime_exercises.some(ex => (ex?.questions || []).some(q => (q?.steps || []).length > 0 || q?.finalBox)));
+          return {
+            id: r.id,
+            title: (sc?.customTitle && String(sc.customTitle).trim()) || r.title || parsed?.title || 'Document sans titre',
+            originalTitle: r.title || parsed?.title || '',
+            subject: r.subject || parsed?.subject || 'Mathématiques',
+            level,
+            chapterKey: sc?.chapterKey || parsed?.chapterKey || '',
+            docType,
+            category: sc?.category || classifyShowcaseCategory(docType),
+            isPublicApproved: Boolean(sc?.isApproved),
+            isFeatured: Boolean(sc?.isFeatured),
+            displayOrder: Number(sc?.displayOrder ?? 100),
+            customBadge: sc?.customBadge || '',
+            chapterNumber: parsed?.chapterNumber || parsed?.content?.chapter_number || '',
+            teacher: parsed?.teacher || parsed?.content?.header?.teacher || '',
+            sectionCount: secs.length,
+            hasSolutions,
+            createdAt: parsed?.createdAt || (r.created_at ? new Date(r.created_at).toISOString() : null),
+            updatedAt: parsed?.updatedAt || (r.updated_at ? new Date(r.updated_at).toISOString() : null),
+          };
+        }).filter(Boolean);
+      } else if (!isMySqlActive) {
+        const fileShowcase = readDataFile('home_showcase.json', []);
+        for (const s of fileShowcase) showcaseMap.set(String(s.lessonId || '').trim(), s);
+        const fileLessons = readDataFile('lessons.json', []);
+        mappedItems = fileLessons
+          .filter(l => !(l.isArchived === true || l.is_archived === true) && l.isActive !== false && l.is_active !== false)
+          .map(l => {
+            const sc = showcaseMap.get(String(l.id || '').trim());
+            const secs = Array.isArray(l?.content?.sections) ? l.content.sections : (Array.isArray(l?.sections) ? l.sections : []);
+            const docType = l.docType || l.doc_type || l.content?.doc_type || 'course';
+            return {
+              id: l.id,
+              title: (sc?.customTitle && String(sc.customTitle).trim()) || l.title || 'Document sans titre',
+              originalTitle: l.title || '',
+              subject: l.subject || 'Mathématiques',
+              level: sc?.level || l.level || l.content?.level || 'common_core_sci',
+              chapterKey: sc?.chapterKey || l.chapterKey || '',
+              docType,
+              category: sc?.category || classifyShowcaseCategory(docType),
+              isPublicApproved: Boolean(sc?.isApproved),
+              isFeatured: Boolean(sc?.isFeatured),
+              displayOrder: Number(sc?.displayOrder ?? 100),
+              customBadge: sc?.customBadge || '',
+              chapterNumber: l.chapterNumber || l.content?.chapter_number || '',
+              teacher: l.teacher || l.content?.header?.teacher || '',
+              sectionCount: secs.length,
+              hasSolutions: secs.some(sec => sec?.solution && String(sec.solution).trim()),
+              createdAt: l.createdAt || null,
+              updatedAt: l.updatedAt || null,
+            };
+          });
+      }
+
+      return sendJSON(res, 200, { items: mappedItems, customChapters });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
     }
   }
 

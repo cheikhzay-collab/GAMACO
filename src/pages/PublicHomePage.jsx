@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from '../components/LconqLogo';
+import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
 import { renderWithMath } from '../utils/mathRenderer';
 import {
   LYCEE_QUALIFIANT_CATALOG,
@@ -23,13 +24,13 @@ import useIsMobile from '../hooks/useIsMobile';
 
 const DOC_TYPE_BADGES = {
   devoir_prime: { labelFr: 'DEVOIR PRIME ⭐', labelAr: 'فرض ممتاز ⭐', color: '#D97706', bg: 'rgba(223, 170, 86, 0.14)' },
-  homework:     { labelFr: 'Devoir surveillé', labelAr: 'فرض محروس', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
-  national:     { labelFr: 'Examen National', labelAr: 'امتحان وطني', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
-  concours:     { labelFr: 'Concours', labelAr: 'مباراة', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
-  exercises:    { labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين', color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
-  summary:      { labelFr: 'Résumé de cours', labelAr: 'ملخص درس', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
-  ebook:        { labelFr: 'E-Book', labelAr: 'كتاب إلكتروني', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },
-  course:       { labelFr: 'Cours complet', labelAr: 'درس مفصل', color: '#8B92F6', bg: 'rgba(139, 146, 246, 0.14)' },
+  homework: { labelFr: 'Devoir surveillé', labelAr: 'فرض محروس', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
+  national: { labelFr: 'Examen National', labelAr: 'امتحان وطني', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
+  concours: { labelFr: 'Concours', labelAr: 'مباراة', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  exercises: { labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين', color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
+  summary: { labelFr: 'Résumé de cours', labelAr: 'ملخص درس', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  ebook: { labelFr: 'E-Book', labelAr: 'كتاب إلكتروني', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },
+  course: { labelFr: 'Cours complet', labelAr: 'درس مفصل', color: '#8B92F6', bg: 'rgba(139, 146, 246, 0.14)' },
 };
 
 export default function PublicHomePage() {
@@ -67,7 +68,7 @@ export default function PublicHomePage() {
         setSettings(res.settings || {});
         setBranding(res.branding || {});
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -77,7 +78,7 @@ export default function PublicHomePage() {
   const toggleLanguage = () => {
     const next = lang === 'fr' ? 'ar' : 'fr';
     setLang(next);
-    try { localStorage.setItem('gamaco_public_lang', next); } catch {}
+    try { localStorage.setItem('gamaco_public_lang', next); } catch { }
   };
 
   // Global counts across approved content
@@ -136,56 +137,12 @@ export default function PublicHomePage() {
 
   const featuredItems = useMemo(() => items.filter(it => it.isFeatured).slice(0, 4), [items]);
 
-  // Official numbered Moroccan chapters for the selected branch, enriched with attached docs
-  const branchSyllabusData = useMemo(() => {
-    if (selectedBranch === 'all') return { chapters: [], unassigned: [] };
-    const chapters = getSyllabusForLevel(selectedBranch, customChapters);
-    const q = searchTerm.trim().toLowerCase();
-
-    const matchesFilter = (it) => {
-      if (selectedCategory !== 'all' && it.category !== selectedCategory) return false;
-      if (q) {
-        const hay = `${it.title || ''} ${it.originalTitle || ''} ${it.subject || ''} ${it.teacher || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    };
-
-    const byChapter = new Map(chapters.map(c => [c.key, { ...c, courses: [], exercises: [], devoirs: [] }]));
-    const unassigned = [];
-
-    for (const it of items) {
-      const target = it.chapterKey ? byChapter.get(it.chapterKey) : null;
-      if (target) {
-        if (it.category === 'exercises') target.exercises.push(it);
-        else if (it.category === 'devoir') target.devoirs.push(it);
-        else target.courses.push(it);
-      } else if (it.normalizedLevel === selectedBranch && matchesFilter(it)) {
-        unassigned.push(it);
-      }
-    }
-
-    const enrichedChapters = Array.from(byChapter.values())
-      .filter(ch => {
-        if (semesterFilter !== 'all' && ch.semester !== semesterFilter) return false;
-        const totalInChap = ch.courses.length + ch.exercises.length + ch.devoirs.length;
-        if (onlyWithContent && totalInChap === 0) return false;
-        if (q) {
-          const chapHay = `${ch.titleFr} ${ch.titleAr}`.toLowerCase();
-          const anyDocMatch = [...ch.courses, ...ch.exercises, ...ch.devoirs].some(matchesFilter);
-          if (!chapHay.includes(q) && !anyDocMatch) return false;
-        }
-        return true;
-      })
-      .map(ch => ({
-        ...ch,
-        courses: ch.courses.filter(matchesFilter),
-        exercises: ch.exercises.filter(matchesFilter),
-        devoirs: ch.devoirs.filter(matchesFilter),
-      }));
-
-    return { chapters: enrichedChapters, unassigned };
-  }, [selectedBranch, customChapters, items, semesterFilter, onlyWithContent, selectedCategory, searchTerm]);
+  // Total official chapter count for selected branch pill
+  const selectedBranchChapterCount = useMemo(() => {
+    if (selectedBranch === 'all') return 0;
+    const all = getSyllabusForLevel(selectedBranch, customChapters);
+    return semesterFilter === 'all' ? all.length : all.filter(c => c.semester === semesterFilter).length;
+  }, [selectedBranch, customChapters, semesterFilter]);
 
   const handleOpenBranch = (branchId, cycleId) => {
     setSelectedCycle(cycleId);
@@ -888,14 +845,14 @@ export default function PublicHomePage() {
                   <h3 style={{ margin: 0, fontSize: isMobile ? '1.05rem' : '1.22rem', fontWeight: 900, color: 'var(--text-main)' }}>
                     {selectedBranch !== 'all'
                       ? (() => {
-                          const br = ALL_QUALIFIANT_BRANCHES.find(b => b.id === selectedBranch);
-                          return br ? (isAr ? br.labelAr : br.labelFr) : selectedBranch;
-                        })()
+                        const br = ALL_QUALIFIANT_BRANCHES.find(b => b.id === selectedBranch);
+                        return br ? (isAr ? br.labelAr : br.labelFr) : selectedBranch;
+                      })()
                       : (isAr ? 'جميع الوثائق المعتمدة للعرض' : 'Ressources publiées pour ce cycle')}
                   </h3>
                   <span style={{ padding: '0.18rem 0.65rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, background: 'var(--violet-soft)', color: 'var(--violet)' }}>
                     {selectedBranch !== 'all'
-                      ? `${branchSyllabusData.chapters.length} ${isAr ? 'دروس رسمية' : 'chapitres officiels'}`
+                      ? `${selectedBranchChapterCount} ${isAr ? 'دروس رسمية' : 'chapitres officiels'}`
                       : filteredItems.length}
                   </span>
                 </div>
@@ -1013,209 +970,20 @@ export default function PublicHomePage() {
                 ))}
               </div>
             ) : selectedBranch !== 'all' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
-                {branchSyllabusData.chapters.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
-                    <FolderOpen size={38} style={{ opacity: 0.3, marginBottom: '0.6rem' }} />
-                    <p style={{ margin: 0, fontWeight: 700 }}>
-                      {isAr ? 'لا توجد دروس مطابقة لهذا البحث حالياً.' : 'Aucun chapitre ne correspond à ce filtre.'}
-                    </p>
-                  </div>
-                ) : (
-                  branchSyllabusData.chapters.map((chap) => {
-                    const numStr = String(chap.num).padStart(2, '0');
-                    const hasAnyDoc = chap.courses.length + chap.exercises.length + chap.devoirs.length > 0;
-
-                    const renderSlot = (slotTitleFr, slotTitleAr, slotColor, slotBg, SlotIcon, docList) => (
-                      <div
-                        style={{
-                          background: 'var(--surface-1)',
-                          border: `1px solid ${docList.length > 0 ? slotColor + '44' : 'var(--border)'}`,
-                          borderRadius: '13px',
-                          padding: '0.72rem 0.85rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.48rem',
-                          minWidth: 0,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                          <span style={{ fontSize: '0.74rem', fontWeight: 800, color: slotColor, display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}>
-                            <SlotIcon size={13} />
-                            {isAr ? slotTitleAr : slotTitleFr}
-                          </span>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.08rem 0.42rem', borderRadius: '99px', background: slotBg, color: slotColor }}>
-                            {docList.length}
-                          </span>
-                        </div>
-
-                        {docList.length === 0 ? (
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-subtle)', fontStyle: 'italic', padding: '0.2rem 0' }}>
-                            {isAr ? 'قريباً — في انتظار النشر' : 'À venir — non encore publié'}
-                          </div>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
-                            {docList.map((doc) => (
-                              <button
-                                key={doc.id}
-                                type="button"
-                                onClick={() => navigate(`/vitrine/lesson/${doc.id}`)}
-                                style={{
-                                  width: '100%',
-                                  textAlign: isAr ? 'right' : 'left',
-                                  padding: '0.48rem 0.65rem',
-                                  borderRadius: '9px',
-                                  border: `1px solid ${slotColor}33`,
-                                  background: slotBg,
-                                  color: 'var(--text-main)',
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: '0.45rem',
-                                  fontSize: '0.79rem',
-                                  fontWeight: 700,
-                                  transition: 'transform 0.14s ease',
-                                }}
-                              >
-                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                                  {renderWithMath(doc.title)}
-                                </span>
-                                <span style={{ fontSize: '0.7rem', fontWeight: 800, color: slotColor, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                                  {doc.hasSolutions && settings.showSolutionsPublic !== false && <CheckCircle2 size={11} />}
-                                  {isAr ? 'فتح' : 'Ouvrir'}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-
-                    return (
-                      <div
-                        key={chap.key}
-                        style={{
-                          background: 'var(--surface-2)',
-                          border: hasAnyDoc ? '1.5px solid rgba(139, 146, 246, 0.32)' : '1px solid var(--border)',
-                          borderRadius: '18px',
-                          padding: isMobile ? '0.95rem' : '1.15rem 1.25rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.9rem',
-                        }}
-                      >
-                        {/* Chapter Header with Official Number & Semester Badge */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
-                            <span
-                              style={{
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: '11px',
-                                background: hasAnyDoc ? 'var(--btn-primary-bg)' : 'var(--surface-1)',
-                                border: hasAnyDoc ? 'none' : '1px solid var(--border)',
-                                color: hasAnyDoc ? '#ffffff' : 'var(--text-muted)',
-                                fontWeight: 900,
-                                fontSize: '0.88rem',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                              }}
-                            >
-                              {numStr}
-                            </span>
-                            <div style={{ minWidth: 0 }}>
-                              <h4 style={{ margin: 0, fontSize: isMobile ? '0.96rem' : '1.05rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.35 }}>
-                                {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
-                              </h4>
-                              <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', marginTop: '2px', fontWeight: 600 }}>
-                                {isAr ? chap.titleFr : chap.titleAr}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-                            <span
-                              style={{
-                                padding: '0.2rem 0.62rem',
-                                borderRadius: '99px',
-                                fontSize: '0.7rem',
-                                fontWeight: 800,
-                                background: chap.semester === 'S2' ? 'var(--emerald-soft)' : 'var(--violet-soft)',
-                                color: chap.semester === 'S2' ? 'var(--emerald)' : 'var(--violet)',
-                              }}
-                            >
-                              {chap.semester === 'S2' ? (isAr ? 'الدورة الثانية' : 'Semestre 2') : (isAr ? 'الدورة الأولى' : 'Semestre 1')}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* 3 Official Slots per Chapter: Cours | Exercices | Devoirs */}
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))',
-                            gap: '0.7rem',
-                          }}
-                        >
-                          {renderSlot('Cours & Résumé', 'الدرس والملخص', 'var(--violet)', 'var(--violet-soft)', BookOpen, chap.courses)}
-                          {renderSlot("Série d'Exercices", 'سلسلة التمارين', 'var(--warning)', 'var(--warning-soft)', ClipboardList, chap.exercises)}
-                          {renderSlot('Devoirs & Contrôles', 'الفروض المحروسة', 'var(--emerald)', 'var(--emerald-soft)', Award, chap.devoirs)}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-
-                {/* Approved resources for this level not yet assigned to a specific chapter */}
-                {branchSyllabusData.unassigned.length > 0 && (
-                  <div
-                    style={{
-                      marginTop: '0.5rem',
-                      padding: '1rem 1.15rem',
-                      borderRadius: '16px',
-                      background: 'var(--surface-2)',
-                      border: '1px dashed var(--border)',
-                    }}
-                  >
-                    <h4 style={{ margin: '0 0 0.75rem', fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                      {isAr ? 'وثائق وفروض عامة للمستوى' : 'Devoirs généraux & ressources complémentaires du niveau'}
-                    </h4>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: '0.75rem' }}>
-                      {branchSyllabusData.unassigned.map((it) => {
-                        const badgeMeta = DOC_TYPE_BADGES[it.docType] || DOC_TYPE_BADGES.course;
-                        return (
-                          <button
-                            key={it.id}
-                            type="button"
-                            onClick={() => navigate(`/vitrine/lesson/${it.id}`)}
-                            style={{
-                              textAlign: isAr ? 'right' : 'left',
-                              padding: '0.75rem 0.9rem',
-                              borderRadius: '12px',
-                              border: '1px solid var(--border)',
-                              background: 'var(--surface-1)',
-                              color: 'var(--text-main)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '0.4rem',
-                            }}
-                          >
-                            <span style={{ alignSelf: 'flex-start', padding: '0.16rem 0.5rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, background: badgeMeta.bg, color: badgeMeta.color }}>
-                              {isAr ? badgeMeta.labelAr : badgeMeta.labelFr}
-                            </span>
-                            <span style={{ fontSize: '0.88rem', fontWeight: 800 }}>{renderWithMath(it.title)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {isAdmin && (
+              <OfficialSyllabusChapters
+                branchId={selectedBranch}
+                items={items}
+                customChapters={customChapters}
+                lang={lang}
+                isMobile={isMobile}
+                studentMode={false}
+                showSolutionsPublic={settings.showSolutionsPublic !== false}
+                semesterFilter={semesterFilter}
+                categoryFilter={selectedCategory}
+                onlyWithContent={onlyWithContent}
+                searchTerm={searchTerm}
+                onOpenDoc={(doc) => navigate(`/vitrine/lesson/${doc.id}`)}
+                extraFooterAction={isAdmin ? (
                   <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '0.5rem' }}>
                     <button
                       type="button"
@@ -1226,8 +994,8 @@ export default function PublicHomePage() {
                       <Settings2 size={14} /> {isAr ? 'إسناد الدروس والتمارين والفروض من لوحة المدير' : 'Assigner des cours, séries et devoirs aux chapitres'}
                     </button>
                   </div>
-                )}
-              </div>
+                ) : null}
+              />
             ) : filteredItems.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '3rem 1.25rem', color: 'var(--text-muted)' }}>
                 <FolderOpen size={42} style={{ opacity: 0.3, marginBottom: '0.75rem' }} />

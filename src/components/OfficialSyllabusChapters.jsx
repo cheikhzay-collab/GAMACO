@@ -1,0 +1,508 @@
+// src/components/OfficialSyllabusChapters.jsx
+// Shared Numbered Moroccan Official Syllabus Renderer for both Visitor Home & Student Mode.
+
+import { useMemo } from 'react';
+import {
+  BookOpen, ClipboardList, Award, CheckCircle2, FolderOpen,
+  AlertTriangle, Sparkles, LockOpen
+} from 'lucide-react';
+import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
+import { renderWithMath } from '../utils/mathRenderer';
+
+const DEFAULT_DOC_BADGES = {
+  devoir_prime: { labelFr: 'DEVOIR PRIME ⭐', labelAr: 'فرض ممتاز ⭐', color: '#D97706', bg: 'rgba(223, 170, 86, 0.14)' },
+  homework:     { labelFr: 'Devoir surveillé', labelAr: 'فرض محروس', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
+  national:     { labelFr: 'Examen National', labelAr: 'امتحان وطني', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
+  concours:     { labelFr: 'Concours', labelAr: 'مباراة', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  exercises:    { labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين', color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
+  summary:      { labelFr: 'Résumé de cours', labelAr: 'ملخص درس', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  ebook:        { labelFr: 'E-Book', labelAr: 'كتاب إلكتروني', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },
+  course:       { labelFr: 'Cours complet', labelAr: 'درس مفصل', color: '#8B92F6', bg: 'rgba(139, 146, 246, 0.14)' },
+};
+
+/**
+ * Renders an official numbered curriculum for a given Lycée branch (`2bac_pc_svt`, etc.)
+ * with 3 structured slots per chapter: Cours & Résumé, Série d'Exercices, Devoirs & Contrôles.
+ * Supports both Visitor showcase mode and enhanced Student progress/remediation mode.
+ */
+export default function OfficialSyllabusChapters({
+  branchId,
+  items = [],
+  customChapters = [],
+  lang = 'fr',
+  isMobile = false,
+  studentMode = false,
+  showSolutionsPublic = true,
+  semesterFilter = 'all',
+  categoryFilter = 'all',
+  statusFilter = 'all', // studentMode only: 'all' | 'todo' | 'done'
+  onlyWithContent = false,
+  searchTerm = '',
+  completedIds = [],
+  weakTopics = [],
+  onOpenDoc,
+  onToggleComplete,
+  onPracticeWeakChapter,
+  emptyMessage,
+  extraFooterAction = null,
+}) {
+  const isAr = lang === 'ar';
+  const completedSet = useMemo(() => new Set((completedIds || []).map(String)), [completedIds]);
+
+  const weakKeywords = useMemo(
+    () => (Array.isArray(weakTopics) ? weakTopics.map(w => String(w?.name || w || '').toLowerCase().trim()).filter(Boolean) : []),
+    [weakTopics]
+  );
+
+  const syllabusData = useMemo(() => {
+    if (!branchId || branchId === 'all') return { chapters: [], unassigned: [], totalDocs: 0, doneDocs: 0 };
+    const chapters = getSyllabusForLevel(branchId, customChapters);
+    const q = searchTerm.trim().toLowerCase();
+
+    const matchesFilter = (it) => {
+      if (categoryFilter !== 'all' && it.category !== categoryFilter) return false;
+      if (studentMode && statusFilter !== 'all') {
+        const done = completedSet.has(String(it.id));
+        if (statusFilter === 'done' && !done) return false;
+        if (statusFilter === 'todo' && done) return false;
+      }
+      if (q) {
+        const hay = `${it.title || ''} ${it.originalTitle || ''} ${it.subject || ''} ${it.teacher || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    };
+
+    const byChapter = new Map(chapters.map(c => [c.key, { ...c, courses: [], exercises: [], devoirs: [] }]));
+    const chapterByNum = new Map(chapters.map(c => [Number(c.num), c.key]));
+    const unassigned = [];
+
+    let totalDocs = 0;
+    let doneDocs = 0;
+
+    for (const it of items) {
+      let target = it.chapterKey ? byChapter.get(it.chapterKey) : null;
+      // Fallback for student mode: match by chapterNumber within same normalizedLevel
+      if (!target && studentMode && it.normalizedLevel === branchId && it.chapterNumber) {
+        const parsedNum = Number(String(it.chapterNumber).replace(/\D+/g, ''));
+        const matchedKey = parsedNum ? chapterByNum.get(parsedNum) : null;
+        if (matchedKey) target = byChapter.get(matchedKey);
+      }
+
+      if (target) {
+        totalDocs++;
+        if (completedSet.has(String(it.id))) doneDocs++;
+        if (it.category === 'exercises') target.exercises.push(it);
+        else if (it.category === 'devoir') target.devoirs.push(it);
+        else target.courses.push(it);
+      } else if (it.normalizedLevel === branchId) {
+        totalDocs++;
+        if (completedSet.has(String(it.id))) doneDocs++;
+        if (matchesFilter(it)) {
+          unassigned.push(it);
+        }
+      }
+    }
+
+    const enrichedChapters = Array.from(byChapter.values())
+      .filter(ch => {
+        if (semesterFilter !== 'all' && ch.semester !== semesterFilter) return false;
+        const allChapDocs = [...ch.courses, ...ch.exercises, ...ch.devoirs];
+        if (onlyWithContent && allChapDocs.length === 0) return false;
+        if (studentMode && statusFilter !== 'all') {
+          if (!allChapDocs.some(matchesFilter)) return false;
+        }
+        if (q) {
+          const chapHay = `${ch.titleFr} ${ch.titleAr}`.toLowerCase();
+          if (!chapHay.includes(q) && !allChapDocs.some(matchesFilter)) return false;
+        }
+        return true;
+      })
+      .map(ch => {
+        const allDocs = [...ch.courses, ...ch.exercises, ...ch.devoirs];
+        const chapDoneCount = allDocs.filter(d => completedSet.has(String(d.id))).length;
+        const chapLower = `${ch.titleFr} ${ch.titleAr}`.toLowerCase();
+        const isWeak =
+          studentMode &&
+          weakKeywords.some(wk => wk.length >= 4 && (chapLower.includes(wk) || wk.split(/\s+/).some(tok => tok.length >= 5 && chapLower.includes(tok))));
+
+        return {
+          ...ch,
+          totalCount: allDocs.length,
+          doneCount: chapDoneCount,
+          isWeak,
+          courses: ch.courses.filter(matchesFilter),
+          exercises: ch.exercises.filter(matchesFilter),
+          devoirs: ch.devoirs.filter(matchesFilter),
+        };
+      });
+
+    return { chapters: enrichedChapters, unassigned, totalDocs, doneDocs };
+  }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, completedSet, weakKeywords]);
+
+  if (syllabusData.chapters.length === 0) {
+    return (
+      <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
+        <FolderOpen size={38} style={{ opacity: 0.3, marginBottom: '0.6rem' }} />
+        <p style={{ margin: 0, fontWeight: 700 }}>
+          {emptyMessage || (isAr ? 'لا توجد دروس مطابقة لهذا البحث حالياً.' : 'Aucun chapitre ne correspond à ce filtre.')}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+      {syllabusData.chapters.map((chap) => {
+        const numStr = String(chap.num).padStart(2, '0');
+        const hasAnyDoc = chap.totalCount > 0;
+        const chapPct = chap.totalCount > 0 ? Math.round((chap.doneCount / chap.totalCount) * 100) : 0;
+
+        const renderSlot = (slotTitleFr, slotTitleAr, slotColor, slotBg, SlotIcon, docList) => (
+          <div
+            style={{
+              background: 'var(--surface-1)',
+              border: `1px solid ${docList.length > 0 ? slotColor + '44' : 'var(--border)'}`,
+              borderRadius: '13px',
+              padding: '0.72rem 0.85rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.48rem',
+              minWidth: 0,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: slotColor, display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}>
+                <SlotIcon size={13} />
+                {isAr ? slotTitleAr : slotTitleFr}
+              </span>
+              <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.08rem 0.42rem', borderRadius: '99px', background: slotBg, color: slotColor }}>
+                {docList.length}
+              </span>
+            </div>
+
+            {docList.length === 0 ? (
+              <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', fontStyle: 'italic', padding: '0.2rem 0' }}>
+                {isAr ? 'قريباً — في انتظار الإضافة' : 'À venir — non encore publié'}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                {docList.map((doc) => {
+                  const isDone = studentMode && completedSet.has(String(doc.id));
+                  const canSeeSolution = studentMode || (showSolutionsPublic !== false);
+                  return (
+                    <div
+                      key={doc.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        width: '100%',
+                        padding: '0.44rem 0.58rem',
+                        borderRadius: '9px',
+                        border: isDone ? '1px solid rgba(16, 185, 129, 0.42)' : `1px solid ${slotColor}33`,
+                        background: isDone ? 'rgba(16, 185, 129, 0.08)' : slotBg,
+                        transition: 'transform 0.14s ease',
+                      }}
+                    >
+                      {studentMode && typeof onToggleComplete === 'function' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleComplete(doc.id, e);
+                          }}
+                          title={isDone ? 'Marqué comme terminé' : 'Marquer comme terminé'}
+                          aria-label={isDone ? 'Marqué comme terminé' : 'Marquer comme terminé'}
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '6px',
+                            border: isDone ? 'none' : '1.5px solid var(--border-hover, var(--border))',
+                            background: isDone ? 'var(--emerald)' : 'var(--surface-1)',
+                            color: isDone ? '#ffffff' : 'transparent',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                            padding: 0,
+                          }}
+                        >
+                          <CheckCircle2 size={13} />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenDoc?.(doc)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          textAlign: isAr ? 'right' : 'left',
+                          color: 'var(--text-main)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.4rem',
+                          fontSize: '0.79rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                          {renderWithMath(doc.title)}
+                        </span>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: slotColor, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          {studentMode && doc.isPublicApproved === false && (
+                            <span
+                              title="Contenu réservé aux élèves inscrits"
+                              style={{
+                                padding: '0.08rem 0.35rem',
+                                borderRadius: '5px',
+                                background: 'var(--violet-soft)',
+                                color: 'var(--violet)',
+                                fontSize: '0.62rem',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '2px',
+                              }}
+                            >
+                              <LockOpen size={10} /> Élève
+                            </span>
+                          )}
+                          {doc.hasSolutions && canSeeSolution && <CheckCircle2 size={11} />}
+                          <span>{isAr ? 'فتح' : 'Ouvrir'}</span>
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+
+        return (
+          <div
+            key={chap.key}
+            style={{
+              background: 'var(--surface-2)',
+              border: chap.isWeak
+                ? '1.5px solid rgba(245, 158, 11, 0.55)'
+                : hasAnyDoc
+                  ? '1.5px solid rgba(139, 146, 246, 0.32)'
+                  : '1px solid var(--border)',
+              borderRadius: '18px',
+              padding: isMobile ? '0.95rem' : '1.1rem 1.25rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            {/* Chapter Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
+                <span
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '11px',
+                    background: chapPct === 100 && hasAnyDoc
+                      ? 'var(--emerald)'
+                      : hasAnyDoc
+                        ? 'var(--btn-primary-bg)'
+                        : 'var(--surface-1)',
+                    border: hasAnyDoc ? 'none' : '1px solid var(--border)',
+                    color: hasAnyDoc ? '#ffffff' : 'var(--text-muted)',
+                    fontWeight: 900,
+                    fontSize: '0.88rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {numStr}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <h4 style={{ margin: 0, fontSize: isMobile ? '0.95rem' : '1.03rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                    {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
+                  </h4>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', marginTop: '2px', fontWeight: 600 }}>
+                    {isAr ? chap.titleFr : chap.titleAr}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                {chap.isWeak && (
+                  <button
+                    type="button"
+                    onClick={() => onPracticeWeakChapter?.(chap)}
+                    style={{
+                      padding: '0.2rem 0.62rem',
+                      borderRadius: '99px',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      color: '#d97706',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.28rem',
+                      cursor: onPracticeWeakChapter ? 'pointer' : 'default',
+                    }}
+                  >
+                    <AlertTriangle size={12} />
+                    <span>{isAr ? 'يحتاج مراجعة' : 'À renforcer'}</span>
+                  </button>
+                )}
+
+                {studentMode && hasAnyDoc && (
+                  <span
+                    style={{
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '99px',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      background: chapPct === 100 ? 'var(--emerald-soft)' : 'var(--surface-1)',
+                      color: chapPct === 100 ? 'var(--emerald)' : 'var(--text-muted)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {chap.doneCount}/{chap.totalCount} ({chapPct}%)
+                  </span>
+                )}
+
+                <span
+                  style={{
+                    padding: '0.2rem 0.62rem',
+                    borderRadius: '99px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    background: chap.semester === 'S2' ? 'var(--emerald-soft)' : 'var(--violet-soft)',
+                    color: chap.semester === 'S2' ? 'var(--emerald)' : 'var(--violet)',
+                  }}
+                >
+                  {chap.semester === 'S2' ? (isAr ? 'الدورة الثانية' : 'Semestre 2') : (isAr ? 'الدورة الأولى' : 'Semestre 1')}
+                </span>
+              </div>
+            </div>
+
+            {studentMode && hasAnyDoc && (
+              <div style={{ width: '100%', height: '5px', borderRadius: '99px', background: 'var(--surface-1)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${chapPct}%`,
+                    height: '100%',
+                    borderRadius: '99px',
+                    background: chapPct === 100 ? 'var(--emerald)' : 'var(--violet)',
+                    transition: 'width 0.35s ease',
+                  }}
+                />
+              </div>
+            )}
+
+            {/* 3 Official Slots per Chapter: Cours | Exercices | Devoirs */}
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: '0.65rem' }}>
+              {renderSlot('Cours & Résumé', 'الدرس والملخص', 'var(--violet)', 'var(--violet-soft)', BookOpen, chap.courses)}
+              {renderSlot("Série d'Exercices", 'سلسلة التمارين', 'var(--warning)', 'var(--warning-soft)', ClipboardList, chap.exercises)}
+              {renderSlot('Devoirs & Contrôles', 'الفروض والمراقبة', 'var(--emerald)', 'var(--emerald-soft)', Award, chap.devoirs)}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Unassigned docs belonging to this level */}
+      {syllabusData.unassigned.length > 0 && (
+        <div
+          style={{
+            marginTop: '0.35rem',
+            padding: '1rem 1.15rem',
+            borderRadius: '16px',
+            background: 'var(--surface-2)',
+            border: '1px dashed var(--border)',
+          }}
+        >
+          <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-muted)', marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <Sparkles size={15} style={{ color: 'var(--violet)' }} />
+            <span>
+              {isAr
+                ? 'وثائق إضافية معتمدة لهذا المستوى'
+                : 'Autres ressources complémentaires du niveau'}
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: '0.65rem' }}>
+            {syllabusData.unassigned.map((it) => {
+              const badgeMeta = DEFAULT_DOC_BADGES[it.docType] || DEFAULT_DOC_BADGES.course;
+              const isDone = studentMode && completedSet.has(String(it.id));
+              return (
+                <div
+                  key={it.id}
+                  style={{
+                    padding: '0.72rem 0.85rem',
+                    borderRadius: '12px',
+                    border: isDone ? '1px solid rgba(16, 185, 129, 0.42)' : '1px solid var(--border)',
+                    background: 'var(--surface-1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.4rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                    <span style={{ padding: '0.16rem 0.5rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 800, background: badgeMeta.bg, color: badgeMeta.color }}>
+                      {isAr ? badgeMeta.labelAr : badgeMeta.labelFr}
+                    </span>
+                    {studentMode && typeof onToggleComplete === 'function' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleComplete(it.id, e);
+                        }}
+                        style={{
+                          padding: '0.12rem 0.45rem',
+                          borderRadius: '99px',
+                          border: isDone ? 'none' : '1px solid var(--border)',
+                          background: isDone ? 'var(--emerald)' : 'var(--surface-2)',
+                          color: isDone ? '#fff' : 'var(--text-muted)',
+                          fontSize: '0.65rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isDone ? '✓ Fait' : 'Marquer'}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenDoc?.(it)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: isAr ? 'right' : 'left',
+                      color: 'var(--text-main)',
+                      fontSize: '0.86rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {renderWithMath(it.title)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {extraFooterAction}
+    </div>
+  );
+}

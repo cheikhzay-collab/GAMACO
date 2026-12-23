@@ -10,13 +10,17 @@ import {
 import { localDb } from '../lib/localDbClient';
 
 import { getActiveLessons } from '../services/lessonService';
+import { getStudentSyllabus } from '../services/homeShowcaseService';
 import { getAllClasses } from '../services/classService';
 import { getLevelDisplayName, normalizeLevel, doesResourceMatchStudentLevel } from '../utils/levelHelpers';
 import {
   getCompletedLessons,
   getCompletedNationalExams,
+  toggleCompletedLesson,
   STUDENT_PROGRESS_EVENT,
 } from '../utils/studentProgressStorage';
+import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
+import useIsMobile from '../hooks/useIsMobile';
 import WeeklyActivityChart from '../components/dashboard/WeeklyActivityChart';
 import MockExamHistoryList from '../components/dashboard/MockExamHistoryList';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
@@ -40,12 +44,17 @@ export default function StudentDashboard() {
   
   const navigate = useNavigate();
   const location = useLocation();
+  const isMobile = useIsMobile(900);
   
   const stats = useMemo(() => getStudentStats(), [getStudentStats]);
   const [toastMessage, setToastMessage] = useState(null);
   const [activeQuickExam, setActiveQuickExam] = useState(null);
-  const [levelLessons, setLevelLessons] = useState([]);
+  const [syllabusItems, setSyllabusItems] = useState([]);
+  const [customChapters, setCustomChapters] = useState([]);
   const [loadingLessons, setLoadingLessons] = useState(true);
+  const [syllabusSemester, setSyllabusSemester] = useState('all'); // 'all' | 'S1' | 'S2'
+  const [syllabusCategory, setSyllabusCategory] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
+  const [onlyWithContent, setOnlyWithContent] = useState(false);
   const [completedLessonIds, setCompletedLessonIds] = useState(() => getCompletedLessons(user));
   const [completedNatIds, setCompletedNatIds] = useState(() => getCompletedNationalExams(user));
   const [classRecord, setClassRecord] = useState(null);
@@ -170,24 +179,28 @@ export default function StudentDashboard() {
   useEffect(() => {
     let active = true;
     setLoadingLessons(true);
-    getActiveLessons()
-      .then((all) => {
+    getStudentSyllabus()
+      .then((res) => {
         if (!active) return;
-        const list = Array.isArray(all) ? all : [];
-        const studentLvl = user?.level ? normalizeLevel(user.level) : '';
-        const matched = studentLvl
-          ? list.filter(l => normalizeLevel(l.level) === studentLvl)
-          : list;
-        const source = matched.length > 0 ? matched : list;
-        const sorted = [...source].sort((a, b) => {
-          const tA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-          const tB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-          return tB - tA;
-        });
-        setLevelLessons(sorted.slice(0, 4));
+        setSyllabusItems(res?.items || []);
+        setCustomChapters(res?.customChapters || []);
       })
-      .catch(() => {
-        if (active) setLevelLessons([]);
+      .catch(async () => {
+        try {
+          const all = await getActiveLessons();
+          if (!active) return;
+          setSyllabusItems(
+            (Array.isArray(all) ? all : []).map(l => ({
+              ...l,
+              normalizedLevel: normalizeLevel(l.level),
+              chapterKey: l.chapterKey || '',
+              category: l.docType === 'exercises' ? 'exercises' : (['homework', 'devoir_prime', 'national', 'concours'].includes(l.docType) ? 'devoir' : 'course'),
+              isPublicApproved: true,
+            }))
+          );
+        } catch {
+          if (active) setSyllabusItems([]);
+        }
       })
       .finally(() => {
         if (active) setLoadingLessons(false);
@@ -400,6 +413,7 @@ export default function StudentDashboard() {
     exams.find(e => e.isActive && !e.isArchived && doesResourceMatchStudentLevel(e, user?.level)) ||
     exams.find(e => e.isActive && !e.isArchived) ||
     exams[0];
+  const studentBranchId = normalizeLevel(user?.level || classRecord?.level || '2bac_pc_svt');
   const studentLevelLabel = user?.level ? getLevelDisplayName(user.level, false) : 'Filière Scientifique (2BAC / 1BAC / TC)';
   const userXp = Number(user?.xp ?? 0);
   const xpTier =
@@ -407,14 +421,6 @@ export default function StudentDashboard() {
     userXp >= 1500 ? 'Prépa Avancé' :
     userXp >= 500  ? 'Progression Active' : 'Nouveau Parcours';
   const topPercentile = Math.max(1, Math.min(100, Math.round((stats.rank / Math.max(1, stats.totalStudents)) * 100)));
-
-  const getLessonTypeMeta = (docType) => {
-    const t = String(docType || '').toLowerCase();
-    if (t === 'devoir_prime') return { label: 'DEVOIR PRIME', color: '#d97706', bg: 'rgba(245, 158, 11, 0.14)' };
-    if (t === 'summary' || t === 'resume') return { label: 'Résumé', color: '#059669', bg: 'rgba(16, 185, 129, 0.14)' };
-    if (t === 'exercises' || t === 'exercices' || t === 'serie') return { label: 'Série & Exos', color: '#2563eb', bg: 'rgba(37, 99, 235, 0.14)' };
-    return { label: 'Cours', color: 'var(--violet)', bg: 'var(--violet-soft)' };
-  };
 
   return (
     <div className="animate-fade-in student-hub">
@@ -805,13 +811,32 @@ export default function StudentDashboard() {
       <div className="student-main-grid">
         {/* Left Column: Level Lessons & Mock Exam History */}
         <div className="student-col">
-          {/* Recent Courses / Summaries for Student Level */}
-          <div className="glass-panel" style={{ padding: '1.35rem 1.45rem', borderRadius: '20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, margin: 0, fontSize: '1rem', color: 'var(--text-main)' }}>
-                <BookOpen size={18} color="var(--violet)" />
-                <span>Mes Cours &amp; Fiches ({studentLevelLabel})</span>
-              </h3>
+          {/* Official Numbered Curriculum for Student Level */}
+          <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.35rem 1.45rem', borderRadius: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div>
+                <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 900, margin: 0, fontSize: '1.04rem', color: 'var(--text-main)' }}>
+                  <BookOpen size={18} color="var(--violet)" />
+                  <span>Mon Programme Officiel — {studentLevelLabel}</span>
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.35rem', fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  <span style={{ color: 'var(--emerald)' }}>✓ Corrigés complets débloqués</span>
+                  <span>•</span>
+                  <span style={{ color: 'var(--violet)' }}>✓ Suivi d&apos;avancement par chapitre</span>
+                  {classGradesList.length > 0 && (
+                    <>
+                      <span>•</span>
+                      <button
+                        type="button"
+                        onClick={() => { setProfileError(''); setShowProfileModal(true); }}
+                        style={{ background: 'none', border: 'none', padding: 0, color: '#d97706', fontWeight: 800, cursor: 'pointer', fontSize: '0.71rem' }}
+                      >
+                        ★ Mes notes ({classGradesList.length})
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => navigate('/levels')}
@@ -826,76 +851,95 @@ export default function StudentDashboard() {
                   fontWeight: 700,
                 }}
               >
-                <span>Tout explorer</span>
+                <span>Bibliothèque &amp; Concours</span>
                 <ArrowRight size={13} />
               </button>
             </div>
 
+            {/* Compact Semester + Category Filters */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.95rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'Toute l’année' },
+                  { id: 'S1', label: 'S1' },
+                  { id: 'S2', label: 'S2' },
+                ].map(sem => (
+                  <button
+                    key={sem.id}
+                    type="button"
+                    onClick={() => setSyllabusSemester(sem.id)}
+                    style={{
+                      padding: '0.28rem 0.68rem',
+                      borderRadius: '99px',
+                      border: syllabusSemester === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
+                      background: syllabusSemester === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
+                      color: syllabusSemester === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {sem.label}
+                  </button>
+                ))}
+                {[
+                  { id: 'all', label: 'Tout' },
+                  { id: 'course', label: 'Cours' },
+                  { id: 'exercises', label: 'Séries' },
+                  { id: 'devoir', label: 'Devoirs' },
+                ].map(cat => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSyllabusCategory(cat.id)}
+                    style={{
+                      padding: '0.28rem 0.68rem',
+                      borderRadius: '99px',
+                      border: syllabusCategory === cat.id ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: syllabusCategory === cat.id ? 'var(--violet-soft)' : 'var(--surface-2)',
+                      color: syllabusCategory === cat.id ? 'var(--violet)' : 'var(--text-muted)',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={onlyWithContent}
+                  onChange={e => setOnlyWithContent(e.target.checked)}
+                  style={{ width: '14px', height: '14px', accentColor: 'var(--violet)' }}
+                />
+                <span>Avec contenu uniquement</span>
+              </label>
+            </div>
+
             {loadingLessons ? (
               <div style={{ padding: '1.5rem', textAlign: 'center', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                Chargement de vos fiches de cours...
-              </div>
-            ) : levelLessons.length === 0 ? (
-              <div style={{ padding: '1.75rem 1rem', textAlign: 'center', borderRadius: '14px', background: 'var(--bg-glass)', border: '1px dashed var(--border)' }}>
-                <p style={{ margin: '0 0 0.85rem 0', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  Explorez les chapitres, résumés et séries d&apos;exercices classés par niveau.
-                </p>
-                <button type="button" onClick={() => navigate('/levels')} className="btn" style={{ fontSize: '0.8rem', padding: '0.5rem 1rem' }}>
-                  Ouvrir la bibliothèque des cours
-                </button>
+                Chargement de votre programme officiel...
               </div>
             ) : (
-              <div className="student-lessons-grid">
-                {levelLessons.map(lesson => {
-                  const meta = getLessonTypeMeta(lesson.docType || lesson.type);
-                  const isCompleted = completedLessonIds.includes(String(lesson.id));
-                  return (
-                    <div
-                      key={lesson.id}
-                      className="student-lesson-tile"
-                      onClick={() => navigate(`/lessons/${lesson.id}`)}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                          <span style={{
-                            fontSize: '0.66rem',
-                            fontWeight: 800,
-                            padding: '0.18rem 0.55rem',
-                            borderRadius: '99px',
-                            background: meta.bg,
-                            color: meta.color,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.03em',
-                          }}>
-                            {meta.label}
-                          </span>
-                          {isCompleted && (
-                            <span style={{
-                              fontSize: '0.65rem',
-                              fontWeight: 800,
-                              padding: '0.16rem 0.5rem',
-                              borderRadius: '99px',
-                              background: 'rgba(16, 185, 129, 0.14)',
-                              color: 'var(--emerald)',
-                            }}>
-                              ✓ Terminé
-                            </span>
-                          )}
-                        </div>
-                        <ArrowRight size={14} color="var(--text-subtle)" />
-                      </div>
-                      <div style={{ fontSize: '0.88rem', fontWeight: 750, color: 'var(--text-main)', lineHeight: 1.35 }}>
-                        {lesson.title}
-                      </div>
-                      {lesson.chapter && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                          {lesson.chapter}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <OfficialSyllabusChapters
+                branchId={studentBranchId}
+                items={syllabusItems}
+                customChapters={customChapters}
+                lang="fr"
+                isMobile={isMobile}
+                studentMode={true}
+                semesterFilter={syllabusSemester}
+                categoryFilter={syllabusCategory}
+                onlyWithContent={onlyWithContent}
+                completedIds={completedLessonIds}
+                weakTopics={stats.weakTopics || []}
+                onOpenDoc={(doc) => navigate(`/lessons/${doc.id}`)}
+                onToggleComplete={(docId) => setCompletedLessonIds(toggleCompletedLesson(user, docId))}
+                onPracticeWeakChapter={() => navigate('/study')}
+              />
             )}
             {(completedLessonIds.length > 0 || completedNatIds.length > 0) && (
               <div style={{

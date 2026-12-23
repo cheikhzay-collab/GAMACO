@@ -125,6 +125,19 @@ export async function getPublicHomeData() {
   };
 }
 
+export async function getStudentSyllabus() {
+  const data = await localDb.get(`/student/syllabus?_t=${Date.now()}`);
+  return {
+    items: (data?.items || []).map(it => ({
+      ...it,
+      normalizedLevel: normalizeLevel(it.level),
+      chapterKey: it.chapterKey || '',
+      category: it.category || classifyShowcaseCategory(it.docType),
+    })),
+    customChapters: Array.isArray(data?.customChapters) ? data.customChapters : [],
+  };
+}
+
 export async function getPublicLessonById(lessonId) {
   return localDb.get(`/public/lessons/${encodeURIComponent(lessonId)}`);
 }

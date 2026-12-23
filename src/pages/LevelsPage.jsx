@@ -5,8 +5,11 @@ import { getActiveLessons } from '../services/lessonService';
 import {
   GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
   User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
-  FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award, X, ArrowUpDown, Layers
+  FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award, X, ArrowUpDown, Layers, ListOrdered
 } from 'lucide-react';
+import { getStudentSyllabus, classifyShowcaseCategory } from '../services/homeShowcaseService';
+import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
+import useIsMobile from '../hooks/useIsMobile';
 import { renderWithMath } from '../utils/mathRenderer';
 import { mapLegacySchoolToLevel, normalizeLevel, getLevelCycleId } from '../utils/levelHelpers';
 import { getCompletedLessons, toggleCompletedLesson, STUDENT_PROGRESS_EVENT } from '../utils/studentProgressStorage';
@@ -119,8 +122,9 @@ const MAIN_LEVELS = [
 ];
 
 export default function LevelsPage() {
-  const { user, exams, schools, loadExamQuestions, trackDownload } = useAuth();
+  const { user, exams, schools, loadExamQuestions, trackDownload, getStudentStats } = useAuth();
   const navigate = useNavigate();
+  const isMobile = useIsMobile(900);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Navigation states synced with URL search params (?level=2bac&branch=2bac_pc_svt)
@@ -176,28 +180,39 @@ export default function LevelsPage() {
   }, [selectedParentId, selectedBranchId]);
 
   const [lessons, setLessons] = useState([]);
+  const [syllabusItems, setSyllabusItems] = useState([]);
+  const [customChapters, setCustomChapters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Tous');
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'course', 'summary', 'exercises', 'homework', ...
+  const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
+  const [onlyWithContent, setOnlyWithContent] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'todo', 'done'
   const [sortBy, setSortBy] = useState('recent'); // 'recent', 'alpha', 'todo_first'
-  const [lessonViewMode, setLessonViewMode] = useState('cards'); // 'cards' | 'list'
+  const [lessonViewMode, setLessonViewMode] = useState('syllabus'); // 'syllabus' | 'cards' | 'list'
+
+  const studentStats = useMemo(() => (typeof getStudentStats === 'function' ? getStudentStats() : {}), [getStudentStats]);
 
   const handleToggleCompleted = (e, lessonId) => {
-    e.stopPropagation();
+    e?.stopPropagation?.();
     if (!lessonId) return;
     const next = toggleCompletedLesson(user, lessonId);
     setCompletedIds(next);
   };
 
-  // Load active lessons
+  // Load active lessons + official student syllabus mapping in parallel
   useEffect(() => {
     const fetchLessons = async () => {
       setLoading(true);
       try {
-        const data = await getActiveLessons();
+        const [data, syl] = await Promise.all([
+          getActiveLessons(),
+          getStudentSyllabus().catch(() => ({ items: [], customChapters: [] })),
+        ]);
         setLessons(data || []);
+        setSyllabusItems(syl?.items || []);
+        setCustomChapters(syl?.customChapters || []);
       } catch (err) {
         console.error('[LevelsPage] Error loading lessons:', err);
       } finally {
@@ -991,18 +1006,21 @@ export default function LevelsPage() {
 
                 <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
                   <button
-                    onClick={() => setLessonViewMode('list')}
-                    title="Vue liste"
+                    type="button"
+                    onClick={() => setLessonViewMode('syllabus')}
+                    title="Programme officiel numéroté"
                     style={{
-                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                      background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
-                      color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
-                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                      padding: '0.38rem 0.65rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: lessonViewMode === 'syllabus' ? 'var(--violet)' : 'transparent',
+                      color: lessonViewMode === 'syllabus' ? '#fff' : 'var(--text-muted)',
+                      display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                      fontSize: '0.73rem', fontWeight: 800, transition: 'all 0.18s ease'
                     }}
                   >
-                    <List size={15} />
+                    <ListOrdered size={14} /> Programme
                   </button>
                   <button
+                    type="button"
                     onClick={() => setLessonViewMode('cards')}
                     title="Vue cartes"
                     style={{
@@ -1013,6 +1031,19 @@ export default function LevelsPage() {
                     }}
                   >
                     <LayoutGrid size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLessonViewMode('list')}
+                    title="Vue liste"
+                    style={{
+                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
+                      color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
+                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                    }}
+                  >
+                    <List size={15} />
                   </button>
                 </div>
               </div>
@@ -1090,6 +1121,47 @@ export default function LevelsPage() {
               ))}
           </div>
 
+          {/* Semester Filter Strip when Official Syllabus View is active */}
+          {lessonViewMode === 'syllabus' && activeTab !== 'concours' && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'Toute l’année' },
+                  { id: 'S1', label: '1er Semestre' },
+                  { id: 'S2', label: '2ème Semestre' },
+                ].map(sem => (
+                  <button
+                    key={sem.id}
+                    type="button"
+                    onClick={() => setSemesterFilter(sem.id)}
+                    style={{
+                      padding: '0.34rem 0.8rem',
+                      borderRadius: '99px',
+                      border: semesterFilter === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
+                      background: semesterFilter === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
+                      color: semesterFilter === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
+                      fontSize: '0.75rem',
+                      fontWeight: semesterFilter === sem.id ? 800 : 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {sem.label}
+                  </button>
+                ))}
+              </div>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={onlyWithContent}
+                  onChange={e => setOnlyWithContent(e.target.checked)}
+                  style={{ width: '15px', height: '15px', accentColor: 'var(--violet)' }}
+                />
+                <span>Masquer chapitres sans document</span>
+              </label>
+            </div>
+          )}
+
           {/* Lessons List Grid */}
           {loading ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '1rem', padding: '0.5rem 0' }}>
@@ -1121,6 +1193,51 @@ export default function LevelsPage() {
                 }
               </p>
             </div>
+          ) : lessonViewMode === 'syllabus' && activeTab !== 'concours' ? (
+            (() => {
+              const sylMap = new Map(syllabusItems.map(s => [String(s.id), s]));
+              const mergedDocs = filteredLessons
+                .filter(l => !l.isExam)
+                .map(l => {
+                  const s = sylMap.get(String(l.id));
+                  const dt = resolveResourceDocType(l);
+                  return {
+                    id: l.id,
+                    title: s?.title || l.title || 'Sans titre',
+                    originalTitle: l.title || '',
+                    subject: l.subject || 'Mathématiques',
+                    level: s?.level || l.level || selectedBranchId,
+                    normalizedLevel: s?.normalizedLevel || normalizeLevel(l.level || selectedBranchId),
+                    chapterKey: s?.chapterKey || l.chapterKey || '',
+                    chapterNumber: s?.chapterNumber || l.chapterNumber || l.content?.chapter_number || '',
+                    docType: dt,
+                    category: s?.category || classifyShowcaseCategory(dt),
+                    isPublicApproved: s ? s.isPublicApproved : true,
+                    hasSolutions: Boolean(s?.hasSolutions || (l.content?.sections || l.sections || []).some(sec => sec?.solution)),
+                    teacher: s?.teacher || l.teacher || '',
+                  };
+                });
+              return (
+                <OfficialSyllabusChapters
+                  branchId={selectedBranchId}
+                  items={mergedDocs}
+                  customChapters={customChapters}
+                  lang="fr"
+                  isMobile={isMobile}
+                  studentMode={true}
+                  semesterFilter={semesterFilter}
+                  categoryFilter={activeTab === 'all' ? 'all' : classifyShowcaseCategory(activeTab)}
+                  statusFilter={statusFilter}
+                  onlyWithContent={onlyWithContent}
+                  searchTerm={searchTerm}
+                  completedIds={completedIds}
+                  weakTopics={studentStats?.weakTopics || []}
+                  onOpenDoc={(doc) => navigate(`/lessons/${doc.id}`)}
+                  onToggleComplete={(docId, ev) => handleToggleCompleted(ev, docId)}
+                  onPracticeWeakChapter={() => navigate('/study')}
+                />
+              );
+            })()
           ) : activeTab === 'concours' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
               {filteredLessons.map((exam, idx) => {
