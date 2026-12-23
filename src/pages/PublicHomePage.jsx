@@ -8,7 +8,7 @@ import {
   BookOpen, Layers, FileText, Sparkles, Search, ArrowRight,
   GraduationCap, Sun, Moon, Eye, LogIn, LayoutDashboard,
   Settings2, CheckCircle2, Star, ClipboardList, Award,
-  Globe, ChevronRight, FolderOpen, Compass
+  Globe, ChevronRight, ChevronDown, FolderOpen, Compass
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from '../components/LconqLogo';
@@ -58,6 +58,8 @@ export default function PublicHomePage() {
 
   const [selectedCycle, setSelectedCycle] = useState('all'); // 'all' | '2bac' | '1bac' | 'tc'
   const [selectedBranch, setSelectedBranch] = useState(initialBranch);
+  const [featuredOpen, setFeaturedOpen] = useState(true);
+  const [branchesDockOpen, setBranchesDockOpen] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
   const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
   const [onlyWithContent, setOnlyWithContent] = useState(true);
@@ -164,6 +166,7 @@ export default function PublicHomePage() {
     setSelectedCycle(cycleId);
     setSelectedBranch(branchId);
     setSearchParams({ branch: branchId }, { replace: true });
+    if (isMobile) setBranchesDockOpen(false);
     setTimeout(() => {
       catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
@@ -584,136 +587,234 @@ export default function PublicHomePage() {
           )}
         </section>
 
-        {/* ── FEATURED RESOURCES SPOTLIGHT (if admin pinned any) ── */}
+        {/* ── FEATURED RESOURCES SPOTLIGHT (if admin pinned any, collapsible) ── */}
         {featuredItems.length > 0 && (
-          <section style={{ marginBottom: '2.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', gap: '0.5rem' }}>
-              <h2 style={{ margin: 0, fontSize: isMobile ? '1.1rem' : '1.28rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <section style={{ marginBottom: '1.75rem' }}>
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={featuredOpen}
+              onClick={() => setFeaturedOpen(v => !v)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFeaturedOpen(v => !v); } }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: featuredOpen ? '0.9rem' : 0,
+                gap: '0.5rem',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Star size={18} style={{ color: 'var(--warning)' }} />
-                <span>{isAr ? 'مختارات مميزة' : 'Sélection à la une'}</span>
-              </h2>
+                <h2 style={{ margin: 0, fontSize: isMobile ? '1.1rem' : '1.25rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                  {isAr ? 'مختارات مميزة' : 'Sélection à la une'}
+                </h2>
+                <span style={{ padding: '0.12rem 0.55rem', borderRadius: '99px', fontSize: '0.7rem', fontWeight: 800, background: 'var(--warning-soft)', color: 'var(--warning)' }}>
+                  {featuredItems.length}
+                </span>
+              </div>
+              <span
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '9px',
+                  background: featuredOpen ? 'var(--warning-soft)' : 'var(--surface-2)',
+                  border: '1px solid var(--border)',
+                  color: featuredOpen ? 'var(--warning)' : 'var(--text-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                  transform: featuredOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                }}
+              >
+                <ChevronDown size={15} />
+              </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1rem' }}>
-              {featuredItems.map((it) => {
-                const badgeMeta = DOC_TYPE_BADGES[it.docType] || DOC_TYPE_BADGES.course;
-                const branch = ALL_QUALIFIANT_BRANCHES.find(b => b.id === it.normalizedLevel);
-                return (
-                  <div
-                    key={it.id}
-                    onClick={() => navigate(`/vitrine/lesson/${it.id}`)}
-                    style={{
-                      background: 'var(--bg-card)',
-                      border: '1.5px solid rgba(223, 170, 86, 0.35)',
-                      borderRadius: '18px',
-                      padding: '1.15rem',
-                      cursor: 'pointer',
-                      boxShadow: 'var(--shadow-card)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.65rem',
-                      transition: 'transform 0.18s ease, border-color 0.18s ease',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <span style={{ padding: '0.2rem 0.6rem', borderRadius: '7px', fontSize: '0.7rem', fontWeight: 800, background: badgeMeta.bg, color: badgeMeta.color }}>
-                        {isAr ? badgeMeta.labelAr : badgeMeta.labelFr}
-                      </span>
-                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                        <Star size={11} fill="currentColor" /> {it.customBadge || (isAr ? 'مميز' : 'À la une')}
-                      </span>
-                    </div>
-                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.45 }}>
-                      {renderWithMath(it.title)}
-                    </h3>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                      <span>{branch ? (isAr ? branch.labelAr : branch.short) : it.normalizedLevel}</span>
-                      <span style={{ color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                        {isAr ? 'فتح' : 'Consulter'} <ChevronRight size={14} style={{ transform: isAr ? 'rotate(180deg)' : 'none' }} />
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateRows: featuredOpen ? '1fr' : '0fr',
+                opacity: featuredOpen ? 1 : 0,
+                transition: 'grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease',
+              }}
+            >
+              <div style={{ overflow: 'hidden', minHeight: 0 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1rem', paddingBottom: '0.2rem' }}>
+                  {featuredItems.map((it) => {
+                    const badgeMeta = DOC_TYPE_BADGES[it.docType] || DOC_TYPE_BADGES.course;
+                    const branch = ALL_QUALIFIANT_BRANCHES.find(b => b.id === it.normalizedLevel);
+                    return (
+                      <div
+                        key={it.id}
+                        onClick={() => navigate(`/vitrine/lesson/${it.id}`)}
+                        style={{
+                          background: 'var(--bg-card)',
+                          border: '1.5px solid rgba(223, 170, 86, 0.35)',
+                          borderRadius: '18px',
+                          padding: '1.15rem',
+                          cursor: 'pointer',
+                          boxShadow: 'var(--shadow-card)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.65rem',
+                          transition: 'transform 0.18s ease, border-color 0.18s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span style={{ padding: '0.2rem 0.6rem', borderRadius: '7px', fontSize: '0.7rem', fontWeight: 800, background: badgeMeta.bg, color: badgeMeta.color }}>
+                            {isAr ? badgeMeta.labelAr : badgeMeta.labelFr}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--warning)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                            <Star size={11} fill="currentColor" /> {it.customBadge || (isAr ? 'مميز' : 'À la une')}
+                          </span>
+                        </div>
+                        <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.45 }}>
+                          {renderWithMath(it.title)}
+                        </h3>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '0.65rem', borderTop: '1px solid var(--border)', fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                          <span>{branch ? (isAr ? branch.labelAr : branch.short) : it.normalizedLevel}</span>
+                          <span style={{ color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                            {isAr ? 'فتح' : 'Consulter'} <ChevronRight size={14} style={{ transform: isAr ? 'rotate(180deg)' : 'none' }} />
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </section>
         )}
 
-        {/* ── COMPACT HIGH-SCHOOL QUALIFYING CURRICULUM INDEX ── */}
+        {/* ── COMPACT HIGH-SCHOOL QUALIFYING CURRICULUM INDEX (collapsible) ── */}
         <section ref={catalogRef} style={{ scrollMarginTop: '84px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.85rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <h2 style={{ margin: 0, fontSize: isMobile ? '1.12rem' : '1.32rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: isMobile ? '1.1rem' : '1.3rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <BookOpen size={19} style={{ color: 'var(--violet)' }} />
                 <span>{isAr ? 'فهرس مستويات الثانوي التأهيلي' : 'Programme — Lycée Qualifiant'}</span>
               </h2>
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {isAr ? 'اختر الشعبة لعرض الدروس المرقّمة' : '· Choisissez une filière'}
-              </span>
+              {!branchesDockOpen && selectedBranch !== 'all' && (
+                <span style={{ padding: '0.18rem 0.62rem', borderRadius: '99px', fontSize: '0.72rem', fontWeight: 800, background: 'var(--violet-soft)', color: 'var(--violet)' }}>
+                  {(() => {
+                    const br = ALL_QUALIFIANT_BRANCHES.find(b => b.id === selectedBranch);
+                    return br ? (isAr ? br.labelAr : br.short) : selectedBranch;
+                  })()}
+                </span>
+              )}
             </div>
 
-            {/* Compact Cycle Filter Pills */}
-            <div
-              style={{
-                display: 'inline-flex',
-                gap: '3px',
-                padding: '3px',
-                borderRadius: '11px',
-                background: 'var(--surface-2)',
-                border: '1px solid var(--border)',
-                overflowX: 'auto',
-                scrollbarWidth: 'none',
-                maxWidth: '100%',
-              }}
-            >
-              {[
-                { id: 'all', fr: 'Tous', ar: 'الكل' },
-                { id: '2bac', fr: '2ème Bac', ar: '2 باك' },
-                { id: '1bac', fr: '1ère Bac', ar: '1 باك' },
-                { id: 'tc', fr: 'Tronc Commun', ar: 'الجذع المشترك' },
-              ].map(c => {
-                const active = selectedCycle === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCycle(c.id);
-                      if (c.id !== 'all') {
-                        const firstBranch = LYCEE_QUALIFIANT_CATALOG.find(cy => cy.cycleId === c.id)?.branches[0]?.id;
-                        if (firstBranch) setSelectedBranch(firstBranch);
-                      }
-                    }}
-                    style={{
-                      padding: '0.32rem 0.72rem',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: active ? 'var(--violet)' : 'transparent',
-                      color: active ? '#fff' : 'var(--text-muted)',
-                      fontSize: '0.74rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {isAr ? c.ar : c.fr}
-                  </button>
-                );
-              })}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {branchesDockOpen && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    gap: '3px',
+                    padding: '3px',
+                    borderRadius: '11px',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    overflowX: 'auto',
+                    scrollbarWidth: 'none',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {[
+                    { id: 'all', fr: 'Tous', ar: 'الكل' },
+                    { id: '2bac', fr: '2ème Bac', ar: '2 باك' },
+                    { id: '1bac', fr: '1ère Bac', ar: '1 باك' },
+                    { id: 'tc', fr: 'Tronc Commun', ar: 'الجذع المشترك' },
+                  ].map(c => {
+                    const active = selectedCycle === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCycle(c.id);
+                          if (c.id !== 'all') {
+                            const firstBranch = LYCEE_QUALIFIANT_CATALOG.find(cy => cy.cycleId === c.id)?.branches[0]?.id;
+                            if (firstBranch) setSelectedBranch(firstBranch);
+                          }
+                        }}
+                        style={{
+                          padding: '0.32rem 0.72rem',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: active ? 'var(--violet)' : 'transparent',
+                          color: active ? '#fff' : 'var(--text-muted)',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {isAr ? c.ar : c.fr}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={branchesDockOpen}
+                onClick={() => setBranchesDockOpen(v => !v)}
+                className="btn-outline"
+                style={{
+                  padding: '0.34rem 0.75rem',
+                  borderRadius: '99px',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.32rem',
+                  borderColor: branchesDockOpen ? 'var(--border)' : 'var(--violet)',
+                  color: branchesDockOpen ? 'var(--text-muted)' : 'var(--violet)',
+                  background: branchesDockOpen ? 'var(--surface-2)' : 'var(--violet-soft)',
+                }}
+              >
+                <span>
+                  {branchesDockOpen
+                    ? (isAr ? 'طيّ قائمة الشعب' : 'Replier les filières')
+                    : (isAr ? 'تغيير الشعبة' : 'Changer de filière')}
+                </span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                    transform: branchesDockOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  }}
+                />
+              </button>
             </div>
           </div>
 
-          {/* Sleek Compact 3-Column Bento Selector (or single compact strip when filtered to 1 cycle) */}
+          {/* Smooth Collapsible 3-Column Bento Selector */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: isMobile
-                ? '1fr'
-                : (visibleCycles.length === 1 ? '1fr' : 'repeat(3, minmax(0, 1fr))'),
-              gap: '0.7rem',
-              marginBottom: '1rem',
+              gridTemplateRows: branchesDockOpen ? '1fr' : '0fr',
+              opacity: branchesDockOpen ? 1 : 0,
+              marginBottom: branchesDockOpen ? '0.95rem' : '0.25rem',
+              transition: 'grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin-bottom 0.28s ease',
             }}
           >
+            <div style={{ overflow: 'hidden', minHeight: 0 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isMobile
+                    ? '1fr'
+                    : (visibleCycles.length === 1 ? '1fr' : 'repeat(3, minmax(0, 1fr))'),
+                  gap: '0.7rem',
+                  paddingBottom: '0.15rem',
+                }}
+              >
             {visibleCycles.map((cycle) => (
               <div
                 key={cycle.cycleId}
@@ -843,6 +944,8 @@ export default function PublicHomePage() {
                 </div>
               </div>
             ))}
+              </div>
+            </div>
           </div>
 
           {/* ── NUMBERED OFFICIAL SYLLABUS CHAPTERS + RESOURCES FOR SELECTED LEVEL ── */}
