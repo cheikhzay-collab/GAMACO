@@ -108,14 +108,14 @@ export default function AdminExams() {
   });
   const [pdfStyle, setPdfStyle] = useState(() => {
     try {
-      return localStorage.getItem('admin_exams_pdf_style') || 'concours_compact';
+      return localStorage.getItem('pdf_template_style') || 'concours_compact';
     } catch {}
     return 'concours_compact';
   });
 
   const handleSetPdfStyle = (styleVal) => {
     setPdfStyle(styleVal);
-    try { localStorage.setItem('admin_exams_pdf_style', styleVal); } catch {}
+    try { localStorage.setItem('pdf_template_style', styleVal); } catch {}
   };
 
   const handleSetViewMode = (mode) => {
@@ -812,6 +812,8 @@ export default function AdminExams() {
               <option value="concours_compact">⚡ Concours Compact Pro (2 Col)</option>
               <option value="compact_eco">📄 Compact Éco (1 Col)</option>
               <option value="classic_latex">📐 Classique Pro</option>
+              <option value="modern_minimalist">✨ Moderne Épuré</option>
+              <option value="premium_royal">👑 Royal Institutionnel</option>
               <option value="anisse_classic">🏛️ Modèle ANISSE</option>
               <option value="super_eco">🗜️ Super Économique</option>
             </select>

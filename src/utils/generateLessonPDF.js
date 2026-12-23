@@ -1414,8 +1414,22 @@ export const generateLessonHTML = (lesson, settings = {}) => {
   });
   const pdfDocumentTitle = showSolutions ? pdfDocumentTitleCorrige : pdfDocumentTitleSubject;
   const dir = isArabic ? 'rtl' : 'ltr';
+  const savedFontSetting = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('pdf_font_family') || '') : '';
+  const savedSizeSetting = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('pdf_font_size') || '') : '';
+  const savedMarginSetting = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('pdf_page_margins') || 'standard') : 'standard';
+  const savedForceColors = (typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('pdf_force_print_colors') !== 'false') : true;
+  const lessonPageMarginCSS = savedMarginSetting === 'compact' ? '4mm 5.5mm 4mm 5.5mm' : savedMarginSetting === 'wide' ? '12mm 14mm 10mm 14mm' : '6mm 8mm 6mm 8mm';
+  const resolvedLessonFontPt = parseFloat(savedSizeSetting) || parseFloat((typeof window !== 'undefined' && window.localStorage) ? (localStorage.getItem('pdf_font_size_pt') || '10') : '10') || 10;
+  const handwrittenSet = new Set(['Caveat', 'Patrick Hand', 'Kalam', 'Marck Script', 'Dancing Script', 'Indie Flower', 'Architects Daughter']);
+  const frenchBodyFont = handwrittenSet.has(savedFontSetting)
+    ? `'${savedFontSetting}', 'Plus Jakarta Sans', cursive, serif`
+    : savedFontSetting === 'Times New Roman'
+      ? "'Times New Roman', Times, serif"
+      : savedFontSetting === 'Inter'
+        ? "'Inter', sans-serif"
+        : "'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', serif";
   const arabicFontFamily = "'UKIJ Merdane', 'UKIJMerdane', 'UKIJMerdaneRegular', 'Cairo', 'Amiri', 'Noto Naskh Arabic', Arial, sans-serif";
-  const bodyFont = isArabic ? arabicFontFamily : "'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', serif";
+  const bodyFont = isArabic ? arabicFontFamily : frenchBodyFont;
 
   // Set module-level RTL flag for renderLine
   _rtlMode = isArabic;
@@ -1907,7 +1921,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cairo:wght@400;600;700;800;900&family=Caveat:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Indie+Flower&family=Inter:wght@300;400;500;600;700;800;900&family=Kalam:wght@300;400;700&family=Marck+Script&family=Patrick+Hand&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css">
 <style>
 @font-face {
@@ -1927,7 +1941,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 
 @page {
   size: A4 portrait;
-  margin: 6mm 8mm 6mm 8mm;
+  margin: ${lessonPageMarginCSS};
   @bottom-left {
     content: "${esc(teacher || (isArabic ? 'زياتي محمد' : 'Pr. LATRACH ABDELKBIR'))}";
     font-family: 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', serif;
@@ -1949,16 +1963,16 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 }
 
 html {
-  font-size: 10pt;
+  font-size: ${resolvedLessonFontPt}pt;
 }
 
 body {
-  font-family: 'Cambria', 'STIX Two Text', 'Liberation Serif', 'Times New Roman', serif;
+  font-family: ${bodyFont};
   color: #0f172a;
   background: #ffffff;
   line-height: 1.6;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
+  print-color-adjust: ${savedForceColors ? 'exact' : 'economy'};
+  -webkit-print-color-adjust: ${savedForceColors ? 'exact' : 'economy'};
   font-feature-settings: 'liga' 1, 'kern' 1;
 }
 
@@ -4042,7 +4056,7 @@ html[dir="rtl"] .homework-content-cell {
 <script>
 // ── State ────────────────────────────────────────────────────────────────────
 var _isHomework = ${isHomework ? 'true' : 'false'};
-var _currentFontSize = parseFloat(localStorage.getItem('pdf_font_size_pt') || '10');
+var _currentFontSize = parseFloat(localStorage.getItem('pdf_font_size') || localStorage.getItem('pdf_font_size_pt') || '${resolvedLessonFontPt}');
 var _currentLineHeight = parseFloat(localStorage.getItem('pdf_line_height') || '1.5');
 var _currentColumns = _isHomework ? 1 : (parseInt(localStorage.getItem('pdf_series_columns') || '${columnsCount}', 10) || ${columnsCount});
 var _currentShowSolutions = localStorage.getItem('pdf_series_solutions') !== null 

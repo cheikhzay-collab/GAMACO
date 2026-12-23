@@ -35,6 +35,7 @@ import {
   syncAllConfigsAndSchedule
 } from '../services/schoolService';
 import { decodeHtmlEntities } from '../utils/security';
+import { generateSubjectHTML, openPrintWindow } from '../utils/generateExamPDF';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
 
 const getSoftColorForClass = (className) => {
@@ -755,11 +756,12 @@ export default function AdminSettings() {
   const [pdfPageMargins, setPdfPageMargins] = useState(() => localStorage.getItem('pdf_page_margins') || 'standard');
   const [pdfFontSize, setPdfFontSize] = useState(() => localStorage.getItem('pdf_font_size') || '11pt');
   const [pdfFontFamily, setPdfFontFamily] = useState(() => localStorage.getItem('pdf_font_family') || 'Computer Modern Serif');
-  const [pdfTemplateStyle, setPdfTemplateStyle] = useState(() => localStorage.getItem('pdf_template_style') || 'classic_latex');
+  const [pdfTemplateStyle, setPdfTemplateStyle] = useState(() => localStorage.getItem('pdf_template_style') || 'concours_compact');
   const [pdfSeriesStyle, setPdfSeriesStyle] = useState(() => localStorage.getItem('pdf_series_style') || 'modern_pro_2026');
+  const [pdfSeriesColumns, setPdfSeriesColumns] = useState(() => localStorage.getItem('pdf_series_columns') || '2');
   const [pdfAvoidPageBreaks, setPdfAvoidPageBreaks] = useState(() => localStorage.getItem('pdf_avoid_page_breaks') !== 'false');
   const [pdfForcePrintColors, setPdfForcePrintColors] = useState(() => localStorage.getItem('pdf_force_print_colors') !== 'false');
-  const [pdfShowSidebar, setPdfShowSidebar] = useState(() => localStorage.getItem('pdf_show_sidebar') !== 'false');
+  const [pdfShowSidebar, setPdfShowSidebar] = useState(() => localStorage.getItem('pdf_show_sidebar') === 'true');
   const [pdfSaved, setPdfSaved] = useState(false);
 
   // Synchronisation directe des paramètres d'apparence, branding, flashcards et PDF depuis le Cloud (Supabase)
@@ -1091,7 +1093,16 @@ export default function AdminSettings() {
   };
 
   const savePdfSettings = async () => {
+    localStorage.setItem('pdf_page_margins', pdfPageMargins);
+    localStorage.setItem('pdf_font_size', pdfFontSize);
+    localStorage.setItem('pdf_font_size_pt', String(parseFloat(pdfFontSize) || 11));
+    localStorage.setItem('pdf_font_family', pdfFontFamily);
+    localStorage.setItem('pdf_template_style', pdfTemplateStyle);
     localStorage.setItem('pdf_series_style', pdfSeriesStyle);
+    localStorage.setItem('pdf_series_columns', pdfSeriesColumns);
+    localStorage.setItem('pdf_avoid_page_breaks', String(pdfAvoidPageBreaks));
+    localStorage.setItem('pdf_force_print_colors', String(pdfForcePrintColors));
+    localStorage.setItem('pdf_show_sidebar', String(pdfShowSidebar));
     await updatePdfSettingsConfig({
       pdfPageMargins,
       pdfFontSize,
@@ -1104,6 +1115,91 @@ export default function AdminSettings() {
     });
     setPdfSaved(true);
     setTimeout(() => setPdfSaved(false), 2500);
+  };
+
+  const resetPdfSettingsDefaults = async () => {
+    setPdfPageMargins('standard');
+    setPdfFontSize('11pt');
+    setPdfFontFamily('Computer Modern Serif');
+    setPdfTemplateStyle('concours_compact');
+    setPdfSeriesStyle('modern_pro_2026');
+    setPdfSeriesColumns('2');
+    setPdfAvoidPageBreaks(true);
+    setPdfForcePrintColors(true);
+    setPdfShowSidebar(false);
+    localStorage.setItem('pdf_page_margins', 'standard');
+    localStorage.setItem('pdf_font_size', '11pt');
+    localStorage.setItem('pdf_font_size_pt', '11');
+    localStorage.setItem('pdf_font_family', 'Computer Modern Serif');
+    localStorage.setItem('pdf_template_style', 'concours_compact');
+    localStorage.setItem('pdf_series_style', 'modern_pro_2026');
+    localStorage.setItem('pdf_series_columns', '2');
+    localStorage.setItem('pdf_avoid_page_breaks', 'true');
+    localStorage.setItem('pdf_force_print_colors', 'true');
+    localStorage.setItem('pdf_show_sidebar', 'false');
+    await updatePdfSettingsConfig({
+      pdfPageMargins: 'standard',
+      pdfFontSize: '11pt',
+      pdfFontFamily: 'Computer Modern Serif',
+      pdfTemplateStyle: 'concours_compact',
+      pdfSeriesStyle: 'modern_pro_2026',
+      pdfAvoidPageBreaks: true,
+      pdfForcePrintColors: true,
+      pdfShowSidebar: false
+    });
+    setPdfSaved(true);
+    setTimeout(() => setPdfSaved(false), 2500);
+  };
+
+  const handleTestPdfPreview = async () => {
+    const sampleQuestions = [
+      {
+        id: 'sample-1',
+        question_number: 1,
+        subject: 'Analyse',
+        chapter_label: 'Limites et continuité',
+        question: 'Calculer la limite suivante : $\\lim_{x \\to 0} \\dfrac{\\sin(3x)}{x}$.',
+        options: [
+          { id: 'A', text: '$0$' },
+          { id: 'B', text: '$1$' },
+          { id: 'C', text: '$3$' },
+          { id: 'D', text: '$+\\infty$' }
+        ],
+        correct_answer: 'C'
+      },
+      {
+        id: 'sample-2',
+        question_number: 2,
+        subject: 'Logique',
+        chapter_label: 'Notions de logique',
+        question: 'Soient $P$ et $Q$ deux propositions. La proposition $P \\text{ et } Q$ est vraie si et seulement si :',
+        options: [
+          { id: 'A', text: '$P$ est vraie et $Q$ est fausse' },
+          { id: 'B', text: '$P$ est fausse et $Q$ est vraie' },
+          { id: 'C', text: '$P$ est vraie et $Q$ est vraie' },
+          { id: 'D', text: '$P$ est fausse et $Q$ est fausse' }
+        ],
+        correct_answer: 'C'
+      }
+    ];
+    const html = await generateSubjectHTML(
+      'Aperçu Modèle PDF — Programme Marocain',
+      '2bac_pc_svt',
+      '2025/2026',
+      sampleQuestions,
+      {
+        examId: 'TESTPDF',
+        pageMargins: pdfPageMargins,
+        fontSize: pdfFontSize,
+        fontFamily: pdfFontFamily,
+        templateStyle: pdfTemplateStyle,
+        avoidPageBreaks: pdfAvoidPageBreaks,
+        forcePrintColors: pdfForcePrintColors,
+        showSidebar: pdfShowSidebar,
+        isPreview: true
+      }
+    );
+    openPrintWindow(html, 'apercu-modele-pdf');
   };
 
   // ── Logbook / Timetable / Holidays Settings ──────────────────────────────────
@@ -2577,16 +2673,38 @@ export default function AdminSettings() {
           {/* ── PDF TAB ── */}
           {activeTab === 'pdf' && (
             <div className="bento-card">
-              <h2 className="settings-title">
-                <FileText size={22} className="text-[var(--violet)]" /> Style & Impression PDF
-              </h2>
-              <p className="settings-desc">
-                Configurez l&apos;affichage et la structure visuelle de vos documents PDF générés (sujets, corrigés, e-books) pour un rendu professionnel de type LaTeX.
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-4 mb-2">
+                <div>
+                  <h2 className="settings-title" style={{ marginBottom: '0.25rem' }}>
+                    <FileText size={22} className="text-[var(--violet)]" /> Style &amp; Impression PDF
+                  </h2>
+                  <p className="settings-desc" style={{ marginBottom: 0 }}>
+                    Configurez l&apos;affichage, la typographie et la mise en page de tous vos documents PDF (Concours, Devoirs, Séries, Cours).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleTestPdfPreview}
+                    className="btn-outline"
+                    style={{ padding: '0.5rem 0.9rem', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  >
+                    <Eye size={15} /> Tester le rendu A4
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetPdfSettingsDefaults}
+                    className="btn-outline"
+                    style={{ padding: '0.5rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  >
+                    <RotateCcw size={14} /> Réinitialiser
+                  </button>
+                </div>
+              </div>
 
-              <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-6 mt-5">
                 
-                {/* Selectors Grid */}
+                {/* Selectors Grid (Balanced 3x2) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   
                   {/* Margins */}
@@ -2597,9 +2715,9 @@ export default function AdminSettings() {
                       onChange={e => setPdfPageMargins(e.target.value)}
                       className="input-control"
                     >
-                      <option value="standard">Standard (Marge équilibrée - A4 classique)</option>
-                      <option value="compact">Compacte (Étroite pour économiser du papier)</option>
-                      <option value="wide">Large (Aéré - type livre d&apos;art)</option>
+                      <option value="compact">Compacte — Étroite (économie papier)</option>
+                      <option value="standard">Standard — A4 équilibrée</option>
+                      <option value="wide">Large — Aérée (type manuel)</option>
                     </select>
                   </div>
 
@@ -2611,17 +2729,14 @@ export default function AdminSettings() {
                       onChange={e => setPdfFontSize(e.target.value)}
                       className="input-control"
                     >
-                      <option value="8.5pt">Très Petit (8.5pt - Ultra économique)</option>
-                      <option value="9.5pt">Compact (9.5pt)</option>
-                      <option value="10pt">Petit (10pt)</option>
-                      <option value="11pt">Normal (11pt - conseillé)</option>
-                      <option value="12pt">Grand (12pt)</option>
-                      <option value="13pt">Très Grand (13pt)</option>
-                      <option value="14pt">Extra Grand (14pt)</option>
-                      <option value="15pt">Large (15pt)</option>
-                      <option value="16pt">Très Large (16pt)</option>
-                      <option value="18pt">Géant (18pt)</option>
-                      <option value="20pt">Maxi (20pt)</option>
+                      <option value="8.5pt">8.5pt — Très compact</option>
+                      <option value="9.5pt">9.5pt — Compact</option>
+                      <option value="10pt">10pt — Économique</option>
+                      <option value="11pt">11pt — Normal (conseillé)</option>
+                      <option value="12pt">12pt — Confort</option>
+                      <option value="13pt">13pt — Grand</option>
+                      <option value="14pt">14pt — Très grand</option>
+                      <option value="16pt">16pt — Large</option>
                     </select>
                   </div>
 
@@ -2633,20 +2748,20 @@ export default function AdminSettings() {
                       onChange={e => setPdfFontFamily(e.target.value)}
                       className="input-control"
                     >
-                      <optgroup label="✍️ Polices Manuscrites &amp; Cursives (Écriture à la main)">
-                        <option value="Caveat">✍️ Caveat (Stylo plume fluide élégant)</option>
-                        <option value="Patrick Hand">✍️ Patrick Hand (Manuscrit scolaire soigné)</option>
-                        <option value="Kalam">✍️ Kalam (Écriture feutre / stylo bille)</option>
-                        <option value="Marck Script">✍️ Marck Script (Cursive traditionnelle liée)</option>
-                        <option value="Dancing Script">✍️ Dancing Script (Cursif calligraphique)</option>
-                        <option value="Indie Flower">✍️ Indie Flower (Manuscrit naturel décontracté)</option>
-                        <option value="Architects Daughter">✍️ Architects Daughter (Manuscrit d&apos;architecte net)</option>
+                      <optgroup label="📐 Polices Académiques &amp; Scientifiques">
+                        <option value="Computer Modern Serif">Computer Modern Serif (LaTeX)</option>
+                        <option value="STIX Two Text">STIX Two Text (Édition scientifique)</option>
+                        <option value="Times New Roman">Times New Roman (Examen officiel)</option>
+                        <option value="Inter">Inter (Moderne sans-serif)</option>
                       </optgroup>
-                      <optgroup label="📐 Polices Typographiques Classiques">
-                        <option value="Computer Modern Serif">Computer Modern Serif (Scientifique LaTeX)</option>
-                        <option value="STIX Two Text">STIX Two Text (Serif classique)</option>
-                        <option value="Times New Roman">Times New Roman (Format Examen)</option>
-                        <option value="Inter">Inter (Sans-Serif épurée)</option>
+                      <optgroup label="✍️ Polices Manuscrites (Écriture à la main)">
+                        <option value="Patrick Hand">Patrick Hand (Manuscrit soigné)</option>
+                        <option value="Caveat">Caveat (Stylo plume fluide)</option>
+                        <option value="Kalam">Kalam (Feutre / stylo bille)</option>
+                        <option value="Marck Script">Marck Script (Cursive liée)</option>
+                        <option value="Dancing Script">Dancing Script (Calligraphique)</option>
+                        <option value="Indie Flower">Indie Flower (Manuscrit léger)</option>
+                        <option value="Architects Daughter">Architects Daughter (Net)</option>
                       </optgroup>
                     </select>
                   </div>
@@ -2659,29 +2774,92 @@ export default function AdminSettings() {
                       onChange={e => setPdfTemplateStyle(e.target.value)}
                       className="input-control"
                     >
-                      <option value="concours_compact">⚡ Concours Compact Pro (2 Colonnes Haute Densité & Programme Marocain)</option>
-                      <option value="anisse_classic">Modèle Devoir Surveillé (Style Lycée ANISSE — En-tête Cadre & Barème)</option>
-                      <option value="classic_latex">Classique LaTeX (Sobre & Académique)</option>
-                      <option value="modern_minimalist">Moderne Épuré (Minimaliste contemporain)</option>
-                      <option value="premium_royal">Royal Institutionnel (Ruban & En-tête officiel)</option>
-                      <option value="compact_eco">Économique & Compact (1 Colonne Optimisée)</option>
-                      <option value="super_eco">Super Économique (Sans en-tête, sans matière, avec numéro compact)</option>
+                      <option value="concours_compact">⚡ Concours Compact Pro (2 Col · Recommandé)</option>
+                      <option value="compact_eco">📄 Compact Éco (1 Col optimisée)</option>
+                      <option value="classic_latex">📐 Classique Pro (Éditorial)</option>
+                      <option value="modern_minimalist">✨ Moderne Épuré</option>
+                      <option value="premium_royal">👑 Royal Institutionnel (Or &amp; Marine)</option>
+                      <option value="anisse_classic">🏛️ Modèle Devoir ANISSE (Cadre &amp; QR)</option>
+                      <option value="super_eco">🗜️ Super Économique (Ultra-dense)</option>
                     </select>
                   </div>
 
                   {/* Series & Lesson Template Style */}
                   <div className="settings-field">
-                    <label className="settings-label">Modèle Séries d&apos;exercices & Cours</label>
+                    <label className="settings-label">Modèle Séries d&apos;exercices &amp; Cours</label>
                     <select
                       value={pdfSeriesStyle}
                       onChange={e => setPdfSeriesStyle(e.target.value)}
                       className="input-control"
                     >
-                      <option value="modern_pro_2026">✨ Moderne Pro 2026 (Équilibré, En-tête raffiné, Tri auto 1→N & Footer)</option>
-                      <option value="classic_original">🏛️ Classique Original (Ancien format à cadre 4 cellules)</option>
+                      <option value="modern_pro_2026">✨ Moderne Pro 2026 (Équilibré &amp; Tri 1→N)</option>
+                      <option value="classic_original">🏛️ Classique Original (Cadre 4 cellules)</option>
                     </select>
                   </div>
 
+                  {/* Default Series Columns */}
+                  <div className="settings-field">
+                    <label className="settings-label">Disposition Séries par défaut</label>
+                    <select
+                      value={pdfSeriesColumns}
+                      onChange={e => setPdfSeriesColumns(e.target.value)}
+                      className="input-control"
+                    >
+                      <option value="1">1 Colonne — Pleine largeur</option>
+                      <option value="2">2 Colonnes — Format optimisé</option>
+                      <option value="3">3 Colonnes — Synthèse compacte</option>
+                    </select>
+                  </div>
+
+                </div>
+
+                {/* Live Mini Preview Strip */}
+                <div
+                  style={{
+                    borderRadius: 14,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-glass)',
+                    padding: '0.9rem 1.1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--violet)' }}>
+                      Configuration active en direct
+                    </div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                      {pdfTemplateStyle === 'concours_compact' ? 'Concours Compact Pro (2 Col)' :
+                       pdfTemplateStyle === 'premium_royal' ? 'Royal Institutionnel (Or & Marine)' :
+                       pdfTemplateStyle === 'anisse_classic' ? 'Devoir Surveillé ANISSE' :
+                       pdfTemplateStyle === 'compact_eco' ? 'Compact Éco (1 Col)' :
+                       pdfTemplateStyle === 'super_eco' ? 'Super Économique' :
+                       pdfTemplateStyle === 'modern_minimalist' ? 'Moderne Épuré' : 'Classique Pro'}
+                      {' · '}
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>{pdfFontFamily} ({pdfFontSize})</span>
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                      Marges : <strong>{pdfPageMargins}</strong> · Sauts intelligents : <strong>{pdfAvoidPageBreaks ? 'Oui' : 'Non'}</strong> · Couleurs : <strong>{pdfForcePrintColors ? 'Actives' : 'Éco N&B'}</strong> · Sidebar : <strong>{pdfShowSidebar ? 'Visible' : 'Masquée'}</strong>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: pdfPageMargins === 'compact' ? '6px 10px' : pdfPageMargins === 'wide' ? '12px 18px' : '9px 14px',
+                      borderRadius: 8,
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      border: `1.5px solid ${pdfTemplateStyle === 'premium_royal' ? '#b45309' : '#005086'}`,
+                      fontFamily: pdfFontFamily === 'Inter' ? 'Inter, sans-serif' : 'serif',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
+                    }}
+                  >
+                    Q1. Soit $f(x) = x^2$ …
+                  </div>
                 </div>
 
                 {/* Sauts de page Toggle */}
@@ -2707,8 +2885,8 @@ export default function AdminSettings() {
                   <div className="flex items-center gap-3">
                     <Sparkles size={18} className="text-[var(--emerald)]" />
                     <div>
-                      <p className="font-bold text-sm text-[var(--text-main)] m-0">Impression couleur & arrière-plans</p>
-                      <p className="text-xs text-[var(--text-subtle)] m-0 mt-0.5">Forcer la préservation des couleurs de fond, des badges et bulles OMR</p>
+                      <p className="font-bold text-sm text-[var(--text-main)] m-0">Impression couleur &amp; arrière-plans</p>
+                      <p className="text-xs text-[var(--text-subtle)] m-0 mt-0.5">Désactivez pour un mode économique en noir &amp; blanc (encre réduite)</p>
                     </div>
                   </div>
                   <button
@@ -2726,7 +2904,7 @@ export default function AdminSettings() {
                     <FileText size={18} className="text-[var(--violet)]" />
                     <div>
                       <p className="font-bold text-sm text-[var(--text-main)] m-0">Bandeau latéral des Écoles (Sidebar)</p>
-                      <p className="text-xs text-[var(--text-subtle)] m-0 mt-0.5">Afficher la bande latérale verticale des écoles sur les documents PDF générés</p>
+                      <p className="text-xs text-[var(--text-subtle)] m-0 mt-0.5">Masqué automatiquement en mode Compact pour exploiter 100% de la largeur A4</p>
                     </div>
                   </div>
                   <button
@@ -2745,7 +2923,7 @@ export default function AdminSettings() {
                 <div>
                   {pdfSaved && (
                     <div className="save-badge">
-                      <CheckCircle2 size={14} /> Enregistré !
+                      <CheckCircle2 size={14} /> Enregistré &amp; synchronisé !
                     </div>
                   )}
                 </div>

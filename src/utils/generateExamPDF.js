@@ -122,22 +122,63 @@ const getFontImportLinks = () => {
   return `
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Cairo:wght@400;600;700;800&family=Caveat:wght@400;600;700&family=Dancing+Script:wght@500;700&family=Indie+Flower&family=Inter:wght@300;400;500;600;700;800;900&family=Kalam:wght@300;400;700&family=Marck+Script&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css">
   `.trim();
 };
 
 const getMarginStyle = (margin) => {
-  if (margin === 'compact') return '1.0cm 0.8cm 0.2cm';
-  if (margin === 'wide') return '1.5cm 1.8cm 0.4cm';
-  return '1.5cm 1.3cm 0.3cm'; // standard
+  if (margin === 'compact') return '0.45cm 0.55cm 0.38cm 0.55cm';
+  if (margin === 'wide') return '1.45cm 1.65cm 1.15cm 1.65cm';
+  return '0.9cm 1.05cm 0.7cm 1.05cm'; // standard
 };
 
 const getFontFamilyStyle = (font) => {
+  const handwritten = new Set([
+    'Caveat',
+    'Patrick Hand',
+    'Kalam',
+    'Marck Script',
+    'Dancing Script',
+    'Indie Flower',
+    'Architects Daughter',
+  ]);
+  if (handwritten.has(font)) return `'${font}', 'Plus Jakarta Sans', cursive, serif`;
   if (font === 'Times New Roman') return "'Times New Roman', Times, serif";
   if (font === 'STIX Two Text') return "'STIX Two Text', serif";
-  if (font === 'Inter') return "'Inter', sans-serif";
+  if (font === 'Inter') return "'Inter', 'Plus Jakarta Sans', sans-serif";
   return "'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', serif";
+};
+
+const buildBehaviorOverridesCSS = (pdfConf = {}) => {
+  let css = '';
+  if (pdfConf.avoidPageBreaks === false) {
+    css += `
+      .ws-exercise, .cc-qcard, .ws-tip-card, .ws-trick-card, .ws-opts, .ws-qtext {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+    `;
+  }
+  if (pdfConf.forcePrintColors === false) {
+    css += `
+      @media print {
+        * {
+          -webkit-print-color-adjust: economy !important;
+          print-color-adjust: economy !important;
+        }
+        .ws-ex-pill, .cc-qnum, .cc-mast-badge, .ws-doc-type-badge, .cov-topbar {
+          background: #ffffff !important;
+          color: #0f172a !important;
+          border: 1.5px solid #0f172a !important;
+        }
+        .ws-ex-header, .ws-opt, .cc-opt, .ws-tip-card, .ws-trick-card, .cc-sol-box, .cc-trick-box, .cc-masthead, .cc-answer-grid, .cov-kpi, .cov-rules, .cov-footer {
+          background: #ffffff !important;
+        }
+      }
+    `;
+  }
+  return css;
 };
 
 
@@ -360,6 +401,41 @@ const getTemplateStyles = (style, fontSize = null) => {
       }
     `;
   }
+  if (style === 'premium_royal') {
+    return `
+      /* === ROYAL INSTITUTIONNEL (OR & MARINE) === */
+      .ws-doc-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+        color: #ffffff !important;
+        border: 1.5px solid #b45309 !important;
+        border-bottom: 4px solid #d97706 !important;
+        border-radius: 10px;
+        padding: 0.7rem 1rem !important;
+        margin-bottom: 0.7rem !important;
+      }
+      .ws-doc-title { color: #ffffff !important; font-family: 'STIX Two Text', 'Computer Modern Serif', serif !important; font-size: 1.25rem !important; }
+      .ws-doc-meta { color: #fcd34d !important; font-weight: 700 !important; }
+      .ws-doc-type-badge { background: #d97706 !important; color: #0f172a !important; font-weight: 900 !important; }
+      .ws-exercise {
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid #b45309;
+        border-radius: 10px;
+        background: #ffffff;
+        margin-bottom: 0.48rem;
+        overflow: hidden;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      }
+      html[dir="rtl"] .ws-exercise { border-left: 1px solid #cbd5e1; border-right: 4px solid #b45309; }
+      .ws-ex-header { background: linear-gradient(90deg, #fffbeb 0%, #ffffff 100%); border-bottom: 1px solid #fde68a; padding: 4px 10px; margin-bottom: 0 !important; }
+      .ws-ex-pill { background: #0f172a !important; border: 1px solid #d97706; padding: 2px 8px !important; border-radius: 6px !important; }
+      .ws-ex-num { background: #fef3c7 !important; color: #92400e !important; }
+      .ws-ans-tag { background: #fffbeb !important; border-color: #fde68a !important; color: #92400e !important; }
+      .ws-ex-body { border: none !important; padding: 0.45rem 0.8rem !important; box-shadow: none !important; }
+      .ws-opt { border-color: #e2e8f0; background: #f8fafc; padding: 4px 9px; border-radius: 7px; }
+      .ws-opt-letter { background: #0f172a; color: #fcd34d; border-color: #0f172a; }
+    `;
+  }
+
   if (style === 'modern_minimalist') {
     return `
       /* === MODERN MINIMALIST OVERRIDES === */
@@ -706,6 +782,7 @@ const getTemplateStyles = (style, fontSize = null) => {
         border-color: #10b981 !important;
         color: #ffffff !important;
       }
+      .cc-opt-v { flex: 1; min-width: 0; overflow-wrap: break-word; }
       .cc-opt-v { flex: 1; min-width: 0; display: block; line-height: 1.28; overflow-wrap: break-word; }
 
       .cc-sol-box {
@@ -866,6 +943,40 @@ const getTemplateStyles = (style, fontSize = null) => {
       }
     `;
   }
+  if (style === 'premium_royal') {
+    return `
+      /* === ROYAL INSTITUTIONNEL (OR & MARINE) === */
+      .ws-doc-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+        color: #ffffff !important;
+        border: 1.5px solid #b45309 !important;
+        border-bottom: 4px solid #d97706 !important;
+        border-radius: 10px;
+        padding: 0.7rem 1rem !important;
+        margin-bottom: 0.7rem !important;
+      }
+      .ws-doc-title { color: #ffffff !important; font-family: 'STIX Two Text', 'Computer Modern Serif', serif !important; font-size: 1.25rem !important; }
+      .ws-doc-meta { color: #fcd34d !important; font-weight: 700 !important; }
+      .ws-doc-type-badge { background: #d97706 !important; color: #0f172a !important; font-weight: 900 !important; }
+      .ws-exercise {
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid #b45309;
+        border-radius: 10px;
+        background: #ffffff;
+        margin-bottom: 0.48rem;
+        overflow: hidden;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      }
+      html[dir="rtl"] .ws-exercise { border-left: 1px solid #cbd5e1; border-right: 4px solid #b45309; }
+      .ws-ex-header { background: linear-gradient(90deg, #fffbeb 0%, #ffffff 100%); border-bottom: 1px solid #fde68a; padding: 4px 10px; margin-bottom: 0 !important; }
+      .ws-ex-pill { background: #0f172a !important; border: 1px solid #d97706; padding: 2px 8px !important; border-radius: 6px !important; }
+      .ws-ex-num { background: #fef3c7 !important; color: #92400e !important; }
+      .ws-ans-tag { background: #fffbeb !important; border-color: #fde68a !important; color: #92400e !important; }
+      .ws-ex-body { border: none !important; padding: 0.45rem 0.8rem !important; box-shadow: none !important; }
+      .ws-opt { border-color: #e2e8f0; background: #f8fafc; padding: 4px 9px; border-radius: 7px; }
+      .ws-opt-letter { background: #0f172a; color: #fcd34d; border-color: #0f172a; }
+    `;
+  }
   if (style === 'modern_minimalist') {
     return `
       /* === MODERNE ÉPURÉ === */
@@ -876,7 +987,6 @@ const getTemplateStyles = (style, fontSize = null) => {
       .ws-ex-body { border: none !important; border-radius: 0 !important; padding: 0.45rem 0.75rem !important; box-shadow: none !important; }
     `;
   }
-
   return `
     /* === CLASSIC PRO EDITORIAL (DEFAULT UPGRADED) === */
     .ws-doc-header {
@@ -898,67 +1008,15 @@ const getTemplateStyles = (style, fontSize = null) => {
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
-    html[dir="rtl"] .ws-exercise {
-      border-left: 1px solid #cbd5e1;
-      border-right: 3.5px solid #005086;
-    }
-    .ws-ex-header {
-      background: linear-gradient(90deg, #f8fafc 0%, #ffffff 100%);
-      border-bottom: 1px solid #e2e8f0;
-      padding: 3.5px 10px;
-      margin-bottom: 0 !important;
-    }
-    .ws-ex-pill {
-      background: #005086;
-      color: #ffffff;
-      padding: 1.5px 7px;
-      border-radius: 5px;
-      font-size: 0.72rem;
-      font-weight: 800;
-      box-shadow: none;
-    }
-    .ws-ex-num {
-      background: #ffffff;
-      color: #005086;
-      padding: 0 4px;
-      border-radius: 3px;
-      font-size: 0.72rem;
-    }
-    .ws-ans-tag {
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: #475569;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      padding: 1px 7px;
-      border-radius: 99px;
-    }
-    .ws-ex-body {
-      border: none !important;
-      border-radius: 0 !important;
-      padding: 0.42rem 0.75rem 0.48rem !important;
-      box-shadow: none !important;
-    }
-    .ws-qtext {
-      font-size: 0.98em;
-      line-height: 1.42;
-      color: #0f172a;
-      margin-bottom: 6px;
-    }
-    .ws-opt {
-      padding: 4px 9px;
-      border-radius: 7px;
-      border: 1px solid #e2e8f0;
-      background: #f8fafc;
-    }
-    .ws-opt-letter {
-      width: 20px;
-      height: 20px;
-      border-radius: 5px;
-      background: #ffffff;
-      color: #005086;
-      border: 1px solid #cbd5e1;
-    }
+    html[dir="rtl"] .ws-exercise { border-left: 1px solid #cbd5e1; border-right: 3.5px solid #005086; }
+    .ws-ex-header { background: linear-gradient(90deg, #f8fafc 0%, #ffffff 100%); border-bottom: 1px solid #e2e8f0; padding: 3.5px 10px; margin-bottom: 0 !important; }
+    .ws-ex-pill { background: #005086; color: #ffffff; padding: 1.5px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 800; box-shadow: none; }
+    .ws-ex-num { background: #ffffff; color: #005086; padding: 0 4px; border-radius: 3px; font-size: 0.72rem; }
+    .ws-ans-tag { font-size: 0.7rem; font-weight: 700; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 1px 7px; border-radius: 99px; }
+    .ws-ex-body { border: none !important; border-radius: 0 !important; padding: 0.42rem 0.75rem 0.48rem !important; box-shadow: none !important; }
+    .ws-qtext { font-size: 0.98em; line-height: 1.42; color: #0f172a; margin-bottom: 6px; }
+    .ws-opt { padding: 4px 9px; border-radius: 7px; border: 1px solid #e2e8f0; background: #f8fafc; }
+    .ws-opt-letter { width: 20px; height: 20px; border-radius: 5px; background: #ffffff; color: #005086; border: 1px solid #cbd5e1; }
     .qcard { border-bottom: 1px solid #e2e8f0; padding: 12px 0; }
     .qnum { background: #005086; color: #fff; border-radius: 4px; }
   `;
@@ -1051,9 +1109,9 @@ function autoWrapLatex(text) {
     hasDivision ||
     /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
-      return `${prefix}$${candidate}$`;
+      return `${ prefix }$${ candidate } $`;
     }
-    return `$${text}$`;
+    return `$${ text } $`;
   }
   return text;
 }
@@ -1194,11 +1252,11 @@ const repairMathExpression = (latex) => {
     .replace(/\b([uvwn])0\b/g, '$1_0')
     .replace(/\b([uvw])p\b/g, '$1_p')
     .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
-    .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${l}`)
-    .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${l}`)
-    .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${l}`)
-    .replace(/\\in([A-Z])(?![a-zA-Z])/g, (_, l) => `\\in ${l}`)
-    .replace(/\\notin([A-Z])(?![a-zA-Z])/g, (_, l) => `\\notin ${l}`);
+    .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${ l } `)
+    .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${ l } `)
+    .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${ l } `)
+    .replace(/\\in([A-Z])(?![a-zA-Z])/g, (_, l) => `\\in ${ l } `)
+    .replace(/\\notin([A-Z])(?![a-zA-Z])/g, (_, l) => `\\notin ${ l } `);
 
   // Unwrap invalid \text{...} inside math if it wraps LaTeX commands
   repaired = repaired.replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
@@ -1211,7 +1269,7 @@ const renderInlineKatex = (latex) => {
     const repaired = repairMathExpression(latex);
     return katex.renderToString(repaired, { ...KATEX_OPTIONS, displayMode: false });
   } catch {
-    return `<span style="font-style:italic;opacity:0.75">${esc(latex)}</span>`;
+    return `< span style = "font-style:italic;opacity:0.75" > ${ esc(latex) }</span > `;
   }
 };
 
@@ -1220,7 +1278,7 @@ const renderBlockKatex = (latex) => {
     const repaired = repairMathExpression(latex);
     return katex.renderToString(repaired, { ...KATEX_OPTIONS, displayMode: true });
   } catch {
-    return `<span style="font-style:italic;opacity:0.75;display:block">${esc(latex)}</span>`;
+    return `< span style = "font-style:italic;opacity:0.75;display:block" > ${ esc(latex) }</span > `;
   }
 };
 
@@ -1254,45 +1312,45 @@ const renderLine = (line) => {
   // Markdown Headings: ###### ##### #### ### ## #
   if (/^######\s+/.test(cleaned)) {
     const text = cleaned.replace(/^######\s+/, '');
-    return `<div style="font-weight: 800; font-size: 0.85rem; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.5rem 0 0.25rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 800; font-size: 0.85rem; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.5rem 0 0.25rem;" > ${ renderLineContent(text) }</div > `;
   }
   if (/^#####\s+/.test(cleaned)) {
     const text = cleaned.replace(/^#####\s+/, '');
-    return `<div style="font-weight: 800; font-size: 0.88rem; color: #005086; margin: 0.6rem 0 0.3rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 800; font-size: 0.88rem; color: #005086; margin: 0.6rem 0 0.3rem;" > ${ renderLineContent(text) }</div > `;
   }
   if (/^####\s+/.test(cleaned)) {
     const text = cleaned.replace(/^####\s+/, '');
-    return `<div style="font-weight: 800; font-size: 0.92rem; color: #005086; border-bottom: 1px dashed rgba(0,80,134,0.15); padding-bottom: 0.2rem; margin: 0.75rem 0 0.35rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 800; font-size: 0.92rem; color: #005086; border-bottom: 1px dashed rgba(0,80,134,0.15); padding-bottom: 0.2rem; margin: 0.75rem 0 0.35rem;" > ${ renderLineContent(text) }</div > `;
   }
   if (/^###\s+/.test(cleaned)) {
     const text = cleaned.replace(/^###\s+/, '');
-    return `<div style="font-weight: 800; font-size: 0.98rem; color: #005086; border-bottom: 1px solid rgba(0,80,134,0.15); padding-bottom: 0.25rem; margin: 0.85rem 0 0.4rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 800; font-size: 0.98rem; color: #005086; border-bottom: 1px solid rgba(0,80,134,0.15); padding-bottom: 0.25rem; margin: 0.85rem 0 0.4rem;" > ${ renderLineContent(text) }</div > `;
   }
   if (/^##\s+/.test(cleaned)) {
     const text = cleaned.replace(/^##\s+/, '');
-    return `<div style="font-weight: 900; font-size: 1.08rem; color: #005086; border-bottom: 1.5px solid rgba(0,80,134,0.2); padding-bottom: 0.3rem; margin: 1rem 0 0.5rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 900; font-size: 1.08rem; color: #005086; border-bottom: 1.5px solid rgba(0,80,134,0.2); padding-bottom: 0.3rem; margin: 1rem 0 0.5rem;" > ${ renderLineContent(text) }</div > `;
   }
   if (/^#\s+/.test(cleaned)) {
     const text = cleaned.replace(/^#\s+/, '');
-    return `<div style="font-weight: 900; font-size: 1.25rem; color: #005086; border-bottom: 2px solid rgba(0,80,134,0.3); padding-bottom: 0.4rem; margin: 1.1rem 0 0.6rem;">${renderLineContent(text)}</div>`;
+    return `< div style = "font-weight: 900; font-size: 1.25rem; color: #005086; border-bottom: 2px solid rgba(0,80,134,0.3); padding-bottom: 0.4rem; margin: 1.1rem 0 0.6rem;" > ${ renderLineContent(text) }</div > `;
   }
 
   // Horizontal Rule / Separator: ---, ***, ___
   if (/^(?:---|\*\*\*|___)\s*$/.test(cleaned)) {
-    return `<hr style="border: none; border-top: 1px solid #cbd5e1; margin: 0.85rem 0;" />`;
+    return `< hr style = "border: none; border-top: 1px solid #cbd5e1; margin: 0.85rem 0;" /> `;
   }
 
   // Response Block (Réponse :)
   if (cleaned.toLowerCase().startsWith('**réponse') || cleaned.toLowerCase().startsWith('réponse') ||
     cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
     const contentText = cleaned.replace(/^(\*\*)?r[eé]ponse\s*:?\s*/i, '').replace(/\*\*$/, '');
-    return `<span style="display: block; line-height: 1.75;"><strong>Réponse :</strong> ${renderLineContent(contentText)}</span>`;
+    return `< span style = "display: block; line-height: 1.75;" > <strong>Réponse :</strong> ${ renderLineContent(contentText) }</span > `;
   }
 
   // Attention/Warning Block (Attention :)
   if (cleaned.toLowerCase().startsWith('**attention') || cleaned.toLowerCase().startsWith('attention')) {
     const contentText = cleaned.replace(/^(\*\*)?attention\s*:?\s*/i, '').replace(/\*\*$/, '');
-    return `<span style="display: block; line-height: 1.75;"><strong>Attention :</strong> ${renderLineContent(contentText)}</span>`;
+    return `< span style = "display: block; line-height: 1.75;" > <strong>Attention :</strong> ${ renderLineContent(contentText) }</span > `;
   }
 
   // Step Block (Étape N / Step N / الخطوة N)
@@ -1302,12 +1360,12 @@ const renderLine = (line) => {
     const stepLabel = stepMatch[2];
     const stepNum = stepMatch[3];
     const stepText = stepMatch[4].replace(/\*\*$/, '');
-    const formattedLabel = stepLabel.toLowerCase().includes('خطوة') ? `الخطوة ${stepNum}` : `${stepLabel} ${stepNum}`;
-    return `<span style="display: block; line-height: 1.75; margin-top: 0.5rem;"><strong>${formattedLabel} :</strong> ${stepText ? renderLineContent(stepText) : ''}</span>`;
+    const formattedLabel = stepLabel.toLowerCase().includes('خطوة') ? `الخطوة ${ stepNum } ` : `${ stepLabel } ${ stepNum } `;
+    return `< span style = "display: block; line-height: 1.75; margin-top: 0.5rem;" > <strong>${formattedLabel} :</strong> ${ stepText ? renderLineContent(stepText) : '' }</span > `;
   }
 
   const content = renderLineContent(cleaned);
-  return `<span style="display: block; line-height: 1.75;">${content}</span>`;
+  return `< span style = "display: block; line-height: 1.75;" > ${ content }</span > `;
 };
 
 const extractTablesAndText = (text) => {
@@ -1381,38 +1439,42 @@ const renderTableSegmentHTML = (segment) => {
   });
 
   const headerHtml = `
-    <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
-      ${headerCells.map((cell, idx) => `
+  < tr style = "background: #f1f5f9; border-bottom: 2px solid #cbd5e1;" >
+    ${
+      headerCells.map((cell, idx) => `
         <th style="padding: 14px 22px; border: 1px solid #cbd5e1; font-weight: 800; color: #005086; text-align: ${alignments[idx] || 'center'};">
           ${renderLineContent(cell)}
         </th>
-      `).join('')}
-    </tr>`;
+      `).join('')
+}
+    </tr > `;
 
   const rowsHtml = segment.dataRows.map((row, rIdx) => {
     const cells = parseRowCells(row);
     const isAlt = rIdx % 2 === 1 ? 'background-color: #f8fafc;' : 'background-color: #ffffff;';
     return `
-      <tr style="${isAlt}">
-        ${cells.map((cell, idx) => `
+  < tr style = "${isAlt}" >
+    ${
+      cells.map((cell, idx) => `
           <td style="padding: 14px 22px; border: 1px solid #cbd5e1; text-align: ${alignments[idx] || 'center'}; color: #334155;">
             ${renderLineContent(cell)}
           </td>
-        `).join('')}
-      </tr>`;
+        `).join('')
+}
+      </tr > `;
   }).join('');
 
   return `
-    <div style="display: flex; justify-content: center; margin: 2rem 0; width: 100%;">
-      <table style="border-collapse: collapse; min-width: 70%; max-width: 100%; border: 1px solid #cbd5e1; font-size: 1.15rem; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04); border-radius: 12px; overflow: hidden; background: #ffffff;">
-        <thead>
-          ${headerHtml}
-        </thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table>
-    </div>`;
+  < div style = "display: flex; justify-content: center; margin: 2rem 0; width: 100%;" >
+    <table style="border-collapse: collapse; min-width: 70%; max-width: 100%; border: 1px solid #cbd5e1; font-size: 1.15rem; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04); border-radius: 12px; overflow: hidden; background: #ffffff;">
+      <thead>
+        ${headerHtml}
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+    </div > `;
 };
 
 const renderMath = (text) => {
@@ -1443,13 +1505,13 @@ const renderMathInternal = (text) => {
   // ── Image shorthand ──
   if (raw.trim().startsWith('img:')) {
     const url = raw.trim().slice(4).trim();
-    return `<div style="text-align: center; margin: 1rem 0;"><img src="${url}" alt="Question illustration" style="max-width: 100%; max-height: 240px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); object-fit: contain;" /></div>`;
+    return `< div style = "text-align: center; margin: 1rem 0;" > <img src="${url}" alt="Question illustration" style="max-width: 100%; max-height: 240px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); object-fit: contain;" /></div > `;
   }
 
   // ── SVG shorthand (for physics/chemistry curves, graphs, and schemas) ──
   if (raw.trim().startsWith('svg:')) {
     const svgCode = raw.trim().slice(4).trim();
-    return `<div style="display: flex; justify-content: center; align-items: center; margin: 1rem 0; width: 100%; overflow-x: auto; padding: 1rem;">${svgCode}</div>`;
+    return `< div style = "display: flex; justify-content: center; align-items: center; margin: 1rem 0; width: 100%; overflow-x: auto; padding: 1rem;" > ${ svgCode }</div > `;
   }
 
   // ── Normalise line endings ──
@@ -1499,12 +1561,12 @@ const renderMathInternal = (text) => {
     const toParse = autoWrapLatex(cleaned);
     const tokens = tokenizeMath(toParse);
     if (tokens.length === 1 && tokens[0].type === 'text') {
-      return `<span>${renderTextWithBold(tokens[0].content)}</span>`;
+      return `< span > ${ renderTextWithBold(tokens[0].content) }</span > `;
     }
     return tokens.map((tok) => {
       if (tok.type === 'block') return renderBlockKatex(tok.content);
       if (tok.type === 'inline') return renderInlineKatex(tok.content);
-      return `<span>${renderTextWithBold(tok.content)}</span>`;
+      return `< span > ${ renderTextWithBold(tok.content) }</span > `;
     }).join('');
   }
 
@@ -1515,12 +1577,12 @@ const renderMathInternal = (text) => {
   if (paragraphs.length === 1) {
     // Single paragraph with line breaks
     const lines = normalised.split('\n');
-    return `<span style="display: block;">${lines.map(line => renderLine(line)).join('')}</span>`;
+    return `< span style = "display: block;" > ${ lines.map(line => renderLine(line)).join('') }</span > `;
   }
 
   return paragraphs.map(para => {
     const lines = para.split('\n');
-    return `<p style="margin: 0.35em 0; line-height: 1.75;">${lines.map(line => renderLine(line)).join('')}</p>`;
+    return `< p style = "margin: 0.35em 0; line-height: 1.75;" > ${ lines.map(line => renderLine(line)).join('') }</p > `;
   }).join('');
 };
 
@@ -1553,12 +1615,12 @@ const renderQuestionImageHTML = (q, placement) => {
   const isSvg = q.image.startsWith('svg:');
   const innerContent = isSvg
     ? q.image.slice(4).trim()
-    : `<img src="${q.image}" style="max-height: ${sizeH}; max-width: 100%; display: inline-block; object-fit: contain;" />`;
+    : `< img src = "${q.image}" style = "max-height: ${sizeH}; max-width: 100%; display: inline-block; object-fit: contain;" /> `;
 
   if (pos === 'side_by_side') {
-    return `<div style="float: right; margin-left: 15px; margin-bottom: 10px; max-width: 35%; display: block; text-align: center; ${bgCSS}">${innerContent}</div>`;
+    return `< div style = "float: right; margin-left: 15px; margin-bottom: 10px; max-width: 35%; display: block; text-align: center; ${bgCSS}" > ${ innerContent }</div > `;
   }
-  return `<div style="margin: 8px 0 10px 0; display: block; text-align: center; clear: both; ${bgCSS}">${innerContent}</div>`;
+  return `< div style = "margin: 8px 0 10px 0; display: block; text-align: center; clear: both; ${bgCSS}" > ${ innerContent }</div > `;
 };
 
 /* ── Normalize option text ── */
@@ -2078,14 +2140,14 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const showPageNumbers = settings.showPageNumbers !== undefined ? settings.showPageNumbers : true;
   const startPage = settings.startPage !== undefined ? settings.startPage : 1;
   const examId = settings.examId || 'PREVIEW';
-  const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${settings.modelVariant}`) : '');
+  const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${ settings.modelVariant } `) : '');
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
   const isPreview = Boolean(settings.isPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
   const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
-  const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
+  const customDuration = settings.duration || `${ Math.ceil(questions.length * 1.5) } min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
   const shouldShowCover = isCompactMode ? false : showCover;
@@ -2100,10 +2162,10 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (sch === 'Médecine / Pharmacie') displayName = 'Médecine';
     if (displayName.includes('Général')) displayName = 'Prépa';
     if (displayName.length > 20) displayName = displayName.substring(0, 18) + '…';
-    return `<div class="ws-vtab${isActive ? ' ws-vtab-active' : ''}">
-      <span class="ws-vtab-dot"></span>
-      ${displayName}
-    </div>`;
+    return `< div class="ws-vtab${isActive ? ' ws-vtab-active' : ''}" >
+  <span class="ws-vtab-dot"></span>
+      ${ displayName }
+    </div > `;
   }).join('');
 
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -2113,90 +2175,90 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
   }
 
-  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof. ${profName}`) : 'Enseignant';
+  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof.${ profName } `) : 'Enseignant';
   const schoolDisplay = profSchool || 'Établissement Scolaire';
 
   const siteUrl = profSite;
   const copyrightLine = profName
-    ? `© ${new Date().getFullYear()} L'CONQ × ${profName}. Tous droits réservés.`
+    ? `© ${ new Date().getFullYear() } L'CONQ × ${profName}. Tous droits réservés.`
     : `© ${new Date().getFullYear()} L'CONQ. Tous droits réservés.`;
 
-  const premiumQrPayload = `LCQ:${examId.slice(0, 8)}`;
-  let premiumQrUrl;
-  try {
-    premiumQrUrl = await QRCode.toDataURL(premiumQrPayload, {
-      errorCorrectionLevel: 'H',
-      width: 250,
-      margin: 4,
-      color: { dark: '#000000', light: '#FFFFFF' }
-    });
-  } catch (err) {
-    console.error('Failed to generate local QR Code:', err);
-    premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
-  }
+const premiumQrPayload = `LCQ:${examId.slice(0, 8)}`;
+let premiumQrUrl;
+try {
+  premiumQrUrl = await QRCode.toDataURL(premiumQrPayload, {
+    errorCorrectionLevel: 'H',
+    width: 250,
+    margin: 4,
+    color: { dark: '#000000', light: '#FFFFFF' }
+  });
+} catch (err) {
+  console.error('Failed to generate local QR Code:', err);
+  premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
+}
 
 
 
-  /* Premium OMR Sheet rows */
-  const pCount = questions.length;
-  const pHalf = Math.ceil(pCount / 2);
-  const pOpts = ['A', 'B', 'C', 'D', 'E'];
+/* Premium OMR Sheet rows */
+const pCount = questions.length;
+const pHalf = Math.ceil(pCount / 2);
+const pOpts = ['A', 'B', 'C', 'D', 'E'];
 
-  let premiumOmrHtml = '';
+let premiumOmrHtml = '';
 
-  premiumOmrHtml += '<div class="omr-column col-1">';
-  premiumOmrHtml += `
+premiumOmrHtml += '<div class="omr-column col-1">';
+premiumOmrHtml += `
     <div class="omr-col-header">
       <span class="lbl-num">N°</span>
       ${pOpts.map((o, i) => `<span class="lbl-opt" style="left: ${20 + i * 9 - 2.9}mm;">${o}</span>`).join('')}
     </div>
   `;
-  for (let i = 0; i < pHalf; i++) {
-    const isAlt = i % 2 === 0 ? ' alt' : '';
-    const qNum = String(i + 1).padStart(2, '0');
-    const bubblesHtml = pOpts.map((o, oi) => {
-      const cx = 20 + oi * 9 - 2.9;
-      return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
-    }).join('');
-    premiumOmrHtml += `
+for (let i = 0; i < pHalf; i++) {
+  const isAlt = i % 2 === 0 ? ' alt' : '';
+  const qNum = String(i + 1).padStart(2, '0');
+  const bubblesHtml = pOpts.map((o, oi) => {
+    const cx = 20 + oi * 9 - 2.9;
+    return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
+  }).join('');
+  premiumOmrHtml += `
       <div class="omr-row${isAlt}">
         <span class="row-num">${qNum}</span>
         ${bubblesHtml}
       </div>
     `;
-  }
-  premiumOmrHtml += '</div>';
-  premiumOmrHtml += '<div class="omr-column-divider"></div>';
+}
+premiumOmrHtml += '</div>';
+premiumOmrHtml += '<div class="omr-column-divider"></div>';
 
-  premiumOmrHtml += '<div class="omr-column col-2">';
-  premiumOmrHtml += `
+premiumOmrHtml += '<div class="omr-column col-2">';
+premiumOmrHtml += `
     <div class="omr-col-header">
       <span class="lbl-num">N°</span>
       ${pOpts.map((o, i) => `<span class="lbl-opt" style="left: ${20 + i * 9 - 2.9}mm;">${o}</span>`).join('')}
     </div>
   `;
-  for (let i = pHalf; i < pCount; i++) {
-    const isAlt = i % 2 === 0 ? ' alt' : '';
-    const qNum = String(i + 1).padStart(2, '0');
-    const bubblesHtml = pOpts.map((o, oi) => {
-      const cx = 20 + oi * 9 - 2.9;
-      return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
-    }).join('');
-    premiumOmrHtml += `
+for (let i = pHalf; i < pCount; i++) {
+  const isAlt = i % 2 === 0 ? ' alt' : '';
+  const qNum = String(i + 1).padStart(2, '0');
+  const bubblesHtml = pOpts.map((o, oi) => {
+    const cx = 20 + oi * 9 - 2.9;
+    return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
+  }).join('');
+  premiumOmrHtml += `
       <div class="omr-row${isAlt}">
         <span class="row-num">${qNum}</span>
         ${bubblesHtml}
       </div>
     `;
-  }
-  premiumOmrHtml += '</div>';
+}
+premiumOmrHtml += '</div>';
 
-  const usedRows = Math.ceil(pCount / 2);
-  const footerY = Math.max(96 + 7 + usedRows * 8.5 + 12, 258);
-  const dateStr = new Date().toLocaleDateString('fr-MA');
-  const examDuration = `${Math.ceil(questions.length * 1.5)} minutes`;
+const usedRows = Math.ceil(pCount / 2);
+const footerY = Math.max(96 + 7 + usedRows * 8.5 + 12, 258);
+const dateStr = new Date().toLocaleDateString('fr-MA');
+const examDuration = `${Math.ceil(questions.length * 1.5)} minutes`;
 
-  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
   const coverHtml = shouldShowCover ? buildModernCoverHtml({
     isCorrection: false,
@@ -2220,37 +2282,37 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     teacherDisplay,
   }) : '';
 
-  // Keep the order of questions exactly as they appear in the array (following CSV and editor order)
-  const sortedQuestions = [...questions];
+// Keep the order of questions exactly as they appear in the array (following CSV and editor order)
+const sortedQuestions = [...questions];
 
-  /* Questions HTML */
-  const questionsHtml = templateStyle === 'concours_compact'
-    ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
-        const num = q.question_number || (idx + 1);
-        const chap = q.chapter_label || q.subject || q.topic || '';
-        const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
-        const optionsHtml = (q.options || []).map((opt, oi) => {
-          const letter = LETTERS[oi] || String(oi + 1);
-          return `<div class="cc-opt">
-            <span class="cc-opt-l">${letter}</span>
-            <span class="cc-opt-v">${renderMath(optText(opt))}</span>
-          </div>`;
-      }).join('');
-      const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
-      return `<div class="cc-qcard">
-          <div class="cc-qhead">
-            <span class="cc-qnum">Q${num}</span>
-            ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
-          </div>
-          ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
-          ${renderQuestionImageHTML(q, 'above')}
-          <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
-          ${renderQuestionImageHTML(q, 'below')}
-          <div class="cc-opts ${optCls}">${optionsHtml}</div>
-          ${renderQuestionImageHTML(q, 'options')}
-        </div>`;
-    }).join('') + `</div>`
-    : sortedQuestions.map((q, idx) => {
+/* Questions HTML */
+const questionsHtml = templateStyle === 'concours_compact'
+  ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
+    const num = q.question_number || (idx + 1);
+    const chap = q.chapter_label || q.subject || q.topic || '';
+    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
+    const optionsHtml = (q.options || []).map((opt, oi) => {
+      const letter = LETTERS[oi] || String(oi + 1);
+      return `<div class="cc-opt">
+        <span class="cc-opt-l">${letter}</span>
+        <span class="cc-opt-v">${renderMath(optText(opt))}</span>
+      </div>`;
+    }).join('');
+    const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+    return `<div class="cc-qcard">
+      <div class="cc-qhead">
+        <span class="cc-qnum">Q${num}</span>
+        ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
+      </div>
+      ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+      ${renderQuestionImageHTML(q, 'above')}
+      <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
+      ${renderQuestionImageHTML(q, 'below')}
+      <div class="cc-opts ${optCls}">${optionsHtml}</div>
+      ${renderQuestionImageHTML(q, 'options')}
+    </div>`;
+  }).join('') + `</div>`
+  : sortedQuestions.map((q, idx) => {
     const num = q.question_number || (idx + 1);
     const subject = q.chapter_label || q.subject || q.topic || 'Général';
     const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
@@ -2261,11 +2323,11 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
         <span class="ws-opt-letter">${letter}</span>
         <span class="ws-opt-text">${renderMath(optText(opt))}</span>
       </div>`;
-      }).join('');
+    }).join('');
 
-      const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
+    const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
 
-      return `
+    return `
     <div class="ws-section ${themeClass}">
       <div class="ws-exercise">
         <div class="ws-ex-header">
@@ -2287,15 +2349,15 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     </div>`;
     }).join('');
 
-  const pdfSubjectTitle = buildPdfDocumentTitle({
-    level: formattedSchool,
-    docType: `${docInfo.typeLabel} (Sujet)`,
-    title: cleanTitle || examTitle,
-    isArabic,
-    fallbackTitle: examTitle,
-  });
+const pdfSubjectTitle = buildPdfDocumentTitle({
+  level: formattedSchool,
+  docType: `${docInfo.typeLabel} (Sujet)`,
+  title: cleanTitle || examTitle,
+  isArabic,
+  fallbackTitle: examTitle,
+});
 
-  return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
+return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfSubjectTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
@@ -2350,7 +2412,7 @@ body{
 }
 @page{
   size:A4;
-  margin: 0.45cm 0.55cm 0.35cm 0.55cm;
+  margin: ${marginCSS};
   @bottom-left { content: none; }
   @bottom-right { content: none; }
 }
@@ -3019,6 +3081,8 @@ ${MODERN_COVER_CSS}
 .ws-opt-text {
   font-family: inherit;
   font-size: 1.0em;
+  display: inline-flex;
+  align-items: center;
   display: block;
   flex: 1;
   min-width: 0;
@@ -3057,6 +3121,7 @@ ${MODERN_COVER_CSS}
 }
 .katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
+${buildBehaviorOverridesCSS(pdfConf)}
 </style>
 </head><body>
 
@@ -3318,66 +3383,66 @@ printWhenReady();
 
   const questionsHtml = templateStyle === 'concours_compact'
     ? answerGridHtml + `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
-        const num = q.question_number || (idx + 1);
-        const chap = q.chapter_label || q.subject || q.topic || '';
-        const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
-        const optionsHtml = (q.options || []).map((opt, oi) => {
-          const letter = LETTERS[oi] || String(oi + 1);
-          const isCorrect = q.correct_answer === letter;
-          return `<div class="cc-opt${isCorrect ? ' cc-opt-correct' : ''}">
-            <span class="cc-opt-l">${letter}</span>
-            <span class="cc-opt-v">${renderMath(optText(opt))}</span>
-          </div>`;
+      const num = q.question_number || (idx + 1);
+      const chap = q.chapter_label || q.subject || q.topic || '';
+      const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
+      const optionsHtml = (q.options || []).map((opt, oi) => {
+        const letter = LETTERS[oi] || String(oi + 1);
+        const isCorrect = q.correct_answer === letter;
+        return `<div class="cc-opt${isCorrect ? ' cc-opt-correct' : ''}">
+          <span class="cc-opt-l">${letter}</span>
+          <span class="cc-opt-v">${renderMath(optText(opt))}</span>
+        </div>`;
       }).join('');
       const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
       return `<div class="cc-qcard">
-          <div class="cc-qhead">
-            <span class="cc-qnum">Q${num}</span>
-            ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
-            <span class="cc-qans-badge">✓ ${esc(q.correct_answer || '?')}</span>
-          </div>
-          ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
-          ${renderQuestionImageHTML(q, 'above')}
-          <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
-          ${renderQuestionImageHTML(q, 'below')}
-          <div class="cc-opts ${optCls}">${optionsHtml}</div>
-          ${renderQuestionImageHTML(q, 'options')}
-          ${q.astuce ? `<div class="cc-sol-box"><span class="cc-sol-lbl">${isArabic ? 'الحل وفق المنهاج المغربي' : 'Méthode Programme Marocain'}</span>${renderMath(q.astuce)}${renderQuestionImageHTML(q, 'correction')}</div>` : ''}
-          ${showTricks && q.trick ? `<div class="cc-trick-box">${renderMath(q.trick)}</div>` : ''}
-        </div>`;
+        <div class="cc-qhead">
+          <span class="cc-qnum">Q${num}</span>
+          ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
+          <span class="cc-qans-badge">✓ ${esc(q.correct_answer || '?')}</span>
+        </div>
+        ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+        ${renderQuestionImageHTML(q, 'above')}
+        <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
+        ${renderQuestionImageHTML(q, 'below')}
+        <div class="cc-opts ${optCls}">${optionsHtml}</div>
+        ${renderQuestionImageHTML(q, 'options')}
+        ${q.astuce ? `<div class="cc-sol-box"><span class="cc-sol-lbl">${isArabic ? 'الحل وفق المنهاج المغربي' : 'Méthode Programme Marocain'}</span>${renderMath(q.astuce)}${renderQuestionImageHTML(q, 'correction')}</div>` : ''}
+        ${showTricks && q.trick ? `<div class="cc-trick-box">${renderMath(q.trick)}</div>` : ''}
+      </div>`;
     }).join('') + `</div>`
     : sortedQuestions.map((q, idx) => {
-    const num = q.question_number || (idx + 1);
-    const subject = q.chapter_label || q.subject || q.topic || 'Général';
-    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
-    const themeClass = getThemeClass(subject);
-    const optionsHtml = (q.options || []).map((opt, oi) => {
-      const letter = LETTERS[oi] || String(oi + 1);
-      const isCorrect = q.correct_answer === letter;
-      return `<div class="ws-opt${isCorrect ? ' ws-opt-correct' : ''}">
-        <span class="ws-opt-letter${isCorrect ? ' ws-opt-letter-correct' : ''}">${letter}</span>
-        <span class="ws-opt-text">${renderMath(optText(opt))}</span>
-        ${isCorrect ? '<span class="ws-check">✓</span>' : ''}
-      </div>`;
+      const num = q.question_number || (idx + 1);
+      const subject = q.chapter_label || q.subject || q.topic || 'Général';
+      const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
+      const themeClass = getThemeClass(subject);
+      const optionsHtml = (q.options || []).map((opt, oi) => {
+        const letter = LETTERS[oi] || String(oi + 1);
+        const isCorrect = q.correct_answer === letter;
+        return `<div class="ws-opt${isCorrect ? ' ws-opt-correct' : ''}">
+          <span class="ws-opt-letter${isCorrect ? ' ws-opt-letter-correct' : ''}">${letter}</span>
+          <span class="ws-opt-text">${renderMath(optText(opt))}</span>
+          ${isCorrect ? '<span class="ws-check">✓</span>' : ''}
+        </div>`;
       }).join('');
 
       const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
 
       return `
-    <div class="ws-section ${themeClass}">
-      <div class="ws-exercise">
-        <div class="ws-ex-header">
-          <div class="ws-ex-pill">
-            <span class="ws-ex-pill-label">Question N°</span>
-            <span class="ws-ex-num">${num}</span>
+      <div class="ws-section ${themeClass}">
+        <div class="ws-exercise">
+          <div class="ws-ex-header">
+            <div class="ws-ex-pill">
+              <span class="ws-ex-pill-label">Question N°</span>
+              <span class="ws-ex-num">${num}</span>
+            </div>
+            <span class="ws-ans-tag">👁️ Réponse : <strong>${q.correct_answer || '?'}</strong></span>
           </div>
-          <span class="ws-ans-tag">👁️ Réponse : <strong>${q.correct_answer || '?'}</strong></span>
-        </div>
-        <div class="ws-ex-body">
-          ${ctxStr ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
-          ${renderQuestionImageHTML(q, 'above')}
-          <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${ctxStr ? '' : qnumHtml}${renderMath(q.question || '')}</div>
-          ${renderQuestionImageHTML(q, 'below')}
+          <div class="ws-ex-body">
+            ${ctxStr ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+            ${renderQuestionImageHTML(q, 'above')}
+            <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${ctxStr ? '' : qnumHtml}${renderMath(q.question || '')}</div>
+            ${renderQuestionImageHTML(q, 'below')}
           <div class="ws-opts ${getOptionsLayoutClass(q.options)}">${optionsHtml}</div>
           ${renderQuestionImageHTML(q, 'options')}
         </div>
@@ -3404,20 +3469,18 @@ printWhenReady();
     </div>`;
     }).join('');
 
-  const pdfCorrTitle = buildPdfDocumentTitle({
-    level: formattedSchool,
-    docType: `${docInfo.typeLabel} (Correction)`,
-    title: cleanTitle || examTitle,
-    isArabic,
-    fallbackTitle: examTitle,
-  });
+const pdfCorrTitle = buildPdfDocumentTitle({
+  level: formattedSchool,
+  docType: `${docInfo.typeLabel} (Correction)`,
+  title: cleanTitle || examTitle,
+  isArabic,
+  fallbackTitle: examTitle,
+});
 
-  return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
+return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfCorrTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&display=swap" rel="stylesheet">
+${getFontImportLinks()}
 <style>
 @font-face {
   font-family: 'UKIJMerdaneRegular';
@@ -3484,7 +3547,7 @@ body{
 }
 @page{
   size:A4;
-  margin: 0.45cm 0.55cm 0.35cm 0.55cm;
+  margin: ${marginCSS};
   @bottom-left { content: none; }
   @bottom-right { content: none; }
 }
@@ -3615,7 +3678,7 @@ ${MODERN_COVER_CSS}
 
 /* ── Content offset for sidebar ── */
 .ws-content {
-  padding: ${marginCSS};
+  padding: 0;
   margin-left: ${pdfConf.showSidebar ? '85px' : '0'};
 }
 
@@ -3743,6 +3806,8 @@ ${MODERN_COVER_CSS}
 .ws-opt-text {
   font-family: inherit;
   font-size: 1.0em;
+  display: inline-flex;
+  align-items: center;
   display: block;
   flex: 1;
   min-width: 0;
@@ -3906,6 +3971,7 @@ ${MODERN_COVER_CSS}
 }
 .katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
+${buildBehaviorOverridesCSS(pdfConf)}
 </style>
 </head><body>
 
@@ -4111,7 +4177,7 @@ body{
 
 @page{
   size:A4;
-  margin: 0.45cm 0.55cm 0.35cm 0.55cm;
+  margin: ${marginCSS};
   @bottom-left { content: none; }
   @bottom-right { content: none; }
 }
@@ -4576,6 +4642,7 @@ html{counter-reset:page ${startPage - 1}}
 }
 .katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
+${buildBehaviorOverridesCSS(pdfConf)}
 </style>
 </head><body>
 
