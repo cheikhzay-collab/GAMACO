@@ -751,9 +751,11 @@ export default function PublicHomePage() {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.48rem',
+                  minWidth: 0,
+                  overflow: 'hidden',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', paddingInline: '0.15rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', paddingInline: '0.15rem', minWidth: 0 }}>
                   <span
                     style={{
                       padding: '0.12rem 0.48rem',
@@ -763,11 +765,12 @@ export default function PublicHomePage() {
                       background: `${cycle.accent}20`,
                       color: cycle.accent,
                       border: `1px solid ${cycle.accent}40`,
+                      flexShrink: 0,
                     }}
                   >
                     {cycle.badge}
                   </span>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {isAr ? cycle.cycleAr : cycle.cycleFr}
                   </span>
                 </div>
@@ -777,20 +780,31 @@ export default function PublicHomePage() {
                     display: visibleCycles.length === 1 && !isMobile ? 'grid' : 'flex',
                     gridTemplateColumns: visibleCycles.length === 1 && !isMobile ? 'repeat(auto-fit, minmax(220px, 1fr))' : undefined,
                     flexDirection: isMobile && visibleCycles.length > 1 ? 'row' : 'column',
-                    flexWrap: 'wrap',
+                    flexWrap: isMobile && visibleCycles.length > 1 ? 'wrap' : 'nowrap',
                     gap: '0.35rem',
+                    minWidth: 0,
+                    width: '100%',
                   }}
                 >
                   {cycle.branches.map((branch) => {
                     const bCounts = counts.byBranch[branch.id] || { total: 0, course: 0, exercises: 0, devoir: 0 };
                     const isSelected = selectedBranch === branch.id;
+                    const compactLabel = isAr
+                      ? branch.labelAr.replace(/^(الثانية باك |الأولى باك |الجذع المشترك لل|الجذع المشترك ال|الجذع المشترك )/, '').trim()
+                      : branch.labelFr.replace(/^(2ème Bac |1ère Bac |Tronc Commun )/, '').trim();
                     return (
                       <button
                         key={branch.id}
                         type="button"
+                        title={isAr ? branch.labelAr : branch.labelFr}
                         onClick={() => handleOpenBranch(branch.id, cycle.cycleId)}
                         style={{
-                          flex: isMobile && visibleCycles.length > 1 ? '1 1 auto' : undefined,
+                          flex: isMobile && visibleCycles.length > 1 ? '1 1 200px' : undefined,
+                          width: isMobile && visibleCycles.length > 1 ? undefined : '100%',
+                          minWidth: 0,
+                          maxWidth: '100%',
+                          boxSizing: 'border-box',
+                          overflow: 'hidden',
                           textAlign: isAr ? 'right' : 'left',
                           padding: '0.44rem 0.65rem',
                           borderRadius: '10px',
@@ -806,7 +820,9 @@ export default function PublicHomePage() {
                       >
                         <span
                           style={{
-                            fontSize: '0.79rem',
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: '0.78rem',
                             fontWeight: isSelected ? 800 : 700,
                             color: isSelected ? 'var(--text-main)' : 'var(--text-muted)',
                             overflow: 'hidden',
@@ -814,7 +830,7 @@ export default function PublicHomePage() {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {isAr ? branch.labelAr : branch.labelFr}
+                          {compactLabel}
                         </span>
 
                         {bCounts.total > 0 ? (
