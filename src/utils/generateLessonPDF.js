@@ -500,13 +500,13 @@ const renderLine = (line) => {
   if (/^[-•]\s+/.test(cleaned) || (/^\*\s+/.test(cleaned) && !cleaned.startsWith('**'))) {
     const text = cleaned.replace(/^[-•*]\s+/, '');
     if (_rtlMode) {
-      return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;flex-direction:row;gap:0.4rem;margin:0.2rem 0;line-height:1.7;text-align:right">
-        <span style="color:#005086;font-weight:800;flex-shrink:0;margin-top:0.05em">•</span>
+      return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;flex-direction:row;gap:0.42rem;margin:0.24rem 0;line-height:1.65;text-align:right">
+        <span style="color:#005086;font-weight:700;flex-shrink:0;margin-top:0.04em;opacity:0.85">•</span>
         <span style="flex:1;direction:rtl;text-align:right">${renderLineContent(text)}</span>
       </div>`;
     }
-    return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;gap:0.5rem;margin:0.2rem 0;line-height:1.7">
-      <span style="color:#005086;font-weight:800;flex-shrink:0;margin-top:0.05em">•</span>
+    return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;gap:0.48rem;margin:0.24rem 0;line-height:1.65">
+      <span style="color:#005086;font-weight:700;flex-shrink:0;margin-top:0.04em;opacity:0.85">•</span>
       <span style="flex:1">${renderLineContent(text)}</span>
     </div>`;
   }
@@ -517,21 +517,21 @@ const renderLine = (line) => {
     const num = numberedMatch[1];
     const text = cleaned.replace(/^\d+[.)\s]+/, '');
     if (_rtlMode) {
-      return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;flex-direction:row;gap:0.4rem;margin:0.2rem 0;line-height:1.7;text-align:right">
-        <span style="color:#005086;font-weight:800;flex-shrink:0;min-width:1.4em;text-align:center">${num}.</span>
+      return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;flex-direction:row;gap:0.42rem;margin:0.24rem 0;line-height:1.65;text-align:right">
+        <span style="color:#005086;font-weight:700;flex-shrink:0;min-width:1.35em;text-align:center">${num}.</span>
         <span style="flex:1;direction:rtl;text-align:right">${renderLineContent(text)}</span>
       </div>`;
     }
-    return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;gap:0.5rem;margin:0.2rem 0;line-height:1.7">
-      <span style="color:#005086;font-weight:800;flex-shrink:0;min-width:1.4em">${num}.</span>
+    return `<div class="exercise-item-row" style="display:flex;align-items:flex-start;gap:0.45rem;margin:0.24rem 0;line-height:1.65">
+      <span style="color:#005086;font-weight:700;flex-shrink:0;min-width:1.35em">${num}.</span>
       <span style="flex:1">${renderLineContent(text)}</span>
     </div>`;
   }
 
   if (_rtlMode) {
-    return `<span class="exercise-text-line" style="display:block;line-height:1.75;direction:rtl;text-align:right">${renderLineContent(cleaned)}</span>`;
+    return `<span class="exercise-text-line" style="display:block;margin-bottom:0.18rem;line-height:1.68;direction:rtl;text-align:right">${renderLineContent(cleaned)}</span>`;
   }
-  return `<span class="exercise-text-line" style="display:block;line-height:1.75">${renderLineContent(cleaned)}</span>`;
+  return `<span class="exercise-text-line" style="display:block;margin-bottom:0.18rem;line-height:1.68">${renderLineContent(cleaned)}</span>`;
 };
 
 const extractTablesAndText = (text) => {
@@ -2472,15 +2472,17 @@ html[dir="rtl"] .header-info-row {
 .bullet-item {
   display: flex;
   align-items: flex-start;
-  gap: 0.35rem;
-  line-height: 1.55;
-  margin-bottom: 0.1rem;
+  gap: 0.42rem;
+  line-height: 1.62;
+  margin: 0.22rem 0;
 }
 .bullet-dot {
   color: #005086;
-  font-size: 1.1rem;
-  line-height: 1;
-  margin-top: 0.15rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 0.14rem;
+  opacity: 0.85;
   flex-shrink: 0;
 }
 
@@ -3069,32 +3071,33 @@ b .katex * {
    ═══════════════════════════════════════ */
 .fiche-header-modern-pro {
   display: grid !important;
-  grid-template-columns: 1.28fr 1.62fr 1.12fr auto !important;
+  grid-template-columns: 1.22fr 1.65fr 1.05fr auto !important;
+  align-items: stretch !important;
   width: 100% !important;
   box-sizing: border-box !important;
   background: #ffffff;
   border: 1.5px solid #005086;
-  border-radius: 8px;
-  margin-bottom: 0.85rem;
+  border-top: 3.5px solid #005086;
+  border-radius: 10px;
+  margin-bottom: 1.05rem;
   overflow: hidden;
-  box-shadow: 0 3px 12px rgba(0, 80, 134, 0.08);
+  box-shadow: 0 3px 14px rgba(0, 80, 134, 0.08);
   font-family: inherit;
   page-break-inside: avoid;
 }
 
 .fiche-header-modern-pro .modern-header-col {
-  padding: 6px 12px;
+  padding: 9px 14px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  border-right: 1.5px solid rgba(0, 80, 134, 0.22);
+  border-right: 1px solid rgba(0, 80, 134, 0.14);
   box-sizing: border-box;
 }
 
 .fiche-header-modern-pro .modern-header-left {
   background: #f8fafc;
-  gap: 3px;
-  flex: 1.28 1 0%;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -3102,8 +3105,8 @@ b .katex * {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 8.4pt;
-  line-height: 1.35;
+  font-size: 8.2pt;
+  line-height: 1.38;
   color: #334155;
   white-space: nowrap;
 }
@@ -3119,39 +3122,42 @@ b .katex * {
 }
 
 .fiche-header-modern-pro .modern-meta-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 12.5px;
+  height: 12.5px;
   stroke: #005086;
   display: block;
 }
 
 .fiche-header-modern-pro .modern-meta-label {
-  font-size: 8pt;
+  font-size: 7.8pt;
   color: #64748b;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .fiche-header-modern-pro .modern-meta-val {
   color: #0f172a;
+  font-weight: 600;
+  font-size: 8.4pt;
+}
+.fiche-header-modern-pro strong.modern-meta-val {
   font-weight: 700;
-  font-size: 8.5pt;
 }
 
 .fiche-header-modern-pro .modern-header-center {
+  background: #ffffff;
   align-items: center;
   text-align: center;
-  gap: 4px;
-  padding: 6px 10px;
-  flex: 1.62 1 0%;
+  gap: 5px;
+  padding: 9px 14px;
   min-width: 0;
 }
 
 .fiche-header-modern-pro .modern-header-title {
-  color: #005086;
-  font-weight: 900;
-  font-size: 13.5pt;
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 13.8pt;
   line-height: 1.22;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   text-align: center;
   font-family: 'STIX Two Text', 'Computer Modern Serif', serif;
 }
@@ -3161,15 +3167,16 @@ b .katex * {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: rgba(0, 80, 134, 0.08);
+  background: #eff6ff;
   color: #005086;
-  font-size: 7.2pt;
-  font-weight: 800;
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 6.8pt;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 1.5px 11px;
+  letter-spacing: 0.09em;
+  padding: 2px 11px;
   border-radius: 99px;
-  border: 1px solid rgba(0, 80, 134, 0.22);
+  border: 1px solid #bfdbfe;
 }
 
 .fiche-header-modern-pro .modern-badge-dot {
@@ -3183,9 +3190,9 @@ b .katex * {
   background: #f8fafc;
   align-items: flex-end;
   text-align: right;
-  gap: 4px;
+  gap: 3px;
   justify-content: center;
-  flex: 1.12 1 0%;
+  padding: 9px 14px;
   min-width: 0;
 }
 
@@ -3193,34 +3200,37 @@ b .katex * {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  gap: 2px;
 }
 
 .fiche-header-modern-pro .modern-level-label {
-  font-size: 7.2pt;
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 6.6pt;
   color: #64748b;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.09em;
 }
 
 .fiche-header-modern-pro .modern-level-val {
   color: #005086;
-  font-weight: 900;
-  font-size: 9pt;
+  font-weight: 700;
+  font-size: 8.6pt;
+  line-height: 1.28;
 }
 
 .fiche-header-modern-pro .modern-subschool {
-  font-size: 7.8pt;
+  font-size: 7.6pt;
   color: #475569;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .fiche-header-modern-pro .modern-header-qr {
   border-right: none;
-  background: #005086;
+  background: linear-gradient(155deg, #003d6b 0%, #005086 60%, #0369a1 100%);
   align-items: center;
   justify-content: center;
-  padding: 5px 12px;
+  padding: 8px 12px;
   gap: 3px;
   flex: 0 0 auto;
   margin-inline-start: auto;
@@ -3228,55 +3238,55 @@ b .katex * {
 
 .fiche-header-modern-pro .modern-qr-box {
   background: #ffffff;
-  padding: 2.5px;
-  border-radius: 4px;
+  padding: 3px;
+  border-radius: 5px;
   display: inline-flex;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
 }
 
 .fiche-header-modern-pro .modern-qr-img {
-  width: 50px;
-  height: 50px;
+  width: 46px;
+  height: 46px;
   display: block;
 }
 
 .fiche-header-modern-pro .modern-qr-text {
   font-family: 'Inter', -apple-system, sans-serif;
-  font-size: 7.5pt;
-  font-weight: 900;
+  font-size: 6.5pt;
+  font-weight: 800;
   color: #ffffff;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   line-height: 1.1;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 /* Modern Exercise Badges & Cards */
 .modern-exercise-wrapper {
-  margin-bottom: 0.8rem !important;
+  margin-bottom: 1.05rem !important;
 }
 
 .modern-exercise-banner {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   flex-wrap: wrap;
-  margin-bottom: 2px !important;
+  margin-bottom: 0.35rem !important;
 }
 
 .modern-exercise-pill {
   background: #005086 !important;
   color: #ffffff !important;
-  padding: 2px 8.5px 2px 9.5px !important;
+  padding: 2.5px 9px 2.5px 10px !important;
   border-radius: 99px !important;
-  font-weight: 800 !important;
-  font-size: 10pt !important;
+  font-weight: 700 !important;
+  font-size: 9pt !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px !important;
+  gap: 6px !important;
   box-shadow: none !important;
   line-height: 1.25 !important;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
 
 .modern-exercise-num {
@@ -3288,8 +3298,8 @@ b .katex * {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 8.2pt !important;
-  font-weight: 900 !important;
+  font-size: 7.8pt !important;
+  font-weight: 800 !important;
   line-height: 1 !important;
   padding: 0 2px !important;
   box-shadow: none !important;
@@ -3301,14 +3311,14 @@ b .katex * {
   color: #005086;
   background: rgba(0, 80, 134, 0.07);
   border: 1px solid rgba(0, 80, 134, 0.18);
-  padding: 0.5px 5px;
+  padding: 0.5px 6px;
   border-radius: 99px;
   line-height: 1.2;
 }
 
 .modern-exercise-title {
-  font-weight: 800;
-  font-size: 8.5pt;
+  font-weight: 700;
+  font-size: 9pt;
   color: #1e293b;
 }
 
@@ -3316,9 +3326,17 @@ b .katex * {
   border: none;
   background: transparent;
   padding: 0 !important;
-  margin-top: 2px !important;
-  line-height: 1.55 !important;
-  font-size: 9.2pt;
+  margin-top: 3px !important;
+  line-height: 1.62 !important;
+  font-size: 9.4pt;
+  font-weight: 400;
+  color: #1e293b;
+}
+.modern-exercise-body strong,
+.modern-exercise-body b,
+.exercise-body strong,
+.exercise-body b {
+  font-weight: 700;
   color: #0f172a;
 }
 
@@ -3343,7 +3361,7 @@ b .katex * {
 }
 
 .modern-pro-layout .exercise-wrapper {
-  margin-bottom: 0.85rem !important;
+  margin-bottom: 1.05rem !important;
   break-inside: auto !important;
   page-break-inside: auto !important;
   -webkit-column-break-inside: auto !important;
@@ -3735,7 +3753,7 @@ html[dir="rtl"] .section-header-row {
   }
   .modern-pro-layout .fiche-header-modern-pro {
     display: grid !important;
-    grid-template-columns: 1.28fr 1.62fr 1.12fr auto !important;
+    grid-template-columns: 1.22fr 1.65fr 1.05fr auto !important;
     width: 100% !important;
     box-sizing: border-box !important;
   }
@@ -3781,7 +3799,7 @@ html[dir="rtl"] .section-header-row {
 }
 .modern-pro-layout .fiche-header-modern-pro {
   display: grid !important;
-  grid-template-columns: 1.28fr 1.62fr 1.12fr auto !important;
+  grid-template-columns: 1.22fr 1.65fr 1.05fr auto !important;
   width: 100% !important;
   box-sizing: border-box !important;
 }
@@ -3867,7 +3885,7 @@ html[dir="rtl"] .homework-content-cell {
     <div class="style-toggle-container" style="gap:0.35rem;">
       <span style="font-size:0.72rem;color:rgba(255,255,255,0.85);font-weight:700;">${isArabic ? 'الفراغ:' : 'Interligne:'}</span>
       <button class="hint-style-btn" onclick="adjustLineHeight(-0.1)" title="Réduire l'interligne">↑↓−</button>
-      <span id="lineHeightDisplay" style="font-size:0.72rem;color:#fff;min-width:2.2rem;text-align:center;font-weight:700;">1.5</span>
+      <span id="lineHeightDisplay" style="font-size:0.72rem;color:#fff;min-width:2.2rem;text-align:center;font-weight:700;">1.6</span>
       <button class="hint-style-btn" onclick="adjustLineHeight(0.1)" title="Augmenter l'interligne">↑↓+</button>
     </div>
     <button class="hint-badge" onclick="printNow()">${isArabic ? '⚡ طباعة' : '⚡ Imprimer'}</button>
@@ -4057,7 +4075,7 @@ html[dir="rtl"] .homework-content-cell {
 // ── State ────────────────────────────────────────────────────────────────────
 var _isHomework = ${isHomework ? 'true' : 'false'};
 var _currentFontSize = parseFloat(localStorage.getItem('pdf_font_size') || localStorage.getItem('pdf_font_size_pt') || '${resolvedLessonFontPt}');
-var _currentLineHeight = parseFloat(localStorage.getItem('pdf_line_height') || '1.5');
+var _currentLineHeight = parseFloat(localStorage.getItem('pdf_line_height') || '1.6');
 var _currentColumns = _isHomework ? 1 : (parseInt(localStorage.getItem('pdf_series_columns') || '${columnsCount}', 10) || ${columnsCount});
 var _currentShowSolutions = localStorage.getItem('pdf_series_solutions') !== null 
   ? (localStorage.getItem('pdf_series_solutions') === 'true') 
