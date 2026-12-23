@@ -89,20 +89,25 @@ export default function PublicHomePage() {
     for (const b of ALL_QUALIFIANT_BRANCHES) {
       byBranch[b.id] = { total: 0, course: 0, exercises: 0, devoir: 0 };
     }
+    const chapterBranchMap = new Map();
+    ALL_QUALIFIANT_BRANCHES.forEach(b => {
+      getSyllabusForLevel(b.id, customChapters).forEach(ch => chapterBranchMap.set(ch.key, b.id));
+    });
     for (const it of items) {
       const cat = it.category || 'course';
       if (cat === 'exercises') exercises++;
       else if (cat === 'devoir') devoirs++;
       else courses++;
 
-      if (!byBranch[it.normalizedLevel]) {
-        byBranch[it.normalizedLevel] = { total: 0, course: 0, exercises: 0, devoir: 0 };
+      const effectiveBranch = (it.chapterKey && chapterBranchMap.get(it.chapterKey)) || it.normalizedLevel;
+      if (!byBranch[effectiveBranch]) {
+        byBranch[effectiveBranch] = { total: 0, course: 0, exercises: 0, devoir: 0 };
       }
-      byBranch[it.normalizedLevel].total++;
-      byBranch[it.normalizedLevel][cat] = (byBranch[it.normalizedLevel][cat] || 0) + 1;
+      byBranch[effectiveBranch].total++;
+      byBranch[effectiveBranch][cat] = (byBranch[effectiveBranch][cat] || 0) + 1;
     }
     return { total: items.length, courses, exercises, devoirs, byBranch };
-  }, [items]);
+  }, [items, customChapters]);
 
   // Visible branches for the selected cycle
   const visibleCycles = useMemo(() => {
@@ -135,7 +140,6 @@ export default function PublicHomePage() {
   const branchSyllabusData = useMemo(() => {
     if (selectedBranch === 'all') return { chapters: [], unassigned: [] };
     const chapters = getSyllabusForLevel(selectedBranch, customChapters);
-    const branchItems = items.filter(it => it.normalizedLevel === selectedBranch);
     const q = searchTerm.trim().toLowerCase();
 
     const matchesFilter = (it) => {
@@ -150,13 +154,13 @@ export default function PublicHomePage() {
     const byChapter = new Map(chapters.map(c => [c.key, { ...c, courses: [], exercises: [], devoirs: [] }]));
     const unassigned = [];
 
-    for (const it of branchItems) {
+    for (const it of items) {
       const target = it.chapterKey ? byChapter.get(it.chapterKey) : null;
       if (target) {
         if (it.category === 'exercises') target.exercises.push(it);
         else if (it.category === 'devoir') target.devoirs.push(it);
         else target.courses.push(it);
-      } else if (matchesFilter(it)) {
+      } else if (it.normalizedLevel === selectedBranch && matchesFilter(it)) {
         unassigned.push(it);
       }
     }

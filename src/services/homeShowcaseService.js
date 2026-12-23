@@ -104,8 +104,8 @@ export const ALL_QUALIFIANT_BRANCHES = LYCEE_QUALIFIANT_CATALOG.flatMap(c =>
 
 export function classifyShowcaseCategory(docType) {
   const dt = String(docType || '').toLowerCase().trim();
-  if (dt === 'exercises') return 'exercises';
-  if (dt === 'homework' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
+  if (dt === 'exercises' || dt === 'serie' || dt === 'exercice') return 'exercises';
+  if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
   return 'course';
 }
 

@@ -209,25 +209,54 @@ export default function AdminHomeManager() {
 
   const handleAssignChapter = async (item, nextChapterKey) => {
     const prevKey = item.chapterKey || '';
+    const prevApproved = Boolean(item.isApproved);
+    const prevLevel = item.level;
+    const prevNormLevel = item.normalizedLevel;
+    const ch = nextChapterKey ? chapterLookup[nextChapterKey] : null;
+    const targetLevel = ch?.level || item.normalizedLevel || item.level;
+    const nextApproved = nextChapterKey ? true : item.isApproved;
     setSavingId(item.id);
-    setItems(prev => prev.map(x => (x.id === item.id ? { ...x, chapterKey: nextChapterKey } : x)));
+    setItems(prev =>
+      prev.map(x =>
+        x.id === item.id
+          ? {
+              ...x,
+              chapterKey: nextChapterKey,
+              isApproved: nextApproved,
+              level: targetLevel,
+              normalizedLevel: targetLevel,
+            }
+          : x
+      )
+    );
     try {
       await saveHomeShowcaseApprovals({
         lessonId: item.id,
-        level: item.normalizedLevel || item.level,
+        level: targetLevel,
         chapterKey: nextChapterKey,
         category: item.category || classifyShowcaseCategory(item.docType),
         docType: item.docType,
-        isApproved: item.isApproved,
+        isApproved: nextApproved,
         isFeatured: item.isFeatured,
         displayOrder: item.displayOrder ?? 100,
         customTitle: item.customTitle || '',
         customBadge: item.customBadge || '',
       });
-      const ch = chapterLookup[nextChapterKey];
-      showToast(ch ? `Rattaché au chapitre ${String(ch.num).padStart(2, '0')} ✓` : 'Chapitre retiré');
+      showToast(ch ? `Rattaché au chapitre ${String(ch.num).padStart(2, '0')} et publié sur l’accueil ✓` : 'Chapitre retiré');
     } catch (err) {
-      setItems(prev => prev.map(x => (x.id === item.id ? { ...x, chapterKey: prevKey } : x)));
+      setItems(prev =>
+        prev.map(x =>
+          x.id === item.id
+            ? {
+                ...x,
+                chapterKey: prevKey,
+                isApproved: prevApproved,
+                level: prevLevel,
+                normalizedLevel: prevNormLevel,
+              }
+            : x
+        )
+      );
       showToast(err?.message || 'Erreur lors de l’assignation');
     } finally {
       setSavingId(null);
@@ -236,6 +265,7 @@ export default function AdminHomeManager() {
 
   const handleSaveMeta = async (item) => {
     setSavingId(item.id);
+    const nextApproved = (!item.isApproved && metaDraft.chapterKey) ? true : item.isApproved;
     try {
       await saveHomeShowcaseApprovals({
         lessonId: item.id,
@@ -243,7 +273,7 @@ export default function AdminHomeManager() {
         chapterKey: metaDraft.chapterKey || '',
         category: item.category || classifyShowcaseCategory(item.docType),
         docType: item.docType,
-        isApproved: item.isApproved,
+        isApproved: nextApproved,
         isFeatured: item.isFeatured,
         displayOrder: Number(metaDraft.displayOrder) || 100,
         customTitle: metaDraft.customTitle,
@@ -257,6 +287,7 @@ export default function AdminHomeManager() {
                 level: metaDraft.level,
                 normalizedLevel: metaDraft.level,
                 chapterKey: metaDraft.chapterKey || '',
+                isApproved: nextApproved,
                 displayOrder: Number(metaDraft.displayOrder) || 100,
                 customTitle: metaDraft.customTitle,
                 customBadge: metaDraft.customBadge,
@@ -315,6 +346,7 @@ export default function AdminHomeManager() {
     try {
       const selectedSet = new Set(selectedIds);
       const targetChapter = chapterLookup[targetChapterKey];
+      const approveOnAssign = Boolean(targetChapterKey);
       const updates = items
         .filter(it => selectedSet.has(it.id))
         .map(it => ({
@@ -323,7 +355,7 @@ export default function AdminHomeManager() {
           chapterKey: targetChapterKey,
           category: it.category || classifyShowcaseCategory(it.docType),
           docType: it.docType,
-          isApproved: it.isApproved,
+          isApproved: approveOnAssign ? true : it.isApproved,
           isFeatured: it.isFeatured,
           displayOrder: it.displayOrder ?? 100,
           customTitle: it.customTitle || '',
@@ -336,6 +368,7 @@ export default function AdminHomeManager() {
             ? {
                 ...it,
                 chapterKey: targetChapterKey,
+                isApproved: approveOnAssign ? true : it.isApproved,
                 ...(targetChapter?.level ? { level: targetChapter.level, normalizedLevel: targetChapter.level } : {}),
               }
             : it
@@ -344,7 +377,7 @@ export default function AdminHomeManager() {
       setSelectedIds([]);
       showToast(
         targetChapter
-          ? `${updates.length} document(s) rattaché(s) à ${String(targetChapter.num).padStart(2, '0')} · ${formatPlainSelectTitle(targetChapter.titleFr)} ✓`
+          ? `${updates.length} document(s) rattaché(s) à ${String(targetChapter.num).padStart(2, '0')} · ${formatPlainSelectTitle(targetChapter.titleFr)} et publié(s) ✓`
           : `Chapitre retiré pour ${updates.length} document(s)`
       );
     } catch (err) {
@@ -383,6 +416,51 @@ export default function AdminHomeManager() {
       showToast(err?.message || 'Erreur de sauvegarde du chapitre');
     } finally {
       setSavingChapter(false);
+    }
+  };
+
+  const pendingWithChapter = useMemo(
+    () => items.filter(it => Boolean(it.chapterKey) && !it.isApproved),
+    [items]
+  );
+
+  const handlePublishPendingAssigned = async () => {
+    if (pendingWithChapter.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const pendingSet = new Set(pendingWithChapter.map(it => it.id));
+      const updates = pendingWithChapter.map(it => {
+        const ch = chapterLookup[it.chapterKey];
+        return {
+          lessonId: it.id,
+          level: ch?.level || it.normalizedLevel || it.level,
+          chapterKey: it.chapterKey,
+          category: it.category || classifyShowcaseCategory(it.docType),
+          docType: it.docType,
+          isApproved: true,
+          isFeatured: it.isFeatured,
+          displayOrder: it.displayOrder ?? 100,
+          customTitle: it.customTitle || '',
+          customBadge: it.customBadge || '',
+        };
+      });
+      await saveHomeShowcaseApprovals({ updates });
+      setItems(prev =>
+        prev.map(it => {
+          if (!pendingSet.has(it.id)) return it;
+          const ch = chapterLookup[it.chapterKey];
+          return {
+            ...it,
+            isApproved: true,
+            ...(ch?.level ? { level: ch.level, normalizedLevel: ch.level } : {}),
+          };
+        })
+      );
+      showToast(`${updates.length} document(s) déjà rattaché(s) publié(s) sur l’accueil ✓`);
+    } catch (err) {
+      showToast(err?.message || 'Erreur lors de la publication');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -655,6 +733,37 @@ export default function AdminHomeManager() {
           </label>
         </div>
       </div>
+
+      {/* Pending Assigned Chapters Alert Banner */}
+      {pendingWithChapter.length > 0 && (
+        <div
+          style={{
+            marginBottom: '1.15rem',
+            padding: '0.85rem 1.05rem',
+            borderRadius: '14px',
+            background: 'var(--warning-soft)',
+            border: '1.5px solid rgba(223, 170, 86, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <span style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-main)' }}>
+            ⚠ {pendingWithChapter.length} document{pendingWithChapter.length > 1 ? 's' : ''} rattaché{pendingWithChapter.length > 1 ? 's' : ''} à un chapitre officiel {pendingWithChapter.length > 1 ? 'sont encore en attente' : 'est encore en attente'} d&apos;approbation publique.
+          </span>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={handlePublishPendingAssigned}
+            className="btn"
+            style={{ padding: '0.48rem 1rem', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800, background: 'var(--emerald)' }}
+          >
+            <CheckCheck size={14} /> Tout publier maintenant ({pendingWithChapter.length})
+          </button>
+        </div>
+      )}
 
       {/* Bulk Action Strip */}
       {selectedIds.length > 0 && (

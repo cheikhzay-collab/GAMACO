@@ -1942,8 +1942,8 @@ export const handleApiRequest = async (req, res, next) => {
   // ── Home Showcase Helpers (shared by /api/public/* & /api/admin/home-showcase*) ──
   const classifyShowcaseCategory = (docType) => {
     const dt = String(docType || '').toLowerCase().trim();
-    if (dt === 'exercises') return 'exercises';
-    if (dt === 'homework' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
+    if (dt === 'exercises' || dt === 'serie' || dt === 'exercice') return 'exercises';
+    if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
     return 'course';
   };
 
@@ -3003,6 +3003,7 @@ export const handleApiRequest = async (req, res, next) => {
       }
       writeDataFile('home_showcase.json', fileList);
       invalidateApiCache('public:home');
+      apiResponseCache.delete('public:home');
       return sendJSON(res, 200, { success: true, updated: normalized });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
