@@ -1,10 +1,10 @@
 // src/components/OfficialSyllabusChapters.jsx
 // Shared Numbered Moroccan Official Syllabus Renderer for both Visitor Home & Student Mode.
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BookOpen, ClipboardList, Award, CheckCircle2, FolderOpen,
-  AlertTriangle, Sparkles, LockOpen
+  AlertTriangle, Sparkles, LockOpen, ChevronDown, ChevronsUpDown
 } from 'lucide-react';
 import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -51,6 +51,7 @@ export default function OfficialSyllabusChapters({
   extraFooterAction = null,
 }) {
   const isAr = lang === 'ar';
+  const [expandedOverrides, setExpandedOverrides] = useState({});
   const completedSet = useMemo(() => new Set((completedIds || []).map(String)), [completedIds]);
 
   const weakKeywords = useMemo(
@@ -145,6 +146,42 @@ export default function OfficialSyllabusChapters({
     return { chapters: enrichedChapters, unassigned, totalDocs, doneDocs };
   }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, includeUnassigned, completedSet, weakKeywords, currentChapterKey, latestClassTopic]);
 
+  const populatedChapters = useMemo(
+    () => syllabusData.chapters.filter(ch => ch.totalCount > 0),
+    [syllabusData.chapters]
+  );
+
+  const isFilteringActive = Boolean(searchTerm.trim()) || categoryFilter !== 'all';
+
+  const getIsExpanded = (chap) => {
+    const mapKey = `${branchId}::${chap.key}`;
+    if (Object.prototype.hasOwnProperty.call(expandedOverrides, mapKey)) {
+      return expandedOverrides[mapKey];
+    }
+    if (isFilteringActive) return true;
+    if (chap.isInClass) return true;
+    return populatedChapters.length === 1;
+  };
+
+  const toggleChapter = (chap) => {
+    const mapKey = `${branchId}::${chap.key}`;
+    const curr = getIsExpanded(chap);
+    setExpandedOverrides(prev => ({ ...prev, [mapKey]: !curr }));
+  };
+
+  const allPopulatedExpanded = populatedChapters.length > 0 && populatedChapters.every(getIsExpanded);
+
+  const handleToggleAll = () => {
+    const targetState = !allPopulatedExpanded;
+    setExpandedOverrides(prev => {
+      const next = { ...prev };
+      populatedChapters.forEach(ch => {
+        next[`${branchId}::${ch.key}`] = targetState;
+      });
+      return next;
+    });
+  };
+
   if (syllabusData.chapters.length === 0) {
     return (
       <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-muted)' }}>
@@ -157,11 +194,45 @@ export default function OfficialSyllabusChapters({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.72rem' }}>
+      {/* Slim Expand / Collapse All Control Bar */}
+      {populatedChapters.length > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingInline: '0.15rem' }}>
+          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+            {isAr
+              ? `${populatedChapters.length} فصول بمحتوى متاح — اضغط على أي فصل لفتحه أو طيّه`
+              : `${populatedChapters.length} chapitres avec contenu — cliquez sur un chapitre pour déplier / replier`}
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleAll}
+            className="btn-outline"
+            style={{
+              padding: '0.28rem 0.72rem',
+              borderRadius: '99px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.32rem',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ChevronsUpDown size={13} />
+            <span>
+              {allPopulatedExpanded
+                ? (isAr ? 'طيّ الكل' : 'Tout replier')
+                : (isAr ? 'فتح الكل' : 'Tout déplier')}
+            </span>
+          </button>
+        </div>
+      )}
+
       {syllabusData.chapters.map((chap) => {
         const numStr = String(chap.num).padStart(2, '0');
         const hasAnyDoc = chap.totalCount > 0;
         const chapPct = chap.totalCount > 0 ? Math.round((chap.doneCount / chap.totalCount) * 100) : 0;
+        const isExpanded = hasAnyDoc ? getIsExpanded(chap) : !compactEmptyChapters;
 
         const renderSlot = (slotTitleFr, slotTitleAr, slotColor, slotBg, SlotIcon, docList) => (
           <div
@@ -375,27 +446,46 @@ export default function OfficialSyllabusChapters({
           <div
             key={chap.key}
             style={{
-              background: 'var(--surface-2)',
+              background: isExpanded ? 'var(--surface-2)' : 'var(--surface-1)',
               border: chap.isWeak
                 ? '1.5px solid rgba(245, 158, 11, 0.55)'
-                : hasAnyDoc
-                  ? '1.5px solid rgba(139, 146, 246, 0.32)'
+                : isExpanded && hasAnyDoc
+                  ? '1.5px solid rgba(139, 146, 246, 0.38)'
                   : '1px solid var(--border)',
-              borderRadius: '18px',
-              padding: isMobile ? '0.95rem' : '1.1rem 1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.85rem',
+              borderRadius: '16px',
+              padding: isMobile ? '0.8rem 0.85rem' : '0.88rem 1.15rem',
+              transition: 'background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
+              boxShadow: isExpanded ? 'var(--shadow-card)' : 'none',
             }}
           >
-            {/* Chapter Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0 }}>
+            {/* Interactive Accordion Header Row */}
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={isExpanded}
+              onClick={() => hasAnyDoc && toggleChapter(chap)}
+              onKeyDown={(e) => {
+                if (hasAnyDoc && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  toggleChapter(chap);
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.6rem',
+                cursor: hasAnyDoc ? 'pointer' : 'default',
+                userSelect: 'none',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0, flex: '1 1 240px' }}>
                 <span
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '11px',
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '10px',
                     background: chapPct === 100 && hasAnyDoc
                       ? 'var(--emerald)'
                       : hasAnyDoc
@@ -404,7 +494,7 @@ export default function OfficialSyllabusChapters({
                     border: hasAnyDoc ? 'none' : '1px solid var(--border)',
                     color: hasAnyDoc ? '#ffffff' : 'var(--text-muted)',
                     fontWeight: 900,
-                    fontSize: '0.88rem',
+                    fontSize: '0.85rem',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -414,32 +504,53 @@ export default function OfficialSyllabusChapters({
                   {numStr}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <h4 style={{ margin: 0, fontSize: isMobile ? '0.95rem' : '1.03rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                  <h4 style={{ margin: 0, fontSize: isMobile ? '0.93rem' : '1rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.32 }}>
                     {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
                   </h4>
-                  <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', marginTop: '2px', fontWeight: 600 }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', marginTop: '1px', fontWeight: 600 }}>
                     {isAr ? chap.titleFr : chap.titleAr}
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                {/* Compact slot count summary pills visible when collapsed */}
+                {!isExpanded && hasAnyDoc && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    {chap.courses.length > 0 && (
+                      <span style={{ padding: '0.18rem 0.55rem', borderRadius: '8px', fontSize: '0.69rem', fontWeight: 800, background: 'var(--violet-soft)', color: 'var(--violet)' }}>
+                        {chap.courses.length} {isAr ? 'درس' : (chap.courses.length > 1 ? 'Cours' : 'Cours')}
+                      </span>
+                    )}
+                    {chap.exercises.length > 0 && (
+                      <span style={{ padding: '0.18rem 0.55rem', borderRadius: '8px', fontSize: '0.69rem', fontWeight: 800, background: 'var(--warning-soft)', color: 'var(--warning)' }}>
+                        {chap.exercises.length} {isAr ? 'تمارين' : (chap.exercises.length > 1 ? 'Séries' : 'Série')}
+                      </span>
+                    )}
+                    {chap.devoirs.length > 0 && (
+                      <span style={{ padding: '0.18rem 0.55rem', borderRadius: '8px', fontSize: '0.69rem', fontWeight: 800, background: 'var(--emerald-soft)', color: 'var(--emerald)' }}>
+                        {chap.devoirs.length} {isAr ? 'فروض' : (chap.devoirs.length > 1 ? 'Devoirs' : 'Devoir')}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {chap.isInClass && (
                   <span
                     style={{
-                      padding: '0.2rem 0.62rem',
+                      padding: '0.18rem 0.58rem',
                       borderRadius: '99px',
-                      fontSize: '0.7rem',
+                      fontSize: '0.69rem',
                       fontWeight: 800,
                       border: '1px solid rgba(16, 185, 129, 0.4)',
                       background: 'rgba(16, 185, 129, 0.14)',
                       color: 'var(--emerald)',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.26rem',
+                      gap: '0.25rem',
                     }}
                   >
-                    <BookOpen size={12} />
+                    <BookOpen size={11} />
                     <span>{isAr ? 'الدرس الحالي في القسم' : 'Vu en classe'}</span>
                   </span>
                 )}
@@ -447,22 +558,25 @@ export default function OfficialSyllabusChapters({
                 {chap.isWeak && (
                   <button
                     type="button"
-                    onClick={() => onPracticeWeakChapter?.(chap)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPracticeWeakChapter?.(chap);
+                    }}
                     style={{
-                      padding: '0.2rem 0.62rem',
+                      padding: '0.18rem 0.58rem',
                       borderRadius: '99px',
-                      fontSize: '0.7rem',
+                      fontSize: '0.69rem',
                       fontWeight: 800,
                       border: '1px solid rgba(245, 158, 11, 0.4)',
                       background: 'rgba(245, 158, 11, 0.14)',
                       color: '#d97706',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.28rem',
+                      gap: '0.25rem',
                       cursor: onPracticeWeakChapter ? 'pointer' : 'default',
                     }}
                   >
-                    <AlertTriangle size={12} />
+                    <AlertTriangle size={11} />
                     <span>{isAr ? 'يحتاج مراجعة' : 'À renforcer'}</span>
                   </button>
                 )}
@@ -470,11 +584,11 @@ export default function OfficialSyllabusChapters({
                 {studentMode && hasAnyDoc && (
                   <span
                     style={{
-                      padding: '0.2rem 0.6rem',
+                      padding: '0.18rem 0.55rem',
                       borderRadius: '99px',
-                      fontSize: '0.7rem',
+                      fontSize: '0.69rem',
                       fontWeight: 800,
-                      background: chapPct === 100 ? 'var(--emerald-soft)' : 'var(--surface-1)',
+                      background: chapPct === 100 ? 'var(--emerald-soft)' : 'var(--surface-2)',
                       color: chapPct === 100 ? 'var(--emerald)' : 'var(--text-muted)',
                       border: '1px solid var(--border)',
                     }}
@@ -485,9 +599,9 @@ export default function OfficialSyllabusChapters({
 
                 <span
                   style={{
-                    padding: '0.2rem 0.62rem',
+                    padding: '0.18rem 0.58rem',
                     borderRadius: '99px',
-                    fontSize: '0.7rem',
+                    fontSize: '0.69rem',
                     fontWeight: 800,
                     background: chap.semester === 'S2' ? 'var(--emerald-soft)' : 'var(--violet-soft)',
                     color: chap.semester === 'S2' ? 'var(--emerald)' : 'var(--violet)',
@@ -495,28 +609,62 @@ export default function OfficialSyllabusChapters({
                 >
                   {chap.semester === 'S2' ? (isAr ? 'الدورة الثانية' : 'Semestre 2') : (isAr ? 'الدورة الأولى' : 'Semestre 1')}
                 </span>
+
+                {hasAnyDoc && (
+                  <span
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      background: isExpanded ? 'var(--violet-soft)' : 'var(--surface-2)',
+                      border: '1px solid var(--border)',
+                      color: isExpanded ? 'var(--violet)' : 'var(--text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease',
+                      transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                    }}
+                  >
+                    <ChevronDown size={15} />
+                  </span>
+                )}
               </div>
             </div>
 
-            {studentMode && hasAnyDoc && (
-              <div style={{ width: '100%', height: '5px', borderRadius: '99px', background: 'var(--surface-1)', overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${chapPct}%`,
-                    height: '100%',
-                    borderRadius: '99px',
-                    background: chapPct === 100 ? 'var(--emerald)' : 'var(--violet)',
-                    transition: 'width 0.35s ease',
-                  }}
-                />
-              </div>
-            )}
+            {/* Smooth CSS-Grid Accordion Content */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateRows: isExpanded ? '1fr' : '0fr',
+                opacity: isExpanded ? 1 : 0,
+                transition: 'grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease',
+              }}
+            >
+              <div style={{ overflow: 'hidden', minHeight: 0 }}>
+                <div style={{ paddingTop: '0.82rem', display: 'flex', flexDirection: 'column', gap: '0.72rem' }}>
+                  {studentMode && hasAnyDoc && (
+                    <div style={{ width: '100%', height: '4.5px', borderRadius: '99px', background: 'var(--surface-1)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${chapPct}%`,
+                          height: '100%',
+                          borderRadius: '99px',
+                          background: chapPct === 100 ? 'var(--emerald)' : 'var(--violet)',
+                          transition: 'width 0.35s ease',
+                        }}
+                      />
+                    </div>
+                  )}
 
-            {/* 3 Official Slots per Chapter: Cours | Exercices | Devoirs */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: '0.65rem' }}>
-              {renderSlot('Cours & Résumé', 'الدرس والملخص', 'var(--violet)', 'var(--violet-soft)', BookOpen, chap.courses)}
-              {renderSlot("Série d'Exercices", 'سلسلة التمارين', 'var(--warning)', 'var(--warning-soft)', ClipboardList, chap.exercises)}
-              {renderSlot('Devoirs & Contrôles', 'الفروض والمراقبة', 'var(--emerald)', 'var(--emerald-soft)', Award, chap.devoirs)}
+                  {/* 3 Official Slots per Chapter: Cours | Exercices | Devoirs */}
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: '0.65rem' }}>
+                    {renderSlot('Cours & Résumé', 'الدرس والملخص', 'var(--violet)', 'var(--violet-soft)', BookOpen, chap.courses)}
+                    {renderSlot("Série d'Exercices", 'سلسلة التمارين', 'var(--warning)', 'var(--warning-soft)', ClipboardList, chap.exercises)}
+                    {renderSlot('Devoirs & Contrôles', 'الفروض والمراقبة', 'var(--emerald)', 'var(--emerald-soft)', Award, chap.devoirs)}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         );
