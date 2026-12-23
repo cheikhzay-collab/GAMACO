@@ -866,32 +866,8 @@ const getTemplateStyles = (style, fontSize = null) => {
       }
     `;
   }
-  // ── Cover Page balanced sizing (prevents bottom overflow) ──
-  const coverUpgradeCSS = `
-    .cover { height: 27.1cm !important; max-height: 27.1cm !important; padding: 0.85cm !important; overflow: hidden !important; }
-    .cover-frame {
-      padding: 1.35cm 1.5cm !important;
-      border: 1.5px solid #cbd5e1 !important;
-      box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4.5px #e2e8f0 !important;
-      border-radius: 14px !important;
-      justify-content: space-between !important;
-    }
-    .cover-logo { font-size: 2rem !important; letter-spacing: 6px !important; margin-bottom: 0.1rem !important; }
-    .cover-subtitle { font-size: 0.78rem !important; margin-bottom: 0.75rem !important; }
-    .cover-divider { margin: 0 auto 1.1rem !important; height: 3px !important; width: 64px !important; }
-    .cover-tag { margin-bottom: 0.75rem !important; font-size: 0.72rem !important; padding: 4px 14px !important; }
-    .cover-topic { font-size: clamp(1.45rem, 2.15rem, 2.25rem) !important; margin: 0.25rem 0 0.7rem !important; line-height: 1.18 !important; }
-    .cover-desc { font-size: 0.98rem !important; margin-bottom: 1rem !important; }
-    .cover-stats { gap: 1.15rem !important; margin: 0.75rem 0 !important; }
-    .cover-stat { padding: 11px 20px !important; min-width: 110px !important; border-radius: 10px !important; }
-    .cover-stat .num { font-size: 1.45rem !important; }
-    .cover-instructions { padding: 0.95rem 1.2rem !important; margin: 0.6rem auto !important; font-size: 8.6pt !important; line-height: 1.45 !important; }
-    .cover-instructions li { margin-bottom: 0.28rem !important; }
-    .cover-prof { margin-top: 0.5rem !important; font-size: 0.9rem !important; padding-top: 0.5rem !important; border-top: 1px solid #e2e8f0; width: 100%; text-align: center; }
-  `;
-
   if (style === 'modern_minimalist') {
-    return coverUpgradeCSS + `
+    return `
       /* === MODERNE ÉPURÉ === */
       .ws-doc-header { border-bottom: 2px solid #0284c7; padding: 0.55rem 0.75rem; background: #f8fafc; border-radius: 8px; }
       .ws-exercise { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 0.48rem; background: #ffffff; }
@@ -901,7 +877,7 @@ const getTemplateStyles = (style, fontSize = null) => {
     `;
   }
 
-  return coverUpgradeCSS + `
+  return `
     /* === CLASSIC PRO EDITORIAL (DEFAULT UPGRADED) === */
     .ws-doc-header {
       background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
@@ -1596,6 +1572,441 @@ const optText = (opt) => {
 
 
 
+const MODERN_COVER_CSS = `
+/* ── MAGAZINE-GRADE EDITORIAL COVER PAGE ── */
+.cover {
+  box-sizing: border-box;
+  width: 100%;
+  height: 27.6cm;
+  max-height: 27.6cm;
+  padding: 0.75cm;
+  overflow: hidden;
+  page-break-after: always;
+  background: #ffffff;
+  color: #0f172a;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.cov-sheet {
+  height: 100%;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.cov-topbar {
+  background: linear-gradient(135deg, #0f172a 0%, #005086 65%, #1d4ed8 100%);
+  color: #ffffff;
+  padding: 0.7cm 1.1cm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.cov-topbar-corr {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 65%, #0d9488 100%) !important;
+}
+.cov-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.cov-crest {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cov-brand-name {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 1.1;
+}
+.cov-brand-sub {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.85;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.cov-topbar-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.cov-top-pill {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+.cov-body {
+  flex: 1;
+  padding: 0.9cm 1.25cm 0.65cm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+.cov-hero {
+  text-align: center;
+  width: 100%;
+  max-width: 94%;
+}
+.cov-kicker {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #005086;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 4px 14px;
+  border-radius: 99px;
+  display: inline-block;
+  margin-bottom: 0.65rem;
+}
+.cov-kicker-corr {
+  color: #047857 !important;
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+.cov-title {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+  margin: 0.15rem 0 0.65rem;
+  text-wrap: balance;
+}
+.cov-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+.cov-meta-pill {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 3px 11px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.cov-rule {
+  width: 90px;
+  height: 3.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #005086, #0ea5e9);
+  margin: 0 auto;
+}
+.cov-rule-corr {
+  background: linear-gradient(90deg, #047857, #10b981) !important;
+}
+.cov-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.7rem 0;
+}
+.cov-kpi {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid #005086;
+  border-radius: 10px;
+  padding: 0.65rem 0.5rem;
+  text-align: center;
+}
+.cov-kpi:nth-child(2) { border-top-color: #0284c7; }
+.cov-kpi:nth-child(3) { border-top-color: #059669; }
+.cov-kpi:nth-child(4) { border-top-color: #7c3aed; }
+.cov-kpi-val {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #0f172a;
+  line-height: 1.15;
+}
+.cov-kpi-lbl {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #64748b;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 3px;
+}
+.cov-candidate-box {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.7fr 1.1fr 0.75fr;
+  gap: 0.65rem;
+  background: #ffffff;
+  border: 1px dashed #94a3b8;
+  border-radius: 10px;
+  padding: 0.6rem 0.85rem;
+  margin: 0.35rem 0;
+}
+.cov-cand-field {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cov-cand-line {
+  height: 18px;
+  border-bottom: 1px dotted #94a3b8;
+  margin-top: 4px;
+}
+.cov-rules {
+  width: 100%;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #005086;
+  border-radius: 10px;
+  padding: 0.85rem 1.05rem;
+  font-size: 8.8pt;
+  line-height: 1.5;
+  color: #334155;
+}
+html[dir="rtl"] .cov-rules {
+  border-left: 1px solid #e2e8f0;
+  border-right: 4px solid #005086;
+}
+.cov-rules-corr { border-left-color: #047857 !important; }
+html[dir="rtl"] .cov-rules-corr { border-right-color: #047857 !important; }
+.cov-rules-hdr {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #0f172a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.45rem;
+}
+.cov-rules ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+html[dir="rtl"] .cov-rules ul {
+  padding-left: 0;
+  padding-right: 1.15rem;
+}
+.cov-rules li { margin-bottom: 0.28rem; }
+.cov-footer {
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  padding: 0.55cm 1.1cm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cov-prof-name {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+.cov-prof-meta {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 2px;
+}
+.cov-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.cov-qr {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+.cov-qr-meta {
+  text-align: right;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #64748b;
+  line-height: 1.35;
+}
+`;
+
+const buildModernCoverHtml = ({
+  isCorrection = false,
+  isArabic = false,
+  docInfo,
+  cleanTitle,
+  formattedSchool,
+  schoolDisplay,
+  year,
+  resolvedYear,
+  variantBadge,
+  questions = [],
+  customDuration,
+  scoringRule,
+  calculatorAllowed,
+  profName,
+  profPhone,
+  siteUrl,
+  premiumQrUrl,
+  examId = 'PREVIEW',
+  teacherDisplay = 'Enseignant',
+}) => {
+  const maxOpts = Math.max(4, ...questions.map((q) => (Array.isArray(q.options) ? q.options.length : 4)));
+  const optsChoiceText = maxOpts >= 5 ? '5 options (A, B, C, D, E)' : '4 options (A, B, C, D)';
+  const calcNote = calculatorAllowed === false
+    ? (isArabic ? 'الآلة الحاسبة ممنوعة أثناء الإجراء.' : 'Aucune calculatrice n’est autorisée durant l’épreuve.')
+    : calculatorAllowed === true
+    ? (isArabic ? 'الآلة الحاسبة غير المبرمجة مسموحة.' : 'Calculatrice scientifique non programmable autorisée.')
+    : (isArabic ? 'استعمال الآلة الحاسبة يخضع للتوجيهات المعلنة.' : 'Aucune calculatrice n’est autorisée sauf mention contraire explicite.');
+
+  const crestSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 2 3 3 6 3s6-1 6-3v-5"/></svg>`;
+  const infoSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${isCorrection ? '#047857' : '#005086'}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+
+  return `
+<div class="cover">
+  <div class="cov-sheet">
+    <div class="cov-topbar${isCorrection ? ' cov-topbar-corr' : ''}">
+      <div class="cov-brand">
+        <div class="cov-crest">${crestSvg}</div>
+        <div>
+          <div class="cov-brand-name">L'CONQ</div>
+          <div class="cov-brand-sub">${esc(schoolDisplay)} · ${isArabic ? 'المنهاج المغربي' : 'Programme Marocain'}</div>
+        </div>
+      </div>
+      <div class="cov-topbar-badges">
+        <span class="cov-top-pill">${isCorrection ? (isArabic ? 'التصحيح المفصل' : 'CORRIGÉ OFFICIEL') : esc(docInfo.badgeLabel)}</span>
+        ${(year || resolvedYear) ? `<span class="cov-top-pill">${esc(year || resolvedYear)}</span>` : ''}
+      </div>
+    </div>
+
+    <div class="cov-body">
+      <div class="cov-hero">
+        <div class="cov-kicker${isCorrection ? ' cov-kicker-corr' : ''}">
+          ${esc(docInfo.subTitle)}${isCorrection ? ' — CORRIGÉ DÉTAILLÉ' : ''}${variantBadge ? ` · ${esc(variantBadge)}` : ''}
+        </div>
+        <h1 class="cov-title">${esc(cleanTitle)}</h1>
+        <div class="cov-meta-row">
+          ${formattedSchool ? `<span class="cov-meta-pill">🎓 ${esc(formattedSchool)}</span>` : ''}
+          <span class="cov-meta-pill">📄 ${esc(docInfo.typeLabel)}${isCorrection ? ' (Corrigé)' : ''}</span>
+          ${year ? `<span class="cov-meta-pill">📅 ${esc(year)}</span>` : ''}
+        </div>
+        <div class="cov-rule${isCorrection ? ' cov-rule-corr' : ''}"></div>
+      </div>
+
+      <div class="cov-kpis">
+        <div class="cov-kpi">
+          <div class="cov-kpi-val">${questions.length}</div>
+          <div class="cov-kpi-lbl">${isArabic ? 'عدد الأسئلة' : 'Questions'}</div>
+        </div>
+        <div class="cov-kpi">
+          <div class="cov-kpi-val">${isCorrection ? '100%' : esc(customDuration)}</div>
+          <div class="cov-kpi-lbl">${isCorrection ? (isArabic ? 'حلول مفصلة' : 'Rédigé') : (isArabic ? 'المدة المقترحة' : 'Durée')}</div>
+        </div>
+        <div class="cov-kpi">
+          <div class="cov-kpi-val" style="font-size: 0.95rem; padding-top: 4px;">${esc(scoringRule || '+1 / -0,25')}</div>
+          <div class="cov-kpi-lbl">${isArabic ? 'سلم التنقيط' : 'Barème'}</div>
+        </div>
+        <div class="cov-kpi">
+          <div class="cov-kpi-val">${maxOpts >= 5 ? 'A → E' : 'A → D'}</div>
+          <div class="cov-kpi-lbl">${isArabic ? 'الاختيارات' : 'Options QCM'}</div>
+        </div>
+      </div>
+
+      ${isCorrection ? `
+      <div class="cov-candidate-box" style="border-style: solid; border-color: #a7f3d0; background: #ecfdf5;">
+        <div class="cov-cand-field" style="color: #065f46;">🇲🇦 Référentiel<div style="font-weight:700;color:#0f172a;margin-top:3px;text-transform:none;">Programme Bac Marocain</div></div>
+        <div class="cov-cand-field" style="color: #065f46;">💡 Méthode Officielle<div style="font-weight:700;color:#0f172a;margin-top:3px;text-transform:none;">Étapes rigoureuses &amp; théorèmes</div></div>
+        <div class="cov-cand-field" style="color: #6b21a8;">⚡ Astuces Concours<div style="font-weight:700;color:#0f172a;margin-top:3px;text-transform:none;">Élimination &lt; 20 sec</div></div>
+      </div>
+      ` : `
+      <div class="cov-candidate-box">
+        <div class="cov-cand-field">${isArabic ? 'الاسم والنسب' : 'Nom &amp; Prénom du Candidat'}<div class="cov-cand-line"></div></div>
+        <div class="cov-cand-field">${isArabic ? 'القسم / رقم الامتحان' : 'Classe / Code Candidat'}<div class="cov-cand-line"></div></div>
+        <div class="cov-cand-field">${isArabic ? 'النقطة / 20' : 'Note / 20'}<div class="cov-cand-line"></div></div>
+      </div>
+      `}
+
+      <div class="cov-rules${isCorrection ? ' cov-rules-corr' : ''}">
+        <div class="cov-rules-hdr">
+          ${infoSvg}
+          <span>${isCorrection ? (isArabic ? 'دليل التصحيح والمراجعة' : 'Guide de lecture du corrigé') : (isArabic ? 'تعليمات وإرشادات هامة' : 'Consignes aux candidats')}</span>
+        </div>
+        <ul>
+          ${isCorrection ? `
+            <li>Ce livret contient les réponses commentées des <strong>${questions.length} questions QCM</strong>.</li>
+            <li>Pour chaque question, la bonne proposition est mise en évidence en <strong>vert</strong> avec coche de validation.</li>
+            <li>La section <strong>Méthode Officielle</strong> détaille le raisonnement conforme au Programme Bac Marocain.</li>
+            <li>La section <strong>Astuce Concours ⚡</strong> fournit les techniques d’élimination rapide en examen.</li>
+          ` : `
+            <li>Cette épreuve comporte <strong>${questions.length} questions</strong> à choix multiples.</li>
+            <li>Chaque question propose <strong>${optsChoiceText}</strong> avec <strong>une seule réponse correcte</strong>.</li>
+            <li>Reportez soigneusement vos réponses sur la grille OMR dédiée ou directement sur la copie.</li>
+            <li>${calcNote}</li>
+          `}
+        </ul>
+      </div>
+    </div>
+
+    <div class="cov-footer">
+      <div>
+        <div class="cov-prof-name">${profName ? `Préparé par : ${esc(teacherDisplay)}` : esc(siteUrl)}</div>
+        <div class="cov-prof-meta">${[profPhone, siteUrl].filter(Boolean).map(esc).join(' · ')}</div>
+      </div>
+      <div class="cov-footer-right">
+        <div class="cov-qr-meta">
+          <div>ID : ${esc(examId.slice(0, 8))}</div>
+          <div>L'CONQ Edition</div>
+        </div>
+        ${premiumQrUrl ? `<img class="cov-qr" src="${premiumQrUrl}" alt="QR Code" onerror="this.style.display='none'" />` : ''}
+      </div>
+    </div>
+  </div>
+</div>`;
+};
+
 const resolveQuestionContext = (rawCtx, cleanTitle, prevCtx) => {
   const ctx = String(rawCtx || '').trim();
   if (!ctx || ctx.length < 3) return '';
@@ -1787,49 +2198,27 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
 
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-  const coverHtml = shouldShowCover ? `
-<div class="cover">
-  <div class="cover-frame">
-    <div class="cover-logo">L'CONQ</div>
-    <div class="cover-subtitle">${docInfo.subTitle}</div>
-    <div class="cover-divider"></div>
-    
-    <div class="cover-header-group">
-      <div class="cover-tag">${docInfo.coverTag}${variantBadge ? ` · ${variantBadge}` : ''}</div>
-      <div class="cover-topic">${cleanTitle}</div>
-      <div class="cover-desc">${formattedSchool} &nbsp;·&nbsp; ${docInfo.typeLabel}${year ? ` &nbsp;·&nbsp; ${year}` : ''}</div>
-    </div>
-    
-    <div class="cover-stats">
-      <div class="cover-stat">
-        <div class="num">${questions.length}</div>
-        <div class="lbl">Questions</div>
-      </div>
-      <div class="cover-stat">
-        <div class="num">2h00</div>
-        <div class="lbl">Durée</div>
-      </div>
-      <div class="cover-stat">
-        <div class="num">${year || '—'}</div>
-        <div class="lbl">Année</div>
-      </div>
-    </div>
-    
-    <div class="cover-instructions">
-      <h3>⚠️ INSTRUCTIONS AUX CANDIDATS :</h3>
-      <ul>
-        <li>Cette épreuve comporte <strong>${questions.length} questions</strong> à choix multiples.</li>
-        <li>Chaque question comporte 5 options (A, B, C, D, E) ou 4 options (A, B, C, D) avec <strong>une seule réponse correcte</strong>.</li>
-        <li>Remplissez la grille OMR située à la page suivante avec le plus grand soin.</li>
-        <li>Aucune calculatrice n'est autorisée sauf mention contraire explicite.</li>
-      </ul>
-    </div>
-
-    <div class="cover-prof">
-      ${profName ? `Préparé par : <strong>${profName}</strong>${profPhone ? ' · ' + profPhone : ''}` : `<strong>${siteUrl}</strong>`}
-    </div>
-  </div>
-</div>` : '';
+  const coverHtml = shouldShowCover ? buildModernCoverHtml({
+    isCorrection: false,
+    isArabic,
+    docInfo,
+    cleanTitle,
+    formattedSchool,
+    schoolDisplay,
+    year,
+    resolvedYear,
+    variantBadge,
+    questions,
+    customDuration,
+    scoringRule,
+    calculatorAllowed,
+    profName,
+    profPhone,
+    siteUrl,
+    premiumQrUrl,
+    examId,
+    teacherDisplay,
+  }) : '';
 
   // Keep the order of questions exactly as they appear in the array (following CSV and editor order)
   const sortedQuestions = [...questions];
@@ -1846,9 +2235,9 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
             <span class="cc-opt-l">${letter}</span>
             <span class="cc-opt-v">${renderMath(optText(opt))}</span>
           </div>`;
-        }).join('');
-        const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
-        return `<div class="cc-qcard">
+      }).join('');
+      const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+      return `<div class="cc-qcard">
           <div class="cc-qhead">
             <span class="cc-qnum">Q${num}</span>
             ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
@@ -1860,7 +2249,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
           <div class="cc-opts ${optCls}">${optionsHtml}</div>
           ${renderQuestionImageHTML(q, 'options')}
         </div>`;
-      }).join('') + `</div>`
+    }).join('') + `</div>`
     : sortedQuestions.map((q, idx) => {
     const num = q.question_number || (idx + 1);
     const subject = q.chapter_label || q.subject || q.topic || 'Général';
@@ -1872,11 +2261,11 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
         <span class="ws-opt-letter">${letter}</span>
         <span class="ws-opt-text">${renderMath(optText(opt))}</span>
       </div>`;
-    }).join('');
+      }).join('');
 
-    const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
+      const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
 
-    return `
+      return `
     <div class="ws-section ${themeClass}">
       <div class="ws-exercise">
         <div class="ws-ex-header">
@@ -1896,7 +2285,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
         </div>
       </div>
     </div>`;
-  }).join('');
+    }).join('');
 
   const pdfSubjectTitle = buildPdfDocumentTitle({
     level: formattedSchool,
@@ -1989,151 +2378,7 @@ html{counter-reset:page ${startPage - 1}}
 .hint-badge:hover{background:#0369a1}
 @media print{.print-hint{display:none!important}}
 
-/* ── COVER PAGE ── */
-.cover{
-  box-sizing:border-box;width:100%;height:27.5cm;padding:1.2cm;
-  page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact;
-  background: radial-gradient(circle at 10% 20%, rgba(243, 246, 249, 1) 0%, rgba(255, 255, 255, 1) 90%);
-  color:#0f172a;
-}
-.cover-frame{
-  border:2px solid #e2e8f0;
-  padding:2.5cm 2cm;
-  height:100%;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  align-items:center;
-  box-sizing:border-box;
-  background:#ffffff;
-  border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.04);
-}
-.cover-logo{
-  font-family: ${fontFamilyCSS};
-  font-size:2.4rem;
-  font-weight:900;
-  letter-spacing:8px;
-  text-transform:uppercase;
-  margin-bottom:0.2rem;
-  color:#005086;
-}
-.cover-subtitle{
-  font-family:'Inter',sans-serif;
-  font-size:0.85rem;
-  font-weight:700;
-  color:#64748b;
-  letter-spacing:4px;
-  text-transform:uppercase;
-  margin-bottom:1.5rem;
-}
-.cover-divider{
-  width:80px;
-  height:4px;
-  background:linear-gradient(90deg, #005086, #007cc6);
-  border-radius:2px;
-  margin:0 auto 2.5rem;
-}
-.cover-header-group{
-  text-align:center;
-  max-width: 90%;
-}
-.cover-tag{
-  font-family:'Inter',sans-serif;
-  font-size:0.8rem;
-  font-weight:800;
-  letter-spacing:3px;
-  text-transform:uppercase;
-  color:#ffffff;
-  background: #005086;
-  padding:6px 16px;
-  border-radius:99px;
-  display:inline-block;
-  margin-bottom:1.2rem;
-}
-.cover-topic{
-  font-family:${fontFamilyCSS};
-  font-size:2.8rem;
-  font-weight:800;
-  line-height:1.2;
-  margin:0.5rem 0 1.2rem;
-  color:#0f172a;
-  letter-spacing: -0.02em;
-}
-.cover-desc{
-  font-family:${fontFamilyCSS};
-  font-size:1.1rem;
-  color:#475569;
-  line-height: 1.6;
-  margin-bottom:2rem;
-}
-.cover-stats{
-  display:flex;
-  gap:2rem;
-  justify-content:center;
-  margin:1.5rem 0;
-  width:100%;
-}
-.cover-stat {
-  border: 1px solid #e2e8f0;
-  border-radius:12px;
-  padding:16px 28px;
-  min-width:130px;
-  text-align:center;
-  background:#f8fafc;
-}
-.cover-stat .num{
-  font-family:${fontFamilyCSS};
-  font-size:1.8rem;
-  font-weight:800;
-  color:#005086;
-}
-.cover-stat .lbl{
-  font-family:'Inter',sans-serif;
-  font-size:0.75rem;
-  color:#64748b;
-  text-transform:uppercase;
-  letter-spacing:1px;
-  margin-top:0.3rem;
-  font-weight:700;
-}
-.cover-instructions{
-  text-align:left;
-  background:#f8fafc;
-  border:1px solid #cbd5e1;
-  border-radius:12px;
-  padding:1.5rem;
-  width:100%;
-  max-width:550px;
-  margin:1rem auto;
-  font-family:${fontFamilyCSS};
-  font-size:9pt;
-  line-height:1.6;
-}
-.cover-instructions h3{
-  font-size:10pt;
-  font-weight:bold;
-  margin-bottom:0.75rem;
-  color:#0f172a;
-  letter-spacing:0.5px;
-}
-.cover-instructions ul{
-  list-style-type:disc;
-  padding-left:1.2rem;
-}
-.cover-instructions li{
-  margin-bottom:0.5rem;
-  color:#334155;
-}
-.cover-prof{
-  margin-top:1.5rem;
-  font-size:1rem;
-  color:#334155;
-}
-.cover-prof strong{
-  color:#005086;
-  font-weight:800;
-}
+${MODERN_COVER_CSS}
 
 /* ── STANDALONE PREMIUM OMR SHEET ── */
 .omr-page {
@@ -2996,6 +3241,7 @@ printWhenReady();
   const isPreview = Boolean(settings.isPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
   const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
+  const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
   const shouldShowCover = isCompactMode ? false : showCover;
@@ -3035,49 +3281,27 @@ printWhenReady();
 
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-  const coverHtml = shouldShowCover ? `
-<div class="cover">
-  <div class="cover-frame">
-    <div class="cover-logo">L'CONQ</div>
-    <div class="cover-subtitle">${docInfo.subTitle} — CORRIGÉ DÉTAILLÉ</div>
-    <div class="cover-divider"></div>
-    
-    <div class="cover-header-group">
-      <div class="cover-tag">CORRIGÉ DÉTAILLÉ${variantBadge ? ` · ${variantBadge}` : ''}</div>
-      <div class="cover-topic">${cleanTitle}</div>
-      <div class="cover-desc">${formattedSchool} &nbsp;·&nbsp; ${docInfo.typeLabel} (Corrigé)${year ? ` &nbsp;·&nbsp; ${year}` : ''}</div>
-    </div>
-    
-    <div class="cover-stats">
-      <div class="cover-stat">
-        <div class="num">${questions.length}</div>
-        <div class="lbl">Questions</div>
-      </div>
-      <div class="cover-stat">
-        <div class="num">100%</div>
-        <div class="lbl">Explications</div>
-      </div>
-      <div class="cover-stat">
-        <div class="num">${year || '—'}</div>
-        <div class="lbl">Année</div>
-      </div>
-    </div>
-    
-    <div class="cover-instructions">
-      <h3>⚠️ GUIDE DE CORRECTION :</h3>
-      <ul>
-        <li>Ce livret contient les réponses commentées de l'épreuve.</li>
-        <li>Pour chaque question, l'alternative correcte est surlignée en vert.</li>
-        <li>Consultez les rubriques <strong>Règle de l'Art</strong> pour les astuces rapides de calcul.</li>
-        <li>Consultez les rubriques <strong>Coup de Grâce</strong> pour les techniques d'élimination par logique.</li>
-      </ul>
-    </div>
-
-    <div class="cover-prof">
-      ${profName ? `Préparé par : <strong>${profName}</strong>${profPhone ? ' · ' + profPhone : ''}` : `<strong>${siteUrl}</strong>`}
-    </div>
-  </div>
-</div>` : '';
+  const coverHtml = shouldShowCover ? buildModernCoverHtml({
+    isCorrection: true,
+    isArabic,
+    docInfo,
+    cleanTitle,
+    formattedSchool,
+    schoolDisplay,
+    year,
+    resolvedYear,
+    variantBadge,
+    questions,
+    customDuration,
+    scoringRule,
+    calculatorAllowed,
+    profName,
+    profPhone,
+    siteUrl,
+    premiumQrUrl,
+    examId: settings.examId || 'CORRIGE',
+    teacherDisplay,
+  }) : '';
 
   // Keep the order of questions exactly as they appear in the array (following CSV and editor order)
   const sortedQuestions = [...questions];
@@ -3104,9 +3328,9 @@ printWhenReady();
             <span class="cc-opt-l">${letter}</span>
             <span class="cc-opt-v">${renderMath(optText(opt))}</span>
           </div>`;
-        }).join('');
-        const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
-        return `<div class="cc-qcard">
+      }).join('');
+      const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+      return `<div class="cc-qcard">
           <div class="cc-qhead">
             <span class="cc-qnum">Q${num}</span>
             ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
@@ -3121,7 +3345,7 @@ printWhenReady();
           ${q.astuce ? `<div class="cc-sol-box"><span class="cc-sol-lbl">${isArabic ? 'الحل وفق المنهاج المغربي' : 'Méthode Programme Marocain'}</span>${renderMath(q.astuce)}${renderQuestionImageHTML(q, 'correction')}</div>` : ''}
           ${showTricks && q.trick ? `<div class="cc-trick-box">${renderMath(q.trick)}</div>` : ''}
         </div>`;
-      }).join('') + `</div>`
+    }).join('') + `</div>`
     : sortedQuestions.map((q, idx) => {
     const num = q.question_number || (idx + 1);
     const subject = q.chapter_label || q.subject || q.topic || 'Général';
@@ -3135,11 +3359,11 @@ printWhenReady();
         <span class="ws-opt-text">${renderMath(optText(opt))}</span>
         ${isCorrect ? '<span class="ws-check">✓</span>' : ''}
       </div>`;
-    }).join('');
+      }).join('');
 
-    const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
+      const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
 
-    return `
+      return `
     <div class="ws-section ${themeClass}">
       <div class="ws-exercise">
         <div class="ws-ex-header">
@@ -3178,7 +3402,7 @@ printWhenReady();
         <div class="ws-trick-body">${renderMath(q.trick)}</div>
       </div>` : ''}
     </div>`;
-  }).join('');
+    }).join('');
 
   const pdfCorrTitle = buildPdfDocumentTitle({
     level: formattedSchool,
@@ -3284,151 +3508,7 @@ html{counter-reset:page ${startPage - 1}}
 .hint-badge:hover{background:#0369a1}
 @media print{.print-hint{display:none!important}}
 
-/* ── COVER PAGE ── */
-.cover{
-  box-sizing:border-box;width:100%;height:27.5cm;padding:1.2cm;
-  page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact;
-  background: radial-gradient(circle at 10% 20%, rgba(243, 246, 249, 1) 0%, rgba(255, 255, 255, 1) 90%);
-  color:#0f172a;
-}
-.cover-frame{
-  border:2px solid #e2e8f0;
-  padding:2.5cm 2cm;
-  height:100%;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  align-items:center;
-  box-sizing:border-box;
-  background:#ffffff;
-  border-radius: 16px;
-  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.04);
-}
-.cover-logo{
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size:2.4rem;
-  font-weight:900;
-  letter-spacing:8px;
-  text-transform:uppercase;
-  margin-bottom:0.2rem;
-  color:#005086;
-}
-.cover-subtitle{
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:0.85rem;
-  font-weight:700;
-  color:#64748b;
-  letter-spacing:4px;
-  text-transform:uppercase;
-  margin-bottom:1.5rem;
-}
-.cover-divider{
-  width:80px;
-  height:4px;
-  background:linear-gradient(90deg, #005086, #007cc6);
-  border-radius:2px;
-  margin:0 auto 2.5rem;
-}
-.cover-header-group{
-  text-align:center;
-  max-width: 90%;
-}
-.cover-tag{
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:0.8rem;
-  font-weight:800;
-  letter-spacing:3px;
-  text-transform:uppercase;
-  color:#ffffff;
-  background: #005086;
-  padding:6px 16px;
-  border-radius:99px;
-  display:inline-block;
-  margin-bottom:1.2rem;
-}
-.cover-topic{
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:2.8rem;
-  font-weight:800;
-  line-height:1.2;
-  margin:0.5rem 0 1.2rem;
-  color:#0f172a;
-  letter-spacing: -0.02em;
-}
-.cover-desc{
-  font-family:${fontFamilyCSS};
-  font-size:1.1rem;
-  color:#475569;
-  line-height: 1.6;
-  margin-bottom:2rem;
-}
-.cover-stats{
-  display:flex;
-  gap:2rem;
-  justify-content:center;
-  margin:1.5rem 0;
-  width:100%;
-}
-.cover-stat {
-  border: 1px solid #e2e8f0;
-  border-radius:12px;
-  padding:16px 28px;
-  min-width:130px;
-  text-align:center;
-  background:#f8fafc;
-}
-.cover-stat .num{
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:1.8rem;
-  font-weight:800;
-  color:#005086;
-}
-.cover-stat .lbl{
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:0.75rem;
-  color:#64748b;
-  text-transform:uppercase;
-  letter-spacing:1px;
-  margin-top:0.3rem;
-  font-weight:700;
-}
-.cover-instructions{
-  text-align:left;
-  background:#f8fafc;
-  border:1px solid #cbd5e1;
-  border-radius:12px;
-  padding:1.5rem;
-  width:100%;
-  max-width:550px;
-  margin:1rem auto;
-  font-family:'Plus Jakarta Sans',sans-serif;
-  font-size:9pt;
-  line-height:1.6;
-}
-.cover-instructions h3{
-  font-size:10pt;
-  font-weight:bold;
-  margin-bottom:0.75rem;
-  color:#0f172a;
-  letter-spacing:0.5px;
-}
-.cover-instructions ul{
-  list-style-type:disc;
-  padding-left:1.2rem;
-}
-.cover-instructions li{
-  margin-bottom:0.5rem;
-  color:#334155;
-}
-.cover-prof{
-  margin-top:1.5rem;
-  font-size:1rem;
-  color:#334155;
-}
-.cover-prof strong{
-  color:#005086;
-  font-weight:800;
-}
+${MODERN_COVER_CSS}
 
 /* ── COLOR THEMES PER SUBJECT ── */
 .theme-math {
