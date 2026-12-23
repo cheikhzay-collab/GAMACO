@@ -24,39 +24,46 @@ const ChartTooltip = React.memo(({ active, payload }) => {
 ChartTooltip.displayName = 'ChartTooltip';
 
 const WeeklyActivityChart = React.memo(({ data = [] }) => {
+  const weekTotal = data.reduce((sum, d) => sum + Number(d?.count || 0), 0);
   return (
-    <div className="glass-panel">
-      <h3 style={{ fontWeight: 700, marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem' }}>
-        <TrendingUp size={16} color="var(--emerald)" /> Votre Semaine
-      </h3>
-      <div style={{ height: 160 }}>
+    <div className="glass-panel" style={{ padding: '1.25rem 1.35rem', borderRadius: '20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem', gap: '0.5rem' }}>
+        <h3 style={{ fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem', color: 'var(--text-main)' }}>
+          <TrendingUp size={16} color="var(--emerald)" /> Votre Semaine
+        </h3>
+        <span
+          style={{
+            fontSize: '0.72rem',
+            fontWeight: 750,
+            padding: '0.18rem 0.55rem',
+            borderRadius: '99px',
+            background: 'var(--bg-glass)',
+            border: '1px solid var(--border)',
+            color: weekTotal > 0 ? 'var(--emerald)' : 'var(--text-muted)',
+          }}
+        >
+          {weekTotal} révision{weekTotal !== 1 ? 's' : ''}
+        </span>
+      </div>
+      <div style={{ height: 118 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} barSize={18}>
+          <BarChart data={data} barSize={20}>
             <defs>
               <linearGradient id="colorEmerald" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="var(--emerald)" stopOpacity={1}/>
-                <stop offset="95%" stopColor="var(--emerald)" stopOpacity={0.6}/>
+                <stop offset="95%" stopColor="var(--emerald)" stopOpacity={0.65}/>
               </linearGradient>
               <linearGradient id="colorViolet" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="var(--violet)" stopOpacity={1}/>
-                <stop offset="95%" stopColor="var(--violet)" stopOpacity={0.6}/>
+                <stop offset="95%" stopColor="var(--violet)" stopOpacity={0.65}/>
               </linearGradient>
-              <linearGradient id="colorNavy" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="var(--navy-600)" stopOpacity={1}/>
-                <stop offset="95%" stopColor="var(--navy-700)" stopOpacity={0.5}/>
-              </linearGradient>
-              <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
             </defs>
             <XAxis dataKey="name" stroke="var(--text-subtle)" fontSize={11} tickLine={false} axisLine={false} />
-            <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
-            <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+            <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(139, 146, 246, 0.06)' }} />
+            <Bar dataKey="count" minPointSize={4} radius={[6, 6, 0, 0]}>
               {data.map((entry, i) => {
-                const fill = entry.count >= 20 ? 'url(#colorEmerald)' : entry.count > 0 ? 'url(#colorViolet)' : 'url(#colorNavy)';
-                const isHigh = entry.count >= 20;
-                return <Cell key={i} fill={fill} filter={isHigh ? 'url(#glow)' : ''} />;
+                const fill = entry.count >= 20 ? 'url(#colorEmerald)' : entry.count > 0 ? 'url(#colorViolet)' : 'var(--border)';
+                return <Cell key={i} fill={fill} />;
               })}
             </Bar>
           </BarChart>

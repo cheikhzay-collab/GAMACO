@@ -600,15 +600,16 @@ export default function StudentDashboard() {
         }
         .student-main-grid {
           display: grid;
-          grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-          gap: 1.25rem;
-          align-items: start;
+          grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+          gap: 1.1rem;
+          align-items: stretch;
         }
         .student-col {
           display: flex;
           flex-direction: column;
-          gap: 1.25rem;
+          gap: 1.1rem;
           min-width: 0;
+          height: 100%;
         }
         .student-lessons-grid {
           display: grid;
@@ -832,7 +833,7 @@ export default function StudentDashboard() {
           <WeeklyActivityChart data={stats.weeklyActivity} />
 
           {/* Diagnostic Remediation Hub */}
-          <div className="glass-panel" style={{ padding: '1.35rem 1.45rem', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="glass-panel" style={{ padding: '1.25rem 1.35rem', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '0.85rem', flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Target size={16} color="#d97706" />

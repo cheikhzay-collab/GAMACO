@@ -75,47 +75,80 @@ const MockExamHistoryList = React.memo(({ mockExamHistory = [], onDownloadReport
   }, [mockExamHistory]);
 
   return (
-    <div className="glass-panel">
-      <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, margin: 0 }}>
-          <History size={18} color="var(--violet)" /> Suivi des Examens Blancs
+    <div
+      className="glass-panel"
+      style={{
+        height: '100%',
+        padding: '1.25rem 1.35rem',
+        borderRadius: '20px',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, fontSize: '0.95rem', margin: 0, color: 'var(--text-main)' }}>
+          <History size={17} color="var(--violet)" /> Suivi des Examens Blancs
         </h3>
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>
+        <span
+          style={{
+            fontSize: '0.72rem',
+            fontWeight: 750,
+            padding: '0.18rem 0.55rem',
+            borderRadius: '99px',
+            background: 'var(--bg-glass)',
+            border: '1px solid var(--border)',
+            color: 'var(--text-muted)',
+          }}
+        >
           {mockExamHistory.length} tentative{mockExamHistory.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {mockExamHistory.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-muted)' }}>
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            padding: '1.75rem 1.25rem',
+            borderRadius: '14px',
+            background: 'var(--bg-glass)',
+            border: '1px solid var(--border)',
+            color: 'var(--text-muted)',
+          }}
+        >
           <div style={{ 
-            width: '72px', height: '72px', 
-            background: 'var(--bg-glass)', 
+            width: '62px', height: '62px', 
+            background: 'var(--surface-1)', 
             borderRadius: '50%', 
             display: 'flex', alignItems: 'center', justifyContent: 'center', 
-            margin: '0 auto 1.25rem', 
+            margin: '0 auto 1rem', 
             border: '1px solid var(--border)',
             color: 'var(--text-subtle)'
           }}>
-            <History size={32} opacity={0.6} />
+            <History size={28} opacity={0.6} />
           </div>
-          <h4 style={{ fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.4rem', fontSize: '1rem' }}>
+          <h4 style={{ fontWeight: 800, color: 'var(--text-main)', margin: '0 0 0.35rem', fontSize: '0.96rem' }}>
             Aucun examen blanc enregistré
           </h4>
-          <p style={{ fontSize: '0.85rem', maxWidth: '380px', margin: '0 auto 1.5rem', lineHeight: 1.5 }}>
+          <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto 1.25rem', lineHeight: 1.5 }}>
             Lancez un examen blanc en ligne ou scannez une feuille de réponses OMR pour commencer à suivre votre progression.
           </p>
-          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button 
               className="btn-outline" 
               onClick={onNavigateToLevels}
-              style={{ fontSize: '0.8rem', fontWeight: 700 }}
+              style={{ fontSize: '0.79rem', fontWeight: 700, padding: '0.52rem 1rem', borderRadius: '10px' }}
             >
               Examen en ligne
             </button>
             <button 
               className="btn" 
               onClick={onNavigateToScanner}
-              style={{ fontSize: '0.8rem', fontWeight: 700 }}
+              style={{ fontSize: '0.79rem', fontWeight: 700, padding: '0.52rem 1rem', borderRadius: '10px' }}
             >
               Scanner OMR
             </button>
