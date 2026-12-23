@@ -1252,6 +1252,8 @@ const repairMathExpression = (latex) => {
     .replace(/\b([uvwn])0\b/g, '$1_0')
     .replace(/\b([uvw])p\b/g, '$1_p')
     .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
+    // Repair corrupted \to limits where \t was stripped (e.g. "xoa", "x o a", "xo+\infty", "no\infty")
+    .replace(/\b([xntuvy])\s*o\s*(a|b|c|0|1|\\infty|\+\\infty|-\\infty)\b/g, '$1 \\to $2')
     .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${ l } `)
     .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${ l } `)
     .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${ l } `)
@@ -1269,7 +1271,7 @@ const renderInlineKatex = (latex) => {
     const repaired = repairMathExpression(latex);
     return katex.renderToString(repaired, { ...KATEX_OPTIONS, displayMode: false });
   } catch {
-    return `< span style = "font-style:italic;opacity:0.75" > ${ esc(latex) }</span > `;
+    return `<span style="font-style:italic;opacity:0.75">${esc(latex)}</span>`;
   }
 };
 
@@ -1278,7 +1280,7 @@ const renderBlockKatex = (latex) => {
     const repaired = repairMathExpression(latex);
     return katex.renderToString(repaired, { ...KATEX_OPTIONS, displayMode: true });
   } catch {
-    return `< span style = "font-style:italic;opacity:0.75;display:block" > ${ esc(latex) }</span > `;
+    return `<span style="font-style:italic;opacity:0.75;display:block">${esc(latex)}</span>`;
   }
 };
 
@@ -1312,45 +1314,45 @@ const renderLine = (line) => {
   // Markdown Headings: ###### ##### #### ### ## #
   if (/^######\s+/.test(cleaned)) {
     const text = cleaned.replace(/^######\s+/, '');
-    return `< div style = "font-weight: 800; font-size: 0.85rem; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.5rem 0 0.25rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 800; font-size: 0.85rem; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.5rem 0 0.25rem;">${renderLineContent(text)}</div>`;
   }
   if (/^#####\s+/.test(cleaned)) {
     const text = cleaned.replace(/^#####\s+/, '');
-    return `< div style = "font-weight: 800; font-size: 0.88rem; color: #005086; margin: 0.6rem 0 0.3rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 800; font-size: 0.88rem; color: #005086; margin: 0.6rem 0 0.3rem;">${renderLineContent(text)}</div>`;
   }
   if (/^####\s+/.test(cleaned)) {
     const text = cleaned.replace(/^####\s+/, '');
-    return `< div style = "font-weight: 800; font-size: 0.92rem; color: #005086; border-bottom: 1px dashed rgba(0,80,134,0.15); padding-bottom: 0.2rem; margin: 0.75rem 0 0.35rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 800; font-size: 0.92rem; color: #005086; border-bottom: 1px dashed rgba(0,80,134,0.15); padding-bottom: 0.2rem; margin: 0.75rem 0 0.35rem;">${renderLineContent(text)}</div>`;
   }
   if (/^###\s+/.test(cleaned)) {
     const text = cleaned.replace(/^###\s+/, '');
-    return `< div style = "font-weight: 800; font-size: 0.98rem; color: #005086; border-bottom: 1px solid rgba(0,80,134,0.15); padding-bottom: 0.25rem; margin: 0.85rem 0 0.4rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 800; font-size: 0.98rem; color: #005086; border-bottom: 1px solid rgba(0,80,134,0.15); padding-bottom: 0.25rem; margin: 0.85rem 0 0.4rem;">${renderLineContent(text)}</div>`;
   }
   if (/^##\s+/.test(cleaned)) {
     const text = cleaned.replace(/^##\s+/, '');
-    return `< div style = "font-weight: 900; font-size: 1.08rem; color: #005086; border-bottom: 1.5px solid rgba(0,80,134,0.2); padding-bottom: 0.3rem; margin: 1rem 0 0.5rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 900; font-size: 1.08rem; color: #005086; border-bottom: 1.5px solid rgba(0,80,134,0.2); padding-bottom: 0.3rem; margin: 1rem 0 0.5rem;">${renderLineContent(text)}</div>`;
   }
   if (/^#\s+/.test(cleaned)) {
     const text = cleaned.replace(/^#\s+/, '');
-    return `< div style = "font-weight: 900; font-size: 1.25rem; color: #005086; border-bottom: 2px solid rgba(0,80,134,0.3); padding-bottom: 0.4rem; margin: 1.1rem 0 0.6rem;" > ${ renderLineContent(text) }</div > `;
+    return `<div style="font-weight: 900; font-size: 1.25rem; color: #005086; border-bottom: 2px solid rgba(0,80,134,0.3); padding-bottom: 0.4rem; margin: 1.1rem 0 0.6rem;">${renderLineContent(text)}</div>`;
   }
 
   // Horizontal Rule / Separator: ---, ***, ___
   if (/^(?:---|\*\*\*|___)\s*$/.test(cleaned)) {
-    return `< hr style = "border: none; border-top: 1px solid #cbd5e1; margin: 0.85rem 0;" /> `;
+    return `<hr style="border: none; border-top: 1px solid #cbd5e1; margin: 0.85rem 0;" />`;
   }
 
   // Response Block (Réponse :)
   if (cleaned.toLowerCase().startsWith('**réponse') || cleaned.toLowerCase().startsWith('réponse') ||
     cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
     const contentText = cleaned.replace(/^(\*\*)?r[eé]ponse\s*:?\s*/i, '').replace(/\*\*$/, '');
-    return `< span style = "display: block; line-height: 1.75;" > <strong>Réponse :</strong> ${ renderLineContent(contentText) }</span > `;
+    return `<span style="display: block; line-height: 1.75;"><strong>Réponse :</strong> ${renderLineContent(contentText)}</span>`;
   }
 
   // Attention/Warning Block (Attention :)
   if (cleaned.toLowerCase().startsWith('**attention') || cleaned.toLowerCase().startsWith('attention')) {
     const contentText = cleaned.replace(/^(\*\*)?attention\s*:?\s*/i, '').replace(/\*\*$/, '');
-    return `< span style = "display: block; line-height: 1.75;" > <strong>Attention :</strong> ${ renderLineContent(contentText) }</span > `;
+    return `<span style="display: block; line-height: 1.75;"><strong>Attention :</strong> ${renderLineContent(contentText)}</span>`;
   }
 
   // Step Block (Étape N / Step N / الخطوة N)
@@ -1360,12 +1362,12 @@ const renderLine = (line) => {
     const stepLabel = stepMatch[2];
     const stepNum = stepMatch[3];
     const stepText = stepMatch[4].replace(/\*\*$/, '');
-    const formattedLabel = stepLabel.toLowerCase().includes('خطوة') ? `الخطوة ${ stepNum } ` : `${ stepLabel } ${ stepNum } `;
-    return `< span style = "display: block; line-height: 1.75; margin-top: 0.5rem;" > <strong>${formattedLabel} :</strong> ${ stepText ? renderLineContent(stepText) : '' }</span > `;
+    const formattedLabel = stepLabel.toLowerCase().includes('خطوة') ? `الخطوة ${stepNum}` : `${stepLabel} ${stepNum}`;
+    return `<span style="display: block; line-height: 1.75; margin-top: 0.5rem;"><strong>${formattedLabel} :</strong> ${stepText ? renderLineContent(stepText) : ''}</span>`;
   }
 
   const content = renderLineContent(cleaned);
-  return `< span style = "display: block; line-height: 1.75;" > ${ content }</span > `;
+  return `<span style="display: block; line-height: 1.75;">${content}</span>`;
 };
 
 const extractTablesAndText = (text) => {
@@ -1439,33 +1441,33 @@ const renderTableSegmentHTML = (segment) => {
   });
 
   const headerHtml = `
-  < tr style = "background: #f1f5f9; border-bottom: 2px solid #cbd5e1;" >
+  <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
     ${
-      headerCells.map((cell, idx) => `
+  headerCells.map((cell, idx) => `
         <th style="padding: 14px 22px; border: 1px solid #cbd5e1; font-weight: 800; color: #005086; text-align: ${alignments[idx] || 'center'};">
           ${renderLineContent(cell)}
         </th>
       `).join('')
 }
-    </tr > `;
+    </tr>`;
 
   const rowsHtml = segment.dataRows.map((row, rIdx) => {
     const cells = parseRowCells(row);
     const isAlt = rIdx % 2 === 1 ? 'background-color: #f8fafc;' : 'background-color: #ffffff;';
     return `
-  < tr style = "${isAlt}" >
+  <tr style="${isAlt}">
     ${
-      cells.map((cell, idx) => `
+  cells.map((cell, idx) => `
           <td style="padding: 14px 22px; border: 1px solid #cbd5e1; text-align: ${alignments[idx] || 'center'}; color: #334155;">
             ${renderLineContent(cell)}
           </td>
         `).join('')
 }
-      </tr > `;
+      </tr>`;
   }).join('');
 
   return `
-  < div style = "display: flex; justify-content: center; margin: 2rem 0; width: 100%;" >
+  <div style="display: flex; justify-content: center; margin: 2rem 0; width: 100%;">
     <table style="border-collapse: collapse; min-width: 70%; max-width: 100%; border: 1px solid #cbd5e1; font-size: 1.15rem; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04); border-radius: 12px; overflow: hidden; background: #ffffff;">
       <thead>
         ${headerHtml}
@@ -1474,7 +1476,7 @@ const renderTableSegmentHTML = (segment) => {
         ${rowsHtml}
       </tbody>
     </table>
-    </div > `;
+    </div>`;
 };
 
 const renderMath = (text) => {
@@ -1505,13 +1507,13 @@ const renderMathInternal = (text) => {
   // ── Image shorthand ──
   if (raw.trim().startsWith('img:')) {
     const url = raw.trim().slice(4).trim();
-    return `< div style = "text-align: center; margin: 1rem 0;" > <img src="${url}" alt="Question illustration" style="max-width: 100%; max-height: 240px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); object-fit: contain;" /></div > `;
+    return `<div style="text-align: center; margin: 1rem 0;"><img src="${url}" alt="Question illustration" style="max-width: 100%; max-height: 240px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); object-fit: contain;" /></div>`;
   }
 
   // ── SVG shorthand (for physics/chemistry curves, graphs, and schemas) ──
   if (raw.trim().startsWith('svg:')) {
     const svgCode = raw.trim().slice(4).trim();
-    return `< div style = "display: flex; justify-content: center; align-items: center; margin: 1rem 0; width: 100%; overflow-x: auto; padding: 1rem;" > ${ svgCode }</div > `;
+    return `<div style="display: flex; justify-content: center; align-items: center; margin: 1rem 0; width: 100%; overflow-x: auto; padding: 1rem;">${svgCode}</div>`;
   }
 
   // ── Normalise line endings ──
@@ -1561,12 +1563,12 @@ const renderMathInternal = (text) => {
     const toParse = autoWrapLatex(cleaned);
     const tokens = tokenizeMath(toParse);
     if (tokens.length === 1 && tokens[0].type === 'text') {
-      return `< span > ${ renderTextWithBold(tokens[0].content) }</span > `;
+      return `<span>${renderTextWithBold(tokens[0].content)}</span>`;
     }
     return tokens.map((tok) => {
       if (tok.type === 'block') return renderBlockKatex(tok.content);
       if (tok.type === 'inline') return renderInlineKatex(tok.content);
-      return `< span > ${ renderTextWithBold(tok.content) }</span > `;
+      return `<span>${renderTextWithBold(tok.content)}</span>`;
     }).join('');
   }
 
@@ -1577,12 +1579,12 @@ const renderMathInternal = (text) => {
   if (paragraphs.length === 1) {
     // Single paragraph with line breaks
     const lines = normalised.split('\n');
-    return `< span style = "display: block;" > ${ lines.map(line => renderLine(line)).join('') }</span > `;
+    return `<span style="display: block;">${lines.map(line => renderLine(line)).join('')}</span>`;
   }
 
   return paragraphs.map(para => {
     const lines = para.split('\n');
-    return `< p style = "margin: 0.35em 0; line-height: 1.75;" > ${ lines.map(line => renderLine(line)).join('') }</p > `;
+    return `<p style="margin: 0.35em 0; line-height: 1.75;">${lines.map(line => renderLine(line)).join('')}</p>`;
   }).join('');
 };
 
@@ -1615,12 +1617,12 @@ const renderQuestionImageHTML = (q, placement) => {
   const isSvg = q.image.startsWith('svg:');
   const innerContent = isSvg
     ? q.image.slice(4).trim()
-    : `< img src = "${q.image}" style = "max-height: ${sizeH}; max-width: 100%; display: inline-block; object-fit: contain;" /> `;
+    : `<img src="${q.image}" style="max-height: ${sizeH}; max-width: 100%; display: inline-block; object-fit: contain;" />`;
 
   if (pos === 'side_by_side') {
-    return `< div style = "float: right; margin-left: 15px; margin-bottom: 10px; max-width: 35%; display: block; text-align: center; ${bgCSS}" > ${ innerContent }</div > `;
+    return `<div style="float: right; margin-left: 15px; margin-bottom: 10px; max-width: 35%; display: block; text-align: center; ${bgCSS}">${innerContent}</div>`;
   }
-  return `< div style = "margin: 8px 0 10px 0; display: block; text-align: center; clear: both; ${bgCSS}" > ${ innerContent }</div > `;
+  return `<div style="margin: 8px 0 10px 0; display: block; text-align: center; clear: both; ${bgCSS}">${innerContent}</div>`;
 };
 
 /* ── Normalize option text ── */
@@ -1635,303 +1637,303 @@ const optText = (opt) => {
 
 
 const MODERN_COVER_CSS = `
-/* ── MAGAZINE-GRADE EDITORIAL COVER PAGE ── */
-.cover {
-  box-sizing: border-box;
-  width: 100%;
+  /* ── MAGAZINE-GRADE EDITORIAL COVER PAGE ── */
+  .cover {
+  box - sizing: border - box;
+  width: 100 %;
   height: 27.6cm;
-  max-height: 27.6cm;
+  max - height: 27.6cm;
   padding: 0.75cm;
   overflow: hidden;
-  page-break-after: always;
+  page -break-after: always;
   background: #ffffff;
   color: #0f172a;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
+  print - color - adjust: exact;
+  -webkit - print - color - adjust: exact;
 }
-.cov-sheet {
-  height: 100%;
+.cov - sheet {
+  height: 100 %;
   border: 1.5px solid #cbd5e1;
-  border-radius: 14px;
+  border - radius: 14px;
   background: #ffffff;
-  box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #e2e8f0;
+  box - shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #e2e8f0;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  flex - direction: column;
+  justify - content: space - between;
   overflow: hidden;
 }
-.cov-topbar {
-  background: linear-gradient(135deg, #0f172a 0%, #005086 65%, #1d4ed8 100%);
+.cov - topbar {
+  background: linear - gradient(135deg, #0f172a 0 %, #005086 65 %, #1d4ed8 100 %);
   color: #ffffff;
   padding: 0.7cm 1.1cm;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align - items: center;
+  justify - content: space - between;
   gap: 1rem;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
+  print - color - adjust: exact;
+  -webkit - print - color - adjust: exact;
 }
-.cov-topbar-corr {
-  background: linear-gradient(135deg, #064e3b 0%, #047857 65%, #0d9488 100%) !important;
+.cov - topbar - corr {
+  background: linear - gradient(135deg, #064e3b 0 %, #047857 65 %, #0d9488 100 %)!important;
 }
-.cov-brand {
+.cov - brand {
   display: flex;
-  align-items: center;
+  align - items: center;
   gap: 0.75rem;
 }
-.cov-crest {
+.cov - crest {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border - radius: 10px;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.28);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  align - items: center;
+  justify - content: center;
+  flex - shrink: 0;
 }
-.cov-brand-name {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 1.25rem;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  line-height: 1.1;
+.cov - brand - name {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 1.25rem;
+  font - weight: 900;
+  letter - spacing: 0.16em;
+  line - height: 1.1;
 }
-.cov-brand-sub {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.68rem;
-  font-weight: 600;
+.cov - brand - sub {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.68rem;
+  font - weight: 600;
   opacity: 0.85;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 2px;
+  letter - spacing: 0.08em;
+  text - transform: uppercase;
+  margin - top: 2px;
 }
-.cov-topbar-badges {
+.cov - topbar - badges {
   display: flex;
-  align-items: center;
+  align - items: center;
   gap: 0.45rem;
-  flex-wrap: wrap;
+  flex - wrap: wrap;
 }
-.cov-top-pill {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+.cov - top - pill {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.7rem;
+  font - weight: 800;
+  letter - spacing: 0.07em;
+  text - transform: uppercase;
   padding: 4px 11px;
-  border-radius: 99px;
+  border - radius: 99px;
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.3);
   color: #ffffff;
 }
-.cov-body {
+.cov - body {
   flex: 1;
   padding: 0.9cm 1.25cm 0.65cm;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
+  flex - direction: column;
+  justify - content: space - between;
+  align - items: center;
 }
-.cov-hero {
-  text-align: center;
-  width: 100%;
-  max-width: 94%;
+.cov - hero {
+  text - align: center;
+  width: 100 %;
+  max - width: 94 %;
 }
-.cov-kicker {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.cov - kicker {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.72rem;
+  font - weight: 800;
+  letter - spacing: 0.14em;
+  text - transform: uppercase;
   color: #005086;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   padding: 4px 14px;
-  border-radius: 99px;
-  display: inline-block;
-  margin-bottom: 0.65rem;
+  border - radius: 99px;
+  display: inline - block;
+  margin - bottom: 0.65rem;
 }
-.cov-kicker-corr {
-  color: #047857 !important;
-  background: #ecfdf5 !important;
-  border-color: #a7f3d0 !important;
+.cov - kicker - corr {
+  color: #047857!important;
+  background: #ecfdf5!important;
+  border - color: #a7f3d0!important;
 }
-.cov-title {
-  font-size: 2rem;
-  font-weight: 900;
-  line-height: 1.2;
+.cov - title {
+  font - size: 2rem;
+  font - weight: 900;
+  line - height: 1.2;
   color: #0f172a;
-  letter-spacing: -0.025em;
+  letter - spacing: -0.025em;
   margin: 0.15rem 0 0.65rem;
-  text-wrap: balance;
+  text - wrap: balance;
 }
-.cov-meta-row {
+.cov - meta - row {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
+  align - items: center;
+  justify - content: center;
+  flex - wrap: wrap;
   gap: 0.45rem;
-  margin-bottom: 0.75rem;
+  margin - bottom: 0.75rem;
 }
-.cov-meta-pill {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.78rem;
-  font-weight: 700;
+.cov - meta - pill {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.78rem;
+  font - weight: 700;
   color: #334155;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   padding: 3px 11px;
-  border-radius: 99px;
-  white-space: nowrap;
+  border - radius: 99px;
+  white - space: nowrap;
 }
-.cov-rule {
+.cov - rule {
   width: 90px;
   height: 3.5px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #005086, #0ea5e9);
+  border - radius: 99px;
+  background: linear - gradient(90deg, #005086, #0ea5e9);
   margin: 0 auto;
 }
-.cov-rule-corr {
-  background: linear-gradient(90deg, #047857, #10b981) !important;
+.cov - rule - corr {
+  background: linear - gradient(90deg, #047857, #10b981)!important;
 }
-.cov-kpis {
+.cov - kpis {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid - template - columns: repeat(4, 1fr);
   gap: 0.75rem;
-  width: 100%;
+  width: 100 %;
   margin: 0.7rem 0;
 }
-.cov-kpi {
+.cov - kpi {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-top: 3px solid #005086;
-  border-radius: 10px;
+  border - top: 3px solid #005086;
+  border - radius: 10px;
   padding: 0.65rem 0.5rem;
-  text-align: center;
+  text - align: center;
 }
-.cov-kpi:nth-child(2) { border-top-color: #0284c7; }
-.cov-kpi:nth-child(3) { border-top-color: #059669; }
-.cov-kpi:nth-child(4) { border-top-color: #7c3aed; }
-.cov-kpi-val {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 1.3rem;
-  font-weight: 900;
+.cov - kpi: nth - child(2) { border - top - color: #0284c7; }
+.cov - kpi: nth - child(3) { border - top - color: #059669; }
+.cov - kpi: nth - child(4) { border - top - color: #7c3aed; }
+.cov - kpi - val {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 1.3rem;
+  font - weight: 900;
   color: #0f172a;
-  line-height: 1.15;
+  line - height: 1.15;
 }
-.cov-kpi-lbl {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.66rem;
-  font-weight: 800;
+.cov - kpi - lbl {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.66rem;
+  font - weight: 800;
   color: #64748b;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 3px;
+  letter - spacing: 0.08em;
+  text - transform: uppercase;
+  margin - top: 3px;
 }
-.cov-candidate-box {
-  width: 100%;
+.cov - candidate - box {
+  width: 100 %;
   display: grid;
-  grid-template-columns: 1.7fr 1.1fr 0.75fr;
+  grid - template - columns: 1.7fr 1.1fr 0.75fr;
   gap: 0.65rem;
   background: #ffffff;
   border: 1px dashed #94a3b8;
-  border-radius: 10px;
+  border - radius: 10px;
   padding: 0.6rem 0.85rem;
   margin: 0.35rem 0;
 }
-.cov-cand-field {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.72rem;
-  font-weight: 800;
+.cov - cand - field {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.72rem;
+  font - weight: 800;
   color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text - transform: uppercase;
+  letter - spacing: 0.04em;
 }
-.cov-cand-line {
+.cov - cand - line {
   height: 18px;
-  border-bottom: 1px dotted #94a3b8;
-  margin-top: 4px;
+  border - bottom: 1px dotted #94a3b8;
+  margin - top: 4px;
 }
-.cov-rules {
-  width: 100%;
+.cov - rules {
+  width: 100 %;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-left: 4px solid #005086;
-  border-radius: 10px;
+  border - left: 4px solid #005086;
+  border - radius: 10px;
   padding: 0.85rem 1.05rem;
-  font-size: 8.8pt;
-  line-height: 1.5;
+  font - size: 8.8pt;
+  line - height: 1.5;
   color: #334155;
 }
-html[dir="rtl"] .cov-rules {
-  border-left: 1px solid #e2e8f0;
-  border-right: 4px solid #005086;
+html[dir = "rtl"].cov - rules {
+  border - left: 1px solid #e2e8f0;
+  border - right: 4px solid #005086;
 }
-.cov-rules-corr { border-left-color: #047857 !important; }
-html[dir="rtl"] .cov-rules-corr { border-right-color: #047857 !important; }
-.cov-rules-hdr {
+.cov - rules - corr { border - left - color: #047857!important; }
+html[dir = "rtl"].cov - rules - corr { border - right - color: #047857!important; }
+.cov - rules - hdr {
   display: flex;
-  align-items: center;
+  align - items: center;
   gap: 0.45rem;
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.82rem;
-  font-weight: 800;
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.82rem;
+  font - weight: 800;
   color: #0f172a;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 0.45rem;
+  text - transform: uppercase;
+  letter - spacing: 0.04em;
+  margin - bottom: 0.45rem;
 }
-.cov-rules ul {
+.cov - rules ul {
   margin: 0;
-  padding-left: 1.15rem;
+  padding - left: 1.15rem;
 }
-html[dir="rtl"] .cov-rules ul {
-  padding-left: 0;
-  padding-right: 1.15rem;
+html[dir = "rtl"].cov - rules ul {
+  padding - left: 0;
+  padding - right: 1.15rem;
 }
-.cov-rules li { margin-bottom: 0.28rem; }
-.cov-footer {
+.cov - rules li { margin - bottom: 0.28rem; }
+.cov - footer {
   background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  border - top: 1px solid #e2e8f0;
   padding: 0.55cm 1.1cm;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align - items: center;
+  justify - content: space - between;
   gap: 1rem;
 }
-.cov-prof-name {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.92rem;
-  font-weight: 800;
+.cov - prof - name {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.92rem;
+  font - weight: 800;
   color: #0f172a;
 }
-.cov-prof-meta {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.74rem;
-  font-weight: 600;
+.cov - prof - meta {
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.74rem;
+  font - weight: 600;
   color: #64748b;
-  margin-top: 2px;
+  margin - top: 2px;
 }
-.cov-footer-right {
+.cov - footer - right {
   display: flex;
-  align-items: center;
+  align - items: center;
   gap: 0.65rem;
 }
-.cov-qr {
+.cov - qr {
   width: 44px;
   height: 44px;
   padding: 2px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border - radius: 6px;
 }
-.cov-qr-meta {
-  text-align: right;
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: 0.66rem;
-  font-weight: 700;
+.cov - qr - meta {
+  text - align: right;
+  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
+  font - size: 0.66rem;
+  font - weight: 700;
   color: #64748b;
-  line-height: 1.35;
+  line - height: 1.35;
 }
 `;
 
@@ -1968,56 +1970,56 @@ const buildModernCoverHtml = ({
   const infoSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${isCorrection ? '#047857' : '#005086'}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
 
   return `
-<div class="cover">
-  <div class="cov-sheet">
-    <div class="cov-topbar${isCorrection ? ' cov-topbar-corr' : ''}">
-      <div class="cov-brand">
-        <div class="cov-crest">${crestSvg}</div>
-        <div>
-          <div class="cov-brand-name">L'CONQ</div>
-          <div class="cov-brand-sub">${esc(schoolDisplay)} · ${isArabic ? 'المنهاج المغربي' : 'Programme Marocain'}</div>
+  <div class="cover">
+    <div class="cov-sheet">
+      <div class="cov-topbar${isCorrection ? ' cov-topbar-corr' : ''}">
+        <div class="cov-brand">
+          <div class="cov-crest">${crestSvg}</div>
+          <div>
+            <div class="cov-brand-name">L'CONQ</div>
+            <div class="cov-brand-sub">${esc(schoolDisplay)} · ${isArabic ? 'المنهاج المغربي' : 'Programme Marocain'}</div>
+          </div>
         </div>
-      </div>
-      <div class="cov-topbar-badges">
-        <span class="cov-top-pill">${isCorrection ? (isArabic ? 'التصحيح المفصل' : 'CORRIGÉ OFFICIEL') : esc(docInfo.badgeLabel)}</span>
-        ${(year || resolvedYear) ? `<span class="cov-top-pill">${esc(year || resolvedYear)}</span>` : ''}
-      </div>
-    </div>
-
-    <div class="cov-body">
-      <div class="cov-hero">
-        <div class="cov-kicker${isCorrection ? ' cov-kicker-corr' : ''}">
-          ${esc(docInfo.subTitle)}${isCorrection ? ' — CORRIGÉ DÉTAILLÉ' : ''}${variantBadge ? ` · ${esc(variantBadge)}` : ''}
-        </div>
-        <h1 class="cov-title">${esc(cleanTitle)}</h1>
-        <div class="cov-meta-row">
-          ${formattedSchool ? `<span class="cov-meta-pill">🎓 ${esc(formattedSchool)}</span>` : ''}
-          <span class="cov-meta-pill">📄 ${esc(docInfo.typeLabel)}${isCorrection ? ' (Corrigé)' : ''}</span>
-          ${year ? `<span class="cov-meta-pill">📅 ${esc(year)}</span>` : ''}
-        </div>
-        <div class="cov-rule${isCorrection ? ' cov-rule-corr' : ''}"></div>
-      </div>
-
-      <div class="cov-kpis">
-        <div class="cov-kpi">
-          <div class="cov-kpi-val">${questions.length}</div>
-          <div class="cov-kpi-lbl">${isArabic ? 'عدد الأسئلة' : 'Questions'}</div>
-        </div>
-        <div class="cov-kpi">
-          <div class="cov-kpi-val">${isCorrection ? '100%' : esc(customDuration)}</div>
-          <div class="cov-kpi-lbl">${isCorrection ? (isArabic ? 'حلول مفصلة' : 'Rédigé') : (isArabic ? 'المدة المقترحة' : 'Durée')}</div>
-        </div>
-        <div class="cov-kpi">
-          <div class="cov-kpi-val" style="font-size: 0.95rem; padding-top: 4px;">${esc(scoringRule || '+1 / -0,25')}</div>
-          <div class="cov-kpi-lbl">${isArabic ? 'سلم التنقيط' : 'Barème'}</div>
-        </div>
-        <div class="cov-kpi">
-          <div class="cov-kpi-val">${maxOpts >= 5 ? 'A → E' : 'A → D'}</div>
-          <div class="cov-kpi-lbl">${isArabic ? 'الاختيارات' : 'Options QCM'}</div>
+        <div class="cov-topbar-badges">
+          <span class="cov-top-pill">${isCorrection ? (isArabic ? 'التصحيح المفصل' : 'CORRIGÉ OFFICIEL') : esc(docInfo.badgeLabel)}</span>
+          ${(year || resolvedYear) ? `<span class="cov-top-pill">${esc(year || resolvedYear)}</span>` : ''}
         </div>
       </div>
 
-      ${isCorrection ? `
+      <div class="cov-body">
+        <div class="cov-hero">
+          <div class="cov-kicker${isCorrection ? ' cov-kicker-corr' : ''}">
+            ${esc(docInfo.subTitle)}${isCorrection ? ' — CORRIGÉ DÉTAILLÉ' : ''}${variantBadge ? ` · ${esc(variantBadge)}` : ''}
+          </div>
+          <h1 class="cov-title">${esc(cleanTitle)}</h1>
+          <div class="cov-meta-row">
+            ${formattedSchool ? `<span class="cov-meta-pill">🎓 ${esc(formattedSchool)}</span>` : ''}
+            <span class="cov-meta-pill">📄 ${esc(docInfo.typeLabel)}${isCorrection ? ' (Corrigé)' : ''}</span>
+            ${year ? `<span class="cov-meta-pill">📅 ${esc(year)}</span>` : ''}
+          </div>
+          <div class="cov-rule${isCorrection ? ' cov-rule-corr' : ''}"></div>
+        </div>
+
+        <div class="cov-kpis">
+          <div class="cov-kpi">
+            <div class="cov-kpi-val">${questions.length}</div>
+            <div class="cov-kpi-lbl">${isArabic ? 'عدد الأسئلة' : 'Questions'}</div>
+          </div>
+          <div class="cov-kpi">
+            <div class="cov-kpi-val">${isCorrection ? '100%' : esc(customDuration)}</div>
+            <div class="cov-kpi-lbl">${isCorrection ? (isArabic ? 'حلول مفصلة' : 'Rédigé') : (isArabic ? 'المدة المقترحة' : 'Durée')}</div>
+          </div>
+          <div class="cov-kpi">
+            <div class="cov-kpi-val" style="font-size: 0.95rem; padding-top: 4px;">${esc(scoringRule || '+1 / -0,25')}</div>
+            <div class="cov-kpi-lbl">${isArabic ? 'سلم التنقيط' : 'Barème'}</div>
+          </div>
+          <div class="cov-kpi">
+            <div class="cov-kpi-val">${maxOpts >= 5 ? 'A → E' : 'A → D'}</div>
+            <div class="cov-kpi-lbl">${isArabic ? 'الاختيارات' : 'Options QCM'}</div>
+          </div>
+        </div>
+
+        ${isCorrection ? `
       <div class="cov-candidate-box" style="border-style: solid; border-color: #a7f3d0; background: #ecfdf5;">
         <div class="cov-cand-field" style="color: #065f46;">🇲🇦 Référentiel<div style="font-weight:700;color:#0f172a;margin-top:3px;text-transform:none;">Programme Bac Marocain</div></div>
         <div class="cov-cand-field" style="color: #065f46;">💡 Méthode Officielle<div style="font-weight:700;color:#0f172a;margin-top:3px;text-transform:none;">Étapes rigoureuses &amp; théorèmes</div></div>
@@ -2031,13 +2033,13 @@ const buildModernCoverHtml = ({
       </div>
       `}
 
-      <div class="cov-rules${isCorrection ? ' cov-rules-corr' : ''}">
-        <div class="cov-rules-hdr">
-          ${infoSvg}
-          <span>${isCorrection ? (isArabic ? 'دليل التصحيح والمراجعة' : 'Guide de lecture du corrigé') : (isArabic ? 'تعليمات وإرشادات هامة' : 'Consignes aux candidats')}</span>
-        </div>
-        <ul>
-          ${isCorrection ? `
+        <div class="cov-rules${isCorrection ? ' cov-rules-corr' : ''}">
+          <div class="cov-rules-hdr">
+            ${infoSvg}
+            <span>${isCorrection ? (isArabic ? 'دليل التصحيح والمراجعة' : 'Guide de lecture du corrigé') : (isArabic ? 'تعليمات وإرشادات هامة' : 'Consignes aux candidats')}</span>
+          </div>
+          <ul>
+            ${isCorrection ? `
             <li>Ce livret contient les réponses commentées des <strong>${questions.length} questions QCM</strong>.</li>
             <li>Pour chaque question, la bonne proposition est mise en évidence en <strong>vert</strong> avec coche de validation.</li>
             <li>La section <strong>Méthode Officielle</strong> détaille le raisonnement conforme au Programme Bac Marocain.</li>
@@ -2048,24 +2050,24 @@ const buildModernCoverHtml = ({
             <li>Reportez soigneusement vos réponses sur la grille OMR dédiée ou directement sur la copie.</li>
             <li>${calcNote}</li>
           `}
-        </ul>
-      </div>
-    </div>
-
-    <div class="cov-footer">
-      <div>
-        <div class="cov-prof-name">${profName ? `Préparé par : ${esc(teacherDisplay)}` : esc(siteUrl)}</div>
-        <div class="cov-prof-meta">${[profPhone, siteUrl].filter(Boolean).map(esc).join(' · ')}</div>
-      </div>
-      <div class="cov-footer-right">
-        <div class="cov-qr-meta">
-          <div>ID : ${esc(examId.slice(0, 8))}</div>
-          <div>L'CONQ Edition</div>
+          </ul>
         </div>
-        ${premiumQrUrl ? `<img class="cov-qr" src="${premiumQrUrl}" alt="QR Code" onerror="this.style.display='none'" />` : ''}
+      </div>
+
+      <div class="cov-footer">
+        <div>
+          <div class="cov-prof-name">${profName ? `Préparé par : ${esc(teacherDisplay)}` : esc(siteUrl)}</div>
+          <div class="cov-prof-meta">${[profPhone, siteUrl].filter(Boolean).map(esc).join(' · ')}</div>
+        </div>
+        <div class="cov-footer-right">
+          <div class="cov-qr-meta">
+            <div>ID : ${esc(examId.slice(0, 8))}</div>
+            <div>L'CONQ Edition</div>
+          </div>
+          ${premiumQrUrl ? `<img class="cov-qr" src="${premiumQrUrl}" alt="QR Code" onerror="this.style.display='none'" />` : ''}
+        </div>
       </div>
     </div>
-  </div>
 </div>`;
 };
 
@@ -2162,10 +2164,10 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (sch === 'Médecine / Pharmacie') displayName = 'Médecine';
     if (displayName.includes('Général')) displayName = 'Prépa';
     if (displayName.length > 20) displayName = displayName.substring(0, 18) + '…';
-    return `< div class="ws-vtab${isActive ? ' ws-vtab-active' : ''}" >
+    return `<div class="ws-vtab${isActive ? ' ws-vtab-active' : ''}">
   <span class="ws-vtab-dot"></span>
       ${ displayName }
-    </div > `;
+    </div>`;
   }).join('');
 
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -2260,27 +2262,27 @@ const examDuration = `${Math.ceil(questions.length * 1.5)} minutes`;
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-  const coverHtml = shouldShowCover ? buildModernCoverHtml({
-    isCorrection: false,
-    isArabic,
-    docInfo,
-    cleanTitle,
-    formattedSchool,
-    schoolDisplay,
-    year,
-    resolvedYear,
-    variantBadge,
-    questions,
-    customDuration,
-    scoringRule,
-    calculatorAllowed,
-    profName,
-    profPhone,
-    siteUrl,
-    premiumQrUrl,
-    examId,
-    teacherDisplay,
-  }) : '';
+const coverHtml = shouldShowCover ? buildModernCoverHtml({
+  isCorrection: false,
+  isArabic,
+  docInfo,
+  cleanTitle,
+  formattedSchool,
+  schoolDisplay,
+  year,
+  resolvedYear,
+  variantBadge,
+  questions,
+  customDuration,
+  scoringRule,
+  calculatorAllowed,
+  profName,
+  profPhone,
+  siteUrl,
+  premiumQrUrl,
+  examId,
+  teacherDisplay,
+}) : '';
 
 // Keep the order of questions exactly as they appear in the array (following CSV and editor order)
 const sortedQuestions = [...questions];
