@@ -1109,9 +1109,9 @@ function autoWrapLatex(text) {
     hasDivision ||
     /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
-      return `${ prefix }$${ candidate } $`;
+      return `${prefix}$${candidate} $`;
     }
-    return `$${ text } $`;
+    return `$${text} $`;
   }
   return text;
 }
@@ -1254,11 +1254,11 @@ const repairMathExpression = (latex) => {
     .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
     // Repair corrupted \to limits where \t was stripped (e.g. "xoa", "x o a", "xo+\infty", "no\infty")
     .replace(/\b([xntuvy])\s*o\s*(a|b|c|0|1|\\infty|\+\\infty|-\\infty)\b/g, '$1 \\to $2')
-    .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${ l } `)
-    .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${ l } `)
-    .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${ l } `)
-    .replace(/\\in([A-Z])(?![a-zA-Z])/g, (_, l) => `\\in ${ l } `)
-    .replace(/\\notin([A-Z])(?![a-zA-Z])/g, (_, l) => `\\notin ${ l } `);
+    .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${l} `)
+    .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${l} `)
+    .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${l} `)
+    .replace(/\\in([A-Z])(?![a-zA-Z])/g, (_, l) => `\\in ${l} `)
+    .replace(/\\notin([A-Z])(?![a-zA-Z])/g, (_, l) => `\\notin ${l} `);
 
   // Unwrap invalid \text{...} inside math if it wraps LaTeX commands
   repaired = repaired.replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
@@ -1442,13 +1442,12 @@ const renderTableSegmentHTML = (segment) => {
 
   const headerHtml = `
   <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
-    ${
-  headerCells.map((cell, idx) => `
+    ${headerCells.map((cell, idx) => `
         <th style="padding: 14px 22px; border: 1px solid #cbd5e1; font-weight: 800; color: #005086; text-align: ${alignments[idx] || 'center'};">
           ${renderLineContent(cell)}
         </th>
       `).join('')
-}
+    }
     </tr>`;
 
   const rowsHtml = segment.dataRows.map((row, rIdx) => {
@@ -1456,13 +1455,12 @@ const renderTableSegmentHTML = (segment) => {
     const isAlt = rIdx % 2 === 1 ? 'background-color: #f8fafc;' : 'background-color: #ffffff;';
     return `
   <tr style="${isAlt}">
-    ${
-  cells.map((cell, idx) => `
+    ${cells.map((cell, idx) => `
           <td style="padding: 14px 22px; border: 1px solid #cbd5e1; text-align: ${alignments[idx] || 'center'}; color: #334155;">
             ${renderLineContent(cell)}
           </td>
         `).join('')
-}
+      }
       </tr>`;
   }).join('');
 
@@ -1639,301 +1637,305 @@ const optText = (opt) => {
 const MODERN_COVER_CSS = `
   /* ── MAGAZINE-GRADE EDITORIAL COVER PAGE ── */
   .cover {
-  box - sizing: border - box;
-  width: 100 %;
+  box-sizing: border-box;
+  width: 100%;
   height: 27.6cm;
-  max - height: 27.6cm;
+  max-height: 27.6cm;
   padding: 0.75cm;
   overflow: hidden;
-  page -break-after: always;
+  page-break-after: always;
+  break-after: page;
   background: #ffffff;
   color: #0f172a;
-  print - color - adjust: exact;
-  -webkit - print - color - adjust: exact;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
-.cov - sheet {
-  height: 100 %;
+.cov-sheet {
+  height: 100%;
+  box-sizing: border-box;
   border: 1.5px solid #cbd5e1;
-  border - radius: 14px;
+  border-radius: 14px;
   background: #ffffff;
-  box - shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #e2e8f0;
+  box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px #e2e8f0;
   display: flex;
-  flex - direction: column;
-  justify - content: space - between;
+  flex-direction: column;
+  justify-content: space-between;
   overflow: hidden;
 }
-.cov - topbar {
-  background: linear - gradient(135deg, #0f172a 0 %, #005086 65 %, #1d4ed8 100 %);
+.cov-topbar {
+  background: linear-gradient(135deg, #0f172a 0%, #005086 65%, #1d4ed8 100%);
   color: #ffffff;
   padding: 0.7cm 1.1cm;
   display: flex;
-  align - items: center;
-  justify - content: space - between;
+  align-items: center;
+  justify-content: space-between;
   gap: 1rem;
-  print - color - adjust: exact;
-  -webkit - print - color - adjust: exact;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
-.cov - topbar - corr {
-  background: linear - gradient(135deg, #064e3b 0 %, #047857 65 %, #0d9488 100 %)!important;
+.cov-topbar-corr {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 65%, #0d9488 100%) !important;
 }
-.cov - brand {
+.cov-brand {
   display: flex;
-  align - items: center;
+  align-items: center;
   gap: 0.75rem;
 }
-.cov - crest {
+.cov-crest {
   width: 40px;
   height: 40px;
-  border - radius: 10px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.28);
   display: flex;
-  align - items: center;
-  justify - content: center;
-  flex - shrink: 0;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
-.cov - brand - name {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 1.25rem;
-  font - weight: 900;
-  letter - spacing: 0.16em;
-  line - height: 1.1;
+.cov-brand-name {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 1.1;
 }
-.cov - brand - sub {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.68rem;
-  font - weight: 600;
+.cov-brand-sub {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
   opacity: 0.85;
-  letter - spacing: 0.08em;
-  text - transform: uppercase;
-  margin - top: 2px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 2px;
 }
-.cov - topbar - badges {
+.cov-topbar-badges {
   display: flex;
-  align - items: center;
+  align-items: center;
   gap: 0.45rem;
-  flex - wrap: wrap;
+  flex-wrap: wrap;
 }
-.cov - top - pill {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.7rem;
-  font - weight: 800;
-  letter - spacing: 0.07em;
-  text - transform: uppercase;
+.cov-top-pill {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
   padding: 4px 11px;
-  border - radius: 99px;
+  border-radius: 99px;
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.3);
   color: #ffffff;
 }
-.cov - body {
+.cov-body {
   flex: 1;
   padding: 0.9cm 1.25cm 0.65cm;
   display: flex;
-  flex - direction: column;
-  justify - content: space - between;
-  align - items: center;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
 }
-.cov - hero {
-  text - align: center;
-  width: 100 %;
-  max - width: 94 %;
+.cov-hero {
+  text-align: center;
+  width: 100%;
+  max-width: 94%;
 }
-.cov - kicker {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.72rem;
-  font - weight: 800;
-  letter - spacing: 0.14em;
-  text - transform: uppercase;
+.cov-kicker {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: #005086;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   padding: 4px 14px;
-  border - radius: 99px;
-  display: inline - block;
-  margin - bottom: 0.65rem;
+  border-radius: 99px;
+  display: inline-block;
+  margin-bottom: 0.65rem;
 }
-.cov - kicker - corr {
-  color: #047857!important;
-  background: #ecfdf5!important;
-  border - color: #a7f3d0!important;
+.cov-kicker-corr {
+  color: #047857 !important;
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
 }
-.cov - title {
-  font - size: 2rem;
-  font - weight: 900;
-  line - height: 1.2;
+.cov-title {
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.2;
   color: #0f172a;
-  letter - spacing: -0.025em;
+  letter-spacing: -0.025em;
   margin: 0.15rem 0 0.65rem;
-  text - wrap: balance;
+  text-wrap: balance;
 }
-.cov - meta - row {
+.cov-meta-row {
   display: flex;
-  align - items: center;
-  justify - content: center;
-  flex - wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.45rem;
-  margin - bottom: 0.75rem;
+  margin-bottom: 0.75rem;
 }
-.cov - meta - pill {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.78rem;
-  font - weight: 700;
+.cov-meta-pill {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
   color: #334155;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   padding: 3px 11px;
-  border - radius: 99px;
-  white - space: nowrap;
+  border-radius: 99px;
+  white-space: nowrap;
 }
-.cov - rule {
+.cov-rule {
   width: 90px;
   height: 3.5px;
-  border - radius: 99px;
-  background: linear - gradient(90deg, #005086, #0ea5e9);
+  border-radius: 99px;
+  background: linear-gradient(90deg, #005086, #0ea5e9);
   margin: 0 auto;
 }
-.cov - rule - corr {
-  background: linear - gradient(90deg, #047857, #10b981)!important;
+.cov-rule-corr {
+  background: linear-gradient(90deg, #047857, #10b981) !important;
 }
-.cov - kpis {
+.cov-kpis {
   display: grid;
-  grid - template - columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.75rem;
-  width: 100 %;
+  width: 100%;
   margin: 0.7rem 0;
 }
-.cov - kpi {
+.cov-kpi {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border - top: 3px solid #005086;
-  border - radius: 10px;
+  border-top: 3px solid #005086;
+  border-radius: 10px;
   padding: 0.65rem 0.5rem;
-  text - align: center;
+  text-align: center;
 }
-.cov - kpi: nth - child(2) { border - top - color: #0284c7; }
-.cov - kpi: nth - child(3) { border - top - color: #059669; }
-.cov - kpi: nth - child(4) { border - top - color: #7c3aed; }
-.cov - kpi - val {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 1.3rem;
-  font - weight: 900;
+.cov-kpi:nth-child(2) { border-top-color: #0284c7; }
+.cov-kpi:nth-child(3) { border-top-color: #059669; }
+.cov-kpi:nth-child(4) { border-top-color: #7c3aed; }
+.cov-kpi-val {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 900;
   color: #0f172a;
-  line - height: 1.15;
+  line-height: 1.15;
 }
-.cov - kpi - lbl {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.66rem;
-  font - weight: 800;
+.cov-kpi-lbl {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 800;
   color: #64748b;
-  letter - spacing: 0.08em;
-  text - transform: uppercase;
-  margin - top: 3px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 3px;
 }
-.cov - candidate - box {
-  width: 100 %;
+.cov-candidate-box {
+  width: 100%;
+  box-sizing: border-box;
   display: grid;
-  grid - template - columns: 1.7fr 1.1fr 0.75fr;
+  grid-template-columns: 1.7fr 1.1fr 0.75fr;
   gap: 0.65rem;
   background: #ffffff;
   border: 1px dashed #94a3b8;
-  border - radius: 10px;
+  border-radius: 10px;
   padding: 0.6rem 0.85rem;
   margin: 0.35rem 0;
 }
-.cov - cand - field {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.72rem;
-  font - weight: 800;
+.cov-cand-field {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
   color: #475569;
-  text - transform: uppercase;
-  letter - spacing: 0.04em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
-.cov - cand - line {
+.cov-cand-line {
   height: 18px;
-  border - bottom: 1px dotted #94a3b8;
-  margin - top: 4px;
+  border-bottom: 1px dotted #94a3b8;
+  margin-top: 4px;
 }
-.cov - rules {
-  width: 100 %;
+.cov-rules {
+  width: 100%;
+  box-sizing: border-box;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border - left: 4px solid #005086;
-  border - radius: 10px;
+  border-left: 4px solid #005086;
+  border-radius: 10px;
   padding: 0.85rem 1.05rem;
-  font - size: 8.8pt;
-  line - height: 1.5;
+  font-size: 8.8pt;
+  line-height: 1.5;
   color: #334155;
 }
-html[dir = "rtl"].cov - rules {
-  border - left: 1px solid #e2e8f0;
-  border - right: 4px solid #005086;
+html[dir="rtl"] .cov-rules {
+  border-left: 1px solid #e2e8f0;
+  border-right: 4px solid #005086;
 }
-.cov - rules - corr { border - left - color: #047857!important; }
-html[dir = "rtl"].cov - rules - corr { border - right - color: #047857!important; }
-.cov - rules - hdr {
+.cov-rules-corr { border-left-color: #047857 !important; }
+html[dir="rtl"] .cov-rules-corr { border-right-color: #047857 !important; }
+.cov-rules-hdr {
   display: flex;
-  align - items: center;
+  align-items: center;
   gap: 0.45rem;
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.82rem;
-  font - weight: 800;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 800;
   color: #0f172a;
-  text - transform: uppercase;
-  letter - spacing: 0.04em;
-  margin - bottom: 0.45rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.45rem;
 }
-.cov - rules ul {
+.cov-rules ul {
   margin: 0;
-  padding - left: 1.15rem;
+  padding-left: 1.15rem;
 }
-html[dir = "rtl"].cov - rules ul {
-  padding - left: 0;
-  padding - right: 1.15rem;
+html[dir="rtl"] .cov-rules ul {
+  padding-left: 0;
+  padding-right: 1.15rem;
 }
-.cov - rules li { margin - bottom: 0.28rem; }
-.cov - footer {
+.cov-rules li { margin-bottom: 0.28rem; }
+.cov-footer {
   background: #f8fafc;
-  border - top: 1px solid #e2e8f0;
+  border-top: 1px solid #e2e8f0;
   padding: 0.55cm 1.1cm;
   display: flex;
-  align - items: center;
-  justify - content: space - between;
+  align-items: center;
+  justify-content: space-between;
   gap: 1rem;
 }
-.cov - prof - name {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.92rem;
-  font - weight: 800;
+.cov-prof-name {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
   color: #0f172a;
 }
-.cov - prof - meta {
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.74rem;
-  font - weight: 600;
+.cov-prof-meta {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: #64748b;
-  margin - top: 2px;
+  margin-top: 2px;
 }
-.cov - footer - right {
+.cov-footer-right {
   display: flex;
-  align - items: center;
+  align-items: center;
   gap: 0.65rem;
 }
-.cov - qr {
+.cov-qr {
   width: 44px;
   height: 44px;
   padding: 2px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border - radius: 6px;
+  border-radius: 6px;
 }
-.cov - qr - meta {
-  text - align: right;
-  font - family: 'Plus Jakarta Sans', 'Inter', sans - serif;
-  font - size: 0.66rem;
-  font - weight: 700;
+.cov-qr-meta {
+  text-align: right;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 700;
   color: #64748b;
-  line - height: 1.35;
+  line-height: 1.35;
 }
 `;
 
@@ -1963,8 +1965,8 @@ const buildModernCoverHtml = ({
   const calcNote = calculatorAllowed === false
     ? (isArabic ? 'الآلة الحاسبة ممنوعة أثناء الإجراء.' : 'Aucune calculatrice n’est autorisée durant l’épreuve.')
     : calculatorAllowed === true
-    ? (isArabic ? 'الآلة الحاسبة غير المبرمجة مسموحة.' : 'Calculatrice scientifique non programmable autorisée.')
-    : (isArabic ? 'استعمال الآلة الحاسبة يخضع للتوجيهات المعلنة.' : 'Aucune calculatrice n’est autorisée sauf mention contraire explicite.');
+      ? (isArabic ? 'الآلة الحاسبة غير المبرمجة مسموحة.' : 'Calculatrice scientifique non programmable autorisée.')
+      : (isArabic ? 'استعمال الآلة الحاسبة يخضع للتوجيهات المعلنة.' : 'Aucune calculatrice n’est autorisée sauf mention contraire explicite.');
 
   const crestSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 2 3 3 6 3s6-1 6-3v-5"/></svg>`;
   const infoSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${isCorrection ? '#047857' : '#005086'}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
@@ -2142,14 +2144,14 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const showPageNumbers = settings.showPageNumbers !== undefined ? settings.showPageNumbers : true;
   const startPage = settings.startPage !== undefined ? settings.startPage : 1;
   const examId = settings.examId || 'PREVIEW';
-  const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${ settings.modelVariant } `) : '');
+  const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${settings.modelVariant} `) : '');
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
   const isPreview = Boolean(settings.isPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
   const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
-  const customDuration = settings.duration || `${ Math.ceil(questions.length * 1.5) } min`;
+  const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
   const shouldShowCover = isCompactMode ? false : showCover;
@@ -2166,7 +2168,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (displayName.length > 20) displayName = displayName.substring(0, 18) + '…';
     return `<div class="ws-vtab${isActive ? ' ws-vtab-active' : ''}">
   <span class="ws-vtab-dot"></span>
-      ${ displayName }
+      ${displayName}
     </div>`;
   }).join('');
 
@@ -2177,131 +2179,131 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
   }
 
-  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof.${ profName } `) : 'Enseignant';
+  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof.${profName} `) : 'Enseignant';
   const schoolDisplay = profSchool || 'Établissement Scolaire';
 
   const siteUrl = profSite;
   const copyrightLine = profName
-    ? `© ${ new Date().getFullYear() } L'CONQ × ${profName}. Tous droits réservés.`
+    ? `© ${new Date().getFullYear()} L'CONQ × ${profName}. Tous droits réservés.`
     : `© ${new Date().getFullYear()} L'CONQ. Tous droits réservés.`;
 
-const premiumQrPayload = `LCQ:${examId.slice(0, 8)}`;
-let premiumQrUrl;
-try {
-  premiumQrUrl = await QRCode.toDataURL(premiumQrPayload, {
-    errorCorrectionLevel: 'H',
-    width: 250,
-    margin: 4,
-    color: { dark: '#000000', light: '#FFFFFF' }
-  });
-} catch (err) {
-  console.error('Failed to generate local QR Code:', err);
-  premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
-}
+  const premiumQrPayload = `LCQ:${examId.slice(0, 8)}`;
+  let premiumQrUrl;
+  try {
+    premiumQrUrl = await QRCode.toDataURL(premiumQrPayload, {
+      errorCorrectionLevel: 'H',
+      width: 250,
+      margin: 4,
+      color: { dark: '#000000', light: '#FFFFFF' }
+    });
+  } catch (err) {
+    console.error('Failed to generate local QR Code:', err);
+    premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
+  }
 
 
 
-/* Premium OMR Sheet rows */
-const pCount = questions.length;
-const pHalf = Math.ceil(pCount / 2);
-const pOpts = ['A', 'B', 'C', 'D', 'E'];
+  /* Premium OMR Sheet rows */
+  const pCount = questions.length;
+  const pHalf = Math.ceil(pCount / 2);
+  const pOpts = ['A', 'B', 'C', 'D', 'E'];
 
-let premiumOmrHtml = '';
+  let premiumOmrHtml = '';
 
-premiumOmrHtml += '<div class="omr-column col-1">';
-premiumOmrHtml += `
+  premiumOmrHtml += '<div class="omr-column col-1">';
+  premiumOmrHtml += `
     <div class="omr-col-header">
       <span class="lbl-num">N°</span>
       ${pOpts.map((o, i) => `<span class="lbl-opt" style="left: ${20 + i * 9 - 2.9}mm;">${o}</span>`).join('')}
     </div>
   `;
-for (let i = 0; i < pHalf; i++) {
-  const isAlt = i % 2 === 0 ? ' alt' : '';
-  const qNum = String(i + 1).padStart(2, '0');
-  const bubblesHtml = pOpts.map((o, oi) => {
-    const cx = 20 + oi * 9 - 2.9;
-    return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
-  }).join('');
-  premiumOmrHtml += `
+  for (let i = 0; i < pHalf; i++) {
+    const isAlt = i % 2 === 0 ? ' alt' : '';
+    const qNum = String(i + 1).padStart(2, '0');
+    const bubblesHtml = pOpts.map((o, oi) => {
+      const cx = 20 + oi * 9 - 2.9;
+      return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
+    }).join('');
+    premiumOmrHtml += `
       <div class="omr-row${isAlt}">
         <span class="row-num">${qNum}</span>
         ${bubblesHtml}
       </div>
     `;
-}
-premiumOmrHtml += '</div>';
-premiumOmrHtml += '<div class="omr-column-divider"></div>';
+  }
+  premiumOmrHtml += '</div>';
+  premiumOmrHtml += '<div class="omr-column-divider"></div>';
 
-premiumOmrHtml += '<div class="omr-column col-2">';
-premiumOmrHtml += `
+  premiumOmrHtml += '<div class="omr-column col-2">';
+  premiumOmrHtml += `
     <div class="omr-col-header">
       <span class="lbl-num">N°</span>
       ${pOpts.map((o, i) => `<span class="lbl-opt" style="left: ${20 + i * 9 - 2.9}mm;">${o}</span>`).join('')}
     </div>
   `;
-for (let i = pHalf; i < pCount; i++) {
-  const isAlt = i % 2 === 0 ? ' alt' : '';
-  const qNum = String(i + 1).padStart(2, '0');
-  const bubblesHtml = pOpts.map((o, oi) => {
-    const cx = 20 + oi * 9 - 2.9;
-    return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
-  }).join('');
-  premiumOmrHtml += `
+  for (let i = pHalf; i < pCount; i++) {
+    const isAlt = i % 2 === 0 ? ' alt' : '';
+    const qNum = String(i + 1).padStart(2, '0');
+    const bubblesHtml = pOpts.map((o, oi) => {
+      const cx = 20 + oi * 9 - 2.9;
+      return `<div class="omr-bubble" style="left: ${cx}mm;">${o}</div>`;
+    }).join('');
+    premiumOmrHtml += `
       <div class="omr-row${isAlt}">
         <span class="row-num">${qNum}</span>
         ${bubblesHtml}
       </div>
     `;
-}
-premiumOmrHtml += '</div>';
+  }
+  premiumOmrHtml += '</div>';
 
-const usedRows = Math.ceil(pCount / 2);
-const footerY = Math.max(96 + 7 + usedRows * 8.5 + 12, 258);
-const dateStr = new Date().toLocaleDateString('fr-MA');
-const examDuration = `${Math.ceil(questions.length * 1.5)} minutes`;
+  const usedRows = Math.ceil(pCount / 2);
+  const footerY = Math.max(96 + 7 + usedRows * 8.5 + 12, 258);
+  const dateStr = new Date().toLocaleDateString('fr-MA');
+  const examDuration = `${Math.ceil(questions.length * 1.5)} minutes`;
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
-const coverHtml = shouldShowCover ? buildModernCoverHtml({
-  isCorrection: false,
-  isArabic,
-  docInfo,
-  cleanTitle,
-  formattedSchool,
-  schoolDisplay,
-  year,
-  resolvedYear,
-  variantBadge,
-  questions,
-  customDuration,
-  scoringRule,
-  calculatorAllowed,
-  profName,
-  profPhone,
-  siteUrl,
-  premiumQrUrl,
-  examId,
-  teacherDisplay,
-}) : '';
+  const coverHtml = shouldShowCover ? buildModernCoverHtml({
+    isCorrection: false,
+    isArabic,
+    docInfo,
+    cleanTitle,
+    formattedSchool,
+    schoolDisplay,
+    year,
+    resolvedYear,
+    variantBadge,
+    questions,
+    customDuration,
+    scoringRule,
+    calculatorAllowed,
+    profName,
+    profPhone,
+    siteUrl,
+    premiumQrUrl,
+    examId,
+    teacherDisplay,
+  }) : '';
 
-// Keep the order of questions exactly as they appear in the array (following CSV and editor order)
-const sortedQuestions = [...questions];
+  // Keep the order of questions exactly as they appear in the array (following CSV and editor order)
+  const sortedQuestions = [...questions];
 
-/* Questions HTML */
-const questionsHtml = templateStyle === 'concours_compact'
-  ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
-    const num = q.question_number || (idx + 1);
-    const chap = q.chapter_label || q.subject || q.topic || '';
-    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
-    const optionsHtml = (q.options || []).map((opt, oi) => {
-      const letter = LETTERS[oi] || String(oi + 1);
-      return `<div class="cc-opt">
+  /* Questions HTML */
+  const questionsHtml = templateStyle === 'concours_compact'
+    ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
+      const num = q.question_number || (idx + 1);
+      const chap = q.chapter_label || q.subject || q.topic || '';
+      const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
+      const optionsHtml = (q.options || []).map((opt, oi) => {
+        const letter = LETTERS[oi] || String(oi + 1);
+        return `<div class="cc-opt">
         <span class="cc-opt-l">${letter}</span>
         <span class="cc-opt-v">${renderMath(optText(opt))}</span>
       </div>`;
-    }).join('');
-    const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
-    return `<div class="cc-qcard">
+      }).join('');
+      const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+      return `<div class="cc-qcard">
       <div class="cc-qhead">
         <span class="cc-qnum">Q${num}</span>
         ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
@@ -2313,23 +2315,23 @@ const questionsHtml = templateStyle === 'concours_compact'
       <div class="cc-opts ${optCls}">${optionsHtml}</div>
       ${renderQuestionImageHTML(q, 'options')}
     </div>`;
-  }).join('') + `</div>`
-  : sortedQuestions.map((q, idx) => {
-    const num = q.question_number || (idx + 1);
-    const subject = q.chapter_label || q.subject || q.topic || 'Général';
-    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
-    const themeClass = getThemeClass(subject);
-    const optionsHtml = (q.options || []).map((opt, oi) => {
-      const letter = LETTERS[oi] || String(oi + 1);
-      return `<div class="ws-opt">
+    }).join('') + `</div>`
+    : sortedQuestions.map((q, idx) => {
+      const num = q.question_number || (idx + 1);
+      const subject = q.chapter_label || q.subject || q.topic || 'Général';
+      const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
+      const themeClass = getThemeClass(subject);
+      const optionsHtml = (q.options || []).map((opt, oi) => {
+        const letter = LETTERS[oi] || String(oi + 1);
+        return `<div class="ws-opt">
         <span class="ws-opt-letter">${letter}</span>
         <span class="ws-opt-text">${renderMath(optText(opt))}</span>
       </div>`;
-    }).join('');
+      }).join('');
 
-    const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
+      const qnumHtml = templateStyle === 'super_eco' ? `<span class="super-eco-num">${num}</span>` : '';
 
-    return `
+      return `
     <div class="ws-section ${themeClass}">
       <div class="ws-exercise">
         <div class="ws-ex-header">
@@ -2351,15 +2353,15 @@ const questionsHtml = templateStyle === 'concours_compact'
     </div>`;
     }).join('');
 
-const pdfSubjectTitle = buildPdfDocumentTitle({
-  level: formattedSchool,
-  docType: `${docInfo.typeLabel} (Sujet)`,
-  title: cleanTitle || examTitle,
-  isArabic,
-  fallbackTitle: examTitle,
-});
+  const pdfSubjectTitle = buildPdfDocumentTitle({
+    level: formattedSchool,
+    docType: `${docInfo.typeLabel} (Sujet)`,
+    title: cleanTitle || examTitle,
+    isArabic,
+    fallbackTitle: examTitle,
+  });
 
-return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
+  return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfSubjectTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
@@ -3471,15 +3473,15 @@ printWhenReady();
     </div>`;
     }).join('');
 
-const pdfCorrTitle = buildPdfDocumentTitle({
-  level: formattedSchool,
-  docType: `${docInfo.typeLabel} (Correction)`,
-  title: cleanTitle || examTitle,
-  isArabic,
-  fallbackTitle: examTitle,
-});
+  const pdfCorrTitle = buildPdfDocumentTitle({
+    level: formattedSchool,
+    docType: `${docInfo.typeLabel} (Correction)`,
+    title: cleanTitle || examTitle,
+    isArabic,
+    fallbackTitle: examTitle,
+  });
 
-return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
+  return `<!DOCTYPE html><html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}"><head><meta charset="UTF-8">
 <title>${pdfCorrTitle}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
 ${getFontImportLinks()}
