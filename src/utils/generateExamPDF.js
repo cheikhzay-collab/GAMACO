@@ -659,6 +659,10 @@ const getTemplateStyles = (style, fontSize = null) => {
       .cc-qcard {
         break-inside: avoid;
         page-break-inside: avoid;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        overflow: hidden;
         border: 1px solid #e2e8f0;
         border-left: 2.5px solid #005086;
         border-radius: 5px;
@@ -732,29 +736,39 @@ const getTemplateStyles = (style, fontSize = null) => {
         line-height: 1.28;
         margin-bottom: 3px;
         text-align: justify;
+        max-width: 100%;
+        overflow-wrap: break-word;
+        word-break: break-word;
       }
       .cc-opts {
         display: grid;
         gap: 2.5px 5px;
         margin-top: 2px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
       }
-      .cc-opts-4col { grid-template-columns: repeat(2, 1fr); }
-      .cc-opts-5col { grid-template-columns: repeat(2, 1fr); }
-      .cc-opts-2col { grid-template-columns: repeat(2, 1fr); }
-      .cc-opts-1col { grid-template-columns: 1fr; }
-      .cc-flow-1col .cc-opts-4col { grid-template-columns: repeat(4, 1fr); }
-      .cc-flow-1col .cc-opts-5col { grid-template-columns: repeat(5, 1fr); }
+      .cc-opts-4col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cc-opts-5col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cc-opts-2col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cc-opts-1col { grid-template-columns: minmax(0, 1fr); }
+      .cc-flow-1col .cc-opts-4col { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .cc-flow-1col .cc-opts-5col { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
       .cc-opt {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 4px;
-        padding: 1.5px 4px;
+        padding: 2px 4.5px;
         border-radius: 3.5px;
         border: 0.8px solid #e2e8f0;
         background: #f8fafc;
         font-size: 0.94em;
         line-height: 1.22;
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+        box-sizing: border-box;
       }
       .cc-opt-correct {
         background: #ecfdf5 !important;
@@ -782,8 +796,7 @@ const getTemplateStyles = (style, fontSize = null) => {
         border-color: #10b981 !important;
         color: #ffffff !important;
       }
-      .cc-opt-v { flex: 1; min-width: 0; overflow-wrap: break-word; }
-      .cc-opt-v { flex: 1; min-width: 0; display: block; line-height: 1.28; overflow-wrap: break-word; }
+      .cc-opt-v { flex: 1; min-width: 0; max-width: 100%; display: block; line-height: 1.28; overflow-wrap: break-word; word-break: break-word; }
 
       .cc-sol-box {
         margin-top: 3px;
@@ -1193,11 +1206,37 @@ const repairMathExpression = (latex) => {
 
   let repaired = latex;
 
-  // 1. Repair missing backslashes for Greek letters and standard functions
+  // Step A: Restore corrupted LaTeX command names (e.g. ext{ -> \text{, imes -> \times) and unwrap invalid \text{...} wrapping math commands
+  repaired = repaired
+    .replace(/(?<![a-zA-Z\\])ext\s*\{/g, '\\text{')
+    .replace(/(?<![a-zA-Z\\])imes\b/g, '\\times')
+    .replace(/(?<![a-zA-Z\\])heta\b/g, '\\theta')
+    .replace(/(?:ext\s*)?extgreater\s*=/gi, '\\geq')
+    .replace(/(?:text\s*)?textgreater\s*=/gi, '\\geq')
+    .replace(/(?:ext\s*)?extgreater/gi, '\\gt')
+    .replace(/(?:text\s*)?textgreater/gi, '\\gt')
+    .replace(/(?:ext\s*)?extless\s*=/gi, '\\leq')
+    .replace(/(?:text\s*)?textless\s*=/gi, '\\leq')
+    .replace(/(?:ext\s*)?extless/gi, '\\lt')
+    .replace(/(?:text\s*)?textless/gi, '\\lt')
+    .replace(/(?<![a-zA-Z\\])([xntuvyhz])(?:\s*\})?\s*\\text\{\s*o\s*\}\s*(?:\{\s*)?(a|b|c|x_0|t_0|h_0|0|1|2|[+-]?\\infty)(?![a-zA-Z0-9])/g, '$1 \\to $2')
+    .replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
+
+  // Step B: Protect \text{...} / \mathrm{...} / \textbf{...} / \textit{...} from math-token mutations (prevents French "un" -> "u_n" inside \text{...})
+  const textBlocks = [];
+  repaired = repaired.replace(/\\(text|mathrm|textbf|textit)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, cmd, inner) => {
+    const safeInner = inner.replace(/(?<!\\)_/g, '\\_');
+    const idx = textBlocks.length;
+    textBlocks.push(`\\${cmd}{${safeInner}}`);
+    return `__KATEX_TEXT_BLOCK_${idx}__`;
+  });
+
+  // 1. Repair missing backslashes for Greek letters, infinities, and standard functions
   repaired = repaired
     .replace(/(?<![a-zA-Z\\])pi\b/g, '\\pi')
     .replace(/(?<![a-zA-Z\\])theta\b/g, '\\theta')
     .replace(/(?<![a-zA-Z\\])infty\b/g, '\\infty')
+    .replace(/([+-])\s*\\?inf\b/g, '$1\\infty')
     .replace(/(?<![a-zA-Z\\])sin\b/g, '\\sin')
     .replace(/(?<![a-zA-Z\\])cos\b/g, '\\cos')
     .replace(/(?<![a-zA-Z\\])tan\b/g, '\\tan')
@@ -1230,21 +1269,7 @@ const repairMathExpression = (latex) => {
   // Case D: number/var / number/var -> \frac{number/var}{number/var}
   repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
 
-  // 5. Repair common LaTeX symbols corrupted in JSON/extraction
-  repaired = repaired
-    .replace(/(?<![a-zA-Z\\])ext\s*\{/g, '\\text{')
-    .replace(/(?<![a-zA-Z\\])imes\b/g, '\\times')
-    .replace(/(?<![a-zA-Z\\])heta\b/g, '\\theta')
-    .replace(/(?:ext\s*)?extgreater\s*=/gi, '\\geq')
-    .replace(/(?:text\s*)?textgreater\s*=/gi, '\\geq')
-    .replace(/(?:ext\s*)?extgreater/gi, '\\gt')
-    .replace(/(?:text\s*)?textgreater/gi, '\\gt')
-    .replace(/(?:ext\s*)?extless\s*=/gi, '\\leq')
-    .replace(/(?:text\s*)?textless\s*=/gi, '\\leq')
-    .replace(/(?:ext\s*)?extless/gi, '\\lt')
-    .replace(/(?:text\s*)?textless/gi, '\\lt');
-
-  // 6. Repair common sequence subscripts (e.g. un -> u_n, n0 -> n_0)
+  // 6. Repair common sequence subscripts (e.g. un -> u_n, n0 -> n_0) and corrupted \to limits
   repaired = repaired
     .replace(/\b([uvw])n\+1\b/g, '$1_{n+1}')
     .replace(/\b([uvw])n\-1\b/g, '$1_{n-1}')
@@ -1252,16 +1277,16 @@ const repairMathExpression = (latex) => {
     .replace(/\b([uvwn])0\b/g, '$1_0')
     .replace(/\b([uvw])p\b/g, '$1_p')
     .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
-    // Repair corrupted \to limits where \t was stripped (e.g. "xoa", "x o a", "xo+\infty", "no\infty")
-    .replace(/\b([xntuvy])\s*o\s*(a|b|c|0|1|\\infty|\+\\infty|-\\infty)\b/g, '$1 \\to $2')
+    // Repair corrupted \to limits where \t was stripped (e.g. "xoa", "x o a", "ho0", "xo+\infty", "no\infty")
+    .replace(/(?<![a-zA-Z\\])([xntuvyhz])\s*(?:\}\s*)?o\s*(?:\{\s*)?(a|b|c|x_0|t_0|h_0|0|1|2|[+-]?\\infty)(?![a-zA-Z0-9])/g, '$1 \\to $2')
     .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${l} `)
     .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${l} `)
     .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${l} `)
     .replace(/\\in([A-Z])(?![a-zA-Z])/g, (_, l) => `\\in ${l} `)
     .replace(/\\notin([A-Z])(?![a-zA-Z])/g, (_, l) => `\\notin ${l} `);
 
-  // Unwrap invalid \text{...} inside math if it wraps LaTeX commands
-  repaired = repaired.replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
+  // Step C: Restore protected \text{...} / \mathrm{...} blocks
+  repaired = repaired.replace(/__KATEX_TEXT_BLOCK_(\d+)__/g, (_, i) => textBlocks[Number(i)] || '');
 
   return repaired;
 };
@@ -3123,7 +3148,7 @@ ${MODERN_COVER_CSS}
     box-shadow: none !important;
   }
 }
-.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
+.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: normal !important; overflow-wrap: break-word; max-width: 100%; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
 ${buildBehaviorOverridesCSS(pdfConf)}
 </style>
@@ -3973,7 +3998,7 @@ ${MODERN_COVER_CSS}
     box-shadow: none !important;
   }
 }
-.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
+.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: normal !important; overflow-wrap: break-word; max-width: 100%; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
 ${buildBehaviorOverridesCSS(pdfConf)}
 </style>
@@ -4644,7 +4669,7 @@ html{counter-reset:page ${startPage - 1}}
   .cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   ${!shouldShowCover ? '.cover{display:none!important}' : ''}
 }
-.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: nowrap !important; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
+.katex { font-size: 1.0em !important; color: inherit !important; font-weight: normal !important; white-space: normal !important; overflow-wrap: break-word; max-width: 100%; } .katex .mathbf, .katex .mathbf * { font-weight: bold !important; } .katex-display { margin: 4px 0; font-size: 1.0em !important; white-space: normal !important; }
 ${templateCSS}
 ${buildBehaviorOverridesCSS(pdfConf)}
 </style>
