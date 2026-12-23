@@ -106,6 +106,17 @@ export default function AdminExams() {
     } catch {}
     return 'cards';
   });
+  const [pdfStyle, setPdfStyle] = useState(() => {
+    try {
+      return localStorage.getItem('admin_exams_pdf_style') || 'concours_compact';
+    } catch {}
+    return 'concours_compact';
+  });
+
+  const handleSetPdfStyle = (styleVal) => {
+    setPdfStyle(styleVal);
+    try { localStorage.setItem('admin_exams_pdf_style', styleVal); } catch {}
+  };
 
   const handleSetViewMode = (mode) => {
     setViewMode(mode);
@@ -117,7 +128,11 @@ export default function AdminExams() {
     if (!questions || questions.length === 0) {
       try { questions = await loadExamQuestions(exam.id); } catch { return; }
     }
-    const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions || [], { examId: exam.id, schoolsList: schools });
+    const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions || [], {
+      examId: exam.id,
+      schoolsList: schools,
+      templateStyle: pdfStyle
+    });
     openPrintWindow(html, 'sujet');
   };
 
@@ -126,7 +141,10 @@ export default function AdminExams() {
     if (!questions || questions.length === 0) {
       try { questions = await loadExamQuestions(exam.id); } catch { return; }
     }
-    openPrintWindow(generateCorrectionHTML(exam.name, exam.school, exam.year, questions || [], { schoolsList: schools }), 'corrigé');
+    openPrintWindow(generateCorrectionHTML(exam.name, exam.school, exam.year, questions || [], {
+      schoolsList: schools,
+      templateStyle: pdfStyle
+    }), 'corrigé');
   };
 
   // Auto-refresh from Supabase Cloud DB on mount
@@ -774,9 +792,34 @@ export default function AdminExams() {
           </button>
         </div>
 
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-subtle)', fontWeight: 600 }}>
-          Affichage de <strong style={{ color: 'var(--text-main)' }}>{filtered.length}</strong> concours
-          {hasFilters && ' (filtrés)'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', background: 'var(--bg-card)', padding: '3px 8px', borderRadius: '10px', border: '1px solid var(--border)' }}>
+            <FileText size={13} style={{ color: 'var(--violet)' }} />
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>Style PDF :</span>
+            <select
+              value={pdfStyle}
+              onChange={(e) => handleSetPdfStyle(e.target.value)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-main)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                outline: 'none'
+              }}
+            >
+              <option value="concours_compact">⚡ Concours Compact Pro (2 Col)</option>
+              <option value="compact_eco">📄 Compact Éco (1 Col)</option>
+              <option value="classic_latex">📐 Classique Pro</option>
+              <option value="anisse_classic">🏛️ Modèle ANISSE</option>
+              <option value="super_eco">🗜️ Super Économique</option>
+            </select>
+          </div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--text-subtle)', fontWeight: 600 }}>
+            Affichage de <strong style={{ color: 'var(--text-main)' }}>{filtered.length}</strong> concours
+            {hasFilters && ' (filtrés)'}
+          </div>
         </div>
       </div>
 

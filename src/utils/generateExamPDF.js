@@ -706,7 +706,7 @@ const getTemplateStyles = (style, fontSize = null) => {
         border-color: #10b981 !important;
         color: #ffffff !important;
       }
-      .cc-opt-v { flex: 1; min-width: 0; overflow-wrap: break-word; }
+      .cc-opt-v { flex: 1; min-width: 0; display: block; line-height: 1.28; overflow-wrap: break-word; }
 
       .cc-sol-box {
         margin-top: 3px;
@@ -866,20 +866,143 @@ const getTemplateStyles = (style, fontSize = null) => {
       }
     `;
   }
-  return `
-    /* === CLASSIC LaTeX DEFAULT === */
-    .cover-frame { border: 4px double #0f172a; }
-    .qcard { border-bottom: 1px solid #e2e8f0; padding: 15px 0; }
-    .qnum { background: #0f172a; color: #fff; border-radius: 3px; }
+  // ── Cover Page balanced sizing (prevents bottom overflow) ──
+  const coverUpgradeCSS = `
+    .cover { height: 27.1cm !important; max-height: 27.1cm !important; padding: 0.85cm !important; overflow: hidden !important; }
+    .cover-frame {
+      padding: 1.35cm 1.5cm !important;
+      border: 1.5px solid #cbd5e1 !important;
+      box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4.5px #e2e8f0 !important;
+      border-radius: 14px !important;
+      justify-content: space-between !important;
+    }
+    .cover-logo { font-size: 2rem !important; letter-spacing: 6px !important; margin-bottom: 0.1rem !important; }
+    .cover-subtitle { font-size: 0.78rem !important; margin-bottom: 0.75rem !important; }
+    .cover-divider { margin: 0 auto 1.1rem !important; height: 3px !important; width: 64px !important; }
+    .cover-tag { margin-bottom: 0.75rem !important; font-size: 0.72rem !important; padding: 4px 14px !important; }
+    .cover-topic { font-size: clamp(1.45rem, 2.15rem, 2.25rem) !important; margin: 0.25rem 0 0.7rem !important; line-height: 1.18 !important; }
+    .cover-desc { font-size: 0.98rem !important; margin-bottom: 1rem !important; }
+    .cover-stats { gap: 1.15rem !important; margin: 0.75rem 0 !important; }
+    .cover-stat { padding: 11px 20px !important; min-width: 110px !important; border-radius: 10px !important; }
+    .cover-stat .num { font-size: 1.45rem !important; }
+    .cover-instructions { padding: 0.95rem 1.2rem !important; margin: 0.6rem auto !important; font-size: 8.6pt !important; line-height: 1.45 !important; }
+    .cover-instructions li { margin-bottom: 0.28rem !important; }
+    .cover-prof { margin-top: 0.5rem !important; font-size: 0.9rem !important; padding-top: 0.5rem !important; border-top: 1px solid #e2e8f0; width: 100%; text-align: center; }
+  `;
+
+  if (style === 'modern_minimalist') {
+    return coverUpgradeCSS + `
+      /* === MODERNE ÉPURÉ === */
+      .ws-doc-header { border-bottom: 2px solid #0284c7; padding: 0.55rem 0.75rem; background: #f8fafc; border-radius: 8px; }
+      .ws-exercise { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 0.48rem; background: #ffffff; }
+      .ws-ex-header { background: #f8fafc; padding: 4px 10px; border-bottom: 1px solid #e2e8f0; margin-bottom: 0 !important; }
+      .ws-ex-pill { background: #0f172a !important; padding: 2px 8px !important; font-size: 0.74rem !important; border-radius: 6px !important; }
+      .ws-ex-body { border: none !important; border-radius: 0 !important; padding: 0.45rem 0.75rem !important; box-shadow: none !important; }
+    `;
+  }
+
+  return coverUpgradeCSS + `
+    /* === CLASSIC PRO EDITORIAL (DEFAULT UPGRADED) === */
+    .ws-doc-header {
+      background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+      border: 1px solid #cbd5e1;
+      border-top: 3.5px solid #005086;
+      border-radius: 9px;
+      padding: 0.55rem 0.85rem;
+      margin-bottom: 0.65rem;
+    }
+    .ws-doc-title { font-size: 1.18rem; font-weight: 800; color: #0f172a; }
+    .ws-doc-meta { font-size: 0.76rem; color: #475569; margin-top: 2px; }
+    .ws-exercise {
+      border: 1px solid #cbd5e1;
+      border-left: 3.5px solid #005086;
+      border-radius: 9px;
+      background: #ffffff;
+      margin-bottom: 0.42rem;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    html[dir="rtl"] .ws-exercise {
+      border-left: 1px solid #cbd5e1;
+      border-right: 3.5px solid #005086;
+    }
+    .ws-ex-header {
+      background: linear-gradient(90deg, #f8fafc 0%, #ffffff 100%);
+      border-bottom: 1px solid #e2e8f0;
+      padding: 3.5px 10px;
+      margin-bottom: 0 !important;
+    }
+    .ws-ex-pill {
+      background: #005086;
+      color: #ffffff;
+      padding: 1.5px 7px;
+      border-radius: 5px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      box-shadow: none;
+    }
+    .ws-ex-num {
+      background: #ffffff;
+      color: #005086;
+      padding: 0 4px;
+      border-radius: 3px;
+      font-size: 0.72rem;
+    }
+    .ws-ans-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #475569;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 1px 7px;
+      border-radius: 99px;
+    }
+    .ws-ex-body {
+      border: none !important;
+      border-radius: 0 !important;
+      padding: 0.42rem 0.75rem 0.48rem !important;
+      box-shadow: none !important;
+    }
+    .ws-qtext {
+      font-size: 0.98em;
+      line-height: 1.42;
+      color: #0f172a;
+      margin-bottom: 6px;
+    }
+    .ws-opt {
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .ws-opt-letter {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      background: #ffffff;
+      color: #005086;
+      border: 1px solid #cbd5e1;
+    }
+    .qcard { border-bottom: 1px solid #e2e8f0; padding: 12px 0; }
+    .qnum { background: #005086; color: #fff; border-radius: 4px; }
   `;
 };
 
 
-// Helper to retroactively repair LaTeX formulas corrupted by JSON string escaping (e.g., \right becoming ight)
+// Helper to retroactively repair LaTeX formulas corrupted by JSON string escaping (e.g., \right becoming ight, \text becoming ext)
 const repairCorruptedLatex = (text) => {
   if (!text) return text;
-  text = text
-    // Replace " ight" or control-char + "ight" or lone "ight" (not preceded by letter/backslash) with "\right"
+  text = String(text)
+    // Restore literal control characters created by single-backslash JS/JSON escapes (\t, \f, \r, \b)
+    .replace(/\t(?=(?:ext\{|imes\b|heta\b|an\b|au\b|o\b))/g, '\\t')
+    .replace(/\f(?=(?:rac\{|orall\b))/g, '\\f')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x08(?=(?:egin\{|eta\b|ar\b|inom\{))/g, '\\b')
+    // Repair bare control-stripped LaTeX commands
+    .replace(/(?<![a-zA-Z\\])ext\s*\{/g, '\\text{')
+    .replace(/(?<![a-zA-Z\\])imes\b/g, '\\times')
+    .replace(/(?<![a-zA-Z\\])heta\b/g, '\\theta')
+    // Replace " ight" or lone "ight" (not preceded by letter/backslash) with "\right"
     .replace(/(?<![a-zA-Z\\])ight\b/g, '\\right')
     // Replace "right" (not preceded by backslash) with "\right"
     .replace(/(?<!\\)right\b/g, '\\right')
@@ -891,7 +1014,7 @@ const repairCorruptedLatex = (text) => {
     .replace(/(?<![a-zA-Z\\])dfrac\{/g, '\\dfrac{')
     // Replace "rac{" (not preceded by letter/backslash) with "\frac{" (in case f was stripped as form feed)
     .replace(/(?<![a-zA-Z\\])rac\{/g, '\\frac{')
-    .replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ')
+    .replace(/(?<![a-zA-Z\\])otin(?=[\\{\sA-Z0-9([\]]|$)/g, '\\notin ')
     .replace(/\\exists([a-zA-Z0-9])/g, (_, l) => `\\exists ${l}`)
     .replace(/\\exists!([a-zA-Z0-9])/g, (_, l) => `\\exists! ${l}`)
     .replace(/\\forall([a-zA-Z0-9])/g, (_, l) => `\\forall ${l}`)
@@ -1075,6 +1198,9 @@ const repairMathExpression = (latex) => {
 
   // 5. Repair common LaTeX symbols corrupted in JSON/extraction
   repaired = repaired
+    .replace(/(?<![a-zA-Z\\])ext\s*\{/g, '\\text{')
+    .replace(/(?<![a-zA-Z\\])imes\b/g, '\\times')
+    .replace(/(?<![a-zA-Z\\])heta\b/g, '\\theta')
     .replace(/(?:ext\s*)?extgreater\s*=/gi, '\\geq')
     .replace(/(?:text\s*)?textgreater\s*=/gi, '\\geq')
     .replace(/(?:ext\s*)?extgreater/gi, '\\gt')
@@ -1470,6 +1596,21 @@ const optText = (opt) => {
 
 
 
+const resolveQuestionContext = (rawCtx, cleanTitle, prevCtx) => {
+  const ctx = String(rawCtx || '').trim();
+  if (!ctx || ctx.length < 3) return '';
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+  const nCtx = norm(ctx);
+  const nTitle = norm(cleanTitle);
+  if (nTitle && (nCtx === nTitle || nTitle.includes(nCtx) || nCtx.includes(nTitle))) {
+    return '';
+  }
+  if (prevCtx && norm(prevCtx) === nCtx) {
+    return '';
+  }
+  return ctx;
+};
+
 const getThemeClass = (subj) => {
   const norm = (subj || '').toLowerCase().trim();
   if (norm.includes('math') || norm.includes('analyse') || norm.includes('alg') || norm.includes('géo')) return 'theme-math';
@@ -1698,6 +1839,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
         const num = q.question_number || (idx + 1);
         const chap = q.chapter_label || q.subject || q.topic || '';
+        const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
         const optionsHtml = (q.options || []).map((opt, oi) => {
           const letter = LETTERS[oi] || String(oi + 1);
           return `<div class="cc-opt">
@@ -1711,7 +1853,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
             <span class="cc-qnum">Q${num}</span>
             ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
           </div>
-          ${q.context ? `<div class="cc-ctx">${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
           ${renderQuestionImageHTML(q, 'above')}
           <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
           ${renderQuestionImageHTML(q, 'below')}
@@ -1722,6 +1864,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     : sortedQuestions.map((q, idx) => {
     const num = q.question_number || (idx + 1);
     const subject = q.chapter_label || q.subject || q.topic || 'Général';
+    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
     const themeClass = getThemeClass(subject);
     const optionsHtml = (q.options || []).map((opt, oi) => {
       const letter = LETTERS[oi] || String(oi + 1);
@@ -1744,9 +1887,9 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
           <span class="ws-ans-tag ws-ans-tag-subject">${esc(subject.toUpperCase())}</span>
         </div>
         <div class="ws-ex-body">
-          ${q.context ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${ctxStr ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
           ${renderQuestionImageHTML(q, 'above')}
-          <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${q.context ? '' : qnumHtml}${renderMath(q.question || '')}</div>
+          <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${ctxStr ? '' : qnumHtml}${renderMath(q.question || '')}</div>
           ${renderQuestionImageHTML(q, 'below')}
           <div class="ws-opts ${getOptionsLayoutClass(q.options)}">${optionsHtml}</div>
           ${renderQuestionImageHTML(q, 'options')}
@@ -2631,9 +2774,10 @@ html{counter-reset:page ${startPage - 1}}
 .ws-opt-text {
   font-family: inherit;
   font-size: 1.0em;
-  display: inline-flex;
-  align-items: center;
+  display: block;
   flex: 1;
+  min-width: 0;
+  line-height: 1.35;
 }
 .ws-opt .katex, .ws-qtext .katex {
   font-size: 1.0em !important;
@@ -2952,6 +3096,7 @@ printWhenReady();
     ? answerGridHtml + `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
         const num = q.question_number || (idx + 1);
         const chap = q.chapter_label || q.subject || q.topic || '';
+        const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
         const optionsHtml = (q.options || []).map((opt, oi) => {
           const letter = LETTERS[oi] || String(oi + 1);
           const isCorrect = q.correct_answer === letter;
@@ -2967,7 +3112,7 @@ printWhenReady();
             ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
             <span class="cc-qans-badge">✓ ${esc(q.correct_answer || '?')}</span>
           </div>
-          ${q.context ? `<div class="cc-ctx">${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${ctxStr ? `<div class="cc-ctx">${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
           ${renderQuestionImageHTML(q, 'above')}
           <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
           ${renderQuestionImageHTML(q, 'below')}
@@ -2980,6 +3125,7 @@ printWhenReady();
     : sortedQuestions.map((q, idx) => {
     const num = q.question_number || (idx + 1);
     const subject = q.chapter_label || q.subject || q.topic || 'Général';
+    const ctxStr = resolveQuestionContext(q.context, cleanTitle, idx > 0 ? sortedQuestions[idx - 1]?.context : '');
     const themeClass = getThemeClass(subject);
     const optionsHtml = (q.options || []).map((opt, oi) => {
       const letter = LETTERS[oi] || String(oi + 1);
@@ -3004,9 +3150,9 @@ printWhenReady();
           <span class="ws-ans-tag">👁️ Réponse : <strong>${q.correct_answer || '?'}</strong></span>
         </div>
         <div class="ws-ex-body">
-          ${q.context ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${ctxStr ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(ctxStr)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
           ${renderQuestionImageHTML(q, 'above')}
-          <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${q.context ? '' : qnumHtml}${renderMath(q.question || '')}</div>
+          <div class="ws-qtext">${renderQuestionImageHTML(q, 'side')}${ctxStr ? '' : qnumHtml}${renderMath(q.question || '')}</div>
           ${renderQuestionImageHTML(q, 'below')}
           <div class="ws-opts ${getOptionsLayoutClass(q.options)}">${optionsHtml}</div>
           ${renderQuestionImageHTML(q, 'options')}
@@ -3517,9 +3663,10 @@ html{counter-reset:page ${startPage - 1}}
 .ws-opt-text {
   font-family: inherit;
   font-size: 1.0em;
-  display: inline-flex;
-  align-items: center;
+  display: block;
   flex: 1;
+  min-width: 0;
+  line-height: 1.35;
 }
 .ws-opt .katex, .ws-qtext .katex {
   font-size: 1.0em !important;
