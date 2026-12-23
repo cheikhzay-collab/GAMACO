@@ -2659,11 +2659,12 @@ export default function AdminSettings() {
                       onChange={e => setPdfTemplateStyle(e.target.value)}
                       className="input-control"
                     >
+                      <option value="concours_compact">⚡ Concours Compact Pro (2 Colonnes Haute Densité & Programme Marocain)</option>
                       <option value="anisse_classic">Modèle Devoir Surveillé (Style Lycée ANISSE — En-tête Cadre & Barème)</option>
                       <option value="classic_latex">Classique LaTeX (Sobre & Académique)</option>
                       <option value="modern_minimalist">Moderne Épuré (Minimaliste contemporain)</option>
                       <option value="premium_royal">Royal Institutionnel (Ruban & En-tête officiel)</option>
-                      <option value="compact_eco">Économique & Compact (Maximiser l&apos;espace)</option>
+                      <option value="compact_eco">Économique & Compact (1 Colonne Optimisée)</option>
                       <option value="super_eco">Super Économique (Sans en-tête, sans matière, avec numéro compact)</option>
                     </select>
                   </div>

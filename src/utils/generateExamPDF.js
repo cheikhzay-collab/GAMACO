@@ -408,6 +408,342 @@ const getTemplateStyles = (style, fontSize = null) => {
       .trick-box { border-left: 4px solid #f59e0b; background: #fffbeb; border-radius: 8px; padding: 15px; margin-top: 10px; }
     `;
   }
+  if (style === 'concours_compact') {
+    return `
+      /* === CONCOURS COMPACT PRO (FORMAT OFFICIEL HAUTE DENSITÉ) === */
+      @page {
+        size: A4;
+        margin: 0.45cm 0.55cm 0.4cm 0.55cm;
+        @bottom-left { content: none; }
+        @bottom-right { content: none; }
+      }
+      body {
+        font-size: ${fontSize || '8.6pt'} !important;
+        line-height: 1.28 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding-bottom: 0 !important;
+      }
+      .cover, .omr-page, .ws-sidebar, .ws-doc-header { display: none !important; }
+      .ws-content {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding: 0 !important;
+      }
+
+      /* ── Masthead Concours Ultra-Compact ── */
+      .cc-masthead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        border: 1.5px solid #0f172a;
+        border-top: 3.5px solid #005086;
+        border-radius: 7px;
+        padding: 5px 9px;
+        margin-bottom: 0.22cm;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .cc-mast-left { flex: 1; min-width: 0; }
+      .cc-mast-kicker {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.8pt;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #005086;
+        margin-bottom: 2px;
+      }
+      .cc-mast-badge {
+        background: #005086;
+        color: #ffffff;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 6.5pt;
+        font-weight: 800;
+      }
+      .cc-mast-badge-corr {
+        background: #047857 !important;
+      }
+      .cc-mast-title {
+        font-size: 1.08rem;
+        font-weight: 900;
+        color: #0f172a;
+        line-height: 1.18;
+        margin: 0;
+        letter-spacing: -0.015em;
+      }
+      .cc-mast-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 3px;
+      }
+      .cc-chip {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.8pt;
+        font-weight: 700;
+        color: #334155;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        border-radius: 99px;
+        padding: 1px 6px;
+        white-space: nowrap;
+      }
+      .cc-mast-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .cc-qr-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+      }
+      .cc-qr-box img {
+        width: 34px;
+        height: 34px;
+        border: 1px solid #cbd5e1;
+        border-radius: 4px;
+        padding: 1px;
+        background: #fff;
+      }
+      .cc-qr-box span {
+        font-size: 5.5pt;
+        font-weight: 800;
+        color: #64748b;
+        letter-spacing: 0.04em;
+      }
+
+      /* ── Grille des Réponses Express (Corrigé uniquement) ── */
+      .cc-answer-grid {
+        border: 1px solid #a7f3d0;
+        background: #ecfdf5;
+        border-radius: 6px;
+        padding: 4px 7px;
+        margin-bottom: 0.2cm;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .cc-answer-grid-title {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 7pt;
+        font-weight: 800;
+        color: #065f46;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 3px;
+      }
+      .cc-answer-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+      .cc-ans-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        background: #ffffff;
+        border: 1px solid #6ee7b7;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 7.2pt;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .cc-ans-chip b {
+        color: #047857;
+        font-weight: 900;
+      }
+
+      /* ── 2-Column Adaptive Concours Flow ── */
+      .cc-flow-2col {
+        column-count: 2;
+        column-gap: 0.42cm;
+        column-rule: 0.6px solid #cbd5e1;
+      }
+      .cc-flow-1col {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      @media (max-width: 640px) {
+        .cc-flow-2col { column-count: 1; }
+      }
+
+      .cc-qcard {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1px solid #e2e8f0;
+        border-left: 2.5px solid #005086;
+        border-radius: 5px;
+        background: #ffffff;
+        padding: 4px 6px;
+        margin-bottom: 4.5px;
+      }
+      html[dir="rtl"] .cc-qcard {
+        border-left: 1px solid #e2e8f0;
+        border-right: 2.5px solid #005086;
+      }
+      .cc-qhead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        margin-bottom: 2px;
+        padding-bottom: 1.5px;
+        border-bottom: 0.5px dashed #e2e8f0;
+      }
+      .cc-qnum {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #005086;
+        color: #ffffff;
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-weight: 800;
+        font-size: 7.2pt;
+        padding: 0.5px 5px;
+        border-radius: 4px;
+        flex-shrink: 0;
+      }
+      .cc-qchap {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.5pt;
+        font-weight: 700;
+        color: #475569;
+        background: #f1f5f9;
+        padding: 0.5px 5px;
+        border-radius: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 72%;
+      }
+      .cc-qans-badge {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.8pt;
+        font-weight: 800;
+        background: #d1fae5;
+        color: #065f46;
+        border: 1px solid #6ee7b7;
+        padding: 0.5px 5px;
+        border-radius: 4px;
+        flex-shrink: 0;
+      }
+      .cc-ctx {
+        font-size: 0.92em;
+        color: #334155;
+        background: #f8fafc;
+        border-radius: 3px;
+        padding: 2px 4px;
+        margin-bottom: 2px;
+        border-left: 2px solid #94a3b8;
+      }
+      .cc-qtext {
+        font-size: 0.98em;
+        font-weight: 500;
+        color: #0f172a;
+        line-height: 1.28;
+        margin-bottom: 3px;
+        text-align: justify;
+      }
+      .cc-opts {
+        display: grid;
+        gap: 2.5px 5px;
+        margin-top: 2px;
+      }
+      .cc-opts-4col { grid-template-columns: repeat(2, 1fr); }
+      .cc-opts-5col { grid-template-columns: repeat(2, 1fr); }
+      .cc-opts-2col { grid-template-columns: repeat(2, 1fr); }
+      .cc-opts-1col { grid-template-columns: 1fr; }
+      .cc-flow-1col .cc-opts-4col { grid-template-columns: repeat(4, 1fr); }
+      .cc-flow-1col .cc-opts-5col { grid-template-columns: repeat(5, 1fr); }
+
+      .cc-opt {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1.5px 4px;
+        border-radius: 3.5px;
+        border: 0.8px solid #e2e8f0;
+        background: #f8fafc;
+        font-size: 0.94em;
+        line-height: 1.22;
+      }
+      .cc-opt-correct {
+        background: #ecfdf5 !important;
+        border-color: #34d399 !important;
+        color: #065f46 !important;
+        font-weight: 700;
+      }
+      .cc-opt-l {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.8pt;
+        font-weight: 800;
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        background: #ffffff;
+        border: 0.8px solid #cbd5e1;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .cc-opt-correct .cc-opt-l {
+        background: #10b981 !important;
+        border-color: #10b981 !important;
+        color: #ffffff !important;
+      }
+      .cc-opt-v { flex: 1; min-width: 0; overflow-wrap: break-word; }
+
+      .cc-sol-box {
+        margin-top: 3px;
+        padding: 3px 5.5px;
+        border-radius: 4px;
+        background: #f0f9ff;
+        border: 0.7px solid #bae6fd;
+        border-left: 2.5px solid #0284c7;
+        font-size: 0.88em;
+        line-height: 1.32;
+        color: #0c4a6e;
+      }
+      .cc-sol-lbl {
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 6.4pt;
+        font-weight: 800;
+        text-transform: uppercase;
+        color: #0369a1;
+        letter-spacing: 0.03em;
+        margin-bottom: 1px;
+        display: block;
+      }
+      .cc-trick-box {
+        margin-top: 2.5px;
+        padding: 2.5px 5.5px;
+        border-radius: 4px;
+        background: #faf5ff;
+        border: 0.7px solid #e9d5ff;
+        border-left: 2.5px solid #7c3aed;
+        font-size: 0.86em;
+        line-height: 1.28;
+        color: #581c87;
+      }
+      .katex { font-size: 0.98em !important; }
+      .katex-display { margin: 2px 0 !important; font-size: 0.98em !important; }
+    `;
+  }
   if (style === 'compact_eco') {
     return `
       /* === COMPACT ECO OVERRIDES === */
@@ -416,25 +752,31 @@ const getTemplateStyles = (style, fontSize = null) => {
         @bottom-left { content: none; }
         @bottom-right { content: none; }
       }
-      body { font-size: ${fontSize || '8.8pt'} !important; line-height: 1.28 !important; padding-bottom: 0 !important; }
-      .cover { display: none !important; }
-      .omr-page { display: none !important; }
+      body { font-size: ${fontSize || '8.8pt'} !important; line-height: 1.28 !important; padding-bottom: 0 !important; background: #ffffff !important; }
+      .cover, .omr-page, .ws-sidebar, .ws-doc-header { display: none !important; }
       .ws-content { padding: 0 !important; margin: 0 !important; }
-      .ws-doc-header { margin-bottom: 0.2rem !important; padding-bottom: 0.15rem !important; }
-      .ws-doc-title { font-size: 1.05rem !important; }
-      .ws-doc-meta { font-size: 0.72rem !important; }
       .ws-section { margin-bottom: 0 !important; padding: 0 !important; }
-      .ws-exercise { margin-bottom: 0.12rem !important; }
-      .ws-ex-body { padding: 0.12rem 0.45rem !important; line-height: 1.26 !important; }
-      .ws-qtext { margin-bottom: 1.5px !important; line-height: 1.25 !important; font-size: 1.0em !important; }
-      .ctx-box { margin-bottom: 2px !important; padding: 1.5px 5px !important; font-size: 0.95em !important; }
+      .ws-exercise { margin-bottom: 0.14rem !important; }
+      .ws-ex-header { display: flex !important; margin-bottom: 0.06rem !important; }
+      .ws-ex-pill { padding: 1px 6px !important; font-size: 0.7rem !important; border-radius: 4px !important; }
+      .ws-ex-num { font-size: 0.72rem !important; padding: 0 3px !important; }
+      .ws-ans-tag { font-size: 0.68rem !important; padding: 0.5px 5px !important; }
+      .ws-ex-body { padding: 0.16rem 0.5rem !important; line-height: 1.26 !important; box-shadow: none !important; }
+      .ws-qtext { margin-bottom: 2px !important; line-height: 1.26 !important; font-size: 1.0em !important; }
+      .ctx-box { margin-bottom: 2px !important; padding: 2px 5px !important; font-size: 0.94em !important; background: #f8fafc; border-left: 2px solid #94a3b8; border-radius: 3px; }
       .ws-opts { gap: 2.5px 6px !important; margin-top: 2px !important; }
       .ws-opt { padding: 2px 6px !important; border-radius: 4px !important; font-size: 1.0em !important; }
       .ws-opt-text { font-size: 1.0em !important; line-height: 1.25 !important; }
       .ws-opt .katex, .ws-qtext .katex { font-size: 1.0em !important; }
       .ws-opt-letter { width: 17px !important; height: 17px !important; font-size: 7.8pt !important; }
+      .ws-tip-card { padding: 4px 8px !important; margin-top: 3px !important; border-radius: 6px !important; font-size: 0.9em !important; }
+      .ws-tip-header { margin-bottom: 2px !important; font-size: 0.78rem !important; }
+      .ws-tip-body { line-height: 1.32 !important; font-size: 0.94em !important; }
+      .ws-trick-card { padding: 3.5px 8px !important; margin-top: 2.5px !important; border-radius: 6px !important; font-size: 0.88em !important; }
+      .ws-trick-header { margin-bottom: 1.5px !important; font-size: 0.76rem !important; }
+      .ws-trick-body { line-height: 1.3 !important; font-size: 0.92em !important; }
       .katex { font-size: 1.0em !important; }
-      .katex-display { margin: 1px 0 !important; font-size: 1.0em !important; }
+      .katex-display { margin: 2px 0 !important; font-size: 1.0em !important; }
       .qcard { border: none; border-bottom: 1px dashed #cbd5e1; padding: 5px 0; margin-bottom: 6px; }
       .opts { gap: 4px 10px !important; }
       .opt { padding: 2px 5px; }
@@ -445,20 +787,21 @@ const getTemplateStyles = (style, fontSize = null) => {
       
       /* Compact Header layout directly on page 1 */
       .compact-header-box {
-        margin: 0.15cm 0 0.25cm 0;
+        margin: 0 0 0.22cm 0;
         display: flex;
         justify-content: space-between;
         align-items: center;
         border: 1px solid #cbd5e1;
+        border-top: 3px solid #005086;
         border-radius: 6px;
-        padding: 5px 8px;
+        padding: 5px 9px;
         background: #f8fafc;
       }
-      .ch-left .ch-school { font-size: 7.5pt; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
-      .ch-left .ch-title { font-size: 1.1rem; font-weight: 900; color: #0f172a; margin-top: 2px; }
-      .ch-right { display: flex; gap: 8px; font-size: 7.5pt; }
-      .ch-pill { background: #e2e8f0; color: #334155; padding: 3px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
-      .compact-divider { border: 0; border-top: 1.5px solid #475569; margin: 0 0 0.25cm 0; }
+      .ch-left .ch-school { font-size: 7.2pt; font-weight: 800; color: #005086; text-transform: uppercase; letter-spacing: 0.8px; }
+      .ch-left .ch-title { font-size: 1.05rem; font-weight: 900; color: #0f172a; margin-top: 1px; }
+      .ch-right { display: flex; flex-wrap: wrap; gap: 5px; font-size: 7.2pt; }
+      .ch-pill { background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 99px; font-weight: 700; white-space: nowrap; }
+      .compact-divider { border: 0; border-top: 1px solid #cbd5e1; margin: 0 0 0.2cm 0; }
     `;
   }
   if (style === 'super_eco') {
@@ -1186,8 +1529,14 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${settings.modelVariant}`) : '');
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
+  const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
+  const isPreview = Boolean(settings.isPreview);
+  const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
+  const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
+  const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
+  const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
-  const shouldShowCover = (templateStyle === 'compact_eco' || templateStyle === 'super_eco') ? false : showCover;
+  const shouldShowCover = isCompactMode ? false : showCover;
 
   let schools = settings.schoolsList || ['ENSA', 'ENSAM', 'ENCG', 'Médecine / Pharmacie', 'INPT', 'INSEA'];
   if (school && !schools.some(s => s.toLowerCase() === school.toLowerCase())) {
@@ -1345,9 +1694,34 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const sortedQuestions = [...questions];
 
   /* Questions HTML */
-  const questionsHtml = sortedQuestions.map((q, idx) => {
-    const num = idx + 1;
-    const subject = q.subject || q.topic || 'Général';
+  const questionsHtml = templateStyle === 'concours_compact'
+    ? `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
+        const num = q.question_number || (idx + 1);
+        const chap = q.chapter_label || q.subject || q.topic || '';
+        const optionsHtml = (q.options || []).map((opt, oi) => {
+          const letter = LETTERS[oi] || String(oi + 1);
+          return `<div class="cc-opt">
+            <span class="cc-opt-l">${letter}</span>
+            <span class="cc-opt-v">${renderMath(optText(opt))}</span>
+          </div>`;
+        }).join('');
+        const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+        return `<div class="cc-qcard">
+          <div class="cc-qhead">
+            <span class="cc-qnum">Q${num}</span>
+            ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
+          </div>
+          ${q.context ? `<div class="cc-ctx">${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${renderQuestionImageHTML(q, 'above')}
+          <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
+          ${renderQuestionImageHTML(q, 'below')}
+          <div class="cc-opts ${optCls}">${optionsHtml}</div>
+          ${renderQuestionImageHTML(q, 'options')}
+        </div>`;
+      }).join('') + `</div>`
+    : sortedQuestions.map((q, idx) => {
+    const num = q.question_number || (idx + 1);
+    const subject = q.chapter_label || q.subject || q.topic || 'Général';
     const themeClass = getThemeClass(subject);
     const optionsHtml = (q.options || []).map((opt, oi) => {
       const letter = LETTERS[oi] || String(oi + 1);
@@ -1367,7 +1741,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
             <span class="ws-ex-pill-label">Question N°</span>
             <span class="ws-ex-num">${num}</span>
           </div>
-          <span class="ws-ans-tag ws-ans-tag-subject">${subject.toUpperCase()}</span>
+          <span class="ws-ans-tag ws-ans-tag-subject">${esc(subject.toUpperCase())}</span>
         </div>
         <div class="ws-ex-body">
           ${q.context ? `<div class="ctx-box">${qnumHtml}📋 ${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
@@ -2298,9 +2672,9 @@ ${templateCSS}
 </head><body>
 
 <!-- Sidebar -->
-${pdfConf.showSidebar ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
+${(pdfConf.showSidebar && !isCompactMode) ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
 
-<div class="print-hint" id="printHint">
+${isPreview ? '' : `<div class="print-hint" id="printHint">
   <div class="print-hint-msg">
     <span class="print-hint-icon">🖨️</span>
     <div class="print-hint-text">
@@ -2309,7 +2683,7 @@ ${pdfConf.showSidebar ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
     </div>
   </div>
   <button class="hint-badge" onclick="document.getElementById('printHint').style.display='none'">✕ Fermer</button>
-</div>
+</div>`}
 
 ${coverHtml}
 
@@ -2376,7 +2750,31 @@ ${settings.premiumOmr === true ? `
 ` : ''}
 
 <div class="ws-content">
-  ${templateStyle === 'anisse_classic' ? `
+  ${(templateStyle === 'concours_compact' || templateStyle === 'compact_eco') ? `
+  <div class="cc-masthead">
+    <div class="cc-mast-left">
+      <div class="cc-mast-kicker">
+        <span class="cc-mast-badge">${isArabic ? 'مباراة رسمية' : 'SUJET CONCOURS'}</span>
+        <span>${esc(formattedSchool)}</span>
+        ${year ? `<span>· ${esc(year)}</span>` : ''}
+        <span>· ${esc(teacherDisplay)}</span>
+      </div>
+      <h1 class="cc-mast-title">${esc(cleanTitle || 'Épreuve de Concours')}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      <div class="cc-mast-meta">
+        <span class="cc-chip">📝 ${questions.length} QCM</span>
+        <span class="cc-chip">⏱️ ${esc(customDuration)}</span>
+        <span class="cc-chip">⚖️ ${esc(scoringRule)}</span>
+        ${calculatorAllowed === false ? `<span class="cc-chip">🚫 Calculatrice interdite</span>` : calculatorAllowed === true ? `<span class="cc-chip">🖩 Calculatrice autorisée</span>` : ''}
+      </div>
+    </div>
+    <div class="cc-mast-right">
+      <div class="cc-qr-box">
+        <img src="${premiumQrUrl}" alt="QR" />
+        <span>L'CONQ</span>
+      </div>
+    </div>
+  </div>
+  ` : templateStyle === 'anisse_classic' ? `
 <div class="anisse-header-frame">
   <div class="anisse-col col-left">
     <div>Prof : <strong>${profName || 'Professeur'}</strong></div>
@@ -2412,7 +2810,7 @@ ${settings.premiumOmr === true ? `
   ${questionsHtml}
 </div>
 
-<script>
+${isPreview ? '' : `<script>
 async function printWhenReady() {
   await document.fonts.ready;
   await new Promise(r => setTimeout(r, 1000));
@@ -2422,7 +2820,7 @@ async function printWhenReady() {
   if (hint) hint.style.display = 'flex';
 }
 printWhenReady();
-</script>
+</script>`}
 </body></html>`;
 }; export const generateCorrectionHTML = (examTitle, school, year, questions, settings = {}) => {
   const cleanTitle = formatExamTitle(examTitle);
@@ -2450,8 +2848,13 @@ printWhenReady();
   const variantBadge = settings.variantBadge || (settings.modelVariant ? (String(settings.modelVariant).toUpperCase().includes('MODÈLE') ? settings.modelVariant : `MODÈLE ${settings.modelVariant}`) : '');
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
+  const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
+  const isPreview = Boolean(settings.isPreview);
+  const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
+  const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
+  const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
-  const shouldShowCover = (templateStyle === 'compact_eco' || templateStyle === 'super_eco') ? false : showCover;
+  const shouldShowCover = isCompactMode ? false : showCover;
 
   let schools = settings.schoolsList || ['ENSA', 'ENSAM', 'ENCG', 'Médecine / Pharmacie', 'INPT', 'INSEA'];
   if (school && !schools.some(s => s.toLowerCase() === school.toLowerCase())) {
@@ -2536,9 +2939,47 @@ printWhenReady();
   const sortedQuestions = [...questions];
 
   /* Questions HTML */
-  const questionsHtml = sortedQuestions.map((q, idx) => {
-    const num = idx + 1;
-    const subject = q.subject || q.topic || 'Général';
+  const answerGridHtml = templateStyle === 'concours_compact'
+    ? `<div class="cc-answer-grid">
+        <div class="cc-answer-grid-title">${isArabic ? 'شبكة الأجوبة السريعة' : 'Grille des Réponses Express'}</div>
+        <div class="cc-answer-pills">
+          ${sortedQuestions.map((q, idx) => `<span class="cc-ans-chip">Q${q.question_number || (idx + 1)} : <b>${esc(q.correct_answer || '?')}</b></span>`).join('')}
+        </div>
+      </div>`
+    : '';
+
+  const questionsHtml = templateStyle === 'concours_compact'
+    ? answerGridHtml + `<div class="${layoutCols === 1 ? 'cc-flow-1col' : 'cc-flow-2col'}">` + sortedQuestions.map((q, idx) => {
+        const num = q.question_number || (idx + 1);
+        const chap = q.chapter_label || q.subject || q.topic || '';
+        const optionsHtml = (q.options || []).map((opt, oi) => {
+          const letter = LETTERS[oi] || String(oi + 1);
+          const isCorrect = q.correct_answer === letter;
+          return `<div class="cc-opt${isCorrect ? ' cc-opt-correct' : ''}">
+            <span class="cc-opt-l">${letter}</span>
+            <span class="cc-opt-v">${renderMath(optText(opt))}</span>
+          </div>`;
+        }).join('');
+        const optCls = getOptionsLayoutClass(q.options).replace('ws-opts-', 'cc-opts-');
+        return `<div class="cc-qcard">
+          <div class="cc-qhead">
+            <span class="cc-qnum">Q${num}</span>
+            ${chap ? `<span class="cc-qchap">${esc(chap)}</span>` : ''}
+            <span class="cc-qans-badge">✓ ${esc(q.correct_answer || '?')}</span>
+          </div>
+          ${q.context ? `<div class="cc-ctx">${renderMath(q.context)} ${renderQuestionImageHTML(q, 'context')}</div>` : ''}
+          ${renderQuestionImageHTML(q, 'above')}
+          <div class="cc-qtext">${renderQuestionImageHTML(q, 'side')}${renderMath(q.question || '')}</div>
+          ${renderQuestionImageHTML(q, 'below')}
+          <div class="cc-opts ${optCls}">${optionsHtml}</div>
+          ${renderQuestionImageHTML(q, 'options')}
+          ${q.astuce ? `<div class="cc-sol-box"><span class="cc-sol-lbl">${isArabic ? 'الحل وفق المنهاج المغربي' : 'Méthode Programme Marocain'}</span>${renderMath(q.astuce)}${renderQuestionImageHTML(q, 'correction')}</div>` : ''}
+          ${showTricks && q.trick ? `<div class="cc-trick-box">${renderMath(q.trick)}</div>` : ''}
+        </div>`;
+      }).join('') + `</div>`
+    : sortedQuestions.map((q, idx) => {
+    const num = q.question_number || (idx + 1);
+    const subject = q.chapter_label || q.subject || q.topic || 'Général';
     const themeClass = getThemeClass(subject);
     const optionsHtml = (q.options || []).map((opt, oi) => {
       const letter = LETTERS[oi] || String(oi + 1);
@@ -2574,8 +3015,8 @@ printWhenReady();
       ${q.astuce ? `<div class="ws-tip-card">
         <div class="ws-tip-header">
           <span class="ws-tip-icon">💡</span>
-          <span class="ws-tip-title">Règle de l'Art</span>
-          <span class="ws-tip-accent">Astuce & Méthode Rapide</span>
+          <span class="ws-tip-title">Méthode Officielle</span>
+          <span class="ws-tip-accent">Programme Marocain</span>
         </div>
         <div class="ws-tip-body">
           ${renderMath(q.astuce)}
@@ -2585,8 +3026,8 @@ printWhenReady();
       ${showTricks && q.trick ? `<div class="ws-trick-card">
         <div class="ws-trick-header">
           <span class="ws-trick-icon">⚡</span>
-          <span class="ws-trick-title">Coup de Grâce</span>
-          <span class="ws-trick-accent">Technique d'Élimination</span>
+          <span class="ws-trick-title">Astuce Concours</span>
+          <span class="ws-trick-accent">Élimination Rapide</span>
         </div>
         <div class="ws-trick-body">${renderMath(q.trick)}</div>
       </div>` : ''}
@@ -2665,7 +3106,7 @@ html[dir="rtl"] .katex, html[dir="rtl"] .katex-display {
 }
 *{box-decoration-break:clone;-webkit-box-decoration-break:clone;box-sizing:border-box;margin:0;padding:0}
 body{
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: ${fontFamilyCSS};
   color:#1e293b;background:#f8fafc;font-size:${fontSizeCSS};line-height:1.32;
   padding-bottom:0;
   print-color-adjust:exact;-webkit-print-color-adjust:exact;
@@ -3242,9 +3683,9 @@ ${templateCSS}
 </head><body>
 
 <!-- Sidebar -->
-${pdfConf.showSidebar ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
+${(pdfConf.showSidebar && !isCompactMode) ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
 
-<div class="print-hint" id="printHint">
+${isPreview ? '' : `<div class="print-hint" id="printHint">
   <div class="print-hint-msg">
     <span class="print-hint-icon">🖨️</span>
     <div class="print-hint-text">
@@ -3253,12 +3694,36 @@ ${pdfConf.showSidebar ? `<div class="ws-sidebar">${sidebarTabsHtml}</div>` : ''}
     </div>
   </div>
   <button class="hint-badge" onclick="document.getElementById('printHint').style.display='none'">✕ Fermer</button>
-</div>
+</div>`}
 
 ${coverHtml}
 
 <div class="ws-content">
-  ${templateStyle === 'anisse_classic' ? `
+  ${(templateStyle === 'concours_compact' || templateStyle === 'compact_eco') ? `
+  <div class="cc-masthead" style="border-top-color: #047857;">
+    <div class="cc-mast-left">
+      <div class="cc-mast-kicker" style="color: #047857;">
+        <span class="cc-mast-badge cc-mast-badge-corr">${isArabic ? 'التصحيح الرسمي' : 'CORRIGÉ CONCOURS'}</span>
+        <span>${esc(formattedSchool)}</span>
+        ${year ? `<span>· ${esc(year)}</span>` : ''}
+        <span>· ${esc(teacherDisplay)}</span>
+      </div>
+      <h1 class="cc-mast-title">${esc(cleanTitle || 'Corrigé Concours')}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      <div class="cc-mast-meta">
+        <span class="cc-chip">✅ ${questions.length} Corrigés</span>
+        <span class="cc-chip">🇲🇦 Programme Bac Marocain</span>
+        <span class="cc-chip">⚖️ ${esc(scoringRule)}</span>
+        ${calculatorAllowed === false ? `<span class="cc-chip">🚫 Calculatrice interdite</span>` : calculatorAllowed === true ? `<span class="cc-chip">🖩 Calculatrice autorisée</span>` : ''}
+      </div>
+    </div>
+    <div class="cc-mast-right">
+      <div class="cc-qr-box">
+        <img src="${premiumQrUrl}" alt="QR" />
+        <span>L'CONQ</span>
+      </div>
+    </div>
+  </div>
+  ` : templateStyle === 'anisse_classic' ? `
 <div class="anisse-header-frame">
   <div class="anisse-col col-left">
     <div>Prof : <strong>${profName || 'Professeur'}</strong></div>
@@ -3294,7 +3759,7 @@ ${coverHtml}
   ${questionsHtml}
 </div>
 
-<script>
+${isPreview ? '' : `<script>
 async function printWhenReady() {
   await document.fonts.ready;
   await new Promise(r => setTimeout(r, 1000));
@@ -3304,7 +3769,7 @@ async function printWhenReady() {
   if (hint) hint.style.display = 'flex';
 }
 printWhenReady();
-</script>
+</script>`}
 </body></html>`;
 }; export const generateEbookHTML = (topic, questionsWithSource, settings = {}) => {
   const pdfConf = getPdfSettings(settings);
@@ -3324,7 +3789,7 @@ printWhenReady();
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
-  const shouldShowCover = (templateStyle === 'compact_eco' || templateStyle === 'super_eco') ? false : showCover;
+  const shouldShowCover = (templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco') ? false : showCover;
 
   const compactHeaderHtml = (templateStyle === 'compact_eco' || templateStyle === 'super_eco') ? `
 <div class="compact-header-box">
