@@ -2870,6 +2870,7 @@ export const handleApiRequest = async (req, res, next) => {
 
   // Admin Home Page Showcase Curation & Public Settings
   if (pathname === '/api/admin/home-showcase' && req.method === 'GET') {
+    if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
     try {
       const [settings, customChapters] = await Promise.all([loadHomeSettings(), loadCustomChapters()]);
       const showcaseMap = new Map();
@@ -2959,6 +2960,7 @@ export const handleApiRequest = async (req, res, next) => {
   }
 
   if (pathname === '/api/admin/home-showcase/approve' && (req.method === 'POST' || req.method === 'PUT')) {
+    if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
     try {
       const body = await getBody(req);
       const updates = Array.isArray(body?.updates) ? body.updates : [body];
@@ -3031,6 +3033,7 @@ export const handleApiRequest = async (req, res, next) => {
   }
 
   if (pathname === '/api/admin/home-showcase/chapters' && (req.method === 'POST' || req.method === 'PUT')) {
+    if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
     try {
       const body = await getBody(req);
       const chapKey = String(body?.key || body?.chapter_key || '').trim() || `custom_${Date.now().toString(36)}`;
@@ -3064,6 +3067,7 @@ export const handleApiRequest = async (req, res, next) => {
   }
 
   if (pathname === '/api/admin/home-showcase/settings' && (req.method === 'PUT' || req.method === 'POST')) {
+    if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
     try {
       const body = await getBody(req);
       const next = {
@@ -3232,9 +3236,12 @@ export const handleApiRequest = async (req, res, next) => {
   // Authenticated Student / User Official Syllabus (all active docs mapped to official Moroccan chapters)
   if (pathname === '/api/student/syllabus' && req.method === 'GET') {
     try {
+      const requestedClassId = String(parsedUrl.searchParams.get('classId') || '').trim();
       const customChapters = await loadCustomChapters();
       const showcaseMap = new Map();
       let lessonRows = [];
+      let currentClassChapterKey = '';
+      let latestClassTopic = '';
 
       if (isMySqlActive) {
         try {
@@ -3257,6 +3264,22 @@ export const handleApiRequest = async (req, res, next) => {
             'SELECT id, title, subject, level, doc_type, data, created_at, updated_at FROM tbl_lessons ORDER BY updated_at DESC'
           );
           lessonRows = lRows;
+          if (requestedClassId) {
+            const [logRows] = await dbPool.query(
+              'SELECT data FROM tbl_logbook WHERE class_id = ? ORDER BY entry_date DESC, created_at DESC LIMIT 1',
+              [requestedClassId]
+            );
+            if (logRows.length > 0) {
+              const latestLog = safeJsonParse(logRows[0].data, null);
+              if (latestLog) {
+                const lid = String(latestLog.lessonId || latestLog.lesson_id || '').trim();
+                if (lid && showcaseMap.get(lid)?.chapterKey) {
+                  currentClassChapterKey = showcaseMap.get(lid).chapterKey;
+                }
+                latestClassTopic = String(latestLog.chapter || latestLog.lessonTitle || latestLog.title || '').trim();
+              }
+            }
+          }
         } catch (dbErr) {
           console.warn('[Server] GET /api/student/syllabus MySQL error:', dbErr.message);
         }
@@ -3328,7 +3351,12 @@ export const handleApiRequest = async (req, res, next) => {
           });
       }
 
-      return sendJSON(res, 200, { items: mappedItems, customChapters });
+      return sendJSON(res, 200, {
+        items: mappedItems,
+        customChapters,
+        currentClassChapterKey,
+        latestClassTopic,
+      });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
     }

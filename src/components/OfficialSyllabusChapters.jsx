@@ -42,6 +42,8 @@ export default function OfficialSyllabusChapters({
   searchTerm = '',
   completedIds = [],
   weakTopics = [],
+  currentChapterKey = '',
+  latestClassTopic = '',
   onOpenDoc,
   onToggleComplete,
   onPracticeWeakChapter,
@@ -122,12 +124,18 @@ export default function OfficialSyllabusChapters({
         const isWeak =
           studentMode &&
           weakKeywords.some(wk => wk.length >= 4 && (chapLower.includes(wk) || wk.split(/\s+/).some(tok => tok.length >= 5 && chapLower.includes(tok))));
+        const topicLower = String(latestClassTopic || '').toLowerCase().trim();
+        const isInClass =
+          studentMode &&
+          ((currentChapterKey && ch.key === currentChapterKey) ||
+            (topicLower.length >= 4 && (chapLower.includes(topicLower) || topicLower.includes(ch.titleFr.toLowerCase()))));
 
         return {
           ...ch,
           totalCount: allDocs.length,
           doneCount: chapDoneCount,
           isWeak,
+          isInClass,
           courses: ch.courses.filter(matchesFilter),
           exercises: ch.exercises.filter(matchesFilter),
           devoirs: ch.devoirs.filter(matchesFilter),
@@ -135,7 +143,7 @@ export default function OfficialSyllabusChapters({
       });
 
     return { chapters: enrichedChapters, unassigned, totalDocs, doneDocs };
-  }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, includeUnassigned, completedSet, weakKeywords]);
+  }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, includeUnassigned, completedSet, weakKeywords, currentChapterKey, latestClassTopic]);
 
   if (syllabusData.chapters.length === 0) {
     return (
@@ -250,8 +258,25 @@ export default function OfficialSyllabusChapters({
                           fontWeight: 700,
                         }}
                       >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-                          {renderWithMath(doc.title)}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {['summary', 'devoir_prime', 'national', 'concours', 'ebook'].includes(doc.docType) && (
+                            <span
+                              style={{
+                                padding: '0.06rem 0.36rem',
+                                borderRadius: '5px',
+                                fontSize: '0.6rem',
+                                fontWeight: 900,
+                                flexShrink: 0,
+                                background: DEFAULT_DOC_BADGES[doc.docType]?.bg || slotBg,
+                                color: DEFAULT_DOC_BADGES[doc.docType]?.color || slotColor,
+                              }}
+                            >
+                              {doc.docType === 'devoir_prime' ? 'PRIME ⭐' : (isAr ? DEFAULT_DOC_BADGES[doc.docType]?.labelAr : DEFAULT_DOC_BADGES[doc.docType]?.labelFr)}
+                            </span>
+                          )}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {renderWithMath(doc.title)}
+                          </span>
                         </span>
                         <span style={{ fontSize: '0.68rem', fontWeight: 800, color: slotColor, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                           {studentMode && doc.isPublicApproved === false && (
@@ -399,6 +424,26 @@ export default function OfficialSyllabusChapters({
               </div>
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                {chap.isInClass && (
+                  <span
+                    style={{
+                      padding: '0.2rem 0.62rem',
+                      borderRadius: '99px',
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      border: '1px solid rgba(16, 185, 129, 0.4)',
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      color: 'var(--emerald)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.26rem',
+                    }}
+                  >
+                    <BookOpen size={12} />
+                    <span>{isAr ? 'الدرس الحالي في القسم' : 'Vu en classe'}</span>
+                  </span>
+                )}
+
                 {chap.isWeak && (
                   <button
                     type="button"

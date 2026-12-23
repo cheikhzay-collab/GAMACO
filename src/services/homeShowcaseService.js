@@ -125,8 +125,9 @@ export async function getPublicHomeData() {
   };
 }
 
-export async function getStudentSyllabus() {
-  const data = await localDb.get(`/student/syllabus?_t=${Date.now()}`);
+export async function getStudentSyllabus(classId = '') {
+  const qs = classId ? `classId=${encodeURIComponent(classId)}&_t=${Date.now()}` : `_t=${Date.now()}`;
+  const data = await localDb.get(`/student/syllabus?${qs}`);
   return {
     items: (data?.items || []).map(it => ({
       ...it,
@@ -135,6 +136,8 @@ export async function getStudentSyllabus() {
       category: it.category || classifyShowcaseCategory(it.docType),
     })),
     customChapters: Array.isArray(data?.customChapters) ? data.customChapters : [],
+    currentClassChapterKey: data?.currentClassChapterKey || '',
+    latestClassTopic: data?.latestClassTopic || '',
   };
 }
 

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { getActiveLessons } from '../services/lessonService';
 import {
   GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
-  User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
+  User, ChevronRight, Sparkles, BookOpenCheck,
   FileDown, Play, Clock, BrainCircuit, Calendar, Award, X, Layers, ListOrdered
 } from 'lucide-react';
 import { getStudentSyllabus } from '../services/homeShowcaseService';
@@ -183,6 +183,8 @@ export default function LevelsPage() {
   const [lessons, setLessons] = useState([]);
   const [syllabusItems, setSyllabusItems] = useState([]);
   const [customChapters, setCustomChapters] = useState([]);
+  const [currentClassChapterKey, setCurrentClassChapterKey] = useState('');
+  const [latestClassTopic, setLatestClassTopic] = useState('');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('Tous');
@@ -208,13 +210,16 @@ export default function LevelsPage() {
     const fetchLessons = async () => {
       setLoading(true);
       try {
+        const targetClassId = user?.classId || user?.class_id || '';
         const [data, syl] = await Promise.all([
           getActiveLessons(),
-          getStudentSyllabus().catch(() => ({ items: [], customChapters: [] })),
+          getStudentSyllabus(targetClassId).catch(() => ({ items: [], customChapters: [] })),
         ]);
         setLessons(data || []);
         setSyllabusItems(syl?.items || []);
         setCustomChapters(syl?.customChapters || []);
+        setCurrentClassChapterKey(syl?.currentClassChapterKey || '');
+        setLatestClassTopic(syl?.latestClassTopic || '');
       } catch (err) {
         console.error('[LevelsPage] Error loading lessons:', err);
       } finally {
@@ -222,7 +227,7 @@ export default function LevelsPage() {
       }
     };
     fetchLessons();
-  }, []);
+  }, [user?.classId, user?.class_id]);
 
   // Combine lessons and exams into a single resources list
   const allResources = useMemo(() => {
@@ -472,103 +477,45 @@ export default function LevelsPage() {
         filter: 'blur(80px)', zIndex: 0, pointerEvents: 'none'
       }} />
 
-      {/* ── BREADCRUMBS & NAVIGATION HEADER ── */}
-      <header style={{ marginBottom: '2.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-          <span
-            onClick={() => { setSelectedParentId(null); setSelectedBranchId(null); }}
-            style={{
-              color: selectedParentId ? 'var(--text-muted)' : 'var(--text-main)',
-              cursor: selectedParentId ? 'pointer' : 'default',
-              fontWeight: 800, fontSize: '0.9rem'
-            }}
-          >
-            Niveaux Scolaires
-          </span>
-
-          {selectedParentId && (
-            <>
-              <span style={{ color: 'var(--text-subtle)', fontSize: '0.8rem' }}>/</span>
-              <span
-                onClick={() => setSelectedBranchId(null)}
-                style={{
-                  color: selectedBranchId ? 'var(--text-muted)' : 'var(--text-main)',
-                  cursor: selectedBranchId ? 'pointer' : 'default',
-                  fontWeight: 800, fontSize: '0.9rem'
-                }}
-              >
-                {selectedParent?.name}
-              </span>
-            </>
-          )}
-
-          {selectedBranchId && (
-            <>
-              <span style={{ color: 'var(--text-subtle)', fontSize: '0.8rem' }}>/</span>
-              <span style={{ color: 'var(--text-main)', fontWeight: 800, fontSize: '0.9rem' }}>
-                {selectedBranch?.name}
-              </span>
-            </>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          {(selectedParentId || selectedBranchId) && (
-            <button
-              onClick={() => {
-                if (selectedBranchId) {
-                  setSelectedBranchId(null);
-                } else {
-                  setSelectedParentId(null);
-                }
-                setSelectedSubject('Tous');
-                setSearchTerm('');
+      {/* ── BREADCRUMBS & NAVIGATION HEADER (compact when inside branch) ── */}
+      <header style={{ marginBottom: selectedBranchId ? '0.9rem' : '2.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: selectedBranchId ? 0 : '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span
+              onClick={() => { setSelectedParentId(null); setSelectedBranchId(null); }}
+              style={{
+                color: selectedParentId ? 'var(--text-muted)' : 'var(--text-main)',
+                cursor: selectedParentId ? 'pointer' : 'default',
+                fontWeight: 800, fontSize: selectedBranchId ? '0.84rem' : '0.9rem'
               }}
-              className="btn-outline"
-              style={{ padding: '0.5rem 0.75rem', borderRadius: '12px' }}
-              title="Changer de niveau"
             >
-              <ArrowLeft size={16} />
-            </button>
-          )}
-          <div>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 900, margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-main)' }}>
-              {selectedBranchId ? (
-                <>
-                  <FolderOpen size={26} style={{ color: selectedParent?.textColor }} />
-                  {selectedBranch?.name}
-                </>
-              ) : selectedParentId ? (
-                <>
-                  <GraduationCap size={28} style={{ color: selectedParent?.textColor }} />
+              Niveaux Scolaires
+            </span>
+
+            {selectedParentId && (
+              <>
+                <span style={{ color: 'var(--text-subtle)', fontSize: '0.8rem' }}>/</span>
+                <span
+                  onClick={() => setSelectedBranchId(null)}
+                  style={{
+                    color: selectedBranchId ? 'var(--text-muted)' : 'var(--text-main)',
+                    cursor: selectedBranchId ? 'pointer' : 'default',
+                    fontWeight: 800, fontSize: selectedBranchId ? '0.84rem' : '0.9rem'
+                  }}
+                >
                   {selectedParent?.name}
-                </>
-              ) : (
-                <>
-                  <GraduationCap size={28} className="text-violet" />
-                  Niveaux
-                </>
-              )}
-            </h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              {selectedBranchId ? (
-                <>
-                  <span style={{ direction: 'rtl', fontFamily: 'inherit', fontWeight: 700, color: 'var(--text-subtle)' }}>{selectedBranch?.subName}</span>
-                  <span>—</span>
-                  <span>Explorez et téléchargez les fiches de cours et exercices.</span>
-                </>
-              ) : selectedParentId ? (
-                <>
-                  <span style={{ direction: 'rtl', fontFamily: 'inherit', fontWeight: 700, color: 'var(--text-subtle)' }}>{selectedParent?.subName}</span>
-                  <span>—</span>
-                  <span>Sélectionnez votre filière / spécialité.</span>
-                </>
-              ) : (
-                <span>Choisissez votre niveau puis votre branche pour accéder aux ressources pédagogiques.</span>
-              )}
-            </p>
-          </div>
+                </span>
+              </>
+            )}
+
+            {selectedBranchId && (
+              <>
+                <span style={{ color: 'var(--text-subtle)', fontSize: '0.8rem' }}>/</span>
+                <span style={{ color: 'var(--text-main)', fontWeight: 850, fontSize: '0.84rem' }}>
+                  {selectedBranch?.name}
+                </span>
+              </>
+            )}
           </div>
 
           {selectedBranchId && (
@@ -576,12 +523,50 @@ export default function LevelsPage() {
               type="button"
               onClick={() => setSearchParams({ browse: 'all' })}
               className="btn-outline"
-              style={{ padding: '0.45rem 0.9rem', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700 }}
+              style={{ padding: '0.35rem 0.85rem', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 700 }}
             >
               Changer de niveau
             </button>
           )}
         </div>
+
+        {!selectedBranchId && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              {selectedParentId && (
+                <button
+                  onClick={() => {
+                    setSelectedParentId(null);
+                    setSelectedSubject('Tous');
+                    setSearchTerm('');
+                  }}
+                  className="btn-outline"
+                  style={{ padding: '0.5rem 0.75rem', borderRadius: '12px' }}
+                  title="Changer de niveau"
+                >
+                  <ArrowLeft size={16} />
+                </button>
+              )}
+              <div>
+                <h1 style={{ fontSize: '1.75rem', fontWeight: 900, margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-main)' }}>
+                  <GraduationCap size={28} style={{ color: selectedParent ? selectedParent.textColor : 'var(--violet)' }} />
+                  {selectedParent ? selectedParent.name : 'Niveaux'}
+                </h1>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {selectedParent ? (
+                    <>
+                      <span style={{ direction: 'rtl', fontFamily: 'inherit', fontWeight: 700, color: 'var(--text-subtle)' }}>{selectedParent.subName}</span>
+                      <span>—</span>
+                      <span>Sélectionnez votre filière / spécialité.</span>
+                    </>
+                  ) : (
+                    <span>Choisissez votre niveau puis votre branche pour accéder aux ressources pédagogiques.</span>
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* ── STEP 1: MAIN LEVELS SELECTION ── */}
@@ -914,10 +899,10 @@ export default function LevelsPage() {
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.32rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                    {lessonViewMode === 'syllabus' && activeTab !== 'concours'
-                      ? `${assignedBranchMeta.chaptersActive} chapitre${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} actif${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} • ${assignedBranchMeta.doneCount} / ${assignedBranchMeta.docs.length} document${assignedBranchMeta.docs.length !== 1 ? 's' : ''} terminé${assignedBranchMeta.doneCount !== 1 ? 's' : ''}`
-                      : `Progression de la filière • ${branchStats.completedCount} / ${branchStats.trackableTotal} fiche${branchStats.trackableTotal !== 1 ? 's' : ''} terminée${branchStats.completedCount !== 1 ? 's' : ''}`}
+                  <span style={{ fontSize: '0.88rem', fontWeight: 850, color: 'var(--text-main)' }}>
+                    {selectedBranch?.name} — {lessonViewMode === 'syllabus' && activeTab !== 'concours'
+                      ? `${assignedBranchMeta.chaptersActive} chapitre${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} actif${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} • ${assignedBranchMeta.doneCount} / ${assignedBranchMeta.docs.length} terminé${assignedBranchMeta.doneCount !== 1 ? 's' : ''}`
+                      : `Progression • ${branchStats.completedCount} / ${branchStats.trackableTotal} fiche${branchStats.trackableTotal !== 1 ? 's' : ''} terminée${branchStats.completedCount !== 1 ? 's' : ''}`}
                   </span>
                   <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>
                     {lessonViewMode === 'syllabus' && activeTab !== 'concours' ? assignedBranchMeta.pct : branchStats.progressPct}%
@@ -1154,6 +1139,8 @@ export default function LevelsPage() {
               searchTerm={searchTerm}
               completedIds={completedIds}
               weakTopics={studentStats?.weakTopics || []}
+              currentChapterKey={currentClassChapterKey}
+              latestClassTopic={latestClassTopic}
               emptyMessage={
                 assignedBranchMeta.docs.length === 0
                   ? 'Aucun document assigné au programme officiel de cette filière pour le moment.'

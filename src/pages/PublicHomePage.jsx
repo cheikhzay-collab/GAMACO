@@ -3,7 +3,7 @@
 // displaying ONLY resources explicitly approved by the Director in AdminHomeManager.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen, Layers, FileText, Sparkles, Search, ArrowRight,
   GraduationCap, Sun, Moon, Eye, LogIn, LayoutDashboard,
@@ -36,6 +36,7 @@ const DOC_TYPE_BADGES = {
 export default function PublicHomePage() {
   const { user, theme, toggleTheme, eyeComfort, toggleEyeComfort } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile(900);
   const catalogRef = useRef(null);
 
@@ -50,12 +51,24 @@ export default function PublicHomePage() {
   const [settings, setSettings] = useState({});
   const [branding, setBranding] = useState({});
 
+  const initialBranch = useMemo(() => {
+    const param = searchParams.get('branch');
+    return ALL_QUALIFIANT_BRANCHES.some(b => b.id === param) ? param : '2bac_pc_svt';
+  }, [searchParams]);
+
   const [selectedCycle, setSelectedCycle] = useState('all'); // 'all' | '2bac' | '1bac' | 'tc'
-  const [selectedBranch, setSelectedBranch] = useState('2bac_pc_svt'); // default to 2bac_pc_svt or clicked branch
+  const [selectedBranch, setSelectedBranch] = useState(initialBranch);
   const [selectedCategory, setSelectedCategory] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
   const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
-  const [onlyWithContent, setOnlyWithContent] = useState(false);
+  const [onlyWithContent, setOnlyWithContent] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    const param = searchParams.get('branch');
+    if (param && ALL_QUALIFIANT_BRANCHES.some(b => b.id === param)) {
+      setSelectedBranch(param);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -137,16 +150,20 @@ export default function PublicHomePage() {
 
   const featuredItems = useMemo(() => items.filter(it => it.isFeatured).slice(0, 4), [items]);
 
-  // Total official chapter count for selected branch pill
-  const selectedBranchChapterCount = useMemo(() => {
-    if (selectedBranch === 'all') return 0;
+  // Chapter counts (published vs total) for selected branch
+  const branchChapterStats = useMemo(() => {
+    if (selectedBranch === 'all') return { total: 0, active: 0 };
     const all = getSyllabusForLevel(selectedBranch, customChapters);
-    return semesterFilter === 'all' ? all.length : all.filter(c => c.semester === semesterFilter).length;
-  }, [selectedBranch, customChapters, semesterFilter]);
+    const filteredSem = semesterFilter === 'all' ? all : all.filter(c => c.semester === semesterFilter);
+    const chapKeys = new Set(filteredSem.map(c => c.key));
+    const activeSet = new Set(items.map(it => it.chapterKey).filter(k => k && chapKeys.has(k)));
+    return { total: filteredSem.length, active: activeSet.size };
+  }, [selectedBranch, customChapters, items, semesterFilter]);
 
   const handleOpenBranch = (branchId, cycleId) => {
     setSelectedCycle(cycleId);
     setSelectedBranch(branchId);
+    setSearchParams({ branch: branchId }, { replace: true });
     setTimeout(() => {
       catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
@@ -852,7 +869,7 @@ export default function PublicHomePage() {
                   </h3>
                   <span style={{ padding: '0.18rem 0.65rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, background: 'var(--violet-soft)', color: 'var(--violet)' }}>
                     {selectedBranch !== 'all'
-                      ? `${selectedBranchChapterCount} ${isAr ? 'دروس رسمية' : 'chapitres officiels'}`
+                      ? `${onlyWithContent && branchChapterStats.active > 0 ? branchChapterStats.active : branchChapterStats.total} ${isAr ? 'دروس رسمية' : 'chapitres officiels'}`
                       : filteredItems.length}
                   </span>
                 </div>
@@ -946,15 +963,40 @@ export default function PublicHomePage() {
                 </div>
 
                 {selectedBranch !== 'all' && (
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={onlyWithContent}
-                      onChange={e => setOnlyWithContent(e.target.checked)}
-                      style={{ width: '15px', height: '15px', accentColor: 'var(--violet)' }}
-                    />
-                    <span>{isAr ? 'إخفاء الدروس التي لم تُرفق بوثائق بعد' : 'Masquer chapitres sans document'}</span>
-                  </label>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyWithContent(true)}
+                      style={{
+                        padding: '0.3rem 0.72rem',
+                        borderRadius: '99px',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        border: onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                        background: onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
+                        color: onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {isAr ? `المنشورة (${branchChapterStats.active})` : `Publiés (${branchChapterStats.active})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyWithContent(false)}
+                      style={{
+                        padding: '0.3rem 0.72rem',
+                        borderRadius: '99px',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        border: !onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                        background: !onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
+                        color: !onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {isAr ? `البرنامج كامل (${branchChapterStats.total})` : `Tout (${branchChapterStats.total})`}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -980,7 +1022,9 @@ export default function PublicHomePage() {
                 showSolutionsPublic={settings.showSolutionsPublic !== false}
                 semesterFilter={semesterFilter}
                 categoryFilter={selectedCategory}
-                onlyWithContent={onlyWithContent}
+                onlyWithContent={onlyWithContent && branchChapterStats.active > 0}
+                includeUnassigned={false}
+                compactEmptyChapters={true}
                 searchTerm={searchTerm}
                 onOpenDoc={(doc) => navigate(`/vitrine/lesson/${doc.id}`)}
                 extraFooterAction={isAdmin ? (
