@@ -283,9 +283,9 @@ export default function PublicHomePage() {
                 L&apos;<span style={{ color: 'var(--violet)' }}>CONQ</span>{' '}
                 <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--emerald)' }}>• {branding.profSubject || 'Mathématiques'}</span>
               </div>
-              {!isMobile && (branding.profSchool || branding.profName) && (
+              {!isMobile && branding.profName && (
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {branding.profName ? `Pr. ${branding.profName}` : ''}{branding.profSchool ? ` · ${branding.profSchool}` : ''}
+                  Pr. {branding.profName}
                 </div>
               )}
             </div>
