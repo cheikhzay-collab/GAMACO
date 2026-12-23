@@ -54,7 +54,7 @@ export default function StudentDashboard() {
   const [loadingLessons, setLoadingLessons] = useState(true);
   const [syllabusSemester, setSyllabusSemester] = useState('all'); // 'all' | 'S1' | 'S2'
   const [syllabusCategory, setSyllabusCategory] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
-  const [onlyWithContent, setOnlyWithContent] = useState(false);
+  const [onlyWithContent, setOnlyWithContent] = useState(true);
   const [completedLessonIds, setCompletedLessonIds] = useState(() => getCompletedLessons(user));
   const [completedNatIds, setCompletedNatIds] = useState(() => getCompletedNationalExams(user));
   const [classRecord, setClassRecord] = useState(null);
@@ -911,11 +911,11 @@ export default function StudentDashboard() {
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
-                  checked={onlyWithContent}
-                  onChange={e => setOnlyWithContent(e.target.checked)}
+                  checked={!onlyWithContent}
+                  onChange={e => setOnlyWithContent(!e.target.checked)}
                   style={{ width: '14px', height: '14px', accentColor: 'var(--violet)' }}
                 />
-                <span>Avec contenu uniquement</span>
+                <span>Afficher tout le programme</span>
               </label>
             </div>
 
@@ -933,9 +933,12 @@ export default function StudentDashboard() {
                 studentMode={true}
                 semesterFilter={syllabusSemester}
                 categoryFilter={syllabusCategory}
-                onlyWithContent={onlyWithContent}
+                onlyWithContent={onlyWithContent && syllabusItems.some(it => Boolean(it.chapterKey))}
+                includeUnassigned={false}
+                compactEmptyChapters={true}
                 completedIds={completedLessonIds}
                 weakTopics={stats.weakTopics || []}
+                emptyMessage="Aucun document assigné à un chapitre officiel pour ce niveau."
                 onOpenDoc={(doc) => navigate(`/lessons/${doc.id}`)}
                 onToggleComplete={(docId) => setCompletedLessonIds(toggleCompletedLesson(user, docId))}
                 onPracticeWeakChapter={() => navigate('/study')}

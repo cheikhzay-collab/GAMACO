@@ -5,9 +5,10 @@ import { getActiveLessons } from '../services/lessonService';
 import {
   GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
   User, ChevronRight, Sparkles, BookOpenCheck, FolderOpen,
-  FileDown, Play, Clock, BrainCircuit, LayoutGrid, List, Calendar, Award, X, ArrowUpDown, Layers, ListOrdered
+  FileDown, Play, Clock, BrainCircuit, Calendar, Award, X, Layers, ListOrdered
 } from 'lucide-react';
-import { getStudentSyllabus, classifyShowcaseCategory } from '../services/homeShowcaseService';
+import { getStudentSyllabus } from '../services/homeShowcaseService';
+import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
 import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
 import useIsMobile from '../hooks/useIsMobile';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -187,9 +188,10 @@ export default function LevelsPage() {
   const [selectedSubject, setSelectedSubject] = useState('Tous');
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'course', 'summary', 'exercises', 'homework', ...
   const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
-  const [onlyWithContent, setOnlyWithContent] = useState(false);
+  const [syllabusCatFilter, setSyllabusCatFilter] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
+  const [onlyWithContent, setOnlyWithContent] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'todo', 'done'
-  const [sortBy, setSortBy] = useState('recent'); // 'recent', 'alpha', 'todo_first'
+  const sortBy = 'recent';
   const [lessonViewMode, setLessonViewMode] = useState('syllabus'); // 'syllabus' | 'cards' | 'list'
 
   const studentStats = useMemo(() => (typeof getStudentStats === 'function' ? getStudentStats() : {}), [getStudentStats]);
@@ -339,13 +341,38 @@ export default function LevelsPage() {
     return { tabCounts, subjectCounts, trackableTotal, completedCount, progressPct };
   }, [branchLessons, completedIds]);
 
-  // Subjects filter list
-  const subjects = useMemo(() => {
-    const subs = branchLessons.map(l => l.subject).filter(Boolean);
-    return ['Tous', ...new Set(subs)];
-  }, [branchLessons]);
-
-  // Filter & sort lessons
+  // Strict assigned-only docs & chapter stats for selectedBranchId
+  const assignedBranchMeta = useMemo(() => {
+    if (!selectedBranchId) {
+      return { docs: [], chaptersTotal: 0, chaptersActive: 0, course: 0, exercises: 0, devoir: 0, doneCount: 0, pct: 0 };
+    }
+    const chapters = getSyllabusForLevel(selectedBranchId, customChapters);
+    const chapKeySet = new Set(chapters.map(c => c.key));
+    const docs = syllabusItems.filter(s => s.chapterKey && chapKeySet.has(s.chapterKey));
+    const activeKeys = new Set(docs.map(d => d.chapterKey));
+    let course = 0;
+    let exercises = 0;
+    let devoir = 0;
+    let doneCount = 0;
+    for (const d of docs) {
+      if (d.category === 'exercises') exercises++;
+      else if (d.category === 'devoir') devoir++;
+      else course++;
+      if (completedIds.includes(String(d.id))) doneCount++;
+    }
+    const pct = docs.length > 0 ? Math.round((doneCount / docs.length) * 100) : 0;
+    return {
+      docs,
+      chaptersTotal: chapters.length,
+      chaptersActive: activeKeys.size,
+      course,
+      exercises,
+      devoir,
+      doneCount,
+      pct,
+    };
+  }, [selectedBranchId, customChapters, syllabusItems, completedIds]);
+  // Filter & sort lessons (used for Concours & Annales tab)
   const filteredLessons = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
     const list = branchLessons.filter(l => {
@@ -874,9 +901,9 @@ export default function LevelsPage() {
             }
           `}</style>
 
-          {/* Branch Progress & Quick Study Bar */}
+  // Branch Progress & Quick Study Bar (unified assigned-first header)
           <div className="lv-progress-banner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: '1 1 280px', minWidth: 0 }}>
               <div style={{
                 width: 42, height: 42, borderRadius: '12px',
                 background: selectedParent?.bgSoft || 'var(--violet-soft)',
@@ -886,33 +913,34 @@ export default function LevelsPage() {
                 <Layers size={20} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.32rem', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                    Progression de la filière • {branchStats.completedCount} / {branchStats.trackableTotal} fiche{branchStats.trackableTotal !== 1 ? 's' : ''} terminée{branchStats.completedCount !== 1 ? 's' : ''}
+                    {lessonViewMode === 'syllabus' && activeTab !== 'concours'
+                      ? `${assignedBranchMeta.chaptersActive} chapitre${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} actif${assignedBranchMeta.chaptersActive > 1 ? 's' : ''} • ${assignedBranchMeta.doneCount} / ${assignedBranchMeta.docs.length} document${assignedBranchMeta.docs.length !== 1 ? 's' : ''} terminé${assignedBranchMeta.doneCount !== 1 ? 's' : ''}`
+                      : `Progression de la filière • ${branchStats.completedCount} / ${branchStats.trackableTotal} fiche${branchStats.trackableTotal !== 1 ? 's' : ''} terminée${branchStats.completedCount !== 1 ? 's' : ''}`}
                   </span>
                   <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>
-                    {branchStats.progressPct}%
+                    {lessonViewMode === 'syllabus' && activeTab !== 'concours' ? assignedBranchMeta.pct : branchStats.progressPct}%
                   </span>
                 </div>
                 <div style={{ width: '100%', height: '6px', borderRadius: '99px', background: 'var(--bg-glass)', overflow: 'hidden' }}>
                   <div style={{
-                    width: `${branchStats.progressPct}%`,
+                    width: `${lessonViewMode === 'syllabus' && activeTab !== 'concours' ? assignedBranchMeta.pct : branchStats.progressPct}%`,
                     height: '100%',
                     borderRadius: '99px',
                     background: 'linear-gradient(90deg, var(--violet), var(--emerald))',
                     transition: 'width 0.35s ease'
                   }} />
                 </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.35rem', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  <span style={{ color: 'var(--emerald)' }}>✓ Corrigés complets débloqués</span>
+                  <span>•</span>
+                  <span style={{ color: 'var(--violet)' }}>✓ Programme officiel marocain</span>
+                </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-              <span style={{
-                fontSize: '0.75rem', fontWeight: 800, padding: '0.38rem 0.75rem', borderRadius: '99px',
-                background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-muted)'
-              }}>
-                {branchLessons.length} ressource{branchLessons.length !== 1 ? 's' : ''}
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => navigate('/study')}
@@ -928,7 +956,7 @@ export default function LevelsPage() {
             </div>
           </div>
 
-          {/* Frosted Command Filter Dock */}
+          {/* Streamlined Unified Command Bar */}
           <div className="lv-dock">
             <div className="lv-dock-row">
               {/* Search Input */}
@@ -937,7 +965,7 @@ export default function LevelsPage() {
                 <input
                   type="text"
                   className="lv-search-input"
-                  placeholder="Rechercher un cours, chapitre ou prof..."
+                  placeholder="Rechercher un chapitre ou un document assigné..."
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                 />
@@ -956,8 +984,37 @@ export default function LevelsPage() {
                 )}
               </div>
 
-              {/* Status Filter + Sort + View Toggle */}
+              {/* Primary Mode Switch: Programme officiel | Concours & Annales | Cartes/Liste */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('all'); setLessonViewMode('syllabus'); }}
+                    style={{
+                      padding: '0.38rem 0.72rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: lessonViewMode === 'syllabus' && activeTab !== 'concours' ? 'var(--violet)' : 'transparent',
+                      color: lessonViewMode === 'syllabus' && activeTab !== 'concours' ? '#fff' : 'var(--text-muted)',
+                      display: 'inline-flex', alignItems: 'center', gap: '0.32rem',
+                      fontSize: '0.75rem', fontWeight: 800,
+                    }}
+                  >
+                    <ListOrdered size={14} /> Programme ({assignedBranchMeta.docs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('concours'); }}
+                    style={{
+                      padding: '0.38rem 0.72rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                      background: activeTab === 'concours' ? 'var(--violet)' : 'transparent',
+                      color: activeTab === 'concours' ? '#fff' : 'var(--text-muted)',
+                      display: 'inline-flex', alignItems: 'center', gap: '0.32rem',
+                      fontSize: '0.75rem', fontWeight: 800,
+                    }}
+                  >
+                    <Award size={14} /> Concours ({branchStats.tabCounts.concours + branchStats.tabCounts.national})
+                  </button>
+                </div>
+
                 <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
                   {[
                     { id: 'all', label: 'Tout' },
@@ -971,7 +1028,7 @@ export default function LevelsPage() {
                       style={{
                         padding: '0.35rem 0.65rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
                         fontSize: '0.74rem', fontWeight: 750,
-                        background: statusFilter === st.id ? 'var(--violet)' : 'transparent',
+                        background: statusFilter === st.id ? 'var(--emerald)' : 'transparent',
                         color: statusFilter === st.id ? '#fff' : 'var(--text-muted)',
                       }}
                     >
@@ -979,188 +1036,86 @@ export default function LevelsPage() {
                     </button>
                   ))}
                 </div>
-
-                <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-                  <ArrowUpDown size={13} style={{ position: 'absolute', left: '0.65rem', color: 'var(--text-muted)', pointerEvents: 'none' }} />
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    aria-label="Trier les cours"
-                    style={{
-                      padding: '0.42rem 0.7rem 0.42rem 1.85rem',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg-glass)',
-                      color: 'var(--text-main)',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      outline: 'none'
-                    }}
-                  >
-                    <option value="recent">Plus récents</option>
-                    <option value="todo_first">Non terminés d&apos;abord</option>
-                    <option value="alpha">Ordre A → Z</option>
-                  </select>
-                </div>
-
-                <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setLessonViewMode('syllabus')}
-                    title="Programme officiel numéroté"
-                    style={{
-                      padding: '0.38rem 0.65rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                      background: lessonViewMode === 'syllabus' ? 'var(--violet)' : 'transparent',
-                      color: lessonViewMode === 'syllabus' ? '#fff' : 'var(--text-muted)',
-                      display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
-                      fontSize: '0.73rem', fontWeight: 800, transition: 'all 0.18s ease'
-                    }}
-                  >
-                    <ListOrdered size={14} /> Programme
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLessonViewMode('cards')}
-                    title="Vue cartes"
-                    style={{
-                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                      background: lessonViewMode === 'cards' ? 'var(--violet)' : 'transparent',
-                      color: lessonViewMode === 'cards' ? '#fff' : 'var(--text-muted)',
-                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                    }}
-                  >
-                    <LayoutGrid size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLessonViewMode('list')}
-                    title="Vue liste"
-                    style={{
-                      padding: '0.38rem 0.55rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
-                      background: lessonViewMode === 'list' ? 'var(--violet)' : 'transparent',
-                      color: lessonViewMode === 'list' ? '#fff' : 'var(--text-muted)',
-                      display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
-                    }}
-                  >
-                    <List size={15} />
-                  </button>
-                </div>
               </div>
             </div>
 
-            {/* Subject Filter Pills with Counts */}
-            {subjects.length > 2 && (
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                {subjects.map(sub => {
-                  const subCount = sub === 'Tous' ? branchLessons.length : (branchStats.subjectCounts[sub] || 0);
-                  return (
+            {/* Secondary Compact Filters for Syllabus Mode (single clean row) */}
+            {lessonViewMode === 'syllabus' && activeTab !== 'concours' && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.2rem', borderTop: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyWithContent(true)}
+                    style={{
+                      padding: '0.3rem 0.72rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                      border: onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
+                      color: onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
+                    }}
+                  >
+                    Publiés ({assignedBranchMeta.chaptersActive})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyWithContent(false)}
+                    style={{
+                      padding: '0.3rem 0.72rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                      border: !onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: !onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
+                      color: !onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
+                    }}
+                  >
+                    Tout le programme ({assignedBranchMeta.chaptersTotal})
+                  </button>
+
+                  <span style={{ width: '1px', height: '16px', background: 'var(--border)', margin: '0 0.15rem' }} />
+
+                  {[
+                    { id: 'all', label: 'S1 + S2' },
+                    { id: 'S1', label: 'S1' },
+                    { id: 'S2', label: 'S2' },
+                  ].map(sem => (
                     <button
-                      key={sub}
-                      onClick={() => setSelectedSubject(sub)}
+                      key={sem.id}
+                      type="button"
+                      onClick={() => setSemesterFilter(sem.id)}
                       style={{
-                        padding: '0.38rem 0.85rem', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 700,
-                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
-                        border: selectedSubject === sub ? '1px solid var(--violet)' : '1px solid var(--border)',
-                        background: selectedSubject === sub ? 'var(--violet-soft)' : 'var(--bg-glass)',
-                        color: selectedSubject === sub ? 'var(--violet)' : 'var(--text-muted)',
-                        transition: 'all 0.18s ease'
+                        padding: '0.3rem 0.68rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                        border: semesterFilter === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
+                        background: semesterFilter === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
+                        color: semesterFilter === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
                       }}
                     >
-                      <span>{sub === 'Tous' ? 'Toutes les matières' : sub}</span>
-                      <span style={{ opacity: 0.72, fontSize: '0.7rem' }}>({subCount})</span>
+                      {sem.label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all', label: 'Tout', count: assignedBranchMeta.docs.length },
+                    { id: 'course', label: 'Cours', count: assignedBranchMeta.course },
+                    { id: 'exercises', label: 'Séries', count: assignedBranchMeta.exercises },
+                    { id: 'devoir', label: 'Devoirs', count: assignedBranchMeta.devoir },
+                  ].map(cat => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSyllabusCatFilter(cat.id)}
+                      style={{
+                        padding: '0.3rem 0.68rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                        border: syllabusCatFilter === cat.id ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                        background: syllabusCatFilter === cat.id ? 'var(--violet-soft)' : 'var(--surface-2)',
+                        color: syllabusCatFilter === cat.id ? 'var(--violet)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {cat.label} ({cat.count})
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-
-          {/* Document Type Tabs with Live Counts */}
-          <div className="mobile-tabs-scroll" style={{
-            display: 'flex', gap: '0.35rem', borderBottom: '1px solid var(--border)',
-            paddingBottom: '0.25rem', margin: '0.15rem 0 0.25rem 0'
-          }}>
-            {[
-              { id: 'all', label: 'Tous', count: branchStats.tabCounts.all },
-              { id: 'course', label: '📖 Cours', count: branchStats.tabCounts.course },
-              { id: 'summary', label: '📋 Résumés', count: branchStats.tabCounts.summary },
-              { id: 'ebook', label: '📚 E-Book', count: branchStats.tabCounts.ebook },
-              { id: 'exercises', label: "📝 Séries d'exercices", count: branchStats.tabCounts.exercises },
-              { id: 'homework', label: '📑 Devoirs Surveillés', count: branchStats.tabCounts.homework },
-              { id: 'devoir_prime', label: '⭐ DEVOIR PRIME', count: branchStats.tabCounts.devoir_prime },
-              { id: 'concours', label: '🏆 Concours & Nat.', count: branchStats.tabCounts.concours + branchStats.tabCounts.national }
-            ]
-              .filter(tab => tab.id === 'all' || tab.id === activeTab || tab.count > 0 || ['course', 'summary', 'exercises', 'homework'].includes(tab.id))
-              .map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  style={{
-                    background: 'none', border: 'none',
-                    borderBottom: activeTab === tab.id ? '2.5px solid var(--violet)' : '2.5px solid transparent',
-                    color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-muted)',
-                    padding: '0.5rem 0.85rem', fontSize: '0.82rem', fontWeight: 800,
-                    cursor: 'pointer', transition: 'all 0.2s', paddingBottom: '0.7rem',
-                    marginBottom: '-5px',
-                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap'
-                  }}
-                >
-                  <span>{tab.label}</span>
-                  <span style={{
-                    fontSize: '0.68rem',
-                    padding: '1px 6px',
-                    borderRadius: '99px',
-                    background: activeTab === tab.id ? 'var(--violet-soft)' : 'var(--bg-glass)',
-                    color: activeTab === tab.id ? 'var(--violet)' : 'var(--text-subtle)',
-                    fontWeight: 800
-                  }}>
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
-          </div>
-
-          {/* Semester Filter Strip when Official Syllabus View is active */}
-          {lessonViewMode === 'syllabus' && activeTab !== 'concours' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                {[
-                  { id: 'all', label: 'Toute l’année' },
-                  { id: 'S1', label: '1er Semestre' },
-                  { id: 'S2', label: '2ème Semestre' },
-                ].map(sem => (
-                  <button
-                    key={sem.id}
-                    type="button"
-                    onClick={() => setSemesterFilter(sem.id)}
-                    style={{
-                      padding: '0.34rem 0.8rem',
-                      borderRadius: '99px',
-                      border: semesterFilter === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
-                      background: semesterFilter === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
-                      color: semesterFilter === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
-                      fontSize: '0.75rem',
-                      fontWeight: semesterFilter === sem.id ? 800 : 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {sem.label}
-                  </button>
-                ))}
-              </div>
-
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={onlyWithContent}
-                  onChange={e => setOnlyWithContent(e.target.checked)}
-                  style={{ width: '15px', height: '15px', accentColor: 'var(--violet)' }}
-                />
-                <span>Masquer chapitres sans document</span>
-              </label>
-            </div>
-          )}
 
           {/* Lessons List Grid */}
           {loading ? (
@@ -1182,63 +1137,33 @@ export default function LevelsPage() {
                 </div>
               ))}
             </div>
-          ) : filteredLessons.length === 0 ? (
-            <div className="glass-panel" style={{ padding: '5rem 2rem', textAlign: 'center', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-              <BookOpen size={48} style={{ margin: '0 auto 1rem', opacity: 0.25, display: 'block' }} />
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>Aucune fiche de cours disponible</h3>
-              <p style={{ fontSize: '0.85rem', marginTop: '0.4rem', maxWidth: '380px', margin: '0.4rem auto 0' }}>
-                {searchTerm || selectedSubject !== 'Tous'
-                  ? 'Aucun cours ne correspond à vos filtres de recherche.'
-                  : 'Les enseignants n\'ont pas encore publié de cours pour ce niveau scolaire.'
-                }
-              </p>
-            </div>
           ) : lessonViewMode === 'syllabus' && activeTab !== 'concours' ? (
-            (() => {
-              const sylMap = new Map(syllabusItems.map(s => [String(s.id), s]));
-              const mergedDocs = filteredLessons
-                .filter(l => !l.isExam)
-                .map(l => {
-                  const s = sylMap.get(String(l.id));
-                  const dt = resolveResourceDocType(l);
-                  return {
-                    id: l.id,
-                    title: s?.title || l.title || 'Sans titre',
-                    originalTitle: l.title || '',
-                    subject: l.subject || 'Mathématiques',
-                    level: s?.level || l.level || selectedBranchId,
-                    normalizedLevel: s?.normalizedLevel || normalizeLevel(l.level || selectedBranchId),
-                    chapterKey: s?.chapterKey || l.chapterKey || '',
-                    chapterNumber: s?.chapterNumber || l.chapterNumber || l.content?.chapter_number || '',
-                    docType: dt,
-                    category: s?.category || classifyShowcaseCategory(dt),
-                    isPublicApproved: s ? s.isPublicApproved : true,
-                    hasSolutions: Boolean(s?.hasSolutions || (l.content?.sections || l.sections || []).some(sec => sec?.solution)),
-                    teacher: s?.teacher || l.teacher || '',
-                  };
-                });
-              return (
-                <OfficialSyllabusChapters
-                  branchId={selectedBranchId}
-                  items={mergedDocs}
-                  customChapters={customChapters}
-                  lang="fr"
-                  isMobile={isMobile}
-                  studentMode={true}
-                  semesterFilter={semesterFilter}
-                  categoryFilter={activeTab === 'all' ? 'all' : classifyShowcaseCategory(activeTab)}
-                  statusFilter={statusFilter}
-                  onlyWithContent={onlyWithContent}
-                  searchTerm={searchTerm}
-                  completedIds={completedIds}
-                  weakTopics={studentStats?.weakTopics || []}
-                  onOpenDoc={(doc) => navigate(`/lessons/${doc.id}`)}
-                  onToggleComplete={(docId, ev) => handleToggleCompleted(ev, docId)}
-                  onPracticeWeakChapter={() => navigate('/study')}
-                />
-              );
-            })()
-          ) : activeTab === 'concours' ? (
+            <OfficialSyllabusChapters
+              branchId={selectedBranchId}
+              items={assignedBranchMeta.docs}
+              customChapters={customChapters}
+              lang="fr"
+              isMobile={isMobile}
+              studentMode={true}
+              semesterFilter={semesterFilter}
+              categoryFilter={syllabusCatFilter}
+              statusFilter={statusFilter}
+              onlyWithContent={onlyWithContent && assignedBranchMeta.chaptersActive > 0}
+              includeUnassigned={false}
+              compactEmptyChapters={true}
+              searchTerm={searchTerm}
+              completedIds={completedIds}
+              weakTopics={studentStats?.weakTopics || []}
+              emptyMessage={
+                assignedBranchMeta.docs.length === 0
+                  ? 'Aucun document assigné au programme officiel de cette filière pour le moment.'
+                  : 'Aucun chapitre assigné ne correspond à ces filtres.'
+              }
+              onOpenDoc={(doc) => navigate(`/lessons/${doc.id}`)}
+              onToggleComplete={(docId, ev) => handleToggleCompleted(ev, docId)}
+              onPracticeWeakChapter={() => navigate('/study')}
+            />
+          ) : filteredLessons.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
               {filteredLessons.map((exam, idx) => {
                 const qCount = exam.questions?.length || 0;

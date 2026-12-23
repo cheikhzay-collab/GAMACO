@@ -37,6 +37,8 @@ export default function OfficialSyllabusChapters({
   categoryFilter = 'all',
   statusFilter = 'all', // studentMode only: 'all' | 'todo' | 'done'
   onlyWithContent = false,
+  includeUnassigned = false,
+  compactEmptyChapters = true,
   searchTerm = '',
   completedIds = [],
   weakTopics = [],
@@ -74,28 +76,20 @@ export default function OfficialSyllabusChapters({
     };
 
     const byChapter = new Map(chapters.map(c => [c.key, { ...c, courses: [], exercises: [], devoirs: [] }]));
-    const chapterByNum = new Map(chapters.map(c => [Number(c.num), c.key]));
     const unassigned = [];
 
     let totalDocs = 0;
     let doneDocs = 0;
 
     for (const it of items) {
-      let target = it.chapterKey ? byChapter.get(it.chapterKey) : null;
-      // Fallback for student mode: match by chapterNumber within same normalizedLevel
-      if (!target && studentMode && it.normalizedLevel === branchId && it.chapterNumber) {
-        const parsedNum = Number(String(it.chapterNumber).replace(/\D+/g, ''));
-        const matchedKey = parsedNum ? chapterByNum.get(parsedNum) : null;
-        if (matchedKey) target = byChapter.get(matchedKey);
-      }
-
+      const target = it.chapterKey ? byChapter.get(it.chapterKey) : null;
       if (target) {
         totalDocs++;
         if (completedSet.has(String(it.id))) doneDocs++;
         if (it.category === 'exercises') target.exercises.push(it);
         else if (it.category === 'devoir') target.devoirs.push(it);
         else target.courses.push(it);
-      } else if (it.normalizedLevel === branchId) {
+      } else if (includeUnassigned && it.normalizedLevel === branchId) {
         totalDocs++;
         if (completedSet.has(String(it.id))) doneDocs++;
         if (matchesFilter(it)) {
@@ -109,6 +103,9 @@ export default function OfficialSyllabusChapters({
         if (semesterFilter !== 'all' && ch.semester !== semesterFilter) return false;
         const allChapDocs = [...ch.courses, ...ch.exercises, ...ch.devoirs];
         if (onlyWithContent && allChapDocs.length === 0) return false;
+        if (categoryFilter !== 'all' && !allChapDocs.some(matchesFilter)) {
+          if (onlyWithContent || allChapDocs.length > 0) return false;
+        }
         if (studentMode && statusFilter !== 'all') {
           if (!allChapDocs.some(matchesFilter)) return false;
         }
@@ -138,7 +135,7 @@ export default function OfficialSyllabusChapters({
       });
 
     return { chapters: enrichedChapters, unassigned, totalDocs, doneDocs };
-  }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, completedSet, weakKeywords]);
+  }, [branchId, customChapters, items, searchTerm, categoryFilter, studentMode, statusFilter, semesterFilter, onlyWithContent, includeUnassigned, completedSet, weakKeywords]);
 
   if (syllabusData.chapters.length === 0) {
     return (
@@ -285,6 +282,69 @@ export default function OfficialSyllabusChapters({
             )}
           </div>
         );
+
+        // Slim 1-line row for unpopulated chapters when compactEmptyChapters is enabled
+        if (!hasAnyDoc && compactEmptyChapters) {
+          return (
+            <div
+              key={chap.key}
+              style={{
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                borderRadius: '13px',
+                padding: isMobile ? '0.6rem 0.8rem' : '0.65rem 1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.65rem',
+                opacity: 0.78,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                <span
+                  style={{
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '8px',
+                    background: 'var(--surface-1)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--text-muted)',
+                    fontWeight: 900,
+                    fontSize: '0.76rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {numStr}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                <span style={{ fontSize: '0.67rem', fontWeight: 700, color: 'var(--text-subtle)', fontStyle: 'italic' }}>
+                  {isAr ? 'قريباً' : 'À venir'}
+                </span>
+                <span
+                  style={{
+                    padding: '0.14rem 0.5rem',
+                    borderRadius: '99px',
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    background: chap.semester === 'S2' ? 'var(--emerald-soft)' : 'var(--violet-soft)',
+                    color: chap.semester === 'S2' ? 'var(--emerald)' : 'var(--violet)',
+                  }}
+                >
+                  {chap.semester}
+                </span>
+              </div>
+            </div>
+          );
+        }
 
         return (
           <div
