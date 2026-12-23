@@ -664,36 +664,35 @@ export default function PublicHomePage() {
           </section>
         )}
 
-        {/* ── INTERACTIVE HIGH-SCHOOL QUALIFYING CURRICULUM INDEX ── */}
+        {/* ── COMPACT HIGH-SCHOOL QUALIFYING CURRICULUM INDEX ── */}
         <section ref={catalogRef} style={{ scrollMarginTop: '84px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '1.15rem' }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: isMobile ? '1.2rem' : '1.45rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                <BookOpen size={20} style={{ color: 'var(--violet)' }} />
-                <span>{isAr ? 'فهرس مستويات الثانوي التأهيلي' : 'Index du Programme — Lycée Qualifiant'}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.85rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: isMobile ? '1.12rem' : '1.32rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <BookOpen size={19} style={{ color: 'var(--violet)' }} />
+                <span>{isAr ? 'فهرس مستويات الثانوي التأهيلي' : 'Programme — Lycée Qualifiant'}</span>
               </h2>
-              <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                {isAr
-                  ? 'اختر المستوى والشعبة للوصول إلى الدروس، سلاسل التمارين، والفروض المعتمدة.'
-                  : 'Sélectionnez un cycle et une filière pour consulter les cours, séries d’exercices et devoirs publiés.'}
-              </p>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                {isAr ? 'اختر الشعبة لعرض الدروس المرقّمة' : '· Choisissez une filière'}
+              </span>
             </div>
 
-            {/* Cycle Filter Pills */}
+            {/* Compact Cycle Filter Pills */}
             <div
               style={{
                 display: 'inline-flex',
-                gap: '4px',
-                padding: '4px',
-                borderRadius: '12px',
+                gap: '3px',
+                padding: '3px',
+                borderRadius: '11px',
                 background: 'var(--surface-2)',
                 border: '1px solid var(--border)',
                 overflowX: 'auto',
+                scrollbarWidth: 'none',
                 maxWidth: '100%',
               }}
             >
               {[
-                { id: 'all', fr: 'Tous les niveaux', ar: 'جميع المستويات' },
+                { id: 'all', fr: 'Tous', ar: 'الكل' },
                 { id: '2bac', fr: '2ème Bac', ar: '2 باك' },
                 { id: '1bac', fr: '1ère Bac', ar: '1 باك' },
                 { id: 'tc', fr: 'Tronc Commun', ar: 'الجذع المشترك' },
@@ -711,12 +710,12 @@ export default function PublicHomePage() {
                       }
                     }}
                     style={{
-                      padding: '0.42rem 0.85rem',
-                      borderRadius: '9px',
+                      padding: '0.32rem 0.72rem',
+                      borderRadius: '8px',
                       border: 'none',
                       background: active ? 'var(--violet)' : 'transparent',
                       color: active ? '#fff' : 'var(--text-muted)',
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       fontWeight: 800,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
@@ -729,41 +728,59 @@ export default function PublicHomePage() {
             </div>
           </div>
 
-          {/* Cycles & Branches Directory Cards */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem', marginBottom: '1.75rem' }}>
+          {/* Sleek Compact 3-Column Bento Selector (or single compact strip when filtered to 1 cycle) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: isMobile
+                ? '1fr'
+                : (visibleCycles.length === 1 ? '1fr' : 'repeat(3, minmax(0, 1fr))'),
+              gap: '0.7rem',
+              marginBottom: '1rem',
+            }}
+          >
             {visibleCycles.map((cycle) => (
               <div
                 key={cycle.cycleId}
                 style={{
                   background: 'var(--bg-card)',
                   border: '1px solid var(--border)',
-                  borderRadius: '20px',
-                  padding: isMobile ? '1rem' : '1.25rem 1.4rem',
+                  borderRadius: '16px',
+                  padding: '0.68rem 0.78rem',
                   boxShadow: 'var(--shadow-card)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.48rem',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.9rem', gap: '0.5rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                    <span
-                      style={{
-                        padding: '0.2rem 0.65rem',
-                        borderRadius: '8px',
-                        fontSize: '0.74rem',
-                        fontWeight: 900,
-                        background: `${cycle.accent}20`,
-                        color: cycle.accent,
-                        border: `1px solid ${cycle.accent}44`,
-                      }}
-                    >
-                      {cycle.badge}
-                    </span>
-                    <h3 style={{ margin: 0, fontSize: isMobile ? '0.98rem' : '1.08rem', fontWeight: 900, color: 'var(--text-main)' }}>
-                      {isAr ? cycle.cycleAr : cycle.cycleFr}
-                    </h3>
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', paddingInline: '0.15rem' }}>
+                  <span
+                    style={{
+                      padding: '0.12rem 0.48rem',
+                      borderRadius: '6px',
+                      fontSize: '0.66rem',
+                      fontWeight: 900,
+                      background: `${cycle.accent}20`,
+                      color: cycle.accent,
+                      border: `1px solid ${cycle.accent}40`,
+                    }}
+                  >
+                    {cycle.badge}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                    {isAr ? cycle.cycleAr : cycle.cycleFr}
+                  </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: '0.85rem' }}>
+                <div
+                  style={{
+                    display: visibleCycles.length === 1 && !isMobile ? 'grid' : 'flex',
+                    gridTemplateColumns: visibleCycles.length === 1 && !isMobile ? 'repeat(auto-fit, minmax(220px, 1fr))' : undefined,
+                    flexDirection: isMobile && visibleCycles.length > 1 ? 'row' : 'column',
+                    flexWrap: 'wrap',
+                    gap: '0.35rem',
+                  }}
+                >
                   {cycle.branches.map((branch) => {
                     const bCounts = counts.byBranch[branch.id] || { total: 0, course: 0, exercises: 0, devoir: 0 };
                     const isSelected = selectedBranch === branch.id;
@@ -773,43 +790,62 @@ export default function PublicHomePage() {
                         type="button"
                         onClick={() => handleOpenBranch(branch.id, cycle.cycleId)}
                         style={{
+                          flex: isMobile && visibleCycles.length > 1 ? '1 1 auto' : undefined,
                           textAlign: isAr ? 'right' : 'left',
-                          padding: '1rem 1.05rem',
-                          borderRadius: '15px',
+                          padding: '0.44rem 0.65rem',
+                          borderRadius: '10px',
                           border: isSelected ? `1.5px solid ${branch.color}` : '1px solid var(--border)',
                           background: isSelected ? branch.bgSoft : 'var(--surface-2)',
                           cursor: 'pointer',
                           display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.55rem',
-                          transition: 'all 0.16s ease',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.45rem',
+                          transition: 'all 0.14s ease',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.5rem' }}>
-                          <span style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                            {isAr ? branch.labelAr : branch.labelFr}
+                        <span
+                          style={{
+                            fontSize: '0.79rem',
+                            fontWeight: isSelected ? 800 : 700,
+                            color: isSelected ? 'var(--text-main)' : 'var(--text-muted)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {isAr ? branch.labelAr : branch.labelFr}
+                        </span>
+
+                        {bCounts.total > 0 ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0, fontSize: '0.67rem', fontWeight: 800 }}>
+                            {bCounts.course > 0 && (
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--violet)', border: '1px solid var(--border)' }}>
+                                {bCounts.course}C
+                              </span>
+                            )}
+                            {bCounts.exercises > 0 && (
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--warning)', border: '1px solid var(--border)' }}>
+                                {bCounts.exercises}S
+                              </span>
+                            )}
+                            {bCounts.devoir > 0 && (
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--emerald)', border: '1px solid var(--border)' }}>
+                                {bCounts.devoir}D
+                              </span>
+                            )}
                           </span>
+                        ) : (
                           <ChevronRight
-                            size={16}
+                            size={13}
                             style={{
                               color: isSelected ? branch.color : 'var(--text-subtle)',
+                              opacity: isSelected ? 1 : 0.45,
                               flexShrink: 0,
                               transform: isAr ? 'rotate(180deg)' : 'none',
                             }}
                           />
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', fontSize: '0.7rem', fontWeight: 700 }}>
-                          <span style={{ padding: '0.14rem 0.5rem', borderRadius: '6px', background: 'var(--surface-1)', border: '1px solid var(--border)', color: 'var(--violet)' }}>
-                            {bCounts.course} {isAr ? 'درس' : 'cours'}
-                          </span>
-                          <span style={{ padding: '0.14rem 0.5rem', borderRadius: '6px', background: 'var(--surface-1)', border: '1px solid var(--border)', color: 'var(--warning)' }}>
-                            {bCounts.exercises} {isAr ? 'سلسلة' : 'séries'}
-                          </span>
-                          <span style={{ padding: '0.14rem 0.5rem', borderRadius: '6px', background: 'var(--surface-1)', border: '1px solid var(--border)', color: 'var(--emerald)' }}>
-                            {bCounts.devoir} {isAr ? 'فرض' : 'devoirs'}
-                          </span>
-                        </div>
+                        )}
                       </button>
                     );
                   })}
