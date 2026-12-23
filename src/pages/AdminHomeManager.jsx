@@ -7,15 +7,19 @@ import { useNavigate } from 'react-router-dom';
 import {
   Globe, CheckCircle2, XCircle, Star, Search, Settings2,
   BookOpen, Layers, Award, ExternalLink, Loader2, Save,
-  SlidersHorizontal, CheckCheck, Eye, RotateCcw, Sparkles, X
+  SlidersHorizontal, CheckCheck, Eye, RotateCcw, Sparkles, X,
+  Plus, ListOrdered
 } from 'lucide-react';
 import {
   ALL_QUALIFIANT_BRANCHES,
   classifyShowcaseCategory,
   getAdminHomeShowcase,
   saveHomeShowcaseApprovals,
+  saveOfficialChapter,
   saveHomeShowcaseSettings,
 } from '../services/homeShowcaseService';
+import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
+import { formatPlainSelectTitle } from '../utils/programHelpers';
 import { renderWithMath } from '../utils/mathRenderer';
 import useIsMobile from '../hooks/useIsMobile';
 
@@ -43,6 +47,7 @@ export default function AdminHomeManager() {
 
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
+  const [customChapters, setCustomChapters] = useState([]);
   const [settings, setSettings] = useState({
     heroTitle: '',
     heroTitleAr: '',
@@ -57,6 +62,7 @@ export default function AdminHomeManager() {
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
   const [approvalFilter, setApprovalFilter] = useState('all'); // 'all' | 'approved' | 'pending'
   const [levelFilter, setLevelFilter] = useState('all');
+  const [chapterFilter, setChapterFilter] = useState('all'); // 'all' | 'unassigned' | <chapterKey>
   const [searchTerm, setSearchTerm] = useState('');
 
   const [selectedIds, setSelectedIds] = useState([]);
@@ -64,9 +70,13 @@ export default function AdminHomeManager() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [chaptersModalOpen, setChaptersModalOpen] = useState(false);
+  const [chaptersModalLevel, setChaptersModalLevel] = useState('common_core_sci');
+  const [savingChapter, setSavingChapter] = useState(false);
+  const [newChapterDraft, setNewChapterDraft] = useState({ key: '', num: 1, semester: 'S1', titleFr: '', titleAr: '' });
   const [toast, setToast] = useState('');
   const [editingMetaId, setEditingMetaId] = useState(null);
-  const [metaDraft, setMetaDraft] = useState({ displayOrder: 100, customBadge: '', customTitle: '', level: '' });
+  const [metaDraft, setMetaDraft] = useState({ displayOrder: 100, customBadge: '', customTitle: '', level: '', chapterKey: '' });
 
   const showToast = (msg) => {
     setToast(msg);
@@ -78,6 +88,7 @@ export default function AdminHomeManager() {
     try {
       const res = await getAdminHomeShowcase();
       setItems(res.items || []);
+      setCustomChapters(res.customChapters || []);
       if (res.settings) setSettings(prev => ({ ...prev, ...res.settings }));
     } catch (err) {
       console.error('[AdminHomeManager] Load error:', err);
@@ -101,6 +112,19 @@ export default function AdminHomeManager() {
     };
   }, [items]);
 
+  const { chaptersByLevel, chapterLookup } = useMemo(() => {
+    const byLvl = {};
+    const lookup = {};
+    ALL_QUALIFIANT_BRANCHES.forEach(b => {
+      const list = getSyllabusForLevel(b.id, customChapters);
+      byLvl[b.id] = list;
+      list.forEach(ch => {
+        lookup[ch.key] = { ...ch, level: b.id, branchShort: b.short };
+      });
+    });
+    return { chaptersByLevel: byLvl, chapterLookup: lookup };
+  }, [customChapters]);
+
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return items.filter(it => {
@@ -108,13 +132,16 @@ export default function AdminHomeManager() {
       if (approvalFilter === 'approved' && !it.isApproved) return false;
       if (approvalFilter === 'pending' && it.isApproved) return false;
       if (levelFilter !== 'all' && it.normalizedLevel !== levelFilter) return false;
+      if (chapterFilter === 'unassigned' && it.chapterKey) return false;
+      if (chapterFilter !== 'all' && chapterFilter !== 'unassigned' && it.chapterKey !== chapterFilter) return false;
       if (q) {
-        const hay = `${it.title || ''} ${it.customTitle || ''} ${it.teacher || ''} ${it.docType || ''}`.toLowerCase();
+        const ch = it.chapterKey ? chapterLookup[it.chapterKey] : null;
+        const hay = `${it.title || ''} ${it.customTitle || ''} ${it.teacher || ''} ${it.docType || ''} ${ch?.titleFr || ''} ${ch?.titleAr || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [items, categoryFilter, approvalFilter, levelFilter, searchTerm]);
+  }, [items, categoryFilter, approvalFilter, levelFilter, chapterFilter, searchTerm, chapterLookup]);
 
   const handleToggleApprove = async (item) => {
     const nextApproved = !item.isApproved;
@@ -124,6 +151,7 @@ export default function AdminHomeManager() {
       await saveHomeShowcaseApprovals({
         lessonId: item.id,
         level: item.normalizedLevel || item.level,
+        chapterKey: item.chapterKey || '',
         category: item.category || classifyShowcaseCategory(item.docType),
         docType: item.docType,
         isApproved: nextApproved,
@@ -150,6 +178,7 @@ export default function AdminHomeManager() {
       await saveHomeShowcaseApprovals({
         lessonId: item.id,
         level: item.normalizedLevel || item.level,
+        chapterKey: item.chapterKey || '',
         category: item.category || classifyShowcaseCategory(item.docType),
         docType: item.docType,
         isApproved: nextApproved,
@@ -174,7 +203,35 @@ export default function AdminHomeManager() {
       customBadge: item.customBadge || '',
       customTitle: item.customTitle || '',
       level: item.normalizedLevel || item.level || 'common_core_sci',
+      chapterKey: item.chapterKey || '',
     });
+  };
+
+  const handleAssignChapter = async (item, nextChapterKey) => {
+    const prevKey = item.chapterKey || '';
+    setSavingId(item.id);
+    setItems(prev => prev.map(x => (x.id === item.id ? { ...x, chapterKey: nextChapterKey } : x)));
+    try {
+      await saveHomeShowcaseApprovals({
+        lessonId: item.id,
+        level: item.normalizedLevel || item.level,
+        chapterKey: nextChapterKey,
+        category: item.category || classifyShowcaseCategory(item.docType),
+        docType: item.docType,
+        isApproved: item.isApproved,
+        isFeatured: item.isFeatured,
+        displayOrder: item.displayOrder ?? 100,
+        customTitle: item.customTitle || '',
+        customBadge: item.customBadge || '',
+      });
+      const ch = chapterLookup[nextChapterKey];
+      showToast(ch ? `Rattaché au chapitre ${String(ch.num).padStart(2, '0')} ✓` : 'Chapitre retiré');
+    } catch (err) {
+      setItems(prev => prev.map(x => (x.id === item.id ? { ...x, chapterKey: prevKey } : x)));
+      showToast(err?.message || 'Erreur lors de l’assignation');
+    } finally {
+      setSavingId(null);
+    }
   };
 
   const handleSaveMeta = async (item) => {
@@ -183,6 +240,7 @@ export default function AdminHomeManager() {
       await saveHomeShowcaseApprovals({
         lessonId: item.id,
         level: metaDraft.level,
+        chapterKey: metaDraft.chapterKey || '',
         category: item.category || classifyShowcaseCategory(item.docType),
         docType: item.docType,
         isApproved: item.isApproved,
@@ -198,6 +256,7 @@ export default function AdminHomeManager() {
                 ...x,
                 level: metaDraft.level,
                 normalizedLevel: metaDraft.level,
+                chapterKey: metaDraft.chapterKey || '',
                 displayOrder: Number(metaDraft.displayOrder) || 100,
                 customTitle: metaDraft.customTitle,
                 customBadge: metaDraft.customBadge,
@@ -224,6 +283,7 @@ export default function AdminHomeManager() {
         .map(it => ({
           lessonId: it.id,
           level: it.normalizedLevel || it.level,
+          chapterKey: it.chapterKey || '',
           category: it.category || classifyShowcaseCategory(it.docType),
           docType: it.docType,
           isApproved: approveState,
@@ -246,6 +306,83 @@ export default function AdminHomeManager() {
       showToast(err?.message || 'Erreur groupée');
     } finally {
       setBulkBusy(false);
+    }
+  };
+
+  const handleBulkAssignChapter = async (targetChapterKey) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const selectedSet = new Set(selectedIds);
+      const targetChapter = chapterLookup[targetChapterKey];
+      const updates = items
+        .filter(it => selectedSet.has(it.id))
+        .map(it => ({
+          lessonId: it.id,
+          level: targetChapter?.level || it.normalizedLevel || it.level,
+          chapterKey: targetChapterKey,
+          category: it.category || classifyShowcaseCategory(it.docType),
+          docType: it.docType,
+          isApproved: it.isApproved,
+          isFeatured: it.isFeatured,
+          displayOrder: it.displayOrder ?? 100,
+          customTitle: it.customTitle || '',
+          customBadge: it.customBadge || '',
+        }));
+      await saveHomeShowcaseApprovals({ updates });
+      setItems(prev =>
+        prev.map(it =>
+          selectedSet.has(it.id)
+            ? {
+                ...it,
+                chapterKey: targetChapterKey,
+                ...(targetChapter?.level ? { level: targetChapter.level, normalizedLevel: targetChapter.level } : {}),
+              }
+            : it
+        )
+      );
+      setSelectedIds([]);
+      showToast(
+        targetChapter
+          ? `${updates.length} document(s) rattaché(s) à ${String(targetChapter.num).padStart(2, '0')} · ${formatPlainSelectTitle(targetChapter.titleFr)} ✓`
+          : `Chapitre retiré pour ${updates.length} document(s)`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Erreur lors de l’assignation groupée');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleSaveCustomChapter = async (e) => {
+    e.preventDefault();
+    if (!newChapterDraft.titleFr.trim()) {
+      showToast('Veuillez saisir le titre du chapitre en français');
+      return;
+    }
+    setSavingChapter(true);
+    try {
+      await saveOfficialChapter({
+        key: newChapterDraft.key || undefined,
+        level: chaptersModalLevel,
+        num: Number(newChapterDraft.num) || 1,
+        semester: newChapterDraft.semester || 'S1',
+        titleFr: newChapterDraft.titleFr.trim(),
+        titleAr: newChapterDraft.titleAr.trim(),
+      });
+      await fetchData();
+      setNewChapterDraft({
+        key: '',
+        num: (chaptersByLevel[chaptersModalLevel]?.length || 0) + 1,
+        semester: 'S1',
+        titleFr: '',
+        titleAr: '',
+      });
+      showToast('Chapitre officiel enregistré ✓');
+    } catch (err) {
+      showToast(err?.message || 'Erreur de sauvegarde du chapitre');
+    } finally {
+      setSavingChapter(false);
     }
   };
 
@@ -314,6 +451,26 @@ export default function AdminHomeManager() {
             style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
           >
             <RotateCcw size={15} /> Actualiser
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const targetLvl = levelFilter !== 'all' ? levelFilter : 'common_core_sci';
+              setChaptersModalLevel(targetLvl);
+              setNewChapterDraft({
+                key: '',
+                num: (chaptersByLevel[targetLvl]?.length || 0) + 1,
+                semester: 'S1',
+                titleFr: '',
+                titleAr: '',
+              });
+              setChaptersModalOpen(true);
+            }}
+            className="btn-outline"
+            style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 800, borderColor: 'var(--emerald)', color: 'var(--emerald)' }}
+          >
+            <ListOrdered size={15} /> Chapitres Officiels
           </button>
 
           <button
@@ -408,7 +565,10 @@ export default function AdminHomeManager() {
 
           <select
             value={levelFilter}
-            onChange={e => setLevelFilter(e.target.value)}
+            onChange={e => {
+              setLevelFilter(e.target.value);
+              setChapterFilter('all');
+            }}
             className="input-control"
             style={{ flex: '1 1 190px' }}
           >
@@ -416,6 +576,22 @@ export default function AdminHomeManager() {
             {ALL_QUALIFIANT_BRANCHES.map(b => (
               <option key={b.id} value={b.id}>{b.labelFr}</option>
             ))}
+          </select>
+
+          <select
+            value={chapterFilter}
+            onChange={e => setChapterFilter(e.target.value)}
+            className="input-control"
+            style={{ flex: '1.2 1 200px' }}
+          >
+            <option value="all">Tous les chapitres</option>
+            <option value="unassigned">○ Sans chapitre assigné</option>
+            {levelFilter !== 'all' &&
+              (chaptersByLevel[levelFilter] || []).map(ch => (
+                <option key={ch.key} value={ch.key}>
+                  {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                </option>
+              ))}
           </select>
 
           <select
@@ -519,6 +695,34 @@ export default function AdminHomeManager() {
             >
               <XCircle size={14} /> Retirer de l&apos;accueil
             </button>
+            <select
+              disabled={bulkBusy}
+              value=""
+              onChange={e => {
+                if (e.target.value === '__clear__') {
+                  handleBulkAssignChapter('');
+                } else if (e.target.value) {
+                  handleBulkAssignChapter(e.target.value);
+                }
+              }}
+              className="input-control"
+              style={{ padding: '0.4rem 0.7rem', fontSize: '0.78rem', minWidth: '210px', maxWidth: '300px' }}
+            >
+              <option value="">↳ Assigner la sélection à un chapitre...</option>
+              <option value="__clear__">✕ Détacher du chapitre actuel</option>
+              {(levelFilter !== 'all'
+                ? ALL_QUALIFIANT_BRANCHES.filter(b => b.id === levelFilter)
+                : ALL_QUALIFIANT_BRANCHES
+              ).map(b => (
+                <optgroup key={b.id} label={b.labelFr}>
+                  {(chaptersByLevel[b.id] || []).map(ch => (
+                    <option key={ch.key} value={ch.key}>
+                      {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
         </div>
       )}
@@ -552,6 +756,8 @@ export default function AdminHomeManager() {
           {filteredItems.map(item => {
             const badge = DOC_BADGES[item.docType] || DOC_BADGES.course;
             const branch = ALL_QUALIFIANT_BRANCHES.find(b => b.id === item.normalizedLevel);
+            const levelChapters = chaptersByLevel[item.normalizedLevel] || chaptersByLevel.common_core_sci || [];
+            const assignedChapter = item.chapterKey ? chapterLookup[item.chapterKey] : null;
             const isSaving = savingId === item.id;
             const isEditingMeta = editingMetaId === item.id;
             const isChecked = selectedIds.includes(item.id);
@@ -587,6 +793,27 @@ export default function AdminHomeManager() {
                         <span style={{ padding: '0.16rem 0.55rem', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, background: 'var(--surface-1)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
                           {branch ? branch.short : item.normalizedLevel}
                         </span>
+                        {assignedChapter ? (
+                          <span
+                            style={{
+                              padding: '0.16rem 0.55rem',
+                              borderRadius: '6px',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              background: 'var(--violet-soft)',
+                              color: 'var(--violet)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                            }}
+                          >
+                            {String(assignedChapter.num).padStart(2, '0')} · {formatPlainSelectTitle(assignedChapter.titleFr)} ({assignedChapter.semester})
+                          </span>
+                        ) : (
+                          <span style={{ padding: '0.16rem 0.55rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(232,163,82,0.1)', color: 'var(--warning)' }}>
+                            Chapitre non assigné
+                          </span>
+                        )}
                         {item.customBadge && (
                           <span style={{ padding: '0.16rem 0.55rem', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 800, background: 'var(--warning-soft)', color: 'var(--warning)' }}>
                             {item.customBadge}
@@ -605,6 +832,34 @@ export default function AdminHomeManager() {
                           Original : {item.title}
                         </div>
                       )}
+
+                      {/* Direct 1-click Official Chapter Selector */}
+                      <div style={{ marginTop: '0.55rem', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <ListOrdered size={13} /> Chapitre officiel :
+                        </span>
+                        <select
+                          disabled={isSaving}
+                          value={item.chapterKey || ''}
+                          onChange={e => handleAssignChapter(item, e.target.value)}
+                          className="input-control"
+                          style={{
+                            padding: '0.32rem 0.65rem',
+                            fontSize: '0.76rem',
+                            fontWeight: item.chapterKey ? 700 : 600,
+                            borderColor: item.chapterKey ? 'rgba(139, 124, 246, 0.45)' : 'var(--border)',
+                            maxWidth: isMobile ? '100%' : '360px',
+                            minWidth: isMobile ? '100%' : '250px',
+                          }}
+                        >
+                          <option value="">— Non assigné (hors chapitre numéroté) —</option>
+                          {levelChapters.map(ch => (
+                            <option key={ch.key} value={ch.key}>
+                              {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -689,7 +944,7 @@ export default function AdminHomeManager() {
                       background: 'var(--surface-1)',
                       border: '1px solid var(--border)',
                       display: 'grid',
-                      gridTemplateColumns: isMobile ? '1fr' : '1.4fr 1fr 0.9fr 0.55fr auto',
+                      gridTemplateColumns: isMobile ? '1fr' : '1.2fr 0.9fr 1fr 0.7fr 0.45fr auto',
                       gap: '0.65rem',
                       alignItems: 'end',
                     }}
@@ -713,10 +968,27 @@ export default function AdminHomeManager() {
                       <select
                         className="input-control"
                         value={metaDraft.level}
-                        onChange={e => setMetaDraft(prev => ({ ...prev, level: e.target.value }))}
+                        onChange={e => setMetaDraft(prev => ({ ...prev, level: e.target.value, chapterKey: '' }))}
                       >
                         {ALL_QUALIFIANT_BRANCHES.map(b => (
                           <option key={b.id} value={b.id}>{b.labelFr}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>
+                        Chapitre du programme officiel
+                      </label>
+                      <select
+                        className="input-control"
+                        value={metaDraft.chapterKey}
+                        onChange={e => setMetaDraft(prev => ({ ...prev, chapterKey: e.target.value }))}
+                      >
+                        <option value="">— Non assigné —</option>
+                        {(chaptersByLevel[metaDraft.level] || []).map(ch => (
+                          <option key={ch.key} value={ch.key}>
+                            {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -757,6 +1029,259 @@ export default function AdminHomeManager() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Official Moroccan Syllabus Chapters Modal */}
+      {chaptersModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1250,
+            background: 'rgba(10, 14, 24, 0.65)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: isMobile ? 'flex-end' : 'center',
+            justifyContent: 'center',
+            padding: isMobile ? 0 : '1rem',
+          }}
+          onClick={() => setChaptersModalOpen(false)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '760px',
+              maxHeight: '90dvh',
+              overflowY: 'auto',
+              background: 'var(--surface-1)',
+              border: '1px solid var(--border)',
+              borderRadius: isMobile ? '22px 22px 0 0' : '22px',
+              padding: '1.35rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.4)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <ListOrdered size={18} style={{ color: 'var(--emerald)' }} />
+                  Chapitres Officiels du Programme Marocain
+                </h2>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  Consultez l&apos;ordre officiel ou ajoutez / renommez un chapitre pour chaque filière.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChaptersModalOpen(false)}
+                className="btn-outline"
+                style={{ width: '36px', height: '36px', padding: 0, borderRadius: '10px', justifyContent: 'center', flexShrink: 0 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.3rem' }}>
+                Filière / Niveau
+              </label>
+              <select
+                className="input-control"
+                value={chaptersModalLevel}
+                onChange={e => {
+                  const lvl = e.target.value;
+                  setChaptersModalLevel(lvl);
+                  setNewChapterDraft({
+                    key: '',
+                    num: (chaptersByLevel[lvl]?.length || 0) + 1,
+                    semester: 'S1',
+                    titleFr: '',
+                    titleAr: '',
+                  });
+                }}
+              >
+                {ALL_QUALIFIANT_BRANCHES.map(b => (
+                  <option key={b.id} value={b.id}>{b.labelFr} — {b.labelAr}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Existing Ordered Chapters */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.45rem',
+                maxHeight: '260px',
+                overflowY: 'auto',
+                padding: '0.75rem',
+                borderRadius: '14px',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              {(chaptersByLevel[chaptersModalLevel] || []).map(ch => (
+                <div
+                  key={ch.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.65rem',
+                    padding: '0.5rem 0.7rem',
+                    borderRadius: '10px',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '8px',
+                        background: ch.semester === 'S1' ? 'var(--violet-soft)' : 'var(--emerald-soft)',
+                        color: ch.semester === 'S1' ? 'var(--violet)' : 'var(--emerald)',
+                        fontWeight: 900,
+                        fontSize: '0.76rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {String(ch.num).padStart(2, '0')}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                        {renderWithMath(ch.titleFr)}
+                      </div>
+                      {ch.titleAr && (
+                        <div dir="rtl" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          {ch.titleAr}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', padding: '0.16rem 0.45rem', borderRadius: '6px', background: 'var(--surface-2)' }}>
+                      {ch.semester}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewChapterDraft({
+                          key: ch.key,
+                          num: ch.num,
+                          semester: ch.semester || 'S1',
+                          titleFr: ch.titleFr || '',
+                          titleAr: ch.titleAr || '',
+                        })
+                      }
+                      className="btn-outline"
+                      style={{ padding: '0.25rem 0.55rem', borderRadius: '7px', fontSize: '0.72rem', fontWeight: 700 }}
+                    >
+                      Modifier
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Add / Edit Official Chapter Form */}
+            <form
+              onSubmit={handleSaveCustomChapter}
+              style={{
+                padding: '0.9rem',
+                borderRadius: '14px',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem',
+              }}
+            >
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>{newChapterDraft.key ? `Modifier le chapitre (${newChapterDraft.key})` : 'Ajouter un chapitre personnalisé au programme'}</span>
+                {newChapterDraft.key && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setNewChapterDraft({
+                        key: '',
+                        num: (chaptersByLevel[chaptersModalLevel]?.length || 0) + 1,
+                        semester: 'S1',
+                        titleFr: '',
+                        titleAr: '',
+                      })
+                    }
+                    className="btn-outline"
+                    style={{ padding: '0.2rem 0.5rem', borderRadius: '6px', fontSize: '0.7rem' }}
+                  >
+                    Nouveau chapitre
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '0.45fr 0.55fr 1.5fr 1.3fr', gap: '0.55rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.2rem' }}>N°</label>
+                  <input
+                    type="number"
+                    min="1"
+                    className="input-control"
+                    value={newChapterDraft.num}
+                    onChange={e => setNewChapterDraft(d => ({ ...d, num: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.2rem' }}>Semestre</label>
+                  <select
+                    className="input-control"
+                    value={newChapterDraft.semester}
+                    onChange={e => setNewChapterDraft(d => ({ ...d, semester: e.target.value }))}
+                  >
+                    <option value="S1">S1</option>
+                    <option value="S2">S2</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.2rem' }}>Titre (FR)</label>
+                  <input
+                    className="input-control"
+                    value={newChapterDraft.titleFr}
+                    onChange={e => setNewChapterDraft(d => ({ ...d, titleFr: e.target.value }))}
+                    placeholder="Ex: Dérivabilité et étude de fonctions"
+                  />
+                </div>
+                <div dir="rtl">
+                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.2rem' }}>العنوان (AR)</label>
+                  <input
+                    className="input-control"
+                    value={newChapterDraft.titleAr}
+                    onChange={e => setNewChapterDraft(d => ({ ...d, titleAr: e.target.value }))}
+                    placeholder="الاشتقاق ودراسة الدوال"
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.55rem' }}>
+                <button
+                  type="submit"
+                  disabled={savingChapter}
+                  className="btn"
+                  style={{ padding: '0.5rem 1rem', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, background: 'var(--emerald)' }}
+                >
+                  {savingChapter ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                  {newChapterDraft.key ? 'Mettre à jour le chapitre' : 'Ajouter au programme'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

@@ -115,8 +115,10 @@ export async function getPublicHomeData() {
     items: (data?.items || []).map(it => ({
       ...it,
       normalizedLevel: normalizeLevel(it.level),
+      chapterKey: it.chapterKey || '',
       category: it.category || classifyShowcaseCategory(it.docType),
     })),
+    customChapters: Array.isArray(data?.customChapters) ? data.customChapters : [],
     settings: data?.settings || {},
     branding: data?.branding || {},
     totalApproved: Number(data?.totalApproved || 0),
@@ -133,14 +135,20 @@ export async function getAdminHomeShowcase() {
     items: (data?.items || []).map(it => ({
       ...it,
       normalizedLevel: normalizeLevel(it.level),
+      chapterKey: it.chapterKey || '',
       category: it.category || classifyShowcaseCategory(it.docType),
     })),
+    customChapters: Array.isArray(data?.customChapters) ? data.customChapters : [],
     settings: data?.settings || {},
   };
 }
 
 export async function saveHomeShowcaseApprovals(payload) {
   return localDb.post('/admin/home-showcase/approve', payload);
+}
+
+export async function saveOfficialChapter(chapter) {
+  return localDb.post('/admin/home-showcase/chapters', chapter);
 }
 
 export async function saveHomeShowcaseSettings(settings) {

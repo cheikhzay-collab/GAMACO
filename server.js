@@ -772,6 +772,7 @@ const initMySQL = async () => {
       CREATE TABLE IF NOT EXISTS tbl_home_showcase (
         lesson_id VARCHAR(64) PRIMARY KEY,
         level VARCHAR(100) NOT NULL DEFAULT '',
+        chapter_key VARCHAR(64) NOT NULL DEFAULT '',
         category VARCHAR(32) NOT NULL DEFAULT 'course',
         is_approved TINYINT(1) NOT NULL DEFAULT 0,
         is_featured TINYINT(1) NOT NULL DEFAULT 0,
@@ -783,7 +784,21 @@ const initMySQL = async () => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_showcase_approved (is_approved, category, level),
+        INDEX idx_showcase_chapter (level, chapter_key, is_approved),
         INDEX idx_showcase_order (display_order, updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_official_chapters (
+        chapter_key VARCHAR(64) PRIMARY KEY,
+        level VARCHAR(100) NOT NULL,
+        num INT NOT NULL DEFAULT 1,
+        semester VARCHAR(10) NOT NULL DEFAULT 'S1',
+        title_fr TEXT NOT NULL,
+        title_ar TEXT NOT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_ochap_level (level, num)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
@@ -829,7 +844,8 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN exercises_json LONGTEXT NOT NULL",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_text LONGTEXT",
       "ALTER TABLE tbl_self_learning MODIFY COLUMN data LONGTEXT NOT NULL",
-      "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT"
+      "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT",
+      "ALTER TABLE tbl_home_showcase ADD COLUMN chapter_key VARCHAR(64) NOT NULL DEFAULT ''"
     ];
     for (const alt of safeAlters) {
       await connection.query(alt).catch(() => { });
@@ -854,7 +870,9 @@ const initMySQL = async () => {
       ['tbl_solutions', 'idx_sol_updated', 'updated_at'],
       ['tbl_self_learning', 'idx_sl_updated', 'updated_at'],
       ['tbl_home_showcase', 'idx_showcase_approved', 'is_approved, category, level'],
+      ['tbl_home_showcase', 'idx_showcase_chapter', 'level, chapter_key, is_approved'],
       ['tbl_home_showcase', 'idx_showcase_order', 'display_order, updated_at'],
+      ['tbl_official_chapters', 'idx_ochap_level', 'level, num'],
     ];
     for (const [tbl, idxName, cols] of indexSpecs) {
       await ensureIndex(connection, database, tbl, idxName, cols);
@@ -2109,19 +2127,36 @@ export const handleApiRequest = async (req, res, next) => {
   };
 
   // ── 1B. PUBLIC VISITOR SHOWCASE ENDPOINTS (Strictly Approved Content Only) ──
+  const loadCustomChapters = async () => {
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT * FROM tbl_official_chapters ORDER BY num ASC, chapter_key ASC');
+        return rows.map(r => ({
+          key: r.chapter_key,
+          level: r.level,
+          num: Number(r.num) || 1,
+          semester: r.semester || 'S1',
+          titleFr: r.title_fr || '',
+          titleAr: r.title_ar || '',
+        }));
+      } catch (_) { }
+    }
+    return readDataFile('official_chapters.json', []);
+  };
+
   if (pathname === '/api/public/home' && req.method === 'GET') {
     const cachedHome = apiResponseCache.get('public:home');
     if (cachedHome) {
       return sendCachedJsonPayload(req, res, 200, cachedHome);
     }
     try {
-      const [settings, branding] = await Promise.all([loadHomeSettings(), getPublicBranding()]);
+      const [settings, branding, customChapters] = await Promise.all([loadHomeSettings(), getPublicBranding(), loadCustomChapters()]);
       let approvedEntries = [];
 
       if (isMySqlActive) {
         try {
           const [rows] = await dbPool.query(
-            `SELECT s.lesson_id, s.level AS showcase_level, s.category, s.is_approved, s.is_featured,
+            `SELECT s.lesson_id, s.level AS showcase_level, s.chapter_key, s.category, s.is_approved, s.is_featured,
                     s.display_order, s.custom_title, s.custom_badge, s.approved_at,
                     l.title, l.subject, l.level AS lesson_level, l.doc_type, l.data, l.created_at, l.updated_at
              FROM tbl_home_showcase s
@@ -2143,6 +2178,7 @@ export const handleApiRequest = async (req, res, next) => {
               originalTitle: r.title || parsed?.title || '',
               subject: r.subject || parsed?.subject || 'Mathématiques',
               level,
+              chapterKey: r.chapter_key || '',
               docType,
               category: r.category || classifyShowcaseCategory(docType),
               isFeatured: Boolean(r.is_featured),
@@ -2180,6 +2216,7 @@ export const handleApiRequest = async (req, res, next) => {
               originalTitle: l.title || '',
               subject: l.subject || 'Mathématiques',
               level: s.level || l.level || l.content?.level || 'common_core_sci',
+              chapterKey: s.chapterKey || '',
               docType,
               category: s.category || classifyShowcaseCategory(docType),
               isFeatured: Boolean(s.isFeatured),
@@ -2199,6 +2236,7 @@ export const handleApiRequest = async (req, res, next) => {
 
       const payload = buildPrecompressedJson({
         items: approvedEntries,
+        customChapters,
         settings,
         branding,
         totalApproved: approvedEntries.length,
@@ -2813,7 +2851,7 @@ export const handleApiRequest = async (req, res, next) => {
   // Admin Home Page Showcase Curation & Public Settings
   if (pathname === '/api/admin/home-showcase' && req.method === 'GET') {
     try {
-      const settings = await loadHomeSettings();
+      const [settings, customChapters] = await Promise.all([loadHomeSettings(), loadCustomChapters()]);
       const showcaseMap = new Map();
 
       if (isMySqlActive) {
@@ -2822,6 +2860,7 @@ export const handleApiRequest = async (req, res, next) => {
           showcaseMap.set(r.lesson_id, {
             lessonId: r.lesson_id,
             level: r.level || '',
+            chapterKey: r.chapter_key || '',
             category: r.category || 'course',
             isApproved: Boolean(r.is_approved),
             isFeatured: Boolean(r.is_featured),
@@ -2844,6 +2883,7 @@ export const handleApiRequest = async (req, res, next) => {
             title: r.title || parsed?.title || 'Sans titre',
             subject: r.subject || parsed?.subject || 'Mathématiques',
             level: sc?.level || level,
+            chapterKey: sc?.chapterKey || '',
             docType,
             category: sc?.category || classifyShowcaseCategory(docType),
             teacher: parsed?.teacher || parsed?.content?.header?.teacher || '',
@@ -2859,7 +2899,7 @@ export const handleApiRequest = async (req, res, next) => {
             updatedAt: parsed?.updatedAt || (r.updated_at ? new Date(r.updated_at).toISOString() : null),
           };
         }).filter(Boolean);
-        return sendJSON(res, 200, { items, settings });
+        return sendJSON(res, 200, { items, customChapters, settings });
       }
 
       const fileShowcase = readDataFile('home_showcase.json', []);
@@ -2876,6 +2916,7 @@ export const handleApiRequest = async (req, res, next) => {
             title: l.title || 'Sans titre',
             subject: l.subject || 'Mathématiques',
             level: sc?.level || l.level || l.content?.level || 'common_core_sci',
+            chapterKey: sc?.chapterKey || '',
             docType,
             category: sc?.category || classifyShowcaseCategory(docType),
             teacher: l.teacher || l.content?.header?.teacher || '',
@@ -2891,7 +2932,7 @@ export const handleApiRequest = async (req, res, next) => {
             updatedAt: l.updatedAt || null,
           };
         });
-      return sendJSON(res, 200, { items, settings });
+      return sendJSON(res, 200, { items, customChapters, settings });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
     }
@@ -2913,19 +2954,21 @@ export const handleApiRequest = async (req, res, next) => {
         const displayOrder = Number.isFinite(Number(u.displayOrder)) ? Number(u.displayOrder) : 100;
         const category = u.category || classifyShowcaseCategory(u.docType);
         const level = String(u.level || '').trim();
+        const chapterKey = String(u.chapterKey || u.chapter_key || '').trim();
         const customTitle = String(u.customTitle || '');
         const customBadge = String(u.customBadge || '').slice(0, 64);
-        return { lessonId, level, category, isApproved, isFeatured, displayOrder, customTitle, customBadge, approvedAt: isApproved ? nowIso : null };
+        return { lessonId, level, chapterKey, category, isApproved, isFeatured, displayOrder, customTitle, customBadge, approvedAt: isApproved ? nowIso : null };
       });
 
       if (isMySqlActive) {
         await withDbTransaction(async (conn) => {
           for (const item of normalized) {
             await conn.query(
-              `INSERT INTO tbl_home_showcase (lesson_id, level, category, is_approved, is_featured, display_order, custom_title, custom_badge, approved_by, approved_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO tbl_home_showcase (lesson_id, level, chapter_key, category, is_approved, is_featured, display_order, custom_title, custom_badge, approved_by, approved_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON DUPLICATE KEY UPDATE
                  level = VALUES(level),
+                 chapter_key = VALUES(chapter_key),
                  category = VALUES(category),
                  is_approved = VALUES(is_approved),
                  is_featured = VALUES(is_featured),
@@ -2937,6 +2980,7 @@ export const handleApiRequest = async (req, res, next) => {
               [
                 item.lessonId,
                 item.level,
+                item.chapterKey,
                 item.category,
                 item.isApproved ? 1 : 0,
                 item.isFeatured ? 1 : 0,
@@ -2960,6 +3004,39 @@ export const handleApiRequest = async (req, res, next) => {
       writeDataFile('home_showcase.json', fileList);
       invalidateApiCache('public:home');
       return sendJSON(res, 200, { success: true, updated: normalized });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/admin/home-showcase/chapters' && (req.method === 'POST' || req.method === 'PUT')) {
+    try {
+      const body = await getBody(req);
+      const chapKey = String(body?.key || body?.chapter_key || '').trim() || `custom_${Date.now().toString(36)}`;
+      const level = String(body?.level || '').trim();
+      const num = Math.max(1, Number(body?.num) || 1);
+      const semester = body?.semester === 'S2' ? 'S2' : 'S1';
+      const titleFr = String(body?.titleFr || body?.title_fr || '').trim();
+      const titleAr = String(body?.titleAr || body?.title_ar || '').trim() || titleFr;
+      if (!level || !titleFr) {
+        return sendJSON(res, 400, { error: 'Niveau et titre du chapitre requis.' });
+      }
+      const nextChap = { key: chapKey, level, num, semester, titleFr, titleAr };
+      if (isMySqlActive) {
+        await dbPool.query(
+          `INSERT INTO tbl_official_chapters (chapter_key, level, num, semester, title_fr, title_ar)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE level = VALUES(level), num = VALUES(num), semester = VALUES(semester), title_fr = VALUES(title_fr), title_ar = VALUES(title_ar), updated_at = NOW()`,
+          [chapKey, level, num, semester, titleFr, titleAr]
+        );
+      }
+      const list = readDataFile('official_chapters.json', []);
+      const idx = list.findIndex(c => c.key === chapKey);
+      if (idx > -1) list[idx] = nextChap;
+      else list.push(nextChap);
+      writeDataFile('official_chapters.json', list);
+      invalidateApiCache('public:home');
+      return sendJSON(res, 200, { success: true, chapter: nextChap });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
     }
