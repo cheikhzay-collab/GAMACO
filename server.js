@@ -1998,13 +1998,14 @@ export const handleApiRequest = async (req, res, next) => {
         }
       } catch (_) { }
     }
+    const b = cfg?.branding && typeof cfg.branding === 'object' ? cfg.branding : {};
     return {
-      profName: cfg?.profName || 'L’CONQ',
-      profSchool: cfg?.profSchool || '',
-      profAcademy: cfg?.profAcademy || '',
-      profCity: cfg?.profCity || '',
-      profSubject: cfg?.profSubject || 'Mathématiques',
-      profAcademicYear: cfg?.profAcademicYear || '2026 / 2027',
+      profName: b.profName || cfg?.profName || 'L’CONQ',
+      profSchool: b.profSchool || cfg?.profSchool || '',
+      profAcademy: b.profAcademy || cfg?.profAcademy || '',
+      profCity: b.profCity || cfg?.profCity || '',
+      profSubject: b.profSubject || cfg?.profSubject || 'Mathématiques',
+      profAcademicYear: b.profAcademicYear || cfg?.profAcademicYear || '2026 / 2027',
     };
   };
 
@@ -2152,53 +2153,70 @@ export const handleApiRequest = async (req, res, next) => {
     try {
       const [settings, branding, customChapters] = await Promise.all([loadHomeSettings(), getPublicBranding(), loadCustomChapters()]);
       let approvedEntries = [];
+      let dbFailed = false;
 
       if (isMySqlActive) {
         try {
-          const [rows] = await dbPool.query(
-            `SELECT s.lesson_id, s.level AS showcase_level, s.chapter_key, s.category, s.is_approved, s.is_featured,
-                    s.display_order, s.custom_title, s.custom_badge, s.approved_at,
-                    l.title, l.subject, l.level AS lesson_level, l.doc_type, l.data, l.created_at, l.updated_at
-             FROM tbl_home_showcase s
-             INNER JOIN tbl_lessons l ON s.lesson_id = l.id
-             WHERE s.is_approved = 1
-             ORDER BY s.is_featured DESC, s.display_order ASC, s.updated_at DESC`
+          // Query tbl_home_showcase and tbl_lessons separately and join in JS to avoid
+          // collation mismatches across legacy vs newly created tables.
+          const [sRows] = await dbPool.query(
+            `SELECT lesson_id, level AS showcase_level, chapter_key, category, is_approved, is_featured,
+                    display_order, custom_title, custom_badge, approved_at, updated_at
+             FROM tbl_home_showcase
+             WHERE is_approved = 1
+             ORDER BY is_featured DESC, display_order ASC, updated_at DESC`
           );
-          approvedEntries = rows.map(r => {
-            const parsed = safeJsonParse(r.data, {});
-            if (parsed?.isArchived === true || parsed?.is_archived === true) return null;
-            const secs = Array.isArray(parsed?.content?.sections) ? parsed.content.sections : (Array.isArray(parsed?.sections) ? parsed.sections : []);
-            const docType = r.doc_type || parsed?.docType || parsed?.doc_type || parsed?.content?.doc_type || 'course';
-            const level = r.showcase_level || r.lesson_level || parsed?.level || parsed?.content?.level || 'common_core_sci';
-            const hasSolutions = secs.some(s => s?.solution && String(s.solution).trim()) ||
-              (Array.isArray(parsed?.content?.devoir_prime_exercises) && parsed.content.devoir_prime_exercises.some(ex => (ex?.questions || []).some(q => (q?.steps || []).length > 0 || q?.finalBox)));
-            return {
-              id: r.lesson_id,
-              title: (r.custom_title && String(r.custom_title).trim()) || r.title || parsed?.title || 'Document sans titre',
-              originalTitle: r.title || parsed?.title || '',
-              subject: r.subject || parsed?.subject || 'Mathématiques',
-              level,
-              chapterKey: r.chapter_key || '',
-              docType,
-              category: r.category || classifyShowcaseCategory(docType),
-              isFeatured: Boolean(r.is_featured),
-              displayOrder: Number(r.display_order ?? 100),
-              customBadge: r.custom_badge || '',
-              chapterNumber: parsed?.chapterNumber || parsed?.content?.chapter_number || '',
-              teacher: parsed?.teacher || parsed?.content?.header?.teacher || branding.profName || '',
-              sectionCount: secs.length,
-              hasSolutions,
-              approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
-              createdAt: parsed?.createdAt || (r.created_at ? new Date(r.created_at).toISOString() : null),
-              updatedAt: parsed?.updatedAt || (r.updated_at ? new Date(r.updated_at).toISOString() : null),
-            };
-          }).filter(Boolean);
+          if (sRows.length > 0) {
+            const lessonIds = [...new Set(sRows.map(r => String(r.lesson_id || '').trim()).filter(Boolean))];
+            if (lessonIds.length > 0) {
+              const placeholders = lessonIds.map(() => '?').join(',');
+              const [lRows] = await dbPool.query(
+                `SELECT id, title, subject, level AS lesson_level, doc_type, data, created_at, updated_at
+                 FROM tbl_lessons
+                 WHERE id IN (${placeholders})`,
+                lessonIds
+              );
+              const lessonMap = new Map(lRows.map(l => [String(l.id || '').trim(), l]));
+              approvedEntries = sRows.map(r => {
+                const lRow = lessonMap.get(String(r.lesson_id || '').trim());
+                if (!lRow) return null;
+                const parsed = safeJsonParse(lRow.data, {});
+                if (parsed?.isArchived === true || parsed?.is_archived === true) return null;
+                const secs = Array.isArray(parsed?.content?.sections) ? parsed.content.sections : (Array.isArray(parsed?.sections) ? parsed.sections : []);
+                const docType = lRow.doc_type || parsed?.docType || parsed?.doc_type || parsed?.content?.doc_type || 'course';
+                const level = r.showcase_level || lRow.lesson_level || parsed?.level || parsed?.content?.level || 'common_core_sci';
+                const hasSolutions = secs.some(s => s?.solution && String(s.solution).trim()) ||
+                  (Array.isArray(parsed?.content?.devoir_prime_exercises) && parsed.content.devoir_prime_exercises.some(ex => (ex?.questions || []).some(q => (q?.steps || []).length > 0 || q?.finalBox)));
+                return {
+                  id: lRow.id,
+                  title: (r.custom_title && String(r.custom_title).trim()) || lRow.title || parsed?.title || 'Document sans titre',
+                  originalTitle: lRow.title || parsed?.title || '',
+                  subject: lRow.subject || parsed?.subject || 'Mathématiques',
+                  level,
+                  chapterKey: r.chapter_key || '',
+                  docType,
+                  category: r.category || classifyShowcaseCategory(docType),
+                  isFeatured: Boolean(r.is_featured),
+                  displayOrder: Number(r.display_order ?? 100),
+                  customBadge: r.custom_badge || '',
+                  chapterNumber: parsed?.chapterNumber || parsed?.content?.chapter_number || '',
+                  teacher: parsed?.teacher || parsed?.content?.header?.teacher || branding.profName || '',
+                  sectionCount: secs.length,
+                  hasSolutions,
+                  approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+                  createdAt: parsed?.createdAt || (lRow.created_at ? new Date(lRow.created_at).toISOString() : null),
+                  updatedAt: parsed?.updatedAt || (lRow.updated_at ? new Date(lRow.updated_at).toISOString() : null),
+                };
+              }).filter(Boolean);
+            }
+          }
         } catch (dbErr) {
+          dbFailed = true;
           console.warn('[Server] GET /api/public/home MySQL error:', dbErr.message);
         }
       }
 
-      if (approvedEntries.length === 0 && !isMySqlActive) {
+      if (approvedEntries.length === 0 && (!isMySqlActive || dbFailed)) {
         const showcaseList = readDataFile('home_showcase.json', []);
         const lessonsList = readDataFile('lessons.json', []);
         const lessonMap = new Map(lessonsList.map(l => [l.id, l]));
@@ -2241,7 +2259,9 @@ export const handleApiRequest = async (req, res, next) => {
         branding,
         totalApproved: approvedEntries.length,
       });
-      apiResponseCache.set('public:home', payload);
+      if (!dbFailed) {
+        apiResponseCache.set('public:home', payload);
+      }
       return sendCachedJsonPayload(req, res, 200, payload);
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });

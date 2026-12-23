@@ -110,7 +110,7 @@ export function classifyShowcaseCategory(docType) {
 }
 
 export async function getPublicHomeData() {
-  const data = await localDb.get('/public/home');
+  const data = await localDb.get(`/public/home?_t=${Date.now()}`);
   return {
     items: (data?.items || []).map(it => ({
       ...it,
