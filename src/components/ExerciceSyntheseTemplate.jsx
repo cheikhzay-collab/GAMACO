@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { Printer, Eye, EyeOff, PenTool, CheckCircle2 } from 'lucide-react';
+import { Printer, Eye, EyeOff, PenTool, CheckCircle2, Sigma } from 'lucide-react';
 import useIsMobile from '../hooks/useIsMobile';
 import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
 import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
 import { ensureHandwritingFontsLoaded } from '../utils/fontLoader';
+import {
+  SYNTHESE_FONT_OPTIONS,
+  SYNTHESE_HANDWRITTEN_MATH_CSS,
+  getSyntheseHwFontStack,
+} from '../utils/syntheseMathTheme';
 
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
-
-const FONT_OPTIONS = [
-  { id: 'Patrick Hand', label: '✍️ Patrick Hand', family: "'Patrick Hand', 'Kalam', cursive, sans-serif" },
-  { id: 'Kalam', label: '🖊️ Kalam', family: "'Kalam', 'Patrick Hand', cursive, sans-serif" },
-  { id: 'Caveat', label: '🖋️ Caveat', family: "'Caveat', 'Patrick Hand', cursive, sans-serif" },
-  { id: 'Architects Daughter', label: '📐 Architects', family: "'Architects Daughter', 'Patrick Hand', cursive, sans-serif" },
-];
 
 function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false } = {}) {
   if (!rawText) return null;
@@ -254,6 +252,7 @@ export default function ExerciceSyntheseTemplate({
 }) {
   const isMobile = useIsMobile(768);
   const [fontId, setFontId] = useState('Patrick Hand');
+  const [handwrittenMath, setHandwrittenMath] = useState(true);
   const [showSolutionSheet, setShowSolutionSheet] = useState(showSolutionsDefault);
   const [qrDataUrl, setQrDataUrl] = useState('');
 
@@ -310,8 +309,10 @@ export default function ExerciceSyntheseTemplate({
       .catch(() => setQrDataUrl(''));
   }, [phone, title, isArabic]);
 
-  const selectedFont = FONT_OPTIONS.find((f) => f.id === fontId) || FONT_OPTIONS[0];
+  const selectedFont = SYNTHESE_FONT_OPTIONS.find((f) => f.id === fontId) || SYNTHESE_FONT_OPTIONS[0];
   const handwritingFamily = isArabic ? "'Aref Ruqaa', 'Cairo', serif" : selectedFont.family;
+  const mathFontStack = getSyntheseHwFontStack(fontId, isArabic);
+  const mathScale = fontId === 'Caveat' && !isArabic ? '1.14em' : '1.04em';
 
   const sheetBaseStyle = (isCorr = false) => ({
     position: 'relative',
@@ -333,11 +334,14 @@ export default function ExerciceSyntheseTemplate({
     boxShadow: '0 10px 30px rgba(15, 23, 42, 0.08)',
     color: '#1e293b',
     fontFamily: handwritingFamily,
+    '--es-hw-font': mathFontStack,
+    '--es-hw-math-scale': mathScale,
     overflow: 'hidden',
   });
 
   return (
     <div style={{ width: '100%', paddingBottom: '2rem' }} dir={isArabic ? 'rtl' : 'ltr'}>
+      <style>{SYNTHESE_HANDWRITTEN_MATH_CSS}</style>
       {/* Toolbar */}
       <div
         className="no-print"
@@ -381,13 +385,36 @@ export default function ExerciceSyntheseTemplate({
               style={{ width: 'auto', padding: '0.32rem 0.65rem', fontSize: '0.76rem', fontWeight: 700 }}
               title="Style manuscrit"
             >
-              {FONT_OPTIONS.map((f) => (
+              {SYNTHESE_FONT_OPTIONS.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.label}
                 </option>
               ))}
             </select>
           )}
+
+          <button
+            type="button"
+            onClick={() => setHandwrittenMath((v) => !v)}
+            className="btn-outline"
+            style={{
+              padding: '0.32rem 0.72rem',
+              borderRadius: '99px',
+              fontSize: '0.74rem',
+              fontWeight: 800,
+              borderColor: handwrittenMath ? '#2563eb' : 'var(--border)',
+              color: handwrittenMath ? '#1d4ed8' : 'var(--text-muted)',
+              background: handwrittenMath ? 'rgba(37, 99, 235, 0.1)' : 'transparent',
+            }}
+            title={isArabic ? 'تفعيل أو إيقاف خط اليد للرموز الرياضية' : 'Activer/désactiver les symboles mathématiques manuscrits'}
+          >
+            <Sigma size={13} />
+            <span>
+              {handwrittenMath
+                ? isArabic ? 'رموز بخط اليد ✓' : 'Maths manuscrites ✓'
+                : isArabic ? 'رموز LaTeX عادية' : 'Maths LaTeX'}
+            </span>
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -422,7 +449,7 @@ export default function ExerciceSyntheseTemplate({
           {typeof onExportPDF === 'function' && (
             <button
               type="button"
-              onClick={() => onExportPDF({ handwritingFont: fontId, showSolutions: showSolutionSheet })}
+              onClick={() => onExportPDF({ handwritingFont: fontId, showSolutions: showSolutionSheet, handwrittenMath })}
               className="btn"
               style={{
                 padding: '0.4rem 0.95rem',
@@ -589,7 +616,10 @@ export default function ExerciceSyntheseTemplate({
               )}
 
               {/* Handwritten Exercise Body */}
-              <div style={{ fontSize: isMobile ? '1.12rem' : '1.28rem', lineHeight: 1.76, color: '#1e293b' }}>
+              <div
+                className={handwrittenMath ? 'es-handwriting-math' : ''}
+                style={{ fontSize: isMobile ? '1.12rem' : '1.28rem', lineHeight: 1.76, color: '#1e293b' }}
+              >
                 {renderSyntheseLines(statementText, { isArabic, isCorrection: false })}
                 {sec?.image && (
                   <div style={{ textAlign: 'center', margin: '0.85rem 0' }}>
@@ -624,7 +654,7 @@ export default function ExerciceSyntheseTemplate({
 
             {/* SHEET 2: DEDICATED CORRIGÉ SHEET */}
             {showSolutionSheet && solText && (
-              <section style={sheetBaseStyle(true)}>
+              <section className="es-sheet-corrige" style={sheetBaseStyle(true)}>
                 <div
                   aria-hidden="true"
                   style={{
@@ -719,7 +749,10 @@ export default function ExerciceSyntheseTemplate({
                   </div>
                 </header>
 
-                <div style={{ fontSize: isMobile ? '1.1rem' : '1.25rem', lineHeight: 1.76, color: '#1e293b' }}>
+                <div
+                  className={handwrittenMath ? 'es-handwriting-math es-canvas-corr' : 'es-canvas-corr'}
+                  style={{ fontSize: isMobile ? '1.1rem' : '1.25rem', lineHeight: 1.76, color: '#1e293b' }}
+                >
                   {renderSyntheseLines(solText, { isArabic, isCorrection: true })}
                 </div>
 

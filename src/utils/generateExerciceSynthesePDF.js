@@ -21,6 +21,11 @@ import {
   repairMathExpression,
   tokenizeMath,
 } from './mathRenderer.jsx';
+import {
+  SYNTHESE_HANDWRITING_FONTS,
+  SYNTHESE_HANDWRITTEN_MATH_CSS,
+  getSyntheseHwFontStack,
+} from './syntheseMathTheme.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -35,13 +40,6 @@ const KATEX_OPTIONS = {
   strict: 'ignore',
   throwOnError: false,
   trust: false,
-};
-
-const HANDWRITING_FONTS = {
-  'Patrick Hand': "'Patrick Hand', 'Kalam', cursive, sans-serif",
-  Kalam: "'Kalam', 'Patrick Hand', cursive, sans-serif",
-  Caveat: "'Caveat', 'Patrick Hand', cursive, sans-serif",
-  'Architects Daughter': "'Architects Daughter', 'Patrick Hand', cursive, sans-serif",
 };
 
 function renderInlineKatex(latex) {
@@ -305,10 +303,13 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 
   const hasAnySolution = targetSections.some((s) => s?.solution && String(s.solution).trim().length > 0);
   const showSolutions = options.showSolutions !== undefined ? Boolean(options.showSolutions) : hasAnySolution;
-  const defaultFontName = options.handwritingFont && HANDWRITING_FONTS[options.handwritingFont]
+  const handwrittenMath = options.handwrittenMath !== undefined ? Boolean(options.handwrittenMath) : true;
+  const defaultFontName = options.handwritingFont && SYNTHESE_HANDWRITING_FONTS[options.handwritingFont]
     ? options.handwritingFont
     : 'Patrick Hand';
   const defaultFontPt = Number(options.fontSizePt) || 14;
+  const mathFontStack = getSyntheseHwFontStack(defaultFontName, isArabic);
+  const mathScale = defaultFontName === 'Caveat' && !isArabic ? '1.14em' : '1.04em';
 
   const cleanPhone = String(phone || '').replace(/[^\d]/g, '');
   const qrUrlTarget = cleanPhone
@@ -444,7 +445,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 
   const bodyFont = isArabic
     ? "'Aref Ruqaa', 'Cairo', serif"
-    : HANDWRITING_FONTS[defaultFontName];
+    : SYNTHESE_HANDWRITING_FONTS[defaultFontName];
 
   return `<!DOCTYPE html>
 <html lang="${isArabic ? 'ar' : 'fr'}" dir="${isArabic ? 'rtl' : 'ltr'}">
@@ -464,6 +465,11 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
     box-sizing: border-box;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  :root {
+    --es-hw-font: ${mathFontStack};
+    --es-hw-math-scale: ${mathScale};
   }
 
   body {
@@ -925,8 +931,8 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 
   /* ── KaTeX Integration inside Handwriting Sheet ── */
   .es-math-inline .katex {
-    font-size: 0.94em !important;
-    color: #0f172a !important;
+    font-size: 0.96em !important;
+    color: #0f172a;
     font-weight: normal !important;
   }
   .es-math-block {
@@ -938,6 +944,8 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
   }
   .katex, .katex * { box-sizing: content-box !important; }
   .katex .mathbf, .katex .mathbf * { font-weight: bold !important; }
+
+  ${SYNTHESE_HANDWRITTEN_MATH_CSS}
 
   /* ── Footer ── */
   .es-sheet-footer {
@@ -981,7 +989,10 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
   }
 </style>
 </head>
-<body class="${showSolutions ? '' : 'es-hide-solutions'}">
+<body class="${[
+  showSolutions ? '' : 'es-hide-solutions',
+  handwrittenMath ? 'es-handwriting-math' : '',
+].filter(Boolean).join(' ')}">
   <div class="es-print-bar">
     <div class="es-bar-left">
       <strong>✍️ EXERCICE DE SYNTHÈSE</strong>
@@ -995,6 +1006,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
         <option value="Caveat" ${defaultFontName === 'Caveat' ? 'selected' : ''}>🖋️ Caveat</option>
         <option value="Architects Daughter" ${defaultFontName === 'Architects Daughter' ? 'selected' : ''}>📐 Architects Daughter</option>
       </select>` : ''}
+      <button id="esBtnHwMath" class="es-btn-sm ${handwrittenMath ? 'active' : ''}" onclick="toggleEsHwMath()" style="border:1px solid rgba(255,255,255,0.22);">∑ ${isArabic ? 'رموز يدوية' : 'Maths manuscrites'}</button>
       ${hasAnySolution ? `
       <div class="es-ctrl-group">
         <button id="esBtnWithSol" class="es-btn-sm ${showSolutions ? 'active' : ''}" onclick="setEsSol(true)">✓ Avec Corrigé</button>
@@ -1013,11 +1025,21 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 
   <script>
     var _esSize = ${defaultFontPt};
-    var _fonts = ${JSON.stringify(HANDWRITING_FONTS)};
+    var _fonts = ${JSON.stringify(SYNTHESE_HANDWRITING_FONTS)};
+    var _isArabic = ${isArabic ? 'true' : 'false'};
     function setEsFont(name) {
       if (_fonts[name]) {
         document.body.style.fontFamily = _fonts[name];
+        if (!_isArabic) {
+          document.documentElement.style.setProperty('--es-hw-font', _fonts[name]);
+          document.documentElement.style.setProperty('--es-hw-math-scale', name === 'Caveat' ? '1.14em' : '1.04em');
+        }
       }
+    }
+    function toggleEsHwMath() {
+      var on = document.body.classList.toggle('es-handwriting-math');
+      var btn = document.getElementById('esBtnHwMath');
+      if (btn) btn.classList.toggle('active', on);
     }
     function setEsSol(show) {
       document.body.classList.toggle('es-hide-solutions', !show);
