@@ -2,9 +2,9 @@
 // Interactive Moroccan Diagnostic Analysis & AI Remediation Worksheets Generator
 
 import { useState, useMemo } from 'react';
-import { 
-  X, Sparkles, Printer, FileText, CheckCircle2, AlertTriangle, 
-  TrendingUp, Users, BrainCircuit, Download, Save, Loader2, Target, Award, BookOpen
+import {
+  X, Sparkles, Printer, CheckCircle2, AlertTriangle,
+  BrainCircuit, Save, Loader2, Target, Award
 } from 'lucide-react';
 import { openDiagnosticReportPrintWindow } from '../utils/generateDiagnosticReportPDF';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -114,8 +114,9 @@ export default function ClassDiagnosticRemediationModal({
 
   // 2. Handle Official PDF Export
   const handlePrintOfficialReport = () => {
+    const storedSchool = typeof window !== 'undefined' ? window.localStorage?.getItem('profSchool') : '';
     openDiagnosticReportPrintWindow({
-      schoolName: 'Lycée Qualifiant 18 Novembre',
+      schoolName: storedSchool || 'Établissement Scolaire',
       className: classObj.name || 'Classe',
       level: classObj.level || '2bac_pc_svt',
       controlName: selectedControl,
