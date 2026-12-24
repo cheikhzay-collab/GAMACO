@@ -19,6 +19,7 @@ export const MOROCCAN_LEVELS = [
 export const DOC_TYPES = [
   { id: 'course', labelFr: 'Cours théorique', labelAr: 'درس نظري' },
   { id: 'exercises', labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين تطبيقية' },
+  { id: 'exercice_synthese', labelFr: 'Exercice de Synthèse ✍️', labelAr: 'تمرين توليفي شامل ✍️' },
   { id: 'homework', labelFr: 'Devoir surveillé', labelAr: 'فرض محروس' },
   { id: 'devoir_prime', labelFr: 'DEVOIR PRIME ⭐', labelAr: '⭐ DEVOIR PRIME (مصحح بالنقط)' },
   { id: 'national', labelFr: 'Examen National', labelAr: 'امتحان وطني موحد' },

@@ -31,14 +31,15 @@ const CATEGORY_TABS = [
 ];
 
 const DOC_BADGES = {
-  devoir_prime: { label: 'DEVOIR PRIME ⭐', color: '#D97706', bg: 'rgba(223, 170, 86, 0.14)' },
-  homework:     { label: 'Devoir surveillé', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
-  national:     { label: 'Examen National', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
-  concours:     { label: 'Concours', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
-  exercises:    { label: "Série d'exercices", color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
-  summary:      { label: 'Résumé', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
-  ebook:        { label: 'E-Book', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },
-  course:       { label: 'Cours', color: '#8B92F6', bg: 'rgba(139, 146, 246, 0.14)' },
+  devoir_prime:       { label: 'DEVOIR PRIME ⭐', color: '#D97706', bg: 'rgba(223, 170, 86, 0.14)' },
+  homework:           { label: 'Devoir surveillé', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
+  national:           { label: 'Examen National', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
+  concours:           { label: 'Concours', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  exercice_synthese:  { label: 'Synthèse ✍️', color: '#1D4ED8', bg: 'rgba(37, 99, 235, 0.13)' },
+  exercises:          { label: "Série d'exercices", color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
+  summary:            { label: 'Résumé', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  ebook:              { label: 'E-Book', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },
+  course:             { label: 'Cours', color: '#8B92F6', bg: 'rgba(139, 146, 246, 0.14)' },
 };
 
 export default function AdminHomeManager() {

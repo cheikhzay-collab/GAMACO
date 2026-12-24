@@ -27,6 +27,7 @@ const DOC_TYPE_BADGES = {
   homework: { labelFr: 'Devoir surveillé', labelAr: 'فرض محروس', color: '#DF717A', bg: 'rgba(223, 113, 122, 0.14)' },
   national: { labelFr: 'Examen National', labelAr: 'امتحان وطني', color: '#9893E6', bg: 'rgba(152, 147, 230, 0.14)' },
   concours: { labelFr: 'Concours', labelAr: 'مباراة', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
+  exercice_synthese: { labelFr: 'Synthèse ✍️', labelAr: 'تمرين توليفي ✍️', color: '#1D4ED8', bg: 'rgba(37, 99, 235, 0.13)' },
   exercises: { labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين', color: '#DFAA56', bg: 'rgba(223, 170, 86, 0.14)' },
   summary: { labelFr: 'Résumé de cours', labelAr: 'ملخص درس', color: '#52C19E', bg: 'rgba(82, 193, 158, 0.14)' },
   ebook: { labelFr: 'E-Book', labelAr: 'كتاب إلكتروني', color: '#6EB0EC', bg: 'rgba(110, 176, 236, 0.14)' },

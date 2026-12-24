@@ -39,6 +39,7 @@ import {
 import { getAllLessons, addLesson } from '../services/lessonService';
 import { renderWithMath } from '../utils/mathRenderer';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
+import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
 import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
 import {
   MOROCCAN_CURRICULA,
@@ -192,10 +193,13 @@ export default function AdminAIExercisesGenerator({ onBack }) {
     }
   }, [selectedLevel]);
 
-  // Keep pdfColumns coherent with homework preset (homework is strictly 1 column)
+  // Keep pdfColumns & count coherent with homework / exercice_synthese presets
   useEffect(() => {
     if (docPreset === 'homework') {
       setPdfColumns(1);
+    } else if (docPreset === 'exercice_synthese') {
+      setPdfColumns(1);
+      setCount(1);
     }
   }, [docPreset]);
 
@@ -503,6 +507,10 @@ export default function AdminAIExercisesGenerator({ onBack }) {
   // ── Print / PDF ──
   const handlePrint = () => {
     if (!generatedSheet) return;
+    if (generatedSheet.docType === 'exercice_synthese' || docPreset === 'exercice_synthese') {
+      openExerciceSynthesePrintWindow(generatedSheet, { showSolutions: includeSolutions });
+      return;
+    }
     openLessonPrintWindow(generatedSheet, {
       layoutMode: 'standard',
       columnsCount: docPreset === 'homework' ? 1 : pdfColumns,
@@ -1587,7 +1595,7 @@ export default function AdminAIExercisesGenerator({ onBack }) {
 
               {/* Action Toolbar */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {docPreset !== 'homework' && (
+                {docPreset !== 'homework' && docPreset !== 'exercice_synthese' && (
                   <div style={{
                     display: 'inline-flex',
                     background: 'var(--surface-2)',

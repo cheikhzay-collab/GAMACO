@@ -30,11 +30,13 @@ import CourseSummaryTemplate from '../components/CourseSummaryTemplate';
 import EbookTemplate from '../components/EbookTemplate';
 import DevoirPrimeTemplate from '../components/DevoirPrimeTemplate';
 import CourseMasterTemplate from '../components/CourseMasterTemplate';
+import ExerciceSyntheseTemplate from '../components/ExerciceSyntheseTemplate';
 import { openNationalExamPrintWindow } from '../utils/generateNationalExamPDF';
 import { openCourseSummaryPrintWindow } from '../utils/generateCourseSummaryPDF';
 import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
+import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
 import { isCourseDocument } from '../utils/courseHelpers';
 import { isLessonCompleted, toggleCompletedLesson } from '../utils/studentProgressStorage';
 import { buildPointsTableFromPrimeExercises } from '../utils/devoirPrimeHelpers';
@@ -930,6 +932,7 @@ export default function LessonViewerPage({ publicMode = false }) {
   const [viewSummaryMode, setViewSummaryMode] = useState(false);
   const [viewEbookMode, setViewEbookMode] = useState(false);
   const [viewDevoirPrimeMode, setViewDevoirPrimeMode] = useState(false);
+  const [viewSyntheseMode, setViewSyntheseMode] = useState(false);
   const [ebookColumns, setEbookColumns] = useState(3);
   const [summaryColumns, setSummaryColumns] = useState(3);
   const [solvingSecId, setSolvingSecId] = useState(null);
@@ -1059,20 +1062,40 @@ export default function LessonViewerPage({ publicMode = false }) {
             data.content?.type === 'ebook' ||
             data.content?.header?.doc_type === 'ebook'
           );
+          const isSyntheseDoc = !isPrime && !isEb && Boolean(
+            data.docType === 'exercice_synthese' ||
+            data.type === 'exercice_synthese' ||
+            data.content?.doc_type === 'exercice_synthese' ||
+            data.content?.type === 'exercice_synthese' ||
+            data.content?.header?.doc_type === 'exercice_synthese'
+          );
           if (isPrime) {
             setViewDevoirPrimeMode(true);
             setViewEbookMode(false);
             setViewSummaryMode(false);
+            setViewSyntheseMode(false);
           } else if (isEb) {
             setViewDevoirPrimeMode(false);
             setViewEbookMode(true);
             setViewSummaryMode(false);
+            setViewSyntheseMode(false);
             const prefCols = Number(data.content?.columns_count || data.columns_count || 3);
             setEbookColumns([1, 2, 3].includes(prefCols) ? prefCols : 3);
+          } else if (isSyntheseDoc) {
+            setViewDevoirPrimeMode(false);
+            setViewEbookMode(false);
+            setViewSummaryMode(false);
+            setViewSyntheseMode(true);
           } else {
             setViewDevoirPrimeMode(false);
             setViewEbookMode(false);
-            const isSum = Boolean(
+            setViewSyntheseMode(false);
+            const isExDoc = Boolean(
+              data.docType === 'exercises' ||
+              data.content?.doc_type === 'exercises' ||
+              /exercice|سلسلة|تمرين/i.test(data.title || data.content?.header?.fiche_title || '')
+            );
+            const isSum = !isExDoc && Boolean(
               data.docType === 'summary' ||
               data.content?.doc_type === 'summary' ||
               data.is_summary ||
@@ -1575,6 +1598,13 @@ export default function LessonViewerPage({ publicMode = false }) {
       if (typeof trackDownload === 'function') {
         trackDownload({ type: 'lesson', id: lesson.id, title: lesson.content?.header?.fiche_title || lesson.title || 'Fiche de Cours' });
       }
+      if (viewSyntheseMode || lesson?.docType === 'exercice_synthese' || lesson?.content?.doc_type === 'exercice_synthese') {
+        openExerciceSynthesePrintWindow(lesson, {
+          showSolutions: includeSolutionsInPdf,
+          academicYear: profAcademicYear,
+        });
+        return;
+      }
       if (viewDevoirPrimeMode || lesson?.docType === 'devoir_prime' || lesson?.content?.doc_type === 'devoir_prime' || lesson?.docType === 'national' || lesson?.content?.doc_type === 'national') {
         openDevoirPrimePrintWindow(lesson, { showSolutions: includeSolutionsInPdf });
         return;
@@ -1758,6 +1788,15 @@ export default function LessonViewerPage({ publicMode = false }) {
     content?.doc_type === 'ebook' ||
     content?.type === 'ebook' ||
     header?.doc_type === 'ebook'
+  );
+
+  // Exercice de Synthèse detection
+  const isSynthese = !isDevoirPrime && Boolean(
+    lesson?.docType === 'exercice_synthese' ||
+    lesson?.type === 'exercice_synthese' ||
+    content?.doc_type === 'exercice_synthese' ||
+    content?.type === 'exercice_synthese' ||
+    header?.doc_type === 'exercice_synthese'
   );
 
   // Devoir Surveillé detection
@@ -3449,6 +3488,39 @@ export default function LessonViewerPage({ publicMode = false }) {
             </button>
           )}
 
+          {(isSynthese || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !viewSyntheseMode;
+                setViewSyntheseMode(next);
+                if (next) {
+                  setViewSummaryMode(false);
+                  setViewDevoirPrimeMode(false);
+                  setViewEbookMode(false);
+                }
+              }}
+              className="btn-outline"
+              style={{
+                padding: '0.45rem 0.9rem',
+                borderRadius: '99px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: viewSyntheseMode ? 'linear-gradient(135deg, #1e3a8a, #2563eb)' : 'rgba(37, 99, 235, 0.08)',
+                color: viewSyntheseMode ? '#ffffff' : '#1d4ed8',
+                borderColor: '#2563eb',
+                transition: 'all 0.15s ease',
+                cursor: 'pointer'
+              }}
+              title="Afficher au format Exercice de Synthèse manuscrit (1 exercice par fiche + corrigé séparé)"
+            >
+              {viewSyntheseMode ? '📄 Vue Standard' : '✍️ Modèle Synthèse'}
+            </button>
+          )}
+
           {/* DEVOIR PRIME toggle / converter button (for DEVOIR PRIME, National Exams and all homeworks) */}
           {(isDevoirPrime || isHomework || isNat || lesson?.docType === 'national') && (
             <button
@@ -3650,8 +3722,22 @@ export default function LessonViewerPage({ publicMode = false }) {
         </div>
       </div>
 
-      {/* ── DEVOIR PRIME TEMPLATE VIEW MODE ── */}
-      {viewDevoirPrimeMode ? (
+      {/* ── DEVOIR PRIME / SYNTHÈSE TEMPLATE VIEW MODE ── */}
+      {viewSyntheseMode && !isDirectEdit ? (
+        <div style={{ marginBottom: '2rem' }}>
+          <ExerciceSyntheseTemplate
+            lesson={lesson}
+            showSolutionsDefault={includeSolutionsInPdf}
+            onExportPDF={(opts) =>
+              openExerciceSynthesePrintWindow(lesson, {
+                showSolutions: includeSolutionsInPdf,
+                academicYear: profAcademicYear,
+                ...(opts || {}),
+              })
+            }
+          />
+        </div>
+      ) : viewDevoirPrimeMode ? (
         <div style={{ marginBottom: '2rem' }}>
           <DevoirPrimeTemplate
             lesson={lesson}

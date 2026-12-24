@@ -129,6 +129,7 @@ export const DIFFICULTIES = [
 
 export const DOC_PRESETS = [
   { id: 'exercises', labelFr: 'Série d\'exercices', labelAr: 'سلسلة تمارين', docType: 'exercises' },
+  { id: 'exercice_synthese', labelFr: '✍️ Exercice de Synthèse', labelAr: '✍️ تمرين توليفي (ورقة واحدة)', docType: 'exercice_synthese' },
   { id: 'homework', labelFr: 'Devoir Surveillé', labelAr: 'فرض محروس', docType: 'homework' },
   { id: 'application', labelFr: 'Fiche d\'application', labelAr: 'جذاذة تطبيقية', docType: 'exercises' },
   { id: 'exam_prep', labelFr: 'Prépa Bac / Concours', labelAr: 'تحضير للبكالوريا', docType: 'exercises' }
@@ -592,7 +593,9 @@ MODE VISION — INSPIRATION & VARIATION PARALLÈLE :
   }
 
   const presetRules =
-    docPreset === 'homework'
+    docPreset === 'exercice_synthese'
+      ? `FORMAT DOCUMENT : EXERCICE DE SYNTHÈSE (FICHE UNIQUE GRAND FORMAT). Conçois UN EXERCICE COMPLET ET RICHE (enchaîné, structuré en questions progressives 1) a) b), 2) a) b), 3)... ou Partie I / Partie II) mobilisant plusieurs théorèmes clés du chapitre "${chapterTitle}" avec une rédaction claire adaptée à une fiche A4 dédiée et son corrigé séparé.`
+      : docPreset === 'homework'
       ? `FORMAT DOCUMENT : DEVOIR SURVEILLÉ OFFICIEL MAROCAIN. Chaque exercice comporte un barème précis totalisant ~20 pts, une structure calibrée pour un contrôle écrit (application + raisonnement), et des consignes rigoureuses.`
       : docPreset === 'application'
         ? `FORMAT DOCUMENT : FICHE D'APPLICATIONS DIRECTES DU COURS. Exercices courts, ciblés et immédiatement exploitables en classe pour fixer les théorèmes.`
