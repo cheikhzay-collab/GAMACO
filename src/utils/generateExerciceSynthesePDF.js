@@ -458,7 +458,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 <style>
   @page {
     size: A4 portrait;
-    margin: 9mm 10mm 10mm 10mm;
+    margin: 0;
   }
 
   * {
@@ -554,25 +554,26 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
     font-family: inherit;
   }
 
-  /* ── Sheet Container ── */
+  /* ── Sheet Container (True A4 210x297 proportions, zero outer border gap on print) ── */
   .es-sheet {
     position: relative;
-    width: 190mm;
-    min-height: 274mm;
+    width: 210mm;
+    max-width: 100%;
+    min-height: 297mm;
     margin: 0 auto 18px;
     background-color: #fffefb;
-    background-image: linear-gradient(to bottom, transparent 27px, rgba(148, 163, 184, 0.11) 28px);
-    background-size: 100% 28px;
-    border: 1.5px solid #cbd5e1;
-    border-radius: 12px;
-    padding: 9mm 11mm 9mm 16mm;
+    background-image: linear-gradient(to bottom, transparent 26px, rgba(148, 163, 184, 0.12) 27px);
+    background-size: 100% 27px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 9mm 11mm 9mm 17mm;
     display: flex;
     flex-direction: column;
     box-shadow: 0 10px 35px rgba(15, 23, 42, 0.1);
     overflow: hidden;
   }
   html[dir="rtl"] .es-sheet {
-    padding: 9mm 16mm 9mm 11mm;
+    padding: 9mm 17mm 9mm 11mm;
   }
 
   /* Notebook double margin vertical rule */
@@ -785,23 +786,24 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
   .es-canvas {
     flex: 1;
     font-size: ${defaultFontPt}pt;
-    line-height: 1.76;
+    line-height: 1.68;
     color: #1e293b;
   }
 
-  .es-spacer { height: 7px; }
-  .es-para-line { margin-bottom: 5px; }
+  .es-spacer { height: 5px; }
+  .es-para-line { margin-bottom: 4px; }
 
   .es-partie-hdr {
     display: inline-block;
-    margin: 10px 0 6px;
+    margin: 8px 0 5px;
     padding: 2px 12px;
     border-radius: 7px;
     background: rgba(30, 58, 138, 0.08);
     border-bottom: 2px solid #1d4ed8;
     color: #1e3a8a;
     font-weight: 700;
-    font-size: 1.06em;
+    font-size: 1.05em;
+    break-after: avoid;
   }
   .es-partie-corr {
     background: rgba(5, 150, 105, 0.09);
@@ -821,7 +823,8 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
     display: flex;
     align-items: flex-start;
     gap: 9px;
-    margin: 7px 0;
+    margin: 5px 0;
+    break-inside: avoid;
   }
   .es-q-num {
     display: inline-flex;
@@ -970,17 +973,25 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
   }
 
   @media print {
-    body {
-      background: #fff !important;
+    html, body {
+      width: 100% !important;
+      background: #fffefb !important;
+      margin: 0 !important;
       padding: 0 !important;
     }
     .es-print-bar { display: none !important; }
     .es-sheet {
       width: 100% !important;
-      min-height: 274mm !important;
+      max-width: none !important;
+      min-height: 297mm !important;
       margin: 0 !important;
+      padding: 9mm 11mm 8mm 17mm !important;
+      border: none !important;
       border-radius: 0 !important;
       box-shadow: none !important;
+    }
+    html[dir="rtl"] .es-sheet {
+      padding: 9mm 17mm 8mm 11mm !important;
     }
     .es-page-break {
       page-break-before: always !important;
