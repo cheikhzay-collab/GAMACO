@@ -315,7 +315,7 @@ export class MathErrorBoundary extends React.Component {
  *    • $a$ + $b$  (adjacent math blocks)
  *    • Unclosed $ (treated as literal text)
  */
-function tokenizeMath(text) {
+export function tokenizeMath(text) {
   const tokens = [];
   let i = 0;
   let buf = '';
@@ -427,7 +427,7 @@ export const wrapStandaloneLatexCommands = (text) => {
   }).join('');
 };
 
-function autoWrapLatex(text) {
+export function autoWrapLatex(text) {
   if (!text) return '';
   if (text.includes('$')) return text;
 
