@@ -38,6 +38,7 @@ export default function PublicHomePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile(900);
+  const isSmallPhone = useIsMobile(520);
   const catalogRef = useRef(null);
 
   const [lang, setLang] = useState(() => {
@@ -253,12 +254,17 @@ export default function PublicHomePage() {
           }}
         >
           {/* Brand */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
-            <LconqLogo size={isMobile ? 34 : 38} iconOnly />
+          <div style={{ display: 'flex', alignItems: 'center', gap: isSmallPhone ? '0.45rem' : '0.65rem', minWidth: 0 }}>
+            <LconqLogo size={isSmallPhone ? 32 : isMobile ? 34 : 38} iconOnly />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 900, fontSize: isMobile ? '0.96rem' : '1.08rem', letterSpacing: '-0.02em', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
-                L&apos;<span style={{ color: 'var(--violet)' }}>CONQ</span>{' '}
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--emerald)' }}>• {branding.profSubject || 'Mathématiques'}</span>
+              <div style={{ fontWeight: 900, fontSize: isSmallPhone ? '0.94rem' : isMobile ? '0.98rem' : '1.08rem', letterSpacing: '-0.02em', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
+                L&apos;<span style={{ color: 'var(--violet)' }}>CONQ</span>
+                {!isSmallPhone && (
+                  <>
+                    {' '}
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--emerald)' }}>• {branding.profSubject || 'Mathématiques'}</span>
+                  </>
+                )}
               </div>
               {!isMobile && branding.profName && (
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -269,25 +275,25 @@ export default function PublicHomePage() {
           </div>
 
           {/* Right Controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.35rem' : '0.55rem', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isSmallPhone ? '0.28rem' : isMobile ? '0.35rem' : '0.55rem', flexShrink: 0 }}>
             <button
               type="button"
               onClick={toggleLanguage}
               className="btn-outline"
               style={{
-                padding: isMobile ? '0.4rem 0.6rem' : '0.44rem 0.8rem',
+                padding: isSmallPhone ? '0.35rem 0.5rem' : isMobile ? '0.4rem 0.6rem' : '0.44rem 0.8rem',
                 borderRadius: '10px',
-                fontSize: '0.76rem',
+                fontSize: isSmallPhone ? '0.72rem' : '0.76rem',
                 fontWeight: 800,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.35rem',
-                minHeight: '38px',
+                gap: '0.3rem',
+                minHeight: isSmallPhone ? '34px' : '38px',
               }}
               title="FR / العربية"
             >
               <Globe size={14} style={{ color: 'var(--violet)' }} />
-              <span>{isAr ? 'FR' : 'العربية'}</span>
+              <span>{isAr ? 'FR' : (isSmallPhone ? 'AR' : 'العربية')}</span>
             </button>
 
             <button
@@ -295,8 +301,8 @@ export default function PublicHomePage() {
               onClick={toggleEyeComfort}
               className="btn-outline"
               style={{
-                width: '38px',
-                height: '38px',
+                width: isSmallPhone ? '34px' : '38px',
+                height: isSmallPhone ? '34px' : '38px',
                 padding: 0,
                 borderRadius: '10px',
                 justifyContent: 'center',
@@ -307,7 +313,7 @@ export default function PublicHomePage() {
               title={isAr ? 'وضع راحة العين' : 'Confort oculaire'}
               aria-label="Confort oculaire"
             >
-              <Eye size={16} />
+              <Eye size={15} />
             </button>
 
             <button
@@ -315,8 +321,8 @@ export default function PublicHomePage() {
               onClick={toggleTheme}
               className="btn-outline"
               style={{
-                width: '38px',
-                height: '38px',
+                width: isSmallPhone ? '34px' : '38px',
+                height: isSmallPhone ? '34px' : '38px',
                 padding: 0,
                 borderRadius: '10px',
                 justifyContent: 'center',
@@ -324,28 +330,33 @@ export default function PublicHomePage() {
               title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
               aria-label="Changer de thème"
             >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
 
             {user ? (
               <>
-                {isAdmin && !isMobile && (
+                {isAdmin && (
                   <button
                     type="button"
                     onClick={() => navigate('/admin/home-showcase')}
                     className="btn-outline"
                     style={{
-                      padding: '0.45rem 0.85rem',
+                      padding: isMobile ? '0' : '0.45rem 0.85rem',
+                      width: isMobile ? (isSmallPhone ? '34px' : '38px') : 'auto',
+                      height: isSmallPhone ? '34px' : '38px',
                       borderRadius: '10px',
                       fontSize: '0.78rem',
                       fontWeight: 800,
                       borderColor: 'var(--violet)',
                       color: 'var(--violet)',
                       background: 'var(--violet-soft)',
-                      minHeight: '38px',
+                      justifyContent: 'center',
                     }}
+                    title={isAr ? 'إدارة الواجهة' : "Gérer l'accueil"}
+                    aria-label={isAr ? 'إدارة الواجهة' : "Gérer l'accueil"}
                   >
-                    <Settings2 size={14} /> {isAr ? 'إدارة الواجهة' : "Gérer l'accueil"}
+                    <Settings2 size={15} />
+                    {!isMobile && <span>{isAr ? 'إدارة الواجهة' : "Gérer l'accueil"}</span>}
                   </button>
                 )}
                 <button
@@ -353,15 +364,15 @@ export default function PublicHomePage() {
                   onClick={() => navigate(isAdmin ? '/admin/dashboard' : '/dashboard')}
                   className="btn"
                   style={{
-                    padding: isMobile ? '0.42rem 0.78rem' : '0.48rem 1rem',
+                    padding: isSmallPhone ? '0.35rem 0.65rem' : isMobile ? '0.42rem 0.78rem' : '0.48rem 1rem',
                     borderRadius: '10px',
-                    fontSize: '0.8rem',
+                    fontSize: isSmallPhone ? '0.75rem' : '0.8rem',
                     fontWeight: 800,
-                    minHeight: '38px',
+                    minHeight: isSmallPhone ? '34px' : '38px',
                   }}
                 >
                   <LayoutDashboard size={15} />
-                  <span>{isAr ? 'لوحتي' : 'Mon Espace'}</span>
+                  <span>{isAr ? 'لوحتي' : (isSmallPhone ? 'Espace' : 'Mon Espace')}</span>
                 </button>
               </>
             ) : (
@@ -370,15 +381,15 @@ export default function PublicHomePage() {
                 onClick={() => navigate('/login')}
                 className="btn"
                 style={{
-                  padding: isMobile ? '0.42rem 0.85rem' : '0.48rem 1.15rem',
+                  padding: isSmallPhone ? '0.35rem 0.7rem' : isMobile ? '0.42rem 0.85rem' : '0.48rem 1.15rem',
                   borderRadius: '10px',
-                  fontSize: '0.82rem',
+                  fontSize: isSmallPhone ? '0.76rem' : '0.82rem',
                   fontWeight: 800,
-                  minHeight: '38px',
+                  minHeight: isSmallPhone ? '34px' : '38px',
                 }}
               >
                 <LogIn size={15} />
-                <span>{isAr ? 'تسجيل الدخول' : 'Se connecter'}</span>
+                <span>{isAr ? 'دخول' : (isSmallPhone ? 'Connexion' : 'Se connecter')}</span>
               </button>
             )}
           </div>
@@ -485,16 +496,18 @@ export default function PublicHomePage() {
             </p>
 
             {/* Primary Hero Actions */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isSmallPhone ? '0.55rem' : '0.75rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
               <button
                 type="button"
                 onClick={scrollToProgram}
                 className="btn"
                 style={{
-                  padding: isMobile ? '0.72rem 1.25rem' : '0.82rem 1.65rem',
+                  padding: isMobile ? '0.74rem 1.25rem' : '0.82rem 1.65rem',
                   borderRadius: '14px',
                   fontSize: '0.9rem',
                   fontWeight: 800,
+                  width: isSmallPhone ? '100%' : 'auto',
+                  minHeight: '44px',
                 }}
               >
                 <Compass size={17} />
@@ -513,6 +526,8 @@ export default function PublicHomePage() {
                     fontWeight: 800,
                     borderColor: 'var(--violet)',
                     color: 'var(--violet)',
+                    width: isSmallPhone ? '100%' : 'auto',
+                    minHeight: '44px',
                   }}
                 >
                   <Settings2 size={16} />
@@ -528,6 +543,8 @@ export default function PublicHomePage() {
                     borderRadius: '14px',
                     fontSize: '0.88rem',
                     fontWeight: 700,
+                    width: isSmallPhone ? '100%' : 'auto',
+                    minHeight: '44px',
                   }}
                 >
                   <span>{user ? (isAr ? 'دخول مساحة التلميذ' : 'Accéder à mon espace') : (isAr ? 'فضاء التلميذ والأستاذ' : 'Espace Élève / Prof')}</span>
@@ -542,10 +559,10 @@ export default function PublicHomePage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-                gap: isMobile ? '0.65rem' : '1rem',
-                marginTop: '1.85rem',
-                paddingTop: '1.35rem',
+                gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
+                gap: isSmallPhone ? '0.5rem' : isMobile ? '0.65rem' : '1rem',
+                marginTop: isMobile ? '1.35rem' : '1.85rem',
+                paddingTop: isMobile ? '1.05rem' : '1.35rem',
                 borderTop: '1px solid var(--border)',
               }}
             >
@@ -562,15 +579,16 @@ export default function PublicHomePage() {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '0.75rem',
-                      padding: isMobile ? '0.75rem 0.85rem' : '0.85rem 1rem',
+                      gap: isSmallPhone ? '0.55rem' : '0.75rem',
+                      padding: isSmallPhone ? '0.65rem 0.7rem' : isMobile ? '0.75rem 0.85rem' : '0.85rem 1rem',
                       borderRadius: '14px',
                       background: 'var(--surface-2)',
                       border: '1px solid var(--border)',
+                      minWidth: 0,
                     }}
                   >
-                    <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: stat.bg, color: stat.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <StatIcon size={18} />
+                    <div style={{ width: isSmallPhone ? '34px' : '38px', height: isSmallPhone ? '34px' : '38px', borderRadius: '11px', background: stat.bg, color: stat.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <StatIcon size={isSmallPhone ? 16 : 18} />
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.1 }}>
@@ -875,14 +893,15 @@ export default function PublicHomePage() {
                         title={isAr ? branch.labelAr : branch.labelFr}
                         onClick={() => handleOpenBranch(branch.id, cycle.cycleId)}
                         style={{
-                          flex: isMobile && visibleCycles.length > 1 ? '1 1 200px' : undefined,
+                          flex: isMobile && visibleCycles.length > 1 ? '1 1 160px' : undefined,
                           width: isMobile && visibleCycles.length > 1 ? undefined : '100%',
                           minWidth: 0,
                           maxWidth: '100%',
                           boxSizing: 'border-box',
                           overflow: 'hidden',
                           textAlign: isAr ? 'right' : 'left',
-                          padding: '0.44rem 0.65rem',
+                          padding: isMobile ? '0.5rem 0.7rem' : '0.44rem 0.65rem',
+                          minHeight: isMobile ? '40px' : 'auto',
                           borderRadius: '10px',
                           border: isSelected ? `1.5px solid ${branch.color}` : '1px solid var(--border)',
                           background: isSelected ? branch.bgSoft : 'var(--surface-2)',
@@ -999,7 +1018,7 @@ export default function PublicHomePage() {
 
               {/* Filter Bar: Semester + Resource Type + Only Available Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', overflowX: 'auto', scrollbarWidth: 'none', paddingBottom: '2px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
                   {selectedBranch !== 'all' && [
                     { id: 'all', fr: 'Toute l’année', ar: 'السنة كاملة' },
                     { id: 'S1', fr: '1er Semestre', ar: 'الدورة الأولى' },
@@ -1263,7 +1282,7 @@ export default function PublicHomePage() {
           zIndex: 1,
         }}
       >
-        <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
+        <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: isSmallPhone ? 'center' : 'space-between', textAlign: isSmallPhone ? 'center' : 'inherit', flexDirection: isSmallPhone ? 'column' : 'row', flexWrap: 'wrap', gap: '0.85rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <LconqLogo size={26} iconOnly />
             <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-muted)' }}>

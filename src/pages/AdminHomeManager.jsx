@@ -521,12 +521,21 @@ export default function AdminHomeManager() {
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: isMobile ? 'grid' : 'flex',
+            gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : undefined,
+            width: isMobile ? '100%' : 'auto',
+            alignItems: 'center',
+            gap: '0.55rem',
+            flexWrap: 'wrap',
+          }}
+        >
           <button
             type="button"
             onClick={fetchData}
             className="btn-outline"
-            style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
+            style={{ padding: '0.55rem 0.85rem', borderRadius: '11px', fontSize: isMobile ? '0.78rem' : '0.82rem', fontWeight: 700, justifyContent: 'center', minHeight: '40px' }}
           >
             <RotateCcw size={15} /> Actualiser
           </button>
@@ -546,27 +555,27 @@ export default function AdminHomeManager() {
               setChaptersModalOpen(true);
             }}
             className="btn-outline"
-            style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 800, borderColor: 'var(--emerald)', color: 'var(--emerald)' }}
+            style={{ padding: '0.55rem 0.85rem', borderRadius: '11px', fontSize: isMobile ? '0.78rem' : '0.82rem', fontWeight: 800, borderColor: 'var(--emerald)', color: 'var(--emerald)', justifyContent: 'center', minHeight: '40px' }}
           >
-            <ListOrdered size={15} /> Chapitres Officiels
+            <ListOrdered size={15} /> Chapitres
           </button>
 
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
             className="btn-outline"
-            style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 800, borderColor: 'var(--violet)', color: 'var(--violet)' }}
+            style={{ padding: '0.55rem 0.85rem', borderRadius: '11px', fontSize: isMobile ? '0.78rem' : '0.82rem', fontWeight: 800, borderColor: 'var(--violet)', color: 'var(--violet)', justifyContent: 'center', minHeight: '40px' }}
           >
-            <Settings2 size={15} /> Textes &amp; Options Vitrine
+            <Settings2 size={15} /> {isMobile ? 'Options Vitrine' : 'Textes & Options Vitrine'}
           </button>
 
           <button
             type="button"
             onClick={() => window.open('/', '_blank')}
             className="btn"
-            style={{ padding: '0.55rem 1.15rem', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 800 }}
+            style={{ padding: '0.55rem 0.95rem', borderRadius: '11px', fontSize: isMobile ? '0.78rem' : '0.84rem', fontWeight: 800, justifyContent: 'center', minHeight: '40px' }}
           >
-            <ExternalLink size={15} /> Voir la Page Visiteur (/)
+            <ExternalLink size={15} /> {isMobile ? 'Voir (/)' : 'Voir la Page Visiteur (/)'}
           </button>
         </div>
       </header>
@@ -575,8 +584,8 @@ export default function AdminHomeManager() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(5, 1fr)',
-          gap: '0.85rem',
+          gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(5, minmax(0, 1fr))',
+          gap: isMobile ? '0.65rem' : '0.85rem',
           marginBottom: '1.35rem',
         }}
       >
@@ -595,11 +604,13 @@ export default function AdminHomeManager() {
                 background: 'var(--bg-card)',
                 border: '1px solid var(--border)',
                 borderRadius: '16px',
-                padding: '0.95rem 1rem',
+                padding: isMobile ? '0.8rem 0.9rem' : '0.95rem 1rem',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.75rem',
                 boxShadow: 'var(--shadow-card)',
+                gridColumn: isMobile && idx === 0 ? 'span 2' : 'auto',
+                minWidth: 0,
               }}
             >
               <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: st.bg, color: st.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -629,7 +640,7 @@ export default function AdminHomeManager() {
         }}
       >
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: '2 1 240px', minWidth: '210px' }}>
+          <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '2 1 240px', minWidth: 0 }}>
             <Search size={15} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
             <input
               type="text"
@@ -815,7 +826,7 @@ export default function AdminHomeManager() {
                 }
               }}
               className="input-control"
-              style={{ padding: '0.4rem 0.7rem', fontSize: '0.78rem', minWidth: '210px', maxWidth: '300px' }}
+              style={{ padding: '0.45rem 0.7rem', fontSize: '0.78rem', width: isMobile ? '100%' : 'auto', minWidth: isMobile ? 0 : '210px', maxWidth: isMobile ? '100%' : '300px' }}
             >
               <option value="">↳ Assigner la sélection à un chapitre...</option>
               <option value="__clear__">✕ Détacher du chapitre actuel</option>
@@ -887,7 +898,7 @@ export default function AdminHomeManager() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.85rem' }}>
                   {/* Left: Checkbox + Info */}
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.8rem', flex: '1 1 320px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.7rem', flex: isMobile ? '1 1 100%' : '1 1 320px', minWidth: 0 }}>
                     <input
                       type="checkbox"
                       checked={isChecked}
@@ -973,7 +984,7 @@ export default function AdminHomeManager() {
                   </div>
 
                   {/* Right: Actions */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0, width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }}>
                     <button
                       type="button"
                       onClick={() => navigate(`/admin/lessons/${item.id}`, { state: { from: '/admin/home-showcase' } })}

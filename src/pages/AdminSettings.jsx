@@ -1791,12 +1791,26 @@ export default function AdminSettings() {
            .settings-tab-bar {
              flex-direction: row;
              overflow-x: auto;
+             -webkit-overflow-scrolling: touch;
              scrollbar-width: none;
              -ms-overflow-style: none;
              padding: 0.4rem;
              border-radius: 14px;
              position: sticky;
              top: 0.5rem;
+           }
+           .bento-card {
+             padding: 1.15rem 1rem !important;
+             border-radius: 16px !important;
+           }
+         }
+         @media (max-width: 640px) {
+           .settings-hero-header {
+             padding-bottom: 0.9rem;
+             gap: 0.75rem;
+           }
+           .bento-card {
+             padding: 1rem 0.9rem !important;
            }
          }
 
@@ -4536,7 +4550,7 @@ export default function AdminSettings() {
                           gap: '1rem'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', minWidth: '240px', flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 220px', minWidth: 0 }}>
                           <div
                             style={{
                               width: '132px',
@@ -4709,7 +4723,7 @@ export default function AdminSettings() {
                   flexWrap: 'wrap',
                   gap: '0.85rem'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: '220px', flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: '1 1 200px', minWidth: 0 }}>
                     <div style={{
                       width: '68px',
                       height: '38px',
@@ -5472,7 +5486,7 @@ export default function AdminSettings() {
               {/* ⚡ PWA & Mobile Cache Flush Tool Card */}
               <div className="bento-card" style={{ border: '1.5px solid rgba(99, 102, 241, 0.28)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: '260px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: '1 1 220px', minWidth: 0 }}>
                     <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(99, 102, 241, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1' }}>
                       <RefreshCw size={22} />
                     </div>

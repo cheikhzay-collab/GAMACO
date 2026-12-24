@@ -1568,11 +1568,12 @@ export default function AdminAIImport({ onBack }) {
 
           {/* View Mode Switcher */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
               <button
                 type="button"
                 onClick={() => setReviewTab('cards')}
                 className={`concours-chip-btn ${reviewTab === 'cards' ? 'active' : ''}`}
+                style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: isMobile ? '36px' : undefined }}
               >
                 <LayoutGrid size={15} /> Cartes KaTeX + Copilot
               </button>
@@ -1580,15 +1581,17 @@ export default function AdminAIImport({ onBack }) {
                 type="button"
                 onClick={() => setReviewTab('preview')}
                 className={`concours-chip-btn ${reviewTab === 'preview' ? 'active' : ''}`}
+                style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: isMobile ? '36px' : undefined }}
               >
-                <Eye size={15} /> Aperçu Document COMPACT A4
+                <Eye size={15} /> Aperçu COMPACT A4
               </button>
               <button
                 type="button"
                 onClick={() => setReviewTab('table')}
                 className={`concours-chip-btn ${reviewTab === 'table' ? 'active' : ''}`}
+                style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: isMobile ? '36px' : undefined }}
               >
-                <List size={15} /> Tableau Rapide
+                <List size={15} /> {isMobile ? 'Édition Rapide' : 'Tableau Rapide'}
               </button>
             </div>
 
@@ -1664,7 +1667,8 @@ export default function AdminAIImport({ onBack }) {
                             fontSize: '0.75rem',
                             fontWeight: 700,
                             color: 'var(--text-main)',
-                            minWidth: 165,
+                            minWidth: isMobile ? 0 : 165,
+                            flex: isMobile ? '1 1 160px' : '0 1 auto',
                           }}
                         />
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
@@ -1835,7 +1839,7 @@ export default function AdminAIImport({ onBack }) {
                           </div>
                         )}
                         <div style={{ display: 'flex', gap: '0.85rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                          <div style={{ flex: 1, minWidth: 240, fontSize: '0.94rem', fontWeight: 600, lineHeight: 1.5, marginBottom: '0.55rem' }}>
+                          <div style={{ flex: 1, minWidth: isMobile ? 0 : 240, width: isMobile ? '100%' : 'auto', fontSize: '0.94rem', fontWeight: 600, lineHeight: 1.5, marginBottom: '0.55rem', overflowWrap: 'break-word' }}>
                             {renderWithMath(q.question || '')}
                           </div>
                           {q.image && (
@@ -1971,7 +1975,7 @@ export default function AdminAIImport({ onBack }) {
                 srcDoc={previewHtml}
                 style={{
                   width: '100%',
-                  height: '72vh',
+                  height: isMobile ? '62dvh' : '72vh',
                   border: '1px solid var(--border)',
                   borderRadius: 12,
                   background: '#ffffff',
@@ -1980,8 +1984,96 @@ export default function AdminAIImport({ onBack }) {
             </div>
           )}
 
-          {/* ── TAB 3: QUICK TABLE VIEW ── */}
+          {/* ── TAB 3: QUICK TABLE VIEW (DESKTOP) / STACKED CARDS (MOBILE) ── */}
           {reviewTab === 'table' && (
+            isMobile ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {questions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="glass-panel"
+                    style={{ padding: '0.85rem', borderRadius: 14, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' }}>N°</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={q.question_number}
+                          onChange={(e) => updateQuestion(idx, 'question_number', +e.target.value)}
+                          style={{ width: 52, background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: 7, padding: '0.28rem', textAlign: 'center', fontWeight: 800, color: 'var(--violet)' }}
+                        />
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', marginLeft: '0.25rem' }}>Rép :</span>
+                        <select
+                          value={q.correct_answer}
+                          onChange={(e) => updateQuestion(idx, 'correct_answer', e.target.value)}
+                          style={{ background: 'rgba(16,185,129,0.12)', border: '1px solid var(--emerald)', borderRadius: 7, padding: '0.28rem 0.5rem', color: 'var(--emerald)', fontWeight: 900 }}
+                        >
+                          {['A', 'B', 'C', 'D', 'E'].map((l) => (
+                            <option key={l}>{l}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestion(idx)}
+                        style={{ background: 'rgba(239,68,68,0.1)', border: 'none', color: 'var(--danger)', borderRadius: 8, padding: '0.42rem 0.55rem', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <input
+                      value={q.chapter_label || q.subject || ''}
+                      onChange={(e) => updateQuestion(idx, 'chapter_label', e.target.value)}
+                      placeholder="Chapitre"
+                      className="input-control"
+                      style={{ fontSize: '0.78rem', padding: '0.42rem 0.6rem' }}
+                    />
+                    <textarea
+                      rows={2}
+                      value={q.question}
+                      onChange={(e) => updateQuestion(idx, 'question', e.target.value)}
+                      placeholder="Énoncé de la question"
+                      className="input-control"
+                      style={{ fontSize: '0.8rem', padding: '0.45rem 0.6rem', fontFamily: 'inherit' }}
+                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                      {(q.options || []).map((opt, oi) => (
+                        <input
+                          key={oi}
+                          value={opt}
+                          onChange={(e) => {
+                            const next = [...q.options];
+                            next[oi] = e.target.value;
+                            updateQuestion(idx, 'options', next);
+                          }}
+                          className="input-control"
+                          style={{ fontSize: '0.76rem', padding: '0.35rem 0.55rem' }}
+                        />
+                      ))}
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={q.astuce}
+                      onChange={(e) => updateQuestion(idx, 'astuce', e.target.value)}
+                      placeholder="Méthode officielle Maroc"
+                      className="input-control"
+                      style={{ fontSize: '0.76rem', padding: '0.4rem 0.55rem', fontFamily: 'inherit' }}
+                    />
+                    <textarea
+                      rows={1}
+                      value={q.trick || ''}
+                      onChange={(e) => updateQuestion(idx, 'trick', e.target.value)}
+                      placeholder="Astuce Concours"
+                      className="input-control"
+                      style={{ fontSize: '0.76rem', padding: '0.4rem 0.55rem', fontFamily: 'inherit' }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div style={{ borderRadius: 16, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--bg-card)' }}>
               <div style={{ overflowX: 'auto', maxHeight: '62vh', overflowY: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
@@ -2077,11 +2169,12 @@ export default function AdminAIImport({ onBack }) {
                 </table>
               </div>
             </div>
+            )
           )}
 
           {/* Publish & Export Footer Bar */}
-          <div className="glass-panel" style={{ padding: '1rem 1.25rem', borderRadius: 16, display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <div style={{ flex: 2, minWidth: 210 }}>
+          <div className="glass-panel" style={{ padding: isMobile ? '0.9rem' : '1rem 1.25rem', borderRadius: 16, display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <div style={{ flex: isMobile ? '1 1 100%' : 2, minWidth: 0 }}>
               <input
                 type="text"
                 className="input-control"

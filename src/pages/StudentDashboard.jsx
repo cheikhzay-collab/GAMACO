@@ -638,16 +638,20 @@ export default function StudentDashboard() {
           .student-main-grid { grid-template-columns: 1fr; }
         }
         @media (max-width: 640px) {
-          .student-hero { padding: 1.2rem 1.1rem; border-radius: 18px; }
+          .student-hub { gap: 1rem; padding-bottom: 2rem; }
+          .student-hero { padding: 1.05rem 1rem; border-radius: 18px; gap: 1rem; }
+          .student-kpi-grid { gap: 0.65rem; }
+          .student-kpi-card { padding: 0.85rem 0.9rem; border-radius: 15px; }
+          .student-kpi-card__val { font-size: 1.3rem; }
           .student-lessons-grid { grid-template-columns: 1fr; }
-          .student-cta-grid { width: 100%; }
-          .student-cta-btn { flex: 1 1 calc(50% - 0.35rem); justify-content: center; padding: 0.68rem 0.75rem; font-size: 0.78rem; }
+          .student-cta-grid { width: 100%; gap: 0.5rem; }
+          .student-cta-btn { flex: 1 1 calc(50% - 0.3rem); justify-content: center; padding: 0.68rem 0.72rem; font-size: 0.78rem; min-height: 42px; }
         }
       `}</style>
 
       {/* ── 1. HERO COMMAND HUB ── */}
       <section className="student-hero">
-        <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+        <div style={{ flex: '1 1 250px', minWidth: 0 }}>
           <div className="student-hero__meta">
             <span className="student-hero__pill">
               <Sparkles size={12} />
@@ -955,8 +959,8 @@ export default function StudentDashboard() {
         </div>
 
         {/* Compact Semester + Category Filters */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.95rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem', marginBottom: '0.95rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
             {[
               { id: 'all', label: 'Toute l’année' },
               { id: 'S1', label: 'S1' },
@@ -1088,15 +1092,15 @@ export default function StudentDashboard() {
             style={{
               width: '100%',
               maxWidth: '540px',
-              maxHeight: '90vh',
+              maxHeight: '92dvh',
               overflowY: 'auto',
-              padding: '1.5rem',
-              borderRadius: '20px',
+              padding: isMobile ? '1.1rem' : '1.5rem',
+              borderRadius: isMobile ? '18px' : '20px',
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '1.15rem',
+              gap: '1rem',
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1213,7 +1217,7 @@ export default function StudentDashboard() {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.75rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '0.35rem' }}>
                     Établissement / Lycée
@@ -1331,7 +1335,7 @@ export default function StudentDashboard() {
                 onChange={e => setPwdForm(p => ({ ...p, currentPassword: e.target.value }))}
                 style={{ width: '100%' }}
               />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.55rem' }}>
                 <input
                   type="password"
                   className="input-control"

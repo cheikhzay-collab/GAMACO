@@ -315,22 +315,37 @@ export default function OfficialSyllabusChapters({
                         style={{
                           flex: 1,
                           minWidth: 0,
+                          minHeight: isMobile ? '40px' : 'auto',
                           background: 'none',
                           border: 'none',
-                          padding: 0,
+                          padding: isMobile ? '0.15rem 0' : 0,
                           textAlign: isAr ? 'right' : 'left',
                           color: 'var(--text-main)',
                           cursor: 'pointer',
                           display: 'flex',
-                          alignItems: 'center',
+                          flexDirection: isMobile ? 'column' : 'row',
+                          alignItems: isMobile ? 'stretch' : 'center',
                           justifyContent: 'space-between',
-                          gap: '0.4rem',
-                          fontSize: '0.79rem',
+                          gap: isMobile ? '0.32rem' : '0.4rem',
+                          fontSize: isMobile ? '0.82rem' : '0.79rem',
                           fontWeight: 700,
                         }}
                       >
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                          {['summary', 'devoir_prime', 'national', 'concours', 'ebook'].includes(doc.docType) && (
+                        <span
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: isMobile ? 'normal' : 'nowrap',
+                            minWidth: 0,
+                            display: isMobile ? '-webkit-box' : 'inline-flex',
+                            WebkitLineClamp: isMobile ? 2 : undefined,
+                            WebkitBoxOrient: isMobile ? 'vertical' : undefined,
+                            alignItems: isMobile ? undefined : 'center',
+                            gap: isMobile ? undefined : '0.35rem',
+                            lineHeight: isMobile ? 1.38 : undefined,
+                          }}
+                        >
+                          {!isMobile && ['summary', 'devoir_prime', 'national', 'concours', 'ebook'].includes(doc.docType) && (
                             <span
                               style={{
                                 padding: '0.06rem 0.36rem',
@@ -345,30 +360,61 @@ export default function OfficialSyllabusChapters({
                               {doc.docType === 'devoir_prime' ? 'PRIME ⭐' : (isAr ? DEFAULT_DOC_BADGES[doc.docType]?.labelAr : DEFAULT_DOC_BADGES[doc.docType]?.labelFr)}
                             </span>
                           )}
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: isMobile ? 'normal' : 'nowrap' }}>
                             {renderWithMath(doc.title)}
                           </span>
                         </span>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: slotColor, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                          {studentMode && doc.isPublicApproved === false && (
-                            <span
-                              title="Contenu réservé aux élèves inscrits"
-                              style={{
-                                padding: '0.08rem 0.35rem',
-                                borderRadius: '5px',
-                                background: 'var(--violet-soft)',
-                                color: 'var(--violet)',
-                                fontSize: '0.62rem',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '2px',
-                              }}
-                            >
-                              <LockOpen size={10} /> Élève
-                            </span>
-                          )}
-                          {doc.hasSolutions && canSeeSolution && <CheckCircle2 size={11} />}
-                          <span>{isAr ? 'فتح' : 'Ouvrir'}</span>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            color: slotColor,
+                            flexShrink: 0,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: isMobile ? 'space-between' : 'flex-end',
+                            flexWrap: 'wrap',
+                            gap: '4px',
+                            width: isMobile ? '100%' : 'auto',
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                            {isMobile && ['summary', 'devoir_prime', 'national', 'concours', 'ebook'].includes(doc.docType) && (
+                              <span
+                                style={{
+                                  padding: '0.08rem 0.42rem',
+                                  borderRadius: '5px',
+                                  fontSize: '0.62rem',
+                                  fontWeight: 900,
+                                  background: DEFAULT_DOC_BADGES[doc.docType]?.bg || slotBg,
+                                  color: DEFAULT_DOC_BADGES[doc.docType]?.color || slotColor,
+                                }}
+                              >
+                                {doc.docType === 'devoir_prime' ? 'PRIME ⭐' : (isAr ? DEFAULT_DOC_BADGES[doc.docType]?.labelAr : DEFAULT_DOC_BADGES[doc.docType]?.labelFr)}
+                              </span>
+                            )}
+                            {studentMode && doc.isPublicApproved === false && (
+                              <span
+                                title="Contenu réservé aux élèves inscrits"
+                                style={{
+                                  padding: '0.08rem 0.35rem',
+                                  borderRadius: '5px',
+                                  background: 'var(--violet-soft)',
+                                  color: 'var(--violet)',
+                                  fontSize: '0.62rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '2px',
+                                }}
+                              >
+                                <LockOpen size={10} /> Élève
+                              </span>
+                            )}
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', marginInlineStart: isMobile ? 'auto' : 0 }}>
+                            {doc.hasSolutions && canSeeSolution && <CheckCircle2 size={11} />}
+                            <span>{isAr ? 'فتح' : 'Ouvrir'}</span>
+                          </span>
                         </span>
                       </button>
                     </div>
@@ -416,7 +462,7 @@ export default function OfficialSyllabusChapters({
                   {numStr}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ fontSize: isMobile ? '0.82rem' : '0.86rem', fontWeight: 800, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: isMobile ? 'normal' : 'nowrap', lineHeight: 1.35 }}>
                     {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
                   </div>
                 </div>
@@ -480,7 +526,7 @@ export default function OfficialSyllabusChapters({
                 userSelect: 'none',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', minWidth: 0, flex: '1 1 240px' }}>
+              <div style={{ display: 'flex', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '0.58rem' : '0.7rem', minWidth: 0, flex: '1 1 200px' }}>
                 <span
                   style={{
                     width: '34px',

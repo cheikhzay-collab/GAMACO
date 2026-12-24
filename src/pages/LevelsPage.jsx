@@ -866,7 +866,7 @@ export default function LevelsPage() {
             }
             @media (max-width: 768px) {
               .lv-progress-banner {
-                padding: 0.85rem 1rem;
+                padding: 0.85rem 0.95rem;
                 border-radius: 15px;
                 gap: 0.75rem;
               }
@@ -880,15 +880,25 @@ export default function LevelsPage() {
                 flex-basis: 100%;
               }
               .lv-bento-card {
-                padding: 1rem;
+                padding: 0.95rem;
                 border-radius: 15px;
+              }
+              .exam-actions-container {
+                width: 100%;
+                flex-wrap: wrap;
+                gap: 0.45rem !important;
+              }
+              .exam-actions-container .exam-action-btn {
+                flex: 1 1 calc(50% - 0.25rem);
+                justify-content: center;
+                padding: 0.5rem 0.75rem !important;
               }
             }
           `}</style>
 
   // Branch Progress & Quick Study Bar (unified assigned-first header)
           <div className="lv-progress-banner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: '1 1 280px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: '1 1 220px', minWidth: 0 }}>
               <div style={{
                 width: 42, height: 42, borderRadius: '12px',
                 background: selectedParent?.bgSoft || 'var(--violet-soft)',
@@ -970,8 +980,8 @@ export default function LevelsPage() {
               </div>
 
               {/* Primary Mode Switch: Programme officiel | Concours & Annales | Cartes/Liste */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', maxWidth: '100%' }}>
+                <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', maxWidth: '100%' }}>
                   <button
                     type="button"
                     onClick={() => { setActiveTab('all'); setLessonViewMode('syllabus'); }}
@@ -1027,7 +1037,7 @@ export default function LevelsPage() {
             {/* Secondary Compact Filters for Syllabus Mode (single clean row) */}
             {lessonViewMode === 'syllabus' && activeTab !== 'concours' && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.2rem', borderTop: '1px solid var(--border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
                   <button
                     type="button"
                     onClick={() => setOnlyWithContent(true)}
@@ -1167,9 +1177,10 @@ export default function LevelsPage() {
                       borderRadius: '12px',
                       padding: '1.25rem 1.5rem',
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: isMobile ? 'stretch' : 'center',
+                      flexDirection: isMobile ? 'column' : 'row',
                       justifyContent: 'space-between',
-                      gap: '1.25rem',
+                      gap: isMobile ? '0.85rem' : '1.25rem',
                       border: '1px solid var(--border)',
                       borderLeftWidth: '4px',
                       borderLeftColor: accent,
@@ -1269,7 +1280,7 @@ export default function LevelsPage() {
                         <Play size={14} /> Blanc
                       </button>
 
-                      <div style={{ height: '20px', width: '1px', background: 'var(--border)', margin: '0 0.25rem' }} />
+                      {!isMobile && <div style={{ height: '20px', width: '1px', background: 'var(--border)', margin: '0 0.25rem' }} />}
 
                       <button
                         className="btn-outline exam-action-btn sujet-btn"

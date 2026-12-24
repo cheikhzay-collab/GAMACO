@@ -228,15 +228,15 @@ const MockExamHistoryList = React.memo(({ mockExamHistory = [], onDownloadReport
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      padding: '0.75rem 1rem',
+                      padding: '0.72rem 0.9rem',
                       background: 'var(--bg-glass)',
                       borderRadius: 'var(--radius-md)',
                       border: '1px solid var(--border)',
-                      gap: '1rem',
+                      gap: '0.65rem 0.85rem',
                       flexWrap: 'wrap'
                     }}
                   >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', flex: 1, minWidth: '150px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', flex: '1 1 180px', minWidth: 0 }}>
                       <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)' }}>
                         {item.examName}
                       </span>
