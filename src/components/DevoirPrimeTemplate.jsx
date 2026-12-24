@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import QRCode from 'qrcode';
 import {
   Printer, Sparkles, Settings, Save, Eye, EyeOff,
-  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, FileText, Scissors
+  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, Scissors
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -31,6 +31,7 @@ import { getDevoirPrimeSheet, saveDevoirPrimeSheet } from '../services/solutionS
 import { solveDevoirPrimeWithAI } from '../utils/aiExerciseSolver';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { buildMathGraphSvg, normalizeGraphSpec } from '../utils/mathGraphPlotter';
+import { ensureHandwritingFontsLoaded } from '../utils/fontLoader';
 import {
   buildFigureMapFromList,
   getSectionImageEntries,
@@ -422,6 +423,11 @@ export default function DevoirPrimeTemplate({
       flushIfDirty();
     };
   }, [editable, lesson?.id]);
+
+  // Load handwriting fonts on demand when DEVOIR PRIME is viewed
+  useEffect(() => {
+    ensureHandwritingFontsLoaded();
+  }, []);
 
   // Generate QR codes for every question asynchronously
   useEffect(() => {

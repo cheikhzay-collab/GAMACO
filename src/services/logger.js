@@ -5,5 +5,4 @@ export async function logError(error, extraInfo = {}) {
   console.error('[ErrorLogger]', error, extraInfo);
 }
 
-export const logErrorToSupabase = logError;
 export default logError;

@@ -1,19 +1,27 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     BookOpen, PenTool, Target, MessageSquare, Sparkles, Search, Star,
     Trash2, Eye, FileDown, X, Award, CheckCircle2, Clock, Circle,
     ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark, Printer
 } from 'lucide-react';
-import AdminSLSummaryGenerator from './AdminSLSummaryGenerator';
-import AdminSLExercisesGenerator, { extractExercises } from './AdminSLExercisesGenerator';
-import AdminSLQuizMode from './AdminSLQuizMode';
-import AdminSLCoachMode from './AdminSLCoachMode';
 import {
     SL_CURRICULA,
     makeTopicKey,
     openSelfLearningPrintWindow,
+    extractExercises,
 } from '../utils/selfLearningData';
+
+const AdminSLSummaryGenerator = lazy(() => import('./AdminSLSummaryGenerator'));
+const AdminSLExercisesGenerator = lazy(() => import('./AdminSLExercisesGenerator'));
+const AdminSLQuizMode = lazy(() => import('./AdminSLQuizMode'));
+const AdminSLCoachMode = lazy(() => import('./AdminSLCoachMode'));
+
+const SLModeLoader = () => (
+    <div style={{ padding: '4rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontWeight: 700 }}>
+        Chargement du module d’auto-formation…
+    </div>
+);
 import {
     getSelfLearningNotes,
     deleteSelfLearningNote,
@@ -469,18 +477,18 @@ export default function AdminSelfLearning() {
         });
     }, [notes, filterType, searchQuery]);
 
-    // Render sub-modes
+    // Render sub-modes (lazy-loaded on demand)
     if (activeMode === 'summary') {
-        return <AdminSLSummaryGenerator onBack={handleBack} initialContext={activeContext} />;
+        return <Suspense fallback={<SLModeLoader />}><AdminSLSummaryGenerator onBack={handleBack} initialContext={activeContext} /></Suspense>;
     }
     if (activeMode === 'exercises') {
-        return <AdminSLExercisesGenerator onBack={handleBack} initialContext={activeContext} />;
+        return <Suspense fallback={<SLModeLoader />}><AdminSLExercisesGenerator onBack={handleBack} initialContext={activeContext} /></Suspense>;
     }
     if (activeMode === 'quiz') {
-        return <AdminSLQuizMode onBack={handleBack} initialContext={activeContext} />;
+        return <Suspense fallback={<SLModeLoader />}><AdminSLQuizMode onBack={handleBack} initialContext={activeContext} /></Suspense>;
     }
     if (activeMode === 'coach') {
-        return <AdminSLCoachMode onBack={handleBack} initialContext={activeContext} />;
+        return <Suspense fallback={<SLModeLoader />}><AdminSLCoachMode onBack={handleBack} initialContext={activeContext} /></Suspense>;
     }
 
     const roadmapCurriculum = SL_CURRICULA[roadmapCycle] || SL_CURRICULA.S1;

@@ -1,8 +1,6 @@
 // src/services/extractionTaskService.js
 // Client service for Managing Asynchronous Lesson Extraction Tasks
-// Supports Local Companion API (port 5002) with seamless Supabase Cloud sync & LocalStorage fallback
-
-import { supabase } from '../lib/supabase';
+// Uses native API backend with LocalStorage fallback
 
 const getCandidateBaseUrls = () => {
   return [''];
@@ -100,39 +98,9 @@ export const getExtractionTasks = async () => {
     if (res && res.ok) {
       return await res.json();
     }
-  } catch (err) {}
+  } catch (_) {}
 
-  // 2. Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('extraction_tasks')
-        .select('id, file_name, file_type, page_count, provider, model, status, progress_percent, progress_message, error_message, created_at, updated_at, completed_at')
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        return data.map(r => ({
-          id: r.id,
-          fileName: r.file_name,
-          fileType: r.file_type,
-          pageCount: r.page_count,
-          provider: r.provider,
-          model: r.model,
-          status: r.status,
-          progressPercent: r.progress_percent,
-          progressMessage: r.progress_message,
-          errorMessage: r.error_message,
-          createdAt: r.created_at,
-          updatedAt: r.updated_at,
-          completedAt: r.completed_at
-        }));
-      }
-    } catch (err) {
-      console.warn('[ExtractionTasks] Supabase fetch error:', err.message);
-    }
-  }
-
-  // 3. Fallback: localStorage
+  // 2. Fallback: localStorage
   try {
     const raw = localStorage.getItem('lconq_extraction_tasks') || '[]';
     return JSON.parse(raw);
@@ -151,39 +119,7 @@ export const getExtractionTaskById = async (id) => {
     if (res && res.ok) {
       return await res.json();
     }
-  } catch (err) {}
-
-  // 2. Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('extraction_tasks')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle();
-
-      if (!error && data) {
-        return {
-          id: data.id,
-          fileName: data.file_name,
-          fileType: data.file_type,
-          pageCount: data.page_count,
-          provider: data.provider,
-          model: data.model,
-          status: data.status,
-          progressPercent: data.progress_percent,
-          progressMessage: data.progress_message,
-          errorMessage: data.error_message,
-          resultJson: data.result_json,
-          createdAt: data.created_at,
-          updatedAt: data.updated_at,
-          completedAt: data.completed_at
-        };
-      }
-    } catch (err) {
-      console.warn('[ExtractionTasks] Supabase single fetch error:', err.message);
-    }
-  }
+  } catch (_) {}
 
   return null;
 };
@@ -246,19 +182,13 @@ export const retryExtractionTask = async (id, newApiKey = null) => {
  * Delete a task
  */
 export const deleteExtractionTask = async (id) => {
-  if (supabase) {
-    try {
-      await supabase.from('extraction_tasks').delete().eq('id', id);
-    } catch (_) {}
-  }
-
   try {
     const res = await fetchWithFailover(`/api/extraction-tasks?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
       timeout: 8000
     });
     return res.ok;
-  } catch (err) {
+  } catch (_) {
     return true;
   }
 };

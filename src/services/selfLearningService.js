@@ -1,8 +1,7 @@
 // src/services/selfLearningService.js
 // Gestion complète de la formation continue du professeur (التعلم الذاتي):
-// Persistance MySQL (/api/self-learning) -> Supabase -> localStorage + Moteur IA unifié + Suivi de maîtrise.
+// Persistance MySQL (/api/self-learning) -> localStorage + Moteur IA unifié + Suivi de maîtrise.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 
 const LS_KEY = 'self_learning_notes';
@@ -66,23 +65,7 @@ export async function saveSelfLearningNote(data) {
     console.warn('[selfLearningService] Server save failed, checking fallbacks:', e?.message || e);
   }
 
-  // 2. Supabase fallback
-  if (supabase) {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const row = { ...note, admin_id: user?.id };
-      const { data: saved, error } = await supabase
-        .from('self_learning_notes')
-        .insert(row)
-        .select()
-        .single();
-      if (!error && saved) return saved;
-    } catch (e) {
-      console.warn('[selfLearningService] Supabase insert failed:', e?.message || e);
-    }
-  }
-
-  // 3. LocalStorage fallback
+  // 2. LocalStorage fallback
   const all = lsGetAll().filter((n) => n.id !== note.id);
   all.unshift(note);
   lsSave(all);
@@ -118,20 +101,6 @@ export async function getSelfLearningNotes(filters = {}) {
     }
   } catch (_) {}
 
-  // 2. Supabase fallback
-  if (supabase) {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      let query = supabase
-        .from('self_learning_notes')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (user?.id) query = query.eq('admin_id', user.id);
-      const { data, error } = await query;
-      if (!error && Array.isArray(data)) return applyFilters(data);
-    } catch (_) {}
-  }
-
   return applyFilters(lsGetAll());
 }
 
@@ -143,12 +112,6 @@ export async function deleteSelfLearningNote(id) {
   try {
     await localDb.delete('/self-learning', id);
   } catch (_) {}
-
-  if (supabase) {
-    try {
-      await supabase.from('self_learning_notes').delete().eq('id', id);
-    } catch (_) {}
-  }
 
   lsSave(lsGetAll().filter((n) => n.id !== id));
   return true;
@@ -172,18 +135,6 @@ export async function updateSelfLearningNote(id, patch) {
       return res.note;
     }
   } catch (_) {}
-
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('self_learning_notes')
-        .update(updated)
-        .eq('id', id)
-        .select()
-        .single();
-      if (!error && data) return data;
-    } catch (_) {}
-  }
 
   const all = lsGetAll();
   const idx = all.findIndex((n) => n.id === id);

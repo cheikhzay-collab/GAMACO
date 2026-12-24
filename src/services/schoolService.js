@@ -1,8 +1,7 @@
 // src/services/schoolService.js
 // Service for schools list, branding, and all app configuration with SWR caching.
-// Fully integrated with Supabase and resilient Local Companion fallback.
+// Native MySQL / Local API backend with queryCache.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
 
@@ -17,57 +16,23 @@ const DEFAULT_SCHOOLS = [
 ];
 
 /**
- * Generic helper to fetch config from Supabase or Local Companion
+ * Generic helper to fetch config from Local API
  */
 async function fetchConfig(key, defaultVal) {
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('config')
-        .select('value')
-        .eq('key', key)
-        .maybeSingle();
-
-      if (!error && data?.value !== undefined && data?.value !== null) {
-        return data.value;
-      }
-    } catch (err) {
-      console.warn(`[Supabase] Failed to fetch config '${key}':`, err.message || err);
-    }
-  }
-
   try {
     const config = await localDb.get('/config');
     if (config && config[key] !== undefined) {
       return config[key];
     }
-  } catch (err) {}
+  } catch (_) {}
 
   return defaultVal;
 }
 
 /**
- * Generic helper to save config to Supabase and Local Companion
+ * Generic helper to save config to Local API
  */
 async function saveConfig(key, value) {
-  if (supabase) {
-    try {
-      const { error } = await supabase
-        .from('config')
-        .upsert({
-          key,
-          value,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'key' });
-
-      if (error) {
-        console.error(`[Supabase] saveConfig error '${key}':`, error);
-      }
-    } catch (err) {
-      console.warn(`[Supabase] Network exception saving config '${key}':`, err.message || err);
-    }
-  }
-
   try {
     await localDb.post('/config', { [key]: value });
   } catch (err) {
@@ -461,7 +426,7 @@ export const getSchoolHolidaysConfig = async (options = {}) => {
   return queryCache.fetchWithCache('config_school_holidays', async () => {
     const val = await fetchConfig('school_holidays', null);
     if (Array.isArray(val) && val.length > 0) {
-      try { localStorage.setItem('school_holidays', JSON.stringify(val)); } catch (_) {}
+      try { localStorage.setItem('school_holidays', JSON.stringify(val)); } catch (_) { }
       return val;
     }
 
@@ -479,7 +444,7 @@ export const getSchoolHolidaysConfig = async (options = {}) => {
 };
 
 export const saveSchoolHolidaysConfig = async (holidays) => {
-  try { localStorage.setItem('school_holidays', JSON.stringify(holidays)); } catch (_) {}
+  try { localStorage.setItem('school_holidays', JSON.stringify(holidays)); } catch (_) { }
   try {
     await queryCache.set('config_school_holidays', holidays);
   } catch (_) {
@@ -497,7 +462,7 @@ export const getTeacherAbsencesConfig = async (options = {}) => {
   return queryCache.fetchWithCache('config_teacher_absences', async () => {
     const val = await fetchConfig('teacher_absences', null);
     if (Array.isArray(val) && val.length > 0) {
-      try { localStorage.setItem('teacher_absences', JSON.stringify(val)); } catch (_) {}
+      try { localStorage.setItem('teacher_absences', JSON.stringify(val)); } catch (_) { }
       return val;
     }
 
@@ -515,7 +480,7 @@ export const getTeacherAbsencesConfig = async (options = {}) => {
 };
 
 export const saveTeacherAbsencesConfig = async (absences) => {
-  try { localStorage.setItem('teacher_absences', JSON.stringify(absences)); } catch (_) {}
+  try { localStorage.setItem('teacher_absences', JSON.stringify(absences)); } catch (_) { }
   try {
     await queryCache.set('config_teacher_absences', absences);
   } catch (_) {
@@ -536,7 +501,7 @@ export const getTeacherScheduleConfig = async (options = {}) => {
     const raw = localStorage.getItem('teacher_schedule_current');
     if (raw) localSchedule = JSON.parse(raw);
     localUpdatedAt = parseInt(localStorage.getItem('teacher_schedule_updated_at') || '0', 10);
-  } catch (_) {}
+  } catch (_) { }
 
   return queryCache.fetchWithCache('config_teacher_schedule', async () => {
     const isRecentlyUpdatedLocally = localSchedule && (Date.now() - localUpdatedAt < 1000 * 30);
@@ -546,7 +511,7 @@ export const getTeacherScheduleConfig = async (options = {}) => {
 
     const val = await fetchConfig('teacher_schedule_current', null);
     if (val && typeof val === 'object' && Object.keys(val).length > 0) {
-      try { localStorage.setItem('teacher_schedule_current', JSON.stringify(val)); } catch (_) {}
+      try { localStorage.setItem('teacher_schedule_current', JSON.stringify(val)); } catch (_) { }
       return val;
     }
 
@@ -563,7 +528,7 @@ export const saveTeacherScheduleConfig = async (schedule) => {
   try {
     localStorage.setItem('teacher_schedule_current', JSON.stringify(schedule));
     localStorage.setItem('teacher_schedule_updated_at', String(now));
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     await queryCache.set('config_teacher_schedule', schedule);
@@ -617,7 +582,7 @@ export const saveLogbookStyleConfig = async (settings) => {
     if (settings.colorChapter) localStorage.setItem('logbook_color_chapter', settings.colorChapter);
     if (settings.colorAxis) localStorage.setItem('logbook_color_axis', settings.colorAxis);
     if (settings.colorExercise) localStorage.setItem('logbook_color_exercise', settings.colorExercise);
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     await queryCache.set('config_logbook_style', settings);
@@ -653,7 +618,7 @@ export const getClassesSettingsConfig = async (options = {}) => {
 
 export const saveClassesSettingsConfig = async (settings) => {
   queryCache.invalidate('config_classes_settings');
-  try { localStorage.setItem('classes_settings', JSON.stringify(settings)); } catch (_) {}
+  try { localStorage.setItem('classes_settings', JSON.stringify(settings)); } catch (_) { }
   await saveConfig('classes_settings', settings);
 };
 

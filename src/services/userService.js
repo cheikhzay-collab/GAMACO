@@ -1,11 +1,9 @@
 // src/services/userService.js
 // CRUD for user profiles, progress, mock exam history, and activity.
-// Built cleanly for Supabase with graceful Local Companion and LocalStorage fallbacks.
+// Native MySQL / Local API backend with queryCache & LocalStorage fallback.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
-import initialUsersData from '../../data/users.json';
 
 const STORAGE_KEY = 'lconq_users_db';
 
@@ -27,26 +25,6 @@ const saveLocalStorageUsers = (users) => {
     console.warn('[LocalStorage] Failed to save users:', e);
   }
 };
-
-// Helper to map camelCase fields to snake_case DB columns
-const mapProfileToDB = (profile) => ({
-  name: profile.name,
-  email: profile.email,
-  role: profile.role,
-  tier: profile.tier,
-  xp: profile.xp,
-  streak: profile.streak,
-  rank: profile.rank,
-  total_students: profile.totalStudents,
-  joined: profile.joined,
-  subscription: profile.subscription,
-  phone: profile.phone,
-  city: profile.city,
-  school: profile.school,
-  downloads: profile.downloads,
-  crm: profile.crm,
-  class_id: profile.classId || profile.class_id || null,
-});
 
 // Helper to map snake_case DB columns to camelCase fields
 const mapDBToProfile = (row) => {
@@ -87,32 +65,15 @@ const mapDBToProfile = (row) => {
 export const getUserDoc = async (uid) => {
   if (!uid) return null;
 
-  // 1. Try Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', uid)
-        .maybeSingle();
-
-      if (!error && data) {
-        return mapDBToProfile(data);
-      }
-    } catch (err) {
-      console.warn('[Supabase] getUserDoc error:', err.message || err);
-    }
-  }
-
-  // 2. Try Local Companion
+  // 1. Try Local Companion
   try {
     const companionUser = await localDb.get(`/users/${uid}`);
     if (companionUser && (companionUser.id || companionUser.uid)) {
       return mapDBToProfile(companionUser);
     }
-  } catch (err) { }
+  } catch (_) { }
 
-  // 3. Fallback to LocalStorage
+  // 2. Fallback to LocalStorage
   const localList = getLocalStorageUsers();
   if (localList) {
     const found = localList.find(u => u.id === uid || u.uid === uid);
@@ -134,20 +95,7 @@ export const createUserDoc = async (uid, data) => {
     updated_at: new Date().toISOString()
   };
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const dbRow = { id: uid, ...mapProfileToDB(profile) };
-      const { error } = await supabase.from('profiles').upsert(dbRow, { onConflict: 'id' });
-      if (error) {
-        console.warn('[Supabase] createUserDoc error:', error.message);
-      }
-    } catch (err) {
-      console.warn('[Supabase] Network error during createUserDoc:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
+  // 1. Local Companion
   try {
     await localDb.post('/users', profile);
   } catch (err) {
@@ -156,7 +104,7 @@ export const createUserDoc = async (uid, data) => {
     }
   }
 
-  // 3. LocalStorage
+  // 2. LocalStorage
   const currentUsers = getLocalStorageUsers() || [];
   const updatedUsers = [...currentUsers.filter(u => u.id !== uid && u.uid !== uid), profile];
   saveLocalStorageUsers(updatedUsers);
@@ -171,29 +119,7 @@ export const createUserDoc = async (uid, data) => {
 export const updateUserDoc = async (uid, data) => {
   if (!uid) return null;
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const dbData = { ...mapProfileToDB(data), updated_at: new Date().toISOString() };
-      Object.keys(dbData).forEach(k => dbData[k] === undefined && delete dbData[k]);
-
-      const { data: updated, error } = await supabase
-        .from('profiles')
-        .update(dbData)
-        .eq('id', uid)
-        .select()
-        .maybeSingle();
-
-      if (!error && updated) {
-        queryCache.invalidate('all_users_list');
-        return mapDBToProfile(updated);
-      }
-    } catch (err) {
-      console.warn('[Supabase] updateUserDoc error:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
+  // 1. Local Companion
   let updatedFromServer = null;
   try {
     const res = await localDb.put(`/users/${encodeURIComponent(uid)}`, data);
@@ -240,36 +166,13 @@ export const setUserSubscription = async (uid, subscription) => {
 export const saveQuestionProgress = async (uid, questionId, cardData) => {
   if (!uid || !questionId) return;
 
-  const row = {
-    user_id: uid,
-    question_id: questionId,
-    difficulty: cardData.difficulty,
-    stability: cardData.stability,
-    repetitions: cardData.repetitions,
-    ease_factor: cardData.easeFactor,
-    last_review_date: cardData.lastReviewDate ? new Date(cardData.lastReviewDate).toISOString() : null,
-    next_review_date: cardData.nextReviewDate ? new Date(cardData.nextReviewDate).toISOString() : null,
-    updated_at: new Date().toISOString()
-  };
-
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const { error } = await supabase.from('progress').upsert(row, { onConflict: 'user_id,question_id' });
-      if (error) console.warn('[Supabase] saveQuestionProgress error:', error.message);
-    } catch (err) {
-      console.warn('[Supabase] Network error during saveQuestionProgress:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     await localDb.post('/progress', {
       user_id: uid,
       question_id: questionId,
       ...cardData
     });
-  } catch (err) { }
+  } catch (_) { }
 };
 
 /**
@@ -288,25 +191,6 @@ export const getUserProgress = async (uid) => {
     updatedAt: r.updated_at
   });
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('progress')
-        .select('*')
-        .eq('user_id', uid);
-
-      if (!error && Array.isArray(data)) {
-        const result = {};
-        data.forEach(r => { result[r.question_id] = mapRow(r); });
-        return result;
-      }
-    } catch (err) {
-      console.warn('[Supabase] getUserProgress error:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     const list = await localDb.get(`/progress?user_id=${uid}`);
     if (Array.isArray(list)) {
@@ -314,7 +198,7 @@ export const getUserProgress = async (uid) => {
       list.forEach(r => { result[r.question_id] = mapRow(r); });
       return result;
     }
-  } catch (err) { }
+  } catch (_) { }
 
   return {};
 };
@@ -344,20 +228,9 @@ export const saveMockResult = async (uid, resultData) => {
     date: resultData.date ? new Date(resultData.date).toISOString() : new Date().toISOString()
   };
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const { error } = await supabase.from('mock_history').insert(row);
-      if (error) console.warn('[Supabase] saveMockResult error:', error.message);
-    } catch (err) {
-      console.warn('[Supabase] Network error during saveMockResult:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     await localDb.post('/mock_history', row);
-  } catch (err) { }
+  } catch (_) { }
 };
 
 /**
@@ -381,28 +254,10 @@ export const getMockHistory = async (uid) => {
     date: r.date
   });
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('mock_history')
-        .select('*')
-        .eq('user_id', uid)
-        .order('date', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        return data.map(mapRow);
-      }
-    } catch (err) {
-      console.warn('[Supabase] getMockHistory error:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     const list = await localDb.get(`/mock_history?user_id=${uid}`);
     if (Array.isArray(list)) return list.map(mapRow);
-  } catch (err) { }
+  } catch (_) { }
 
   return [];
 };
@@ -416,31 +271,9 @@ export const incrementDailyActivity = async (uid) => {
   if (!uid) return;
   const today = new Date().toISOString().split('T')[0];
 
-  // 1. Supabase: RPC or upsert
-  if (supabase) {
-    try {
-      // First fetch today's count
-      const { data } = await supabase
-        .from('activity')
-        .select('count')
-        .eq('user_id', uid)
-        .eq('date', today)
-        .maybeSingle();
-
-      const newCount = (data?.count || 0) + 1;
-      await supabase
-        .from('activity')
-        .upsert({ user_id: uid, date: today, count: newCount }, { onConflict: 'user_id,date' });
-      return;
-    } catch (err) {
-      console.warn('[Supabase] incrementDailyActivity error:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     await localDb.post('/activity/increment', { user_id: uid, date: today });
-  } catch (err) { }
+  } catch (_) { }
 };
 
 /**
@@ -453,26 +286,6 @@ export const getRecentActivity = async (uid, days = 90) => {
   cutoffDate.setDate(cutoffDate.getDate() - days);
   const cutoffStr = cutoffDate.toISOString().split('T')[0];
 
-  // 1. Supabase
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('activity')
-        .select('date, count')
-        .eq('user_id', uid)
-        .gte('date', cutoffStr);
-
-      if (!error && Array.isArray(data)) {
-        const result = {};
-        data.forEach(row => { result[row.date] = row.count || 0; });
-        return result;
-      }
-    } catch (err) {
-      console.warn('[Supabase] getRecentActivity error:', err.message || err);
-    }
-  }
-
-  // 2. Local Companion
   try {
     const list = await localDb.get(`/activity?user_id=${uid}&since=${cutoffStr}`);
     if (Array.isArray(list)) {
@@ -480,7 +293,7 @@ export const getRecentActivity = async (uid, days = 90) => {
       list.forEach(row => { result[row.date] = row.count || 0; });
       return result;
     }
-  } catch (err) { }
+  } catch (_) { }
 
   return {};
 };
@@ -518,36 +331,7 @@ export const getAllUsers = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('all_users_list', async () => {
-    // 1. Supabase
-    if (supabase) {
-      try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc('get_all_profiles');
-        if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
-          const mapped = rpcData.map(mapDBToProfile);
-          saveLocalStorageUsers(mapped);
-          return mapped;
-        }
-      } catch (rpcErr) {
-        console.warn('[Supabase] RPC get_all_profiles failed, trying direct select:', rpcErr.message || rpcErr);
-      }
-
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .order('joined', { ascending: false });
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          const mapped = data.map(mapDBToProfile);
-          saveLocalStorageUsers(mapped);
-          return mapped;
-        }
-      } catch (err) {
-        console.warn('[Supabase] getAllUsers select error:', err.message || err);
-      }
-    }
-
-    // 2. Local Companion
+    // 1. Local Companion
     try {
       const list = await localDb.get('/users');
       if (Array.isArray(list) && list.length > 0) {
@@ -555,19 +339,12 @@ export const getAllUsers = async (options = {}) => {
         saveLocalStorageUsers(mapped);
         return mapped;
       }
-    } catch (err) { }
+    } catch (_) { }
 
-    // 3. LocalStorage cache
+    // 2. LocalStorage cache
     const cache = getLocalStorageUsers();
     if (Array.isArray(cache) && cache.length > 0) {
       return cache;
-    }
-
-    // 4. Seed fallback
-    if (Array.isArray(initialUsersData) && initialUsersData.length > 0) {
-      const mapped = initialUsersData.map(mapDBToProfile);
-      saveLocalStorageUsers(mapped);
-      return mapped;
     }
 
     return [];
@@ -581,33 +358,6 @@ export const getLeaderboard = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('leaderboard_all', async () => {
-    // 1. Supabase
-    if (supabase) {
-      try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc('get_leaderboard');
-        if (!rpcError && rpcData && rpcData.length > 0) {
-          return rpcData;
-        }
-      } catch (err) { }
-
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('name, xp, streak, tier, role')
-          .neq('role', 'admin')
-          .not('name', 'ilike', 'Directeur')
-          .order('xp', { ascending: false })
-          .limit(100);
-
-        if (!error && data && data.length > 0) {
-          return data;
-        }
-      } catch (err) {
-        console.warn('[Supabase] getLeaderboard select error:', err.message || err);
-      }
-    }
-
-    // 2. Local Companion fallback
     try {
       const list = await localDb.get('/users');
       if (Array.isArray(list) && list.length > 0) {
@@ -617,130 +367,15 @@ export const getLeaderboard = async (options = {}) => {
           .slice(0, 100)
           .map(u => ({ name: u.name, xp: u.xp || 0, streak: u.streak || 0, tier: u.tier || 'freemium' }));
       }
-    } catch (err) { }
+    } catch (_) { }
 
     return [];
   }, { forceRefresh });
 };
 
 /**
- * Log a user login.
+ * Fetch login logs for a user (stub for standalone MySQL mode).
  */
-export const addLoginLog = async (uid) => {
-  if (!uid) return;
-  const id = `ll_${uid}_${Date.now()}`;
-
-  if (supabase) {
-    try {
-      await supabase.from('login_logs').insert({ id, user_id: uid, logged_at: new Date().toISOString() });
-    } catch (err) {
-      console.warn('[Supabase] addLoginLog error:', err.message || err);
-    }
-  }
-};
-
-/**
- * Fetch login logs for a user.
- */
-export const getLoginLogs = async (uid) => {
-  if (!uid) return [];
-  const mapRow = row => ({ id: row.id, userId: row.user_id, loggedAt: row.logged_at });
-
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from('login_logs')
-        .select('*')
-        .eq('user_id', uid)
-        .order('logged_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        return data.map(mapRow);
-      }
-    } catch (err) {
-      console.warn('[Supabase] getLoginLogs error:', err.message || err);
-    }
-  }
-
-  return [];
-};
-
-/**
- * Fetch progress cards deltas since a timestamp.
- */
-export const getProgressDeltas = async (uid, sinceTimestamp) => {
-  if (!uid) return {};
-
-  const mapRow = row => ({
-    difficulty: row.difficulty,
-    stability: row.stability,
-    repetitions: row.repetitions,
-    easeFactor: row.ease_factor,
-    lastReviewDate: row.last_review_date,
-    nextReviewDate: row.next_review_date,
-    updatedAt: row.updated_at
-  });
-
-  if (supabase) {
-    try {
-      let query = supabase.from('progress').select('*').eq('user_id', uid);
-      if (sinceTimestamp) query = query.gt('updated_at', sinceTimestamp);
-      const { data, error } = await query;
-      if (!error && Array.isArray(data)) {
-        const result = {};
-        data.forEach(row => { result[row.question_id] = mapRow(row); });
-        return result;
-      }
-    } catch (err) {
-      console.warn('[Supabase] getProgressDeltas error:', err.message || err);
-    }
-  }
-
-  return {};
-};
-
-/**
- * Synchronize missing auth users with Supabase profiles (Admin only).
- */
-export const syncStudentsWithSupabase = async () => {
-  if (!supabase) return { success: true, synchronized_count: 0 };
-  try {
-    const { data, error } = await supabase.rpc('sync_auth_users_to_profiles');
-    if (error) {
-      console.warn('[Supabase] Failed to synchronize students:', error.message || error);
-      return { success: false, synchronized_count: 0 };
-    }
-    return data || { success: true, synchronized_count: 0 };
-  } catch (err) {
-    console.warn('[Supabase] Network error during syncStudentsWithSupabase:', err.message || err);
-    return { success: false, synchronized_count: 0 };
-  }
-};
-
-/**
- * Log a document/report download.
- */
-export const logUserDownload = async (uid, downloadData) => {
-  if (!uid || !supabase) return;
-
-  try {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('downloads')
-      .eq('id', uid)
-      .maybeSingle();
-
-    const currentDownloads = Array.isArray(profile?.downloads) ? profile.downloads : [];
-    const newEntry = { ...downloadData, downloadedAt: new Date().toISOString() };
-    const updatedDownloads = [newEntry, ...currentDownloads].slice(0, 100);
-
-    await supabase
-      .from('profiles')
-      .update({ downloads: updatedDownloads })
-      .eq('id', uid);
-  } catch (err) {
-    console.warn('[Supabase] logUserDownload error:', err.message || err);
-  }
-};
+export const getLoginLogs = async () => [];
 
 

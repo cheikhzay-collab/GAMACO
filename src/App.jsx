@@ -3,8 +3,8 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocat
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 
-// Keep only the public entry screen in the initial bundle.
-import Login from './pages/Login';
+// Public & auth entry routes are all lazy-loaded so the public home shell stays minimal.
+const Login              = lazy(() => import('./pages/Login'));
 
 // Protected pages & utilities are lazy-loaded so initial boot stays fast.
 const PublicHomePage     = lazy(() => import('./pages/PublicHomePage'));

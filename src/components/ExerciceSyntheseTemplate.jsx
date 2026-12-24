@@ -5,6 +5,7 @@ import useIsMobile from '../hooks/useIsMobile';
 import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
 import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
+import { ensureHandwritingFontsLoaded } from '../utils/fontLoader';
 
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
 
@@ -294,6 +295,10 @@ export default function ExerciceSyntheseTemplate({
   }, [sections]);
 
   const hasAnySolution = targetSections.some((s) => s?.solution && String(s.solution).trim().length > 0);
+
+  useEffect(() => {
+    ensureHandwritingFontsLoaded();
+  }, []);
 
   useEffect(() => {
     const cleanPhone = String(phone || '').replace(/[^\d]/g, '');

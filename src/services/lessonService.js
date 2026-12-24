@@ -1,8 +1,7 @@
 // src/services/lessonService.js
 // High-performance resilient CRUD for lessons with SWR caching and direct single-lesson fetching.
-// Supabase -> Local Companion API -> LocalStorage -> Seed Fallback.
+// Native MySQL / Local API -> LocalStorage -> Seed Fallback.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
 
@@ -143,7 +142,7 @@ const saveLocalStorageLessons = (lessons) => {
         updatedAt: l.updatedAt || l.updated_at
       }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(ultraLight));
-    } catch (_) {}
+    } catch (_) { }
   }
 };
 
@@ -166,7 +165,7 @@ export const saveSingleLessonToLocalStorage = (lesson) => {
       if (serializedRetry.length <= 1_200_000) {
         localStorage.setItem(`lconq_lesson_${lesson.id}`, serializedRetry);
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 };
 
@@ -288,25 +287,7 @@ export const getAllLessons = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('lessons_all', async () => {
-    // 1. Try Supabase
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('lessons')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          const mapped = data.map(mapDBToLesson);
-          saveLocalStorageLessons(mapped);
-          return mapped;
-        }
-      } catch (err) {
-        console.warn('[Supabase] getAllLessons error:', err.message || err);
-      }
-    }
-
-    // 2. Try Local Companion DB API
+    // 1. Try Local Companion DB API
     try {
       const data = await localDb.get('/lessons', { fresh: forceRefresh });
       if (Array.isArray(data) && data.length > 0) {
@@ -314,9 +295,9 @@ export const getAllLessons = async (options = {}) => {
         saveLocalStorageLessons(mapped);
         return mapped;
       }
-    } catch (err) {}
+    } catch (_) { }
 
-    // 3. Try LocalStorage backup
+    // 2. Try LocalStorage backup
     const localCache = getLocalStorageLessons();
     if (localCache && localCache.length > 0) {
       return localCache.map(mapDBToLesson);
@@ -341,22 +322,6 @@ export const getActiveLessons = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('lessons_active', async () => {
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('lessons')
-          .select('*')
-          .eq('is_active', true)
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          return data.filter(r => !r.is_archived).map(mapDBToLesson);
-        }
-      } catch (err) {
-        console.warn('[Supabase] getActiveLessons error:', err.message || err);
-      }
-    }
-
     const allLessons = await getAllLessons(options);
     return allLessons.filter(l => l.isActive === true && !l.isArchived && !l.is_archived);
   }, {
@@ -374,28 +339,7 @@ export const getLessonById = async (lessonId, options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache(`lesson_detail_${lessonId}`, async () => {
-    // 1. Try Supabase
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('lessons')
-          .select('*')
-          .eq('id', lessonId)
-          .maybeSingle();
-
-        if (!error && data) {
-          const mapped = mapDBToLesson(data);
-          if (mapped) {
-            saveSingleLessonToLocalStorage(mapped);
-            return mapped;
-          }
-        }
-      } catch (err) {
-        console.warn(`[Supabase] Failed to fetch single lesson ${lessonId}:`, err.message || err);
-      }
-    }
-
-    // 2. Try live Companion API first so server updates are always fetched
+    // 1. Try live Companion API first so server updates are always fetched
     try {
       const data = await localDb.get(`/lessons/${encodeURIComponent(lessonId)}`, { fresh: forceRefresh });
       if (data) {
@@ -403,9 +347,9 @@ export const getLessonById = async (lessonId, options = {}) => {
         saveSingleLessonToLocalStorage(mapped);
         return mapped;
       }
-    } catch {}
+    } catch { }
 
-    // 3. Offline fallback: single lesson from local storage
+    // 2. Offline fallback: single lesson from local storage
     const singleLocal = getSingleLessonFromLocalStorage(lessonId);
     if (singleLocal && singleLocal.content && Object.keys(singleLocal.content).length > 0) {
       return singleLocal;
@@ -433,7 +377,7 @@ export const getLessonById = async (lessonId, options = {}) => {
 export const addLesson = async (lessonData) => {
   const id = lessonData.id || 'MOCK-L-' + Math.random().toString(36).substring(2, 11).toUpperCase();
   const now = new Date().toISOString();
-  
+
   const mapped = {
     id,
     title: lessonData.title,
@@ -465,23 +409,14 @@ export const addLesson = async (lessonData) => {
   queryCache.invalidate('lessons_active');
   queryCache.set(`lesson_detail_${id}`, mapped);
 
-  // 3. Sync to Supabase
-  const dbLesson = { 
-    id, 
-    ...mapLessonToDB(lessonData), 
+  // 3. Prepare DB payload
+  const dbLesson = {
+    id,
+    ...mapLessonToDB(lessonData),
     level: lessonData.level || lessonData.content?.level || null,
     doc_type: lessonData.docType || lessonData.content?.doc_type || 'course',
-    created_at: now 
+    created_at: now
   };
-
-  if (supabase) {
-    try {
-      const { error } = await supabase.from('lessons').upsert(dbLesson, { onConflict: 'id' });
-      if (error) console.warn('[Supabase] Error syncing addLesson:', error.message);
-    } catch (err) {
-      console.warn('[Supabase] Error syncing addLesson:', err.message || err);
-    }
-  }
 
   // 4. Primary MySQL API persistence (NEVER silently swallow 401/403 auth errors!)
   try {
@@ -504,7 +439,7 @@ export const addLesson = async (lessonData) => {
  */
 export const updateLesson = async (lessonId, updates) => {
   const now = new Date().toISOString();
-  
+
   // 1. LocalStorage first
   const rawLessons = readRawLessons();
   const idx = rawLessons.findIndex(l => l.id === lessonId);
@@ -603,7 +538,7 @@ export const updateLesson = async (lessonId, updates) => {
 
   // 2. Cache updates — Keep updatedRecord in cache (do not invalidate immediately!)
   queryCache.set(`lesson_detail_${lessonId}`, updatedRecord);
-  
+
   // Safely update 'lessons_all' and 'lessons_active' in cache so components don't see stale list
   try {
     const cachedAll = queryCache.getSync('lessons_all')?.data;
@@ -648,31 +583,31 @@ export const updateLesson = async (lessonId, updates) => {
 
   // 3. Build DB payload
   const dbUpdates = { updated_at: now };
-  if (updates.title         !== undefined) dbUpdates.title          = updates.title;
-  if (updates.subject       !== undefined) dbUpdates.subject        = updates.subject;
+  if (updates.title !== undefined) dbUpdates.title = updates.title;
+  if (updates.subject !== undefined) dbUpdates.subject = updates.subject;
   if (updates.chapterNumber !== undefined) {
     dbUpdates.chapter_number = updates.chapterNumber;
-    dbUpdates.chapterNumber  = updates.chapterNumber;
+    dbUpdates.chapterNumber = updates.chapterNumber;
   }
-  if (updates.teacher       !== undefined) dbUpdates.teacher        = updates.teacher;
-  if (updates.phone         !== undefined) dbUpdates.phone          = updates.phone;
-  if (updates.schools       !== undefined) dbUpdates.schools        = updates.schools;
-  if (updates.level         !== undefined) dbUpdates.level          = updates.level;
-  if (updates.docType       !== undefined) {
+  if (updates.teacher !== undefined) dbUpdates.teacher = updates.teacher;
+  if (updates.phone !== undefined) dbUpdates.phone = updates.phone;
+  if (updates.schools !== undefined) dbUpdates.schools = updates.schools;
+  if (updates.level !== undefined) dbUpdates.level = updates.level;
+  if (updates.docType !== undefined) {
     dbUpdates.doc_type = updates.docType;
-    dbUpdates.docType  = updates.docType;
+    dbUpdates.docType = updates.docType;
   }
-  if (updates.isActive      !== undefined) {
+  if (updates.isActive !== undefined) {
     dbUpdates.is_active = Boolean(updates.isActive);
-    dbUpdates.isActive  = Boolean(updates.isActive);
+    dbUpdates.isActive = Boolean(updates.isActive);
   }
-  if (updates.isArchived    !== undefined || updates.is_archived !== undefined) {
+  if (updates.isArchived !== undefined || updates.is_archived !== undefined) {
     const archVal = Boolean(updates.isArchived !== undefined ? updates.isArchived : updates.is_archived);
     dbUpdates.is_archived = archVal;
-    dbUpdates.isArchived  = archVal;
+    dbUpdates.isArchived = archVal;
     const archTs = archVal ? (updates.archivedAt || updates.archived_at || now) : null;
     dbUpdates.archived_at = archTs;
-    dbUpdates.archivedAt  = archTs;
+    dbUpdates.archivedAt = archTs;
   }
   if (updates.content !== undefined) {
     dbUpdates.content = {
@@ -682,39 +617,7 @@ export const updateLesson = async (lessonId, updates) => {
     };
   }
 
-  // 4. Supabase sync
-  let supabaseSuccess = false;
-  let supabaseError = null;
-
-  if (supabase) {
-    try {
-      const fullDbRecord = updatedRecord ? mapLessonToDB(updatedRecord) : {};
-      const payload = {
-        id: lessonId,
-        ...fullDbRecord,
-        ...dbUpdates,
-        content: {
-          ...((fullDbRecord && fullDbRecord.content) || {}),
-          ...(dbUpdates.content || {})
-        }
-      };
-      if (!payload.title && updatedRecord?.title) payload.title = updatedRecord.title;
-      if (!payload.title && updates.title) payload.title = updates.title;
-
-      const { error } = await supabase.from('lessons').upsert(payload, { onConflict: 'id' });
-      if (error) {
-        supabaseError = error.message;
-        console.warn('[Supabase] Error syncing updateLesson:', error.message);
-      } else {
-        supabaseSuccess = true;
-      }
-    } catch (err) {
-      supabaseError = err.message || String(err);
-      console.warn('[Supabase] Error syncing updateLesson:', err.message || err);
-    }
-  }
-
-  // 5. Companion API (Preserve both camelCase and snake_case in fullPayload)
+  // 4. Companion API (Preserve both camelCase and snake_case in fullPayload)
   let localDbSuccess = false;
   try {
     const fullPayload = {
@@ -745,12 +648,10 @@ export const updateLesson = async (lessonId, updates) => {
     throw new Error(err?.message || 'Impossible de synchroniser les modifications avec le serveur.', { cause: err });
   }
 
-  return { 
-    success: true, 
+  return {
+    success: true,
     id: lessonId,
-    supabaseSuccess,
     localDbSuccess,
-    supabaseError,
     timestamp: now
   };
 };
@@ -800,7 +701,7 @@ export const deleteLesson = async (lessonId) => {
   saveLocalStorageLessons(rawLessons.filter(l => l.id !== lessonId));
   try {
     localStorage.removeItem(`lconq_lesson_${lessonId}`);
-  } catch (_) {}
+  } catch (_) { }
 
   // 3. Clean up in-memory caches cleanly
   queryCache.invalidate(`lesson_detail_${lessonId}`);

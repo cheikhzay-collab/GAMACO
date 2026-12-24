@@ -55,9 +55,9 @@ export default defineConfig(({ mode }) => {
           '**/vendor-charts*',
           '**/vendor-sheets*',
           '**/vendor-qr*',
-          '**/AdminAIGenerator*',
-          '**/AdminLogbook*',
+          '**/Admin*',
           '**/generate*PDF*',
+          '**/katexInlineCss*',
         ],
         runtimeCaching: [
           {

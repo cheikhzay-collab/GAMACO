@@ -1,5 +1,5 @@
 import katex from 'katex';
-import katexCss from 'katex/dist/katex.min.css?inline';
+import katexCss from './katexInlineCss.js';
 import { buildPdfDocumentTitle, openHtmlPrintWindow, injectKatexPrintFixHtml } from './levelHelpers.js';
 import {
   normalizeMathEnvironments,

@@ -1,8 +1,7 @@
 // src/services/examService.js
 // High-performance multi-tiered CRUD for exams with SWR caching and projection optimization.
-// Supabase -> LocalDb Companion -> LocalStorage -> Seed Fallback.
+// Native MySQL / LocalDb API -> LocalStorage -> Seed Fallback.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
 import { mapLegacySchoolToLevel } from '../utils/levelHelpers';
@@ -57,21 +56,6 @@ const saveLocalStorageExams = (exams) => {
   }
 };
 
-// Helper to map exam fields to DB columns
-const mapExamToDB = (e) => ({
-  name: e.name,
-  school: e.school,
-  level: e.level !== undefined ? e.level : (e.school ? mapLegacySchoolToLevel(e.school) : null),
-  year: e.year,
-  tier: e.tier,
-  questions: e.questions || [],
-  pdf_url: e.pdfUrl || e.pdf_url || null,
-  is_active: e.isActive !== undefined ? e.isActive : true,
-  is_archived: e.isArchived !== undefined ? e.isArchived : false,
-  date_added: e.dateAdded || e.date_added || new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-});
-
 // Helper to map DB columns to exam fields
 const mapDBToExam = (row) => {
   if (!row) return null;
@@ -104,34 +88,7 @@ export const getAllExams = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('exams_all', async () => {
-    // 1. Supabase attempt (Try metadata view first, fallback to lightweight projection)
-    if (supabase) {
-      try {
-        let { data, error } = await supabase
-          .from('exams_metadata')
-          .select('*')
-          .order('date_added', { ascending: false });
-
-        if (error || !data) {
-          const fallback = await supabase
-            .from('exams')
-            .select('id, name, school, level, year, tier, pdf_url, is_active, is_archived, date_added, updated_at')
-            .order('date_added', { ascending: false });
-          data = fallback.data;
-          error = fallback.error;
-        }
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          const mapped = data.map(mapDBToExam);
-          saveLocalStorageExams(mapped);
-          return mapped;
-        }
-      } catch (err) {
-        console.warn('[Supabase] Failed to fetch exams:', err);
-      }
-    }
-
-    // 2. Local Companion DB API fallback
+    // 1. Local Companion DB API
     try {
       const data = await localDb.get('/exams', { fresh: forceRefresh });
       if (Array.isArray(data) && data.length > 0) {
@@ -139,9 +96,9 @@ export const getAllExams = async (options = {}) => {
         saveLocalStorageExams(mapped);
         return mapped;
       }
-    } catch (err) {}
+    } catch (_) {}
 
-    // 3. LocalStorage fallback
+    // 2. LocalStorage fallback
     const cache = getLocalStorageExams();
     if (cache && cache.length > 0) {
       return cache.map(mapDBToExam);
@@ -173,24 +130,7 @@ export const getExamById = async (examId, options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache(`exam_detail_${examId}`, async () => {
-    // 1. Supabase single query
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('exams')
-          .select('*')
-          .eq('id', examId)
-          .maybeSingle();
-
-        if (!error && data) {
-          return mapDBToExam(data);
-        }
-      } catch (err) {
-        console.warn(`[Supabase] Failed to fetch single exam ${examId}:`, err);
-      }
-    }
-
-    // 2. Try Local Companion API
+    // 1. Try Local Companion API
     try {
       const data = await localDb.get(`/exams/${encodeURIComponent(examId)}`, { fresh: forceRefresh });
       if (data) return mapDBToExam(data);
@@ -255,19 +195,10 @@ export const addExam = async (examData) => {
   currentExams.unshift(newExam);
   saveLocalStorageExams(currentExams);
 
-  // 3. Sync to Supabase
-  if (supabase) {
-    try {
-      await supabase.from('exams').insert({ id, ...mapExamToDB({ ...examData, level: determinedLevel }) });
-    } catch (err) {
-      console.warn('[Supabase] Could not sync addExam to Supabase:', err.message);
-    }
-  }
-
-  // 4. Sync to Local Companion API
+  // 3. Sync to Local Companion API
   try {
     await localDb.post('/exams', newExam);
-  } catch (err) {}
+  } catch (_) {}
 
   return id;
 };
@@ -298,32 +229,7 @@ export const updateExam = async (examId, updates) => {
     saveLocalStorageExams(currentExams);
   }
 
-  // 2. Build DB updates
-  const dbUpdates = { updated_at: now };
-  if (updates.name !== undefined) dbUpdates.name = updates.name;
-  if (updates.school !== undefined) dbUpdates.school = updates.school;
-  if (updates.level !== undefined) {
-    dbUpdates.level = updates.level;
-  } else if (updates.school !== undefined) {
-    dbUpdates.level = mapLegacySchoolToLevel(updates.school);
-  }
-  if (updates.year !== undefined) dbUpdates.year = updates.year;
-  if (updates.tier !== undefined) dbUpdates.tier = updates.tier;
-  if (updates.questions !== undefined) dbUpdates.questions = updates.questions;
-  if (updates.pdfUrl !== undefined) dbUpdates.pdf_url = updates.pdfUrl;
-  if (updates.isActive !== undefined) dbUpdates.is_active = updates.isActive;
-  if (updates.isArchived !== undefined) dbUpdates.is_archived = updates.isArchived;
-
-  // 3. Sync to Supabase
-  if (supabase) {
-    try {
-      await supabase.from('exams').update(dbUpdates).eq('id', examId);
-    } catch (err) {
-      console.warn('[Supabase] Could not sync updateExam to Supabase:', err.message);
-    }
-  }
-
-  // 4. Sync to Local Companion API
+  // 2. Sync to Local Companion API
   try {
     const localExams = await localDb.get('/exams');
     const eIdx = localExams.findIndex(e => e.id === examId);
@@ -331,7 +237,7 @@ export const updateExam = async (examId, updates) => {
       const merged = { ...localExams[eIdx], ...updates, updatedAt: now };
       await localDb.post('/exams', merged);
     }
-  } catch (err) {}
+  } catch (_) {}
 };
 
 /**

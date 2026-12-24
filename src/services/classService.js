@@ -1,12 +1,10 @@
 // src/services/classService.js
 // Service for managing school classes and student assignments with SWR caching & fail-safe persistence.
-// Supabase -> Local Companion API -> LocalStorage -> Seed Fallback.
+// Native MySQL API -> LocalStorage.
 
-import { supabase } from '../lib/supabase';
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
 import { getClassProgramKey, mergeLegacyProgramLists } from '../utils/programHelpers';
-import initialClassesData from '../../data/classes.json';
 
 const STORAGE_KEY = 'lconq_classes_db';
 const LEVEL_PROGRAMS_STORAGE_KEY = 'lconq_level_programs_v1';
@@ -319,25 +317,7 @@ export const getAllClasses = async (options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache('classes_all', async () => {
-    // 1. Try Supabase
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('classes')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(data) && data.length > 0) {
-          const mapped = data.map(normalizeClass);
-          saveLocalStorageClasses(mapped);
-          return mapped;
-        }
-      } catch (err) {
-        console.warn('[Supabase] Failed to fetch classes:', err);
-      }
-    }
-
-    // 2. Try MySQL / LocalDB companion server
+    // 1. Try MySQL / LocalDB companion server
     try {
       const [data, levelPrograms] = await Promise.all([
         localDb.get('/classes', { fresh: forceRefresh }),
@@ -354,38 +334,10 @@ export const getAllClasses = async (options = {}) => {
       console.warn('[classService] Failed to fetch classes from API:', err.message || err);
     }
 
-    // 3. Fallback to localStorage
+    // 2. Fallback to localStorage
     const cache = getLocalStorageClasses();
     if (Array.isArray(cache) && cache.length > 0) {
-      if (Array.isArray(initialClassesData)) {
-        const seedMap = new Map(initialClassesData.map(c => [c.id, c]));
-        let needsResave = false;
-        const enriched = cache.map(c => {
-          const seed = seedMap.get(c.id);
-          if (!c.updatedAt && (!c.students || c.students.length === 0) && seed && seed.students && seed.students.length > 0) {
-            needsResave = true;
-            return {
-              ...c,
-              students: seed.students,
-              studentCount: seed.students.length
-            };
-          }
-          return c;
-        });
-        if (needsResave) {
-          saveLocalStorageClasses(enriched);
-          return hydrateClassesWithLevelPrograms(enriched, getLocalLevelPrograms());
-        }
-      }
       return hydrateClassesWithLevelPrograms(cache, getLocalLevelPrograms());
-    }
-
-    // 4. Seed fallback
-    if (Array.isArray(initialClassesData) && initialClassesData.length > 0) {
-      const mapped = initialClassesData.map(normalizeClass);
-      const hydrated = await hydrateClassesWithLevelPrograms(mapped, getLocalLevelPrograms());
-      saveLocalStorageClasses(hydrated);
-      return hydrated;
     }
 
     return [];
@@ -404,24 +356,7 @@ export const getClassById = async (classId, options = {}) => {
   const { forceRefresh = false } = options;
 
   return queryCache.fetchWithCache(`class_detail_${classId}`, async () => {
-    // 1. Supabase
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('classes')
-          .select('*')
-          .eq('id', classId)
-          .maybeSingle();
-
-        if (!error && data) {
-          return normalizeClass(data);
-        }
-      } catch (err) {
-        console.warn(`[Supabase] Failed to fetch class ${classId}:`, err);
-      }
-    }
-
-    // 2. MySQL / LocalDB
+    // 1. MySQL / LocalDB
     try {
       const [data, levelPrograms] = await Promise.all([
         localDb.get(`/classes/${encodeURIComponent(classId)}`, { fresh: forceRefresh }),
@@ -508,29 +443,6 @@ export const addClass = async (classData) => {
     throw new Error(err?.message || 'Impossible d\'enregistrer la classe dans la base de données.', { cause: err });
   }
 
-  // 4. Supabase
-  if (supabase) {
-    try {
-      await supabase.from('classes').upsert({
-        id,
-        name: classData.name,
-        level: classData.level,
-        student_count: newClass.studentCount,
-        students: newClass.students,
-        competitions: newClass.competitions,
-        competition_grades: newClass.competitionGrades,
-        controls: newClass.controls,
-        grades: newClass.grades,
-        homework: newClass.homework,
-        language: newClass.language,
-        program: newClass.program,
-        updated_at: now
-      });
-    } catch (err) {
-      console.warn('[Supabase] Could not sync addClass to Supabase:', err.message);
-    }
-  }
-
   return id;
 };
 
@@ -564,35 +476,7 @@ export const updateClass = async (classId, updates) => {
   queryCache.invalidate('classes_all');
   queryCache.invalidate(`class_detail_${classId}`);
 
-  // 2. Supabase DB Payload
-  const dbUpdates = {
-    updated_at: now
-  };
-  if (updates.name !== undefined) dbUpdates.name = updates.name;
-  if (updates.level !== undefined) dbUpdates.level = updates.level;
-  if (updates.language !== undefined) dbUpdates.language = updates.language;
-  if (updates.students !== undefined) {
-    dbUpdates.students = updates.students;
-    dbUpdates.student_count = updates.studentCount !== undefined ? updates.studentCount : (Array.isArray(updates.students) ? updates.students.length : 0);
-  } else if (updates.studentCount !== undefined) {
-    dbUpdates.student_count = updates.studentCount;
-  }
-  if (updates.competitions !== undefined) dbUpdates.competitions = updates.competitions;
-  if (updates.competitionGrades !== undefined) dbUpdates.competition_grades = updates.competitionGrades;
-  if (updates.controls !== undefined) dbUpdates.controls = updates.controls;
-  if (updates.grades !== undefined) dbUpdates.grades = updates.grades;
-  if (updates.homework !== undefined) dbUpdates.homework = updates.homework;
-  if (updates.program !== undefined) dbUpdates.program = updates.program;
-
-  if (supabase) {
-    try {
-      await supabase.from('classes').update(dbUpdates).eq('id', classId);
-    } catch (err) {
-      console.warn('[Supabase] Could not sync updateClass to Supabase:', err.message);
-    }
-  }
-
-  // 3. MySQL / Companion API (always read fresh server state before merge; never wipe program on partial updates)
+  // 2. MySQL / Companion API (always read fresh server state before merge; never wipe program on partial updates)
   let savedMerged = null;
   try {
     let baseClass = null;
@@ -764,7 +648,7 @@ export const removeCompetitionFromClass = async (classId, competitionName) => {
 
   const updatedComps = (cls.competitions || []).filter(c => c !== competitionName);
   const updatedControls = (cls.controls || []).filter(c => c !== competitionName);
-  
+
   const competitionGrades = { ...(cls.competitionGrades || {}) };
   Object.keys(competitionGrades).forEach(studentKey => {
     if (competitionGrades[studentKey] && competitionGrades[studentKey][competitionName] !== undefined) {

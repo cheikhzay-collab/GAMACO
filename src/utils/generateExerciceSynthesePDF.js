@@ -3,7 +3,7 @@
 // for "EXERCICE DE SYNTHÈSE" (Page 1: Énoncé manuscrit grand format + Page 2: Corrigé détaillé séparé).
 
 import katex from 'katex';
-import katexCss from 'katex/dist/katex.min.css?inline';
+import katexCss from './katexInlineCss.js';
 import QRCode from 'qrcode';
 import {
   buildPdfDocumentTitle,

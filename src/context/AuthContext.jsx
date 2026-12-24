@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
-import { onAuthChange, loginWithEmail, logoutUser, registerStudent, loginWithGoogle, getCurrentSessionUser } from '../services/authService';
-import { getUserDoc, createUserDoc, updateUserDoc, deleteUser, saveQuestionProgress, getProgressDeltas, saveMockResult, getMockHistory, incrementDailyActivity, getRecentActivity, getAllUsers, setUserSubscription, getLeaderboard, addLoginLog, logUserDownload } from '../services/userService';
+import { onAuthChange, loginWithEmail, logoutUser, registerStudent, getCurrentSessionUser } from '../services/authService';
+import { updateUserDoc, deleteUser, getAllUsers } from '../services/userService';
 import { getAllExams, addExam as dbAddExam, updateExam as dbUpdateExam, deleteExam as dbDeleteExam, toggleExamStatus as dbToggleExamStatus, toggleArchiveExam as dbToggleArchiveExam, getExamQuestionsOnly } from '../services/examService';
 import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig } from '../services/schoolService';
 
@@ -12,10 +12,8 @@ import {
   getUserReviewDates,
   setUserReviewDates,
 } from '../utils/studentProgressStorage';
-import { supabase } from '../lib/supabase';
 
-const SUPABASE_ENABLED = !!import.meta.env.VITE_SUPABASE_URL;
-const NEON_ENABLED = SUPABASE_ENABLED; // Backward-compatibility alias
+const EMPTY_LEADERBOARD = [];
 
 const safeSetItem = (key, value) => {
   try {
@@ -312,24 +310,10 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
     ? Math.round((totalWeightedMasterySum / totalCards) * 100)
     : 0;
 
-  // Dynamic live rank based on real leaderboard or XP fallback
-  let totalStudents;
-  let rank;
+  // Dynamic rank estimation based on user XP
   const userXp = user?.xp || 0;
-
-  if (SUPABASE_ENABLED && leaderboard && leaderboard.length > 0) {
-    totalStudents = leaderboard.length;
-    const userIndex = leaderboard.findIndex(u => u.name === user?.name || u.email === user?.email);
-    if (userIndex !== -1) {
-      rank = userIndex + 1;
-    } else {
-      const higherXpCount = leaderboard.filter(u => u.xp > userXp).length;
-      rank = higherXpCount + 1;
-    }
-  } else {
-    totalStudents = user?.totalStudents || 1200;
-    rank = Math.max(1, Math.min(totalStudents, Math.round(totalStudents * Math.pow(0.9992, userXp))));
-  }
+  const totalStudents = user?.totalStudents || 1200;
+  const rank = Math.max(1, Math.min(totalStudents, Math.round(totalStudents * Math.pow(0.9992, userXp))));
 
   return {
     totalCards, masteredCards, learningCards,
@@ -339,18 +323,25 @@ const computeStudentStats = (exams, progress, leaderboard, user) => {
   };
 };
 
-// Helper: extract readable name from email prefix
-const split_part_email = (email) => email ? email.split('@')[0] : 'Élève';
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
   const [upgradedPlan, setUpgradedPlan] = useState(null);
-  // Initialize loading to true if Neon is enabled so we can check and verify the session first
-  const [loading, setLoading] = useState(SUPABASE_ENABLED);
+  const [loading, setLoading] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   // Progress state for SRS: { [questionId]: { difficulty, stability, repetitions, easeFactor, lastReviewDate, nextReviewDate } }
   // Migrated from legacy SM-2: { interval, repetitions, easeFactor, nextReviewDate }
@@ -720,24 +711,7 @@ export function AuthProvider({ children }) {
 
 
   const { exams: initialExams, needsSave } = loadAndMigrateExams();
-  const [exams, setExams] = useState(() => {
-    if (SUPABASE_ENABLED) {
-      const cached = localStorage.getItem('exams');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (parsed.some(e => e.id === "QVVOBFE7" && parsed.length === 1)) {
-            return [];
-          }
-          return parsed;
-        } catch {
-          return [];
-        }
-      }
-      return [];
-    }
-    return initialExams;
-  });
+  const [exams, setExams] = useState(() => initialExams);
 
   // Persist migration result immediately if schema was upgraded
   React.useEffect(() => {
@@ -862,21 +836,9 @@ export function AuthProvider({ children }) {
 
 
 
-  const [leaderboard, setLeaderboard] = useState([]);
+  const leaderboard = EMPTY_LEADERBOARD;
 
-  // FIX #4: Track last incrementDailyActivity call per-session to avoid
-  // sending a database request on every single card answer.
-  const lastActivityCallRef = React.useRef(0);
-
-  const refreshLeaderboard = useCallback(async () => {
-    if (!SUPABASE_ENABLED) return;
-    try {
-      const data = await getLeaderboard();
-      setLeaderboard(data || []);
-    } catch (e) {
-      console.warn('[Supabase] Failed to refresh leaderboard:', e.message);
-    }
-  }, []);
+  const refreshLeaderboard = useCallback(async () => {}, []);
 
   const saveMockExamResult = async (result) => {
     const localId = Math.random().toString(36).substring(2, 11);
@@ -885,63 +847,15 @@ export function AuthProvider({ children }) {
       ...result
     };
 
-    if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
-      const userId = user.uid || user.id;
-      try {
-        await saveMockResult(userId, newResult);
-        // reload history from database to be in sync
-        const dbHistory = await getMockHistory(userId);
-        setMockExamHistory(dbHistory);
-      } catch (e) {
-        console.error('[Supabase] Failed to save mock result:', e);
-      }
-    } else {
-      setMockExamHistory(prev => [
-        { id: localId, ...newResult },
-        ...prev
-      ]);
-    }
+    setMockExamHistory(prev => [
+      { id: localId, ...newResult },
+      ...prev
+    ]);
   };
 
-
-
-
-  const syncOfflineData = useCallback(async () => {
-    if (!SUPABASE_ENABLED || !user || !navigator.onLine) return;
-    const userId = user.uid || user.id;
-    if (!userId) return;
-
-    try {
-      const queue = JSON.parse(localStorage.getItem('unsynced_progress') || '{}');
-      const questionIds = Object.keys(queue);
-      if (questionIds.length === 0) return;
-
-      console.log(`[Sync] Starting sync of ${questionIds.length} offline progress cards...`);
-
-      // Sync each card
-      await Promise.all(questionIds.map(async (qId) => {
-        const item = queue[qId];
-        try {
-          await saveQuestionProgress(userId, qId, item.progressData);
-          // Remove from local queue if successful
-          const currentQueue = JSON.parse(localStorage.getItem('unsynced_progress') || '{}');
-          delete currentQueue[qId];
-          localStorage.setItem('unsynced_progress', JSON.stringify(currentQueue));
-        } catch (err) {
-          console.warn(`[Sync] Failed to sync question ${qId}:`, err);
-        }
-      }));
-
-      console.log('[Sync] Offline progress sync completed.');
-    } catch (err) {
-      console.warn('[Sync] Error during sync offline data:', err);
-    }
-  }, [user]);
-
   const logout = useCallback(() => {
-    if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
-      // Async fire-and-forget: do not await remote signOut so local session clears instantly
-      logoutUser().catch(err => console.warn('[Auth] Remote signOut failed:', err));
+    if (user?.uid || user?.id) {
+      logoutUser().catch(() => {});
     }
     clearLocalSessionData();
   }, [user?.uid, user?.id, clearLocalSessionData]);
@@ -1034,14 +948,7 @@ export function AuthProvider({ children }) {
 
 
 
-  const [users, setUsers] = useState(() => {
-    if (SUPABASE_ENABLED) return [];
-    return [
-      { id: '1', name: 'Youssef Alaoui', email: 'youssef@massar.ma', tier: 'freemium', joined: '2026-05-10', xp: 450 },
-      { id: '2', name: 'Sara Bennani', email: 'premium@lconq.ma', tier: 'premium', joined: '2026-05-01', xp: 8450 },
-      { id: '3', name: 'Aymane Idrissi', email: 'free@lconq.ma', tier: 'freemium', joined: '2026-05-12', xp: 120 },
-    ];
-  });
+  const [users, setUsers] = useState([]);
 
   // Check subscription expiration on mount/updates
   useEffect(() => {
@@ -1097,11 +1004,7 @@ export function AuthProvider({ children }) {
   };
 
   const loginGoogle = async () => {
-    if (SUPABASE_ENABLED) {
-      return await loginWithGoogle();
-    } else {
-      throw new Error('Connexion Google non disponible actuellement.');
-    }
+    throw new Error('Connexion Google non disponible actuellement.');
   };
 
   // ── Registration directly in Neon ──────────────────────────────────────────
@@ -1206,26 +1109,13 @@ export function AuthProvider({ children }) {
   }, [exams]);
 
   const updateUserTier = async (userId, newTier) => {
-    if (SUPABASE_ENABLED) {
-      try {
-        await updateUserDoc(userId, { tier: newTier });
-        setUsers(prev => prev.map(u => u.id === userId || u.uid === userId ? { ...u, tier: newTier } : u));
-        if (user && (user.id === userId || user.uid === userId)) {
-          setUser(u => ({ ...u, tier: newTier }));
-        }
-      } catch (e) {
-        console.error('[Supabase] Failed to update user tier:', e);
-      }
-    } else {
-      setUsers(users.map(u => u.id === userId ? { ...u, tier: newTier } : u));
-      if (user && user.id === userId) {
-        setUser(u => ({ ...u, tier: newTier }));
-      }
+    setUsers(prev => prev.map(u => (u.id === userId || u.uid === userId) ? { ...u, tier: newTier } : u));
+    if (user && (user.id === userId || user.uid === userId)) {
+      setUser(u => ({ ...u, tier: newTier }));
     }
   };
 
   const updateProfile = async (updates) => {
-    // Sanitize string properties and validate phone formats before DB operations
     const sanitizedUpdates = { ...updates };
     if (updates.name !== undefined) sanitizedUpdates.name = sanitizeInputString(updates.name);
     if (updates.phone !== undefined) {
@@ -1237,28 +1127,10 @@ export function AuthProvider({ children }) {
     if (updates.city !== undefined) sanitizedUpdates.city = sanitizeInputString(updates.city);
     if (updates.school !== undefined) sanitizedUpdates.school = sanitizeInputString(updates.school);
 
-    if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
-      const userId = user.uid || user.id;
-      try {
-        await updateUserDoc(userId, sanitizedUpdates);
-        setUser(u => ({ ...u, ...sanitizedUpdates }));
-      } catch (dbErr) {
-        console.warn("[Auth] Failed to update profiles table, falling back to auth metadata:", dbErr.message);
-        try {
-          // Attempt to update Supabase auth metadata as a fallback
-
-        } catch (authErr) {
-          console.warn("[Auth] Failed to update auth metadata:", authErr.message);
-        }
-        // Enforce state update locally so the student is not blocked
-        setUser(u => ({ ...u, ...sanitizedUpdates }));
-      }
-    } else {
-      if (user) {
-        const updated = { ...user, ...sanitizedUpdates };
-        setUser(updated);
-        setUsers(prev => prev.map(u => (u.id === user.id || u.uid === user.uid) ? { ...u, ...sanitizedUpdates } : u));
-      }
+    if (user) {
+      const updated = { ...user, ...sanitizedUpdates };
+      setUser(updated);
+      setUsers(prev => prev.map(u => (u.id === user.id || u.uid === user.uid) ? { ...u, ...sanitizedUpdates } : u));
     }
   };
 
@@ -1392,86 +1264,49 @@ export function AuthProvider({ children }) {
       endDate: endDate.toISOString()
     };
 
-    if (SUPABASE_ENABLED) {
-      try {
-        await setUserSubscription(userId, subscription, 'premium');
-        setUsers(prev => prev.map(u => u.id === userId || u.uid === userId ? { ...u, tier: 'premium', subscription } : u));
-        if (user && (user.uid === userId || user.id === userId)) {
-          setUser(u => ({ ...u, tier: 'premium', subscription }));
-        }
-      } catch (e) {
-        console.error('[Supabase] Failed to activate subscription:', e);
+    const updatedUsers = users.map(u => {
+      if (u.id === userId) {
+        return {
+          ...u,
+          tier: 'premium',
+          subscription
+        };
       }
-    } else {
-      const updatedUsers = users.map(u => {
-        if (u.id === userId) {
-          return {
-            ...u,
-            tier: 'premium',
-            subscription
-          };
-        }
-        return u;
-      });
+      return u;
+    });
 
-      setUsers(updatedUsers);
+    setUsers(updatedUsers);
 
-      if (user && user.id === userId) {
-        const match = updatedUsers.find(u => u.id === userId);
-        setUser(u => ({ ...u, ...match }));
-      }
+    if (user && user.id === userId) {
+      const match = updatedUsers.find(u => u.id === userId);
+      setUser(u => ({ ...u, ...match }));
     }
   };
 
   const cancelSubscription = async (userId) => {
-    if (SUPABASE_ENABLED) {
-      try {
-        await setUserSubscription(userId, null, 'freemium');
-        setUsers(prev => prev.map(u => u.id === userId || u.uid === userId ? { ...u, tier: 'freemium', subscription: null } : u));
-        if (user && (user.uid === userId || user.id === userId)) {
-          setUser(u => ({ ...u, tier: 'freemium', subscription: null }));
-        }
-      } catch (e) {
-        console.error('[Supabase] Failed to cancel subscription:', e);
+    const updatedUsers = users.map(u => {
+      if (u.id === userId) {
+        return {
+          ...u,
+          tier: 'freemium',
+          subscription: null
+        };
       }
-    } else {
-      const updatedUsers = users.map(u => {
-        if (u.id === userId) {
-          return {
-            ...u,
-            tier: 'freemium',
-            subscription: null
-          };
-        }
-        return u;
-      });
+      return u;
+    });
 
-      setUsers(updatedUsers);
+    setUsers(updatedUsers);
 
-      if (user && user.id === userId) {
-        const match = updatedUsers.find(u => u.id === userId);
-        setUser(u => ({ ...u, ...match }));
-      }
+    if (user && user.id === userId) {
+      const match = updatedUsers.find(u => u.id === userId);
+      setUser(u => ({ ...u, ...match }));
     }
   };
 
   const updateStudentCRM = async (userId, crmData) => {
-    if (SUPABASE_ENABLED) {
-      try {
-        await updateUserDoc(userId, { crm: crmData });
-        setUsers(prev => prev.map(u => u.id === userId || u.uid === userId ? { ...u, crm: crmData } : u));
-        if (user && (user.uid === userId || user.id === userId)) {
-          setUser(u => ({ ...u, crm: crmData }));
-        }
-      } catch (e) {
-        console.error('[Supabase] Failed to update student CRM:', e);
-        throw e;
-      }
-    } else {
-      setUsers(prev => prev.map(u => u.id === userId || u.uid === userId ? { ...u, crm: crmData } : u));
-      if (user && (user.uid === userId || user.id === userId)) {
-        setUser(u => ({ ...u, crm: crmData }));
-      }
+    setUsers(prev => prev.map(u => (u.id === userId || u.uid === userId) ? { ...u, crm: crmData } : u));
+    if (user && (user.uid === userId || user.id === userId)) {
+      setUser(u => ({ ...u, crm: crmData }));
     }
   };
 
@@ -1671,22 +1506,6 @@ export function AuthProvider({ children }) {
         nextReviewDate: nextReviewDate.toISOString()
       };
 
-      if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
-        saveQuestionProgress(user.uid || user.id, questionId, updatedCardState).catch(e => {
-          console.error('[Supabase] Failed to save card progress:', e);
-          try {
-            const queue = JSON.parse(localStorage.getItem('unsynced_progress') || '{}');
-            queue[questionId] = {
-              progressData: updatedCardState,
-              timestamp: new Date().toISOString()
-            };
-            localStorage.setItem('unsynced_progress', JSON.stringify(queue));
-          } catch (err) {
-            console.warn('[Sync] Failed to queue unsynced card:', err);
-          }
-        });
-      }
-
       return {
         ...prev,
         [questionId]: updatedCardState
@@ -1695,39 +1514,20 @@ export function AuthProvider({ children }) {
 
     // ── Track daily activity per student for stats & streak ──────────────────
     const todayStr = new Date().toISOString().split('T')[0];
-    // reviewDates: sorted list of unique days with at least 1 review
     const storedDates = getUserReviewDates(user);
     if (!storedDates.includes(todayStr)) {
       const updated = [...storedDates, todayStr].slice(-90); // keep last 90 days
       setUserReviewDates(user, updated);
     }
-    // dailyActivity: { 'YYYY-MM-DD': count }
     const dailyActivity = getUserDailyActivity(user);
     dailyActivity[todayStr] = (dailyActivity[todayStr] || 0) + 1;
     setUserDailyActivity(user, dailyActivity);
-
-    if (SUPABASE_ENABLED && (user?.uid || user?.id)) {
-      // FIX #4: Debounce — only call incrementDailyActivity once per minute max.
-      // Previously called on every single card answer, flooding the network on mobile.
-      const now = Date.now();
-      if (now - lastActivityCallRef.current > 60_000) {
-        lastActivityCallRef.current = now;
-        incrementDailyActivity(user.uid || user.id).catch(e =>
-          console.error('[Supabase] Failed to increment daily activity:', e)
-        );
-      }
-    }
 
     // Reward XP for good answers
     if (user && quality >= 3) {
       const xpGain = quality * 10;
       const newXp = (user.xp || 0) + xpGain;
       setUser(u => ({ ...u, xp: newXp }));
-      if (SUPABASE_ENABLED && (user.uid || user.id)) {
-        updateUserDoc(user.uid || user.id, { xp: newXp }).catch(e =>
-          console.error('[Supabase] Failed to update XP in database:', e)
-        );
-      }
     }
   };
 
@@ -1904,65 +1704,6 @@ export function AuthProvider({ children }) {
     loadConfigAndExams();
   }, [user?.uid, user?.role]);
 
-  // Fetch User-specific data (progress, history, activity, leaderboard) when a student logs in
-  useEffect(() => {
-    if (!SUPABASE_ENABLED || !user || user.role === 'admin') return;
-
-    const loadStudentData = async () => {
-      const userId = user.uid || user.id;
-
-      // Clear local storage and state if logging in as a different user to prevent data cross-talk
-      const lastSyncedUser = localStorage.getItem('last_synced_user_id');
-      let lastSyncedAt = localStorage.getItem('progress_last_synced_at');
-
-      if (lastSyncedUser !== userId) {
-        localStorage.removeItem('progress_last_synced_at');
-        localStorage.setItem('last_synced_user_id', userId);
-        lastSyncedAt = null;
-        setProgress({});
-      }
-
-      try {
-        // Await offline sync first
-        await syncOfflineData();
-
-        const syncStartTime = new Date().toISOString();
-        const [fbProgressDeltas, fbHistory, fbActivity, fbLeaderboard] = await Promise.all([
-          getProgressDeltas(userId, lastSyncedAt),
-          getMockHistory(userId),
-          getRecentActivity(userId),
-          getLeaderboard()
-        ]);
-
-        if (fbProgressDeltas) {
-          setProgress(prev => {
-            // If it is a full sync, replace. Otherwise, merge deltas
-            const merged = lastSyncedAt ? { ...prev, ...fbProgressDeltas } : fbProgressDeltas;
-            return merged;
-          });
-          localStorage.setItem('progress_last_synced_at', syncStartTime);
-        }
-
-        setMockExamHistory(fbHistory || []);
-        setLeaderboard(fbLeaderboard || []);
-
-        if (fbActivity) {
-          setUserDailyActivity(user, fbActivity);
-          const dates = Object.keys(fbActivity);
-          setUserReviewDates(user, dates);
-        }
-      } catch (e) {
-        console.warn('[Supabase] Error loading student progress:', e.message);
-      }
-    };
-
-    loadStudentData();
-    // FIX #3: Depend only on the user ID, NOT the whole user object.
-    // Previously, any XP/streak update to `user` triggered a full re-sync
-    // (multiple database queries at once), causing request floods on mobile.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid, user?.id]);
-
 
 
   const refreshAdminData = useCallback(async () => {
@@ -1977,17 +1718,7 @@ export function AuthProvider({ children }) {
     }
   }, [user?.role]);
 
-  const syncStudentsList = useCallback(async () => {
-    if (!SUPABASE_ENABLED || user?.role !== 'admin') return { success: false, synchronized_count: 0 };
-    try {
-      // Reload admin users list directly from Supabase
-      await refreshAdminData();
-      return { success: true, synchronized_count: 0, note: 'Supabase-native — synced from cloud database' };
-    } catch (e) {
-      console.error('[Auth] Failed to sync students list:', e);
-      throw e;
-    }
-  }, [user?.role, refreshAdminData]);
+  const syncStudentsList = useCallback(async () => ({ success: false, synchronized_count: 0 }), []);
 
   const trackDownload = async (downloadData) => {
     if (!user || (!user.uid && !user.id)) return;
@@ -2001,24 +1732,16 @@ export function AuthProvider({ children }) {
     const updatedDownloads = [newEntry, ...(user.downloads || [])].slice(0, 100);
     setUser(prev => ({ ...prev, downloads: updatedDownloads }));
 
-    if (SUPABASE_ENABLED) {
-      try {
-        await logUserDownload(userId, downloadData);
-      } catch (e) {
-        console.warn('[Supabase] Failed to log download:', e);
+    const updatedUsers = users.map(u => {
+      if (u.id === userId) {
+        return {
+          ...u,
+          downloads: updatedDownloads
+        };
       }
-    } else {
-      const updatedUsers = users.map(u => {
-        if (u.id === userId) {
-          return {
-            ...u,
-            downloads: updatedDownloads
-          };
-        }
-        return u;
-      });
-      setUsers(updatedUsers);
-    }
+      return u;
+    });
+    setUsers(updatedUsers);
   };
 
   // Live online status heartbeat (updates updated_at every 5 minutes)
@@ -2159,8 +1882,8 @@ export function AuthProvider({ children }) {
       leaderboard, refreshLeaderboard,
       isExamLocked,
       loadExamQuestions,
-      neonEnabled: SUPABASE_ENABLED,
-      supabaseEnabled: SUPABASE_ENABLED,
+      neonEnabled: false,
+      supabaseEnabled: false,
       refreshAdminData,
       syncStudentsList,
       trackDownload,

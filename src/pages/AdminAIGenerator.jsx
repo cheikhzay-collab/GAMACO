@@ -1,10 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { useSearchParams, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sparkles, BookOpen, FileText, Layers } from 'lucide-react';
-import AdminAIImport from './AdminAIImport';
-import AdminLessonsImport from './AdminLessonsImport';
-import AdminAIExercisesGenerator from './AdminAIExercisesGenerator';
+
+const AdminAIImport = lazy(() => import('./AdminAIImport'));
+const AdminLessonsImport = lazy(() => import('./AdminLessonsImport'));
+const AdminAIExercisesGenerator = lazy(() => import('./AdminAIExercisesGenerator'));
+
+const GeneratorLoader = () => (
+  <div style={{ padding: '4rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontWeight: 700 }}>
+    Chargement du générateur IA…
+  </div>
+);
 
 export default function AdminAIGenerator() {
   const { user, loading: authLoading } = useAuth();
@@ -45,15 +52,27 @@ export default function AdminAIGenerator() {
 
   // If a generator is selected, render it with onBack callback
   if (generatorType === 'exercise') {
-    return <AdminAIExercisesGenerator onBack={handleBack} />;
+    return (
+      <Suspense fallback={<GeneratorLoader />}>
+        <AdminAIExercisesGenerator onBack={handleBack} />
+      </Suspense>
+    );
   }
 
   if (generatorType === 'exam') {
-    return <AdminAIImport onBack={handleBack} />;
+    return (
+      <Suspense fallback={<GeneratorLoader />}>
+        <AdminAIImport onBack={handleBack} />
+      </Suspense>
+    );
   }
 
   if (generatorType === 'lesson') {
-    return <AdminLessonsImport onBack={handleBack} />;
+    return (
+      <Suspense fallback={<GeneratorLoader />}>
+        <AdminLessonsImport onBack={handleBack} />
+      </Suspense>
+    );
   }
 
   // Otherwise, render the choice dashboard with high-end glassmorphic cards

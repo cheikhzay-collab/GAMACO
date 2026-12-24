@@ -8,7 +8,7 @@
 //  - Bonus 1-click "Mode Révision" (Definitions/Theorems/Properties/Methods only) right inside the print bar!
 
 import katex from 'katex';
-import katexCss from 'katex/dist/katex.min.css?inline';
+import katexCss from './katexInlineCss.js';
 import {
   getCourseMeta,
   normalizeCourseSections,

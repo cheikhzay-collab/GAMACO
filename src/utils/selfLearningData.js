@@ -2,7 +2,7 @@
 // Référentiel académique multi-parcours & moteur d'impression PDF Pro (KaTeX 0.19.1)
 // pour l'espace Auto-Formation du Professeur.
 
-import katexCss from 'katex/dist/katex.min.css?inline';
+import katexCss from './katexInlineCss.js';
 import { openHtmlPrintWindow } from './levelHelpers.js';
 import { getInstitutionProfile } from './generateClassDocumentsPDF.js';
 
@@ -1132,4 +1132,43 @@ export function openSelfLearningPrintWindow({
     fallbackAlert: 'Veuillez autoriser les fenêtres pop-up pour afficher et imprimer ce document.',
     autoPrint: false,
   });
+}
+
+export function extractExercises(raw) {
+  if (!raw || typeof raw !== 'string') return [];
+  const exercises = [];
+  const cleanRaw = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const blocks = cleanRaw.split(/(?=^##\s+(?:Exercice|Problème|TD|Question)\s*\d*)/im);
+
+  blocks.forEach((block) => {
+    const trimmed = block.trim();
+    if (!trimmed || !trimmed.startsWith('##')) return;
+
+    const titleMatch = trimmed.match(/^##\s+(?:Exercice|Problème|TD|Question)?\s*(\d*)\s*[:\-–]?\s*([^\n]+)?/i);
+    const num = titleMatch?.[1] || `${exercises.length + 1}`;
+    const restOfTitle = titleMatch?.[2]?.trim() || '';
+    const title = restOfTitle ? `Exercice ${num} : ${restOfTitle}` : `Exercice ${num}`;
+
+    const bodyWithoutTitle = trimmed.replace(/^##[^\n]*\n?/, '').trim();
+    const solParts = bodyWithoutTitle.split(/^###\s*(?:Corrigé|Solution|Correction|Résolution)[^\n]*/im);
+    const beforeSol = solParts[0]?.trim() || '';
+    const solution = solParts[1]?.trim() || '';
+
+    const hintParts = beforeSol.split(/^###\s*(?:Indication|Indice|Piste)[^\n]*/im);
+    const statement = hintParts[0]?.trim() || '';
+    const hint = hintParts[1]?.trim() || '';
+
+    if (statement || hint || solution) {
+      exercises.push({
+        id: `ex-${exercises.length + 1}`,
+        title,
+        statement,
+        hint,
+        solution,
+      });
+    }
+  });
+
+  if (exercises.length > 0) return exercises;
+  return [{ id: 'ex-1', title: 'Exercices générés', statement: raw.trim(), hint: '', solution: '' }];
 }
