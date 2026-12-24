@@ -72,12 +72,38 @@ export const repairMathExpression = (latex) => {
   } else if (repaired.startsWith('$') && repaired.endsWith('$') && repaired.length >= 2) {
     repaired = repaired.slice(1, -1).trim();
   }
+
+  // Step A: Restore corrupted LaTeX command names and unwrap invalid \text{...} wrapping LaTeX commands
+  repaired = repaired
+    .replace(/(?<![a-zA-Z\\])ext\s*\{/g, '\\text{')
+    .replace(/(?<![a-zA-Z\\])imes\b/g, '\\times')
+    .replace(/(?<![a-zA-Z\\])heta\b/g, '\\theta')
+    .replace(/(?:ext\s*)?extgreater\s*=/gi, '\\geq')
+    .replace(/(?:text\s*)?textgreater\s*=/gi, '\\geq')
+    .replace(/(?:ext\s*)?extgreater/gi, '\\gt')
+    .replace(/(?:text\s*)?textgreater/gi, '\\gt')
+    .replace(/(?:ext\s*)?extless\s*=/gi, '\\leq')
+    .replace(/(?:text\s*)?textless\s*=/gi, '\\leq')
+    .replace(/(?:ext\s*)?extless/gi, '\\lt')
+    .replace(/(?:text\s*)?textless/gi, '\\lt')
+    .replace(/(?<![a-zA-Z\\])([xntuvyhz])(?:\s*\})?\s*\\text\{\s*o\s*\}\s*(?:\{\s*)?(a|b|c|x_0|t_0|h_0|0|1|2|[+-]?\\infty)(?![a-zA-Z0-9])/g, '$1 \\to $2')
+    .replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
+
+  // Step B: Protect \text{...} / \mathrm{...} / \textbf{...} / \textit{...} from math-token mutations (prevents French "un" -> "u_n" inside \text{...})
+  const textBlocks = [];
+  repaired = repaired.replace(/\\(text|mathrm|textbf|textit)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, cmd, inner) => {
+    const safeInner = inner.replace(/(?<!\\)_/g, '\\_');
+    const idx = textBlocks.length;
+    textBlocks.push(`\\${cmd}{${safeInner}}`);
+    return `__KATEX_TEXT_BLOCK_${idx}__`;
+  });
   
-  // 1. Repair missing backslashes for Greek letters and standard functions
+  // 1. Repair missing backslashes for Greek letters, infinities, and standard functions
   repaired = repaired
     .replace(/(?<![a-zA-Z\\])pi\b/g, '\\pi')
     .replace(/(?<![a-zA-Z\\])theta\b/g, '\\theta')
     .replace(/(?<![a-zA-Z\\])infty\b/g, '\\infty')
+    .replace(/([+-])\s*\\?inf\b/g, '$1\\infty')
     .replace(/(?<![a-zA-Z\\])sin\b/g, '\\sin')
     .replace(/(?<![a-zA-Z\\])cos\b/g, '\\cos')
     .replace(/(?<![a-zA-Z\\])tan\b/g, '\\tan')
@@ -120,24 +146,15 @@ export const repairMathExpression = (latex) => {
   repaired = repaired.replace(/\\frac(?=\s*\{(?:[^{}]|\{[^{}]*\})*\\sqrt)/g, '\\dfrac');
   repaired = repaired.replace(/\\frac(\s*\{(?:[^{}]|\{[^{}]*\})*\})(\s*\{(?:[^{}]|\{[^{}]*\})*\\sqrt)/g, '\\dfrac$1$2');
 
-  // 5. Repair common LaTeX symbols corrupted in JSON/extraction
-  repaired = repaired
-    .replace(/(?:ext\s*)?extgreater\s*=/gi, '\\geq')
-    .replace(/(?:text\s*)?textgreater\s*=/gi, '\\geq')
-    .replace(/(?:ext\s*)?extgreater/gi, '\\gt')
-    .replace(/(?:text\s*)?textgreater/gi, '\\gt')
-    .replace(/(?:ext\s*)?extless\s*=/gi, '\\leq')
-    .replace(/(?:text\s*)?textless\s*=/gi, '\\leq')
-    .replace(/(?:ext\s*)?extless/gi, '\\lt')
-    .replace(/(?:text\s*)?textless/gi, '\\lt');
-
-  // 6. Repair common sequence subscripts (e.g. un -> u_n, n0 -> n_0)
+  // 6. Repair common sequence subscripts (e.g. un -> u_n, n0 -> n_0) and corrupted \to limits
   repaired = repaired
     .replace(/\b([uvw])n\+1\b/g, '$1_{n+1}')
     .replace(/\b([uvw])n\-1\b/g, '$1_{n-1}')
     .replace(/\b([uvw])n\b/g, '$1_n')
     .replace(/\b([uvwn])0\b/g, '$1_0')
-    .replace(/\b([uvw])p\b/g, '$1_p');
+    .replace(/\b([uvw])p\b/g, '$1_p')
+    // Repair corrupted \to limits where \t was stripped (e.g. "xoa", "x o a", "ho0", "xo+\infty", "no\infty")
+    .replace(/(?<![a-zA-Z\\])([xntuvyhz])\s*(?:\}\s*)?o\s*(?:\{\s*)?(a|b|c|x_0|t_0|h_0|0|1|2|[+-]?\\infty)(?![a-zA-Z0-9])/g, '$1 \\to $2');
 
   // 7. High quality vector, arrow, set, and operator repairs
   repaired = repaired
@@ -149,9 +166,6 @@ export const repairMathExpression = (latex) => {
     .replace(/\\rightarrow\b/g, '\\to')
     .replace(/(?<![a-zA-Z\\])implies\b/g, '\\implies')
     .replace(/(?<![a-zA-Z\\])iff\b/g, '\\iff');
-
-  // 8. Unwrap invalid \text{...} inside math if it wraps LaTeX commands
-  repaired = repaired.replace(/\\text\{((?:[^{}]|\{[^{}]*\})*\\(?:exists|forall|in|notin|subset|supset|implies|iff|land|lor|neg|ne|neq|le|leq|ge|geq|to|cdot|times|frac|dfrac|sqrt|int|sum|prod|lim|alpha|beta|gamma|delta|pi|theta|infty|mathbb|mathbf|mathcal)\b(?:[^{}]|\{[^{}]*\})*)\}/g, '$1');
 
   // 8b. Repair broken otin -> \notin (e.g. \sqrt{2}otin\mathbb{R} -> \sqrt{2}\notin\mathbb{R})
   repaired = repaired.replace(/(?<![a-zA-Z\\])otin(?=[\\\{\sA-Z0-9\(\[]|$)/g, '\\notin ');
@@ -177,6 +191,9 @@ export const repairMathExpression = (latex) => {
 
   // 9. Convert unsupported KaTeX \cline to \hline
   repaired = repaired.replace(/\\cline\s*(?:\{[0-9\- ]+\}|[0-9\- ]+)/g, '\\hline');
+
+  // Step C: Restore protected \text{...} / \mathrm{...} / \textbf{...} / \textit{...} blocks
+  repaired = repaired.replace(/__KATEX_TEXT_BLOCK_(\d+)__/g, (_, i) => textBlocks[Number(i)] || '');
 
   return repaired;
 };
