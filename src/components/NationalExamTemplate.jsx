@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
 import { useAuth } from '../context/AuthContext';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 import { getGlobalPrimeSettings } from '../utils/devoirPrimeHelpers';
 import { renderWithMath } from '../utils/mathRenderer';
 import { parseNationalExamExercise, extractNationalExamMeta } from '../utils/nationalExamHelpers';
@@ -240,13 +240,17 @@ export default function NationalExamTemplate({ examData, solutionMode = false })
           if (blk.kind !== 'question') continue;
           qCounter++;
           const key = `ex${eIdx}_b${bIdx}`;
-          const payload = blk.qr_code_data || blk.qr_code_url || `https://lconq.ma/solve?ex=${eIdx + 1}&q=${qCounter}&code=${encodeURIComponent(code)}`;
+          const payload = blk.qr_code_data || blk.qr_code_url || resolveDocumentQrPayload({
+            docType: 'national',
+            lesson: examData,
+            code,
+            exIdx: eIdx,
+            qIdx: qCounter - 1,
+            title: examData?.title || `${subject || 'Examen National'} ${session || ''}`.trim(),
+            level: branch || examData?.level || ''
+          });
           try {
-            const url = await QRCode.toDataURL(payload, {
-              width: 96,
-              margin: 1,
-              color: { dark: '#0f172a', light: '#ffffff' }
-            });
+            const url = payload ? await generateStyledQrDataUrl(payload, { compact: true, width: 96, margin: 1 }) : '';
             if (active) urls[key] = url;
           } catch {
             // ignore QR failure

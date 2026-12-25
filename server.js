@@ -818,6 +818,34 @@ const initMySQL = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_qr_links (
+        id VARCHAR(64) PRIMARY KEY,
+        short_code VARCHAR(64) NOT NULL UNIQUE,
+        title VARCHAR(255) DEFAULT '',
+        doc_type VARCHAR(48) DEFAULT 'custom',
+        level VARCHAR(100) DEFAULT '',
+        lesson_id VARCHAR(64) DEFAULT '',
+        question_ref VARCHAR(64) DEFAULT '',
+        destination_type VARCHAR(32) NOT NULL DEFAULT 'solution',
+        target_url TEXT,
+        mode VARCHAR(24) NOT NULL DEFAULT 'active',
+        unlock_at VARCHAR(40) DEFAULT '',
+        expires_at VARCHAR(40) DEFAULT '',
+        pin_code VARCHAR(32) DEFAULT '',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        scan_count INT NOT NULL DEFAULT 0,
+        confused_count INT NOT NULL DEFAULT 0,
+        last_scanned_at DATETIME DEFAULT NULL,
+        data LONGTEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_qr_lesson (lesson_id),
+        INDEX idx_qr_mode (mode, is_active),
+        INDEX idx_qr_scans (scan_count)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     // Run safe column migrations to upgrade existing tables without dropping data
     const safeAlters = [
       "ALTER TABLE tbl_lessons MODIFY COLUMN title TEXT",
@@ -1169,6 +1197,71 @@ const initMySQL = async () => {
       }
       console.log(`[Server] Verified tbl_lessons.doc_type, tbl_solutions, and synced ${dpSyncedCount} DEVOIR PRIME sheets.`);
     } catch (_) { }
+
+    // 8. Sync Smart QR Links: MySQL <-> qr_links.json
+    try {
+      const fileQrLinks = readDataFile('qr_links.json', []);
+      const [dbQrRows] = await connection.query('SELECT * FROM tbl_qr_links ORDER BY updated_at DESC').catch(() => [[]]);
+      if (dbQrRows.length > 0) {
+        const synced = dbQrRows.map(r => {
+          const extra = safeJsonParse(r.data, {});
+          return {
+            ...(extra && typeof extra === 'object' ? extra : {}),
+            id: r.id,
+            shortCode: r.short_code,
+            title: r.title || extra?.title || '',
+            docType: r.doc_type || 'custom',
+            level: r.level || '',
+            lessonId: r.lesson_id || '',
+            questionRef: r.question_ref || '',
+            destinationType: r.destination_type || 'solution',
+            targetUrl: r.target_url || '',
+            mode: r.mode || 'active',
+            unlockAt: r.unlock_at || '',
+            expiresAt: r.expires_at || '',
+            pinCode: r.pin_code || '',
+            isActive: Boolean(r.is_active),
+            scanCount: Number(r.scan_count || 0),
+            confusedCount: Number(r.confused_count || 0),
+            lastScannedAt: r.last_scanned_at ? new Date(r.last_scanned_at).toISOString() : (extra?.lastScannedAt || null),
+            createdAt: r.created_at ? new Date(r.created_at).toISOString() : (extra?.createdAt || new Date().toISOString()),
+            updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : (extra?.updatedAt || new Date().toISOString())
+          };
+        });
+        writeDataFile('qr_links.json', synced);
+        console.log(`[Server] Synced ${synced.length} Smart QR links from MySQL.`);
+      } else if (Array.isArray(fileQrLinks) && fileQrLinks.length > 0) {
+        for (const q of fileQrLinks) {
+          if (!q || !q.id || !q.shortCode) continue;
+          await connection.query(
+            `INSERT IGNORE INTO tbl_qr_links
+             (id, short_code, title, doc_type, level, lesson_id, question_ref, destination_type, target_url, mode, unlock_at, expires_at, pin_code, is_active, scan_count, confused_count, data)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              String(q.id).slice(0, 64),
+              String(q.shortCode).slice(0, 64),
+              String(q.title || '').slice(0, 255),
+              String(q.docType || 'custom').slice(0, 48),
+              String(q.level || '').slice(0, 100),
+              String(q.lessonId || '').slice(0, 64),
+              String(q.questionRef || '').slice(0, 64),
+              String(q.destinationType || 'solution').slice(0, 32),
+              String(q.targetUrl || ''),
+              String(q.mode || 'active').slice(0, 24),
+              String(q.unlockAt || '').slice(0, 40),
+              String(q.expiresAt || '').slice(0, 40),
+              String(q.pinCode || '').slice(0, 32),
+              q.isActive === false ? 0 : 1,
+              Number(q.scanCount || 0),
+              Number(q.confusedCount || 0),
+              JSON.stringify(q)
+            ]
+          ).catch(() => { });
+        }
+      }
+    } catch (qrSyncErr) {
+      console.warn('[Server] QR links startup sync warning:', qrSyncErr.message);
+    }
 
     connection.release();
     isMySqlActive = true;
@@ -2314,6 +2407,402 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
+  // ── 1C. SMART QR STUDIO HELPERS & PUBLIC RESOLVER (/api/public/qr/*) ──
+  const getDefaultQrSettings = () => ({
+    baseDomain: 'https://lconq.com',
+    useSmartLinks: true,
+    progressiveReveal: true,
+    style: {
+      preset: 'men_cobalt',
+      darkColor: '#005086',
+      lightColor: '#ffffff',
+      ecc: 'M',
+      sizePdf: 140,
+      sizeQuestion: 96,
+      margin: 1,
+      showFrame: false,
+      frameText: 'CORRIGÉ',
+      badgeText: "L'CONQ"
+    },
+    routingRules: {
+      course: 'solution',
+      exercises: 'solution',
+      exercice_synthese: 'solution',
+      devoir_prime: 'solution',
+      national: 'solution',
+      ebook: 'whatsapp'
+    },
+    waMessageTemplate: 'Bonjour Professeur, je souhaite avoir de l’aide sur "{title}" ({level}).'
+  });
+
+  const loadQrSettings = async () => {
+    const defaults = getDefaultQrSettings();
+    let raw = readDataFile('config.json', {})?.qr_settings || null;
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query("SELECT value FROM tbl_config WHERE key_name = 'qr_settings' LIMIT 1");
+        if (rows.length > 0) {
+          raw = safeJsonParse(rows[0].value, raw);
+        }
+      } catch (_) { }
+    }
+    if (!raw || typeof raw !== 'object') return defaults;
+    return {
+      ...defaults,
+      ...raw,
+      style: { ...defaults.style, ...(raw.style || {}) },
+      routingRules: { ...defaults.routingRules, ...(raw.routingRules || {}) }
+    };
+  };
+
+  const mapQrDbRow = (r) => {
+    const extra = safeJsonParse(r.data, {});
+    return {
+      ...(extra && typeof extra === 'object' ? extra : {}),
+      id: r.id,
+      shortCode: r.short_code,
+      title: r.title || extra?.title || '',
+      docType: r.doc_type || 'custom',
+      level: r.level || '',
+      lessonId: r.lesson_id || '',
+      questionRef: r.question_ref || '',
+      destinationType: r.destination_type || 'solution',
+      targetUrl: r.target_url || '',
+      mode: r.mode || 'active',
+      unlockAt: r.unlock_at || '',
+      expiresAt: r.expires_at || '',
+      pinCode: r.pin_code || '',
+      isActive: Boolean(r.is_active),
+      scanCount: Number(r.scan_count || 0),
+      confusedCount: Number(r.confused_count || 0),
+      lastScannedAt: r.last_scanned_at ? new Date(r.last_scanned_at).toISOString() : (extra?.lastScannedAt || null),
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : (extra?.createdAt || null),
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : (extra?.updatedAt || null)
+    };
+  };
+
+  const loadAllQrLinks = async () => {
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT * FROM tbl_qr_links ORDER BY updated_at DESC');
+        const list = rows.map(mapQrDbRow);
+        writeDataFile('qr_links.json', list);
+        return list;
+      } catch (_) { }
+    }
+    return readDataFile('qr_links.json', []);
+  };
+
+  const findQrLinkByCodeOrId = async (codeOrId) => {
+    const target = String(codeOrId || '').trim();
+    if (!target) return null;
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query(
+          'SELECT * FROM tbl_qr_links WHERE LOWER(short_code) = LOWER(?) OR id = ? LIMIT 1',
+          [target, target]
+        );
+        if (rows.length > 0) return mapQrDbRow(rows[0]);
+      } catch (_) { }
+    }
+    const list = readDataFile('qr_links.json', []);
+    return list.find(l => String(l.shortCode || '').toLowerCase() === target.toLowerCase() || l.id === target) || null;
+  };
+
+  const upsertQrLinkRecord = async (input) => {
+    const cleanSlug = String(input.shortCode || input.short_code || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || `qr-${crypto.randomBytes(3).toString('hex')}`;
+    const existing = await findQrLinkByCodeOrId(cleanSlug);
+    const now = new Date().toISOString();
+    const record = {
+      id: existing?.id || String(input.id || `qr_${crypto.randomBytes(6).toString('hex')}`).slice(0, 64),
+      shortCode: cleanSlug,
+      title: String(input.title ?? existing?.title ?? '').slice(0, 255),
+      docType: String(input.docType ?? existing?.docType ?? 'custom').slice(0, 48),
+      level: String(input.level ?? existing?.level ?? '').slice(0, 100),
+      lessonId: String(input.lessonId ?? existing?.lessonId ?? '').slice(0, 64),
+      questionRef: String(input.questionRef ?? existing?.questionRef ?? '').slice(0, 64),
+      destinationType: String(input.destinationType ?? existing?.destinationType ?? 'solution').slice(0, 32),
+      targetUrl: String(input.targetUrl ?? existing?.targetUrl ?? ''),
+      mode: String(input.mode ?? existing?.mode ?? 'active').slice(0, 24),
+      unlockAt: String(input.unlockAt ?? existing?.unlockAt ?? '').slice(0, 40),
+      expiresAt: String(input.expiresAt ?? existing?.expiresAt ?? '').slice(0, 40),
+      pinCode: String(input.pinCode ?? existing?.pinCode ?? '').slice(0, 32),
+      isActive: input.isActive !== undefined ? Boolean(input.isActive) : (existing ? Boolean(existing.isActive) : true),
+      scanCount: existing ? Number(existing.scanCount || 0) : Number(input.scanCount || 0),
+      confusedCount: existing ? Number(existing.confusedCount || 0) : Number(input.confusedCount || 0),
+      lastScannedAt: existing?.lastScannedAt || null,
+      hint: String(input.hint ?? existing?.hint ?? ''),
+      step1: String(input.step1 ?? existing?.step1 ?? ''),
+      notes: String(input.notes ?? existing?.notes ?? ''),
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    };
+
+    if (isMySqlActive) {
+      await dbPool.query(
+        `INSERT INTO tbl_qr_links
+         (id, short_code, title, doc_type, level, lesson_id, question_ref, destination_type, target_url, mode, unlock_at, expires_at, pin_code, is_active, scan_count, confused_count, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           title = VALUES(title), doc_type = VALUES(doc_type), level = VALUES(level),
+           lesson_id = VALUES(lesson_id), question_ref = VALUES(question_ref),
+           destination_type = VALUES(destination_type), target_url = VALUES(target_url),
+           mode = VALUES(mode), unlock_at = VALUES(unlock_at), expires_at = VALUES(expires_at),
+           pin_code = VALUES(pin_code), is_active = VALUES(is_active),
+           data = VALUES(data), updated_at = NOW()`,
+        [
+          record.id, record.shortCode, record.title, record.docType, record.level,
+          record.lessonId, record.questionRef, record.destinationType, record.targetUrl,
+          record.mode, record.unlockAt, record.expiresAt, record.pinCode,
+          record.isActive ? 1 : 0, record.scanCount, record.confusedCount, JSON.stringify(record)
+        ]
+      );
+    }
+    const list = readDataFile('qr_links.json', []);
+    const idx = list.findIndex(x => x.id === record.id || x.shortCode === record.shortCode);
+    if (idx >= 0) list[idx] = record;
+    else list.unshift(record);
+    writeDataFile('qr_links.json', list);
+    return record;
+  };
+
+  const incrementQrField = async (record, field = 'scan') => {
+    const nowIso = new Date().toISOString();
+    const list = readDataFile('qr_links.json', []);
+    const idx = list.findIndex(x => x.id === record.id);
+    if (idx >= 0) {
+      if (field === 'confused') list[idx].confusedCount = Number(list[idx].confusedCount || 0) + 1;
+      else {
+        list[idx].scanCount = Number(list[idx].scanCount || 0) + 1;
+        list[idx].lastScannedAt = nowIso;
+      }
+      writeDataFile('qr_links.json', list);
+    }
+    if (isMySqlActive) {
+      if (field === 'confused') {
+        await dbPool.query('UPDATE tbl_qr_links SET confused_count = confused_count + 1 WHERE id = ?', [record.id]).catch(() => { });
+      } else {
+        await dbPool.query('UPDATE tbl_qr_links SET scan_count = scan_count + 1, last_scanned_at = NOW() WHERE id = ?', [record.id]).catch(() => { });
+      }
+    }
+  };
+
+  const extractLessonSolverPayload = (lesson, questionRef = '', record = {}) => {
+    if (!lesson) return null;
+    const rawSections = Array.isArray(lesson.content?.sections)
+      ? lesson.content.sections
+      : (Array.isArray(lesson.sections) ? lesson.sections : []);
+    const dpExercises = Array.isArray(lesson.content?.devoir_prime_exercises)
+      ? lesson.content.devoir_prime_exercises
+      : [];
+
+    const buildProgressiveStages = (solutionText = '') => {
+      const lines = String(solutionText || '').split('\n').map(l => l.trim()).filter(Boolean);
+      const hint = record.hint || (lines.length > 0 ? lines[0] : '');
+      const step1 = record.step1 || (lines.length > 1 ? lines.slice(0, Math.min(3, Math.ceil(lines.length / 2))).join('\n') : hint);
+      return { hint, step1, fullSolution: String(solutionText || '') };
+    };
+
+    const ref = String(questionRef || '').trim();
+    const matchExQ = ref.match(/^ex(\d+)(?:_q(\d+))?/i);
+    if (matchExQ && dpExercises.length > 0) {
+      const exIdx = Math.max(0, parseInt(matchExQ[1], 10) - 1);
+      const exObj = dpExercises[exIdx];
+      if (exObj) {
+        const qIdx = matchExQ[2] ? Math.max(0, parseInt(matchExQ[2], 10) - 1) : -1;
+        const qObj = qIdx >= 0 ? exObj.questions?.[qIdx] : null;
+        if (qObj) {
+          const solSteps = [
+            ...(Array.isArray(qObj.steps) ? qObj.steps : []),
+            ...(Array.isArray(qObj.leftSteps) ? qObj.leftSteps : []),
+            ...(Array.isArray(qObj.rightSteps) ? qObj.rightSteps : []),
+            qObj.finalBox ? `**Résultat :** ${qObj.finalBox}` : ''
+          ].filter(Boolean).join('\n');
+          return {
+            lessonTitle: lesson.title || '',
+            level: lesson.level || '',
+            docType: lesson.docType || 'devoir_prime',
+            sectionTitle: `${exObj.title || `Exercice ${exIdx + 1}`} — Question ${qObj.number || qIdx + 1}`,
+            points: qObj.points || '',
+            statement: [exObj.preamble, qObj.text].filter(Boolean).join('\n\n'),
+            stages: buildProgressiveStages(solSteps)
+          };
+        }
+      }
+    }
+
+    if (matchExQ && rawSections.length > 0) {
+      const exIdx = Math.max(0, parseInt(matchExQ[1], 10) - 1);
+      const sec = rawSections[exIdx];
+      if (sec) {
+        const st = sec.content || (Array.isArray(sec.items) ? sec.items.map(i => i?.text || '').filter(Boolean).join('\n') : '');
+        return {
+          lessonTitle: lesson.title || '',
+          level: lesson.level || '',
+          docType: lesson.docType || 'exercises',
+          sectionTitle: sec.title || `Exercice ${exIdx + 1}`,
+          points: sec.points || '',
+          statement: st,
+          stages: buildProgressiveStages(sec.solution || '')
+        };
+      }
+    }
+
+    const items = rawSections.map((sec, idx) => {
+      const st = sec?.content || (Array.isArray(sec?.items) ? sec.items.map(i => i?.text || '').filter(Boolean).join('\n') : '');
+      return {
+        index: idx + 1,
+        title: sec?.title || `Section ${idx + 1}`,
+        points: sec?.points || '',
+        statement: st,
+        stages: buildProgressiveStages(sec?.solution || '')
+      };
+    });
+    return {
+      lessonTitle: lesson.title || '',
+      level: lesson.level || '',
+      docType: lesson.docType || 'course',
+      items
+    };
+  };
+
+  if (pathname.startsWith('/api/public/qr/') && (req.method === 'GET' || req.method === 'POST')) {
+    const rest = pathname.slice('/api/public/qr/'.length);
+    const [rawCode, subAction] = rest.split('/');
+    const code = decodeURIComponent(rawCode || '').trim();
+
+    if (subAction === 'feedback' && req.method === 'POST') {
+      try {
+        const found = await findQrLinkByCodeOrId(code);
+        if (!found) return sendJSON(res, 404, { error: 'Code QR introuvable' });
+        await incrementQrField(found, 'confused');
+        return sendJSON(res, 200, { success: true });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+
+    try {
+      const callerSess = getRequestSession(req);
+      const isAdminCaller = callerSess?.role === 'admin';
+      const [settings, branding] = await Promise.all([loadQrSettings(), getPublicBranding()]);
+      const record = await findQrLinkByCodeOrId(code);
+
+      const fallbackLessonId = parsedUrl.searchParams.get('l') || parsedUrl.searchParams.get('lessonId') || parsedUrl.searchParams.get('id') || '';
+      const fallbackEx = parsedUrl.searchParams.get('e') || parsedUrl.searchParams.get('ex') || '';
+      const fallbackQ = parsedUrl.searchParams.get('q') || '';
+      const pinAttempt = parsedUrl.searchParams.get('pin') || '';
+
+      if (!record && !fallbackLessonId) {
+        return sendJSON(res, 404, { status: 'not_found', error: 'Ce lien QR est introuvable ou a été supprimé.' });
+      }
+
+      if (record && !parsedUrl.searchParams.get('noCount')) {
+        await incrementQrField(record, 'scan');
+      }
+
+      const safeLink = record ? {
+        id: record.id,
+        shortCode: record.shortCode,
+        title: record.title,
+        docType: record.docType,
+        level: record.level,
+        lessonId: record.lessonId,
+        questionRef: record.questionRef,
+        destinationType: record.destinationType,
+        targetUrl: record.targetUrl,
+        mode: record.mode,
+        unlockAt: record.unlockAt,
+        expiresAt: record.expiresAt,
+        isActive: record.isActive,
+        notes: record.notes || ''
+      } : {
+        shortCode: code,
+        title: 'Exercice interactif',
+        docType: 'exercises',
+        lessonId: fallbackLessonId,
+        questionRef: fallbackEx ? `ex${fallbackEx}${fallbackQ ? `_q${fallbackQ}` : ''}` : '',
+        destinationType: 'solution',
+        mode: 'active',
+        isActive: true
+      };
+
+      const bypassLock = isAdminCaller && parsedUrl.searchParams.get('preview') === '1';
+
+      if (record && !bypassLock) {
+        if (!record.isActive) {
+          return sendJSON(res, 200, { status: 'disabled', link: safeLink, branding });
+        }
+        if (record.expiresAt && !Number.isNaN(Date.parse(record.expiresAt)) && Date.now() > Date.parse(record.expiresAt)) {
+          return sendJSON(res, 200, { status: 'expired', link: safeLink, branding });
+        }
+        if (record.mode === 'locked') {
+          return sendJSON(res, 200, { status: 'locked', link: safeLink, branding, serverNow: new Date().toISOString() });
+        }
+        if (record.mode === 'scheduled' && record.unlockAt && !Number.isNaN(Date.parse(record.unlockAt))) {
+          if (Date.now() < Date.parse(record.unlockAt)) {
+            return sendJSON(res, 200, { status: 'scheduled', unlockAt: record.unlockAt, serverNow: new Date().toISOString(), link: safeLink, branding });
+          }
+        }
+        if (record.mode === 'pin' && record.pinCode && String(pinAttempt).trim() !== String(record.pinCode).trim()) {
+          return sendJSON(res, 200, { status: 'pin_required', pinInvalid: Boolean(pinAttempt), link: safeLink, branding });
+        }
+      }
+
+      if (safeLink.destinationType === 'whatsapp' && !safeLink.targetUrl) {
+        const fileCfg = readDataFile('config.json', {});
+        const waPhoneRaw = fileCfg?.whatsapp_settings?.phoneNumber || branding.profPhone || '';
+        const digits = String(waPhoneRaw).replace(/[^\d]/g, '');
+        const waDigits = digits.startsWith('0') && digits.length === 10 ? `212${digits.slice(1)}` : digits;
+        const msg = `Bonjour Professeur, je souhaite consulter la correction de "${safeLink.title}".`;
+        const redirectUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}` : '';
+        return sendJSON(res, 200, { status: 'ready', redirectUrl, link: safeLink, branding, settings });
+      }
+
+      if (['url', 'video', 'whatsapp'].includes(safeLink.destinationType) && safeLink.targetUrl) {
+        return sendJSON(res, 200, { status: 'ready', redirectUrl: safeLink.targetUrl, link: safeLink, branding, settings });
+      }
+
+      const targetLessonId = safeLink.lessonId || fallbackLessonId;
+      let solverData = null;
+      let isPubliclyApproved = false;
+      if (targetLessonId) {
+        const lesson = await loadHydratedLessonById(targetLessonId);
+        if (lesson) {
+          solverData = extractLessonSolverPayload(lesson, safeLink.questionRef, record || {});
+          if (!safeLink.title && lesson.title) safeLink.title = lesson.title;
+          if (!safeLink.level && lesson.level) safeLink.level = lesson.level;
+        }
+        if (isMySqlActive) {
+          const [sRows] = await dbPool.query('SELECT is_approved FROM tbl_home_showcase WHERE lesson_id = ? LIMIT 1', [targetLessonId]).catch(() => [[]]);
+          isPubliclyApproved = Boolean(sRows?.[0]?.is_approved);
+        } else {
+          const scList = readDataFile('home_showcase.json', []);
+          isPubliclyApproved = scList.some(s => s.lessonId === targetLessonId && s.isApproved);
+        }
+      }
+
+      const fileCfg = readDataFile('config.json', {});
+      const waPhone = fileCfg?.whatsapp_settings?.phoneNumber || branding.profPhone || '';
+      return sendJSON(res, 200, {
+        status: 'ready',
+        link: safeLink,
+        solverData,
+        isPubliclyApproved,
+        progressiveReveal: settings.progressiveReveal !== false,
+        branding: { ...branding, profPhone: waPhone }
+      });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   // 2. Authentication Endpoints
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     clearSessionCookie(res);
@@ -3112,6 +3601,141 @@ export const handleApiRequest = async (req, res, next) => {
       writeDataFile('home_settings.json', next);
       invalidateApiCache('public:home');
       return sendJSON(res, 200, { success: true, settings: next });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  // ── Admin Smart QR Studio Endpoints ──
+  if (pathname === '/api/admin/qr-links') {
+    if (req.method === 'GET') {
+      try {
+        const [links, settings] = await Promise.all([loadAllQrLinks(), loadQrSettings()]);
+        const totalScans = links.reduce((sum, l) => sum + Number(l.scanCount || 0), 0);
+        const totalConfused = links.reduce((sum, l) => sum + Number(l.confusedCount || 0), 0);
+        const lockedCount = links.filter(l => l.mode === 'locked' || l.mode === 'scheduled' || l.mode === 'pin').length;
+        return sendJSON(res, 200, {
+          links,
+          settings,
+          stats: {
+            totalLinks: links.length,
+            totalScans,
+            totalConfused,
+            lockedCount
+          }
+        });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+
+    if (req.method === 'POST') {
+      try {
+        const body = await getBody(req);
+        if (Array.isArray(body?.batch)) {
+          const created = [];
+          for (const item of body.batch) {
+            if (!item) continue;
+            created.push(await upsertQrLinkRecord(item));
+          }
+          return sendJSON(res, 200, { success: true, links: created });
+        }
+        const saved = await upsertQrLinkRecord(body || {});
+        return sendJSON(res, 200, { success: true, link: saved });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+  }
+
+  if (pathname.startsWith('/api/admin/qr-links/')) {
+    const idOrCode = decodeURIComponent(pathname.slice('/api/admin/qr-links/'.length)).trim();
+    if (req.method === 'PUT') {
+      try {
+        const body = await getBody(req);
+        const existing = await findQrLinkByCodeOrId(idOrCode);
+        if (!existing) return sendJSON(res, 404, { error: 'Lien QR introuvable' });
+        const saved = await upsertQrLinkRecord({ ...existing, ...body, id: existing.id });
+        return sendJSON(res, 200, { success: true, link: saved });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+    if (req.method === 'DELETE') {
+      try {
+        const existing = await findQrLinkByCodeOrId(idOrCode);
+        if (!existing) return sendJSON(res, 404, { error: 'Lien QR introuvable' });
+        if (isMySqlActive) {
+          await dbPool.query('DELETE FROM tbl_qr_links WHERE id = ?', [existing.id]);
+        }
+        const list = readDataFile('qr_links.json', []).filter(l => l.id !== existing.id);
+        writeDataFile('qr_links.json', list);
+        return sendJSON(res, 200, { success: true });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+  }
+
+  if (pathname === '/api/admin/qr-settings' && req.method === 'POST') {
+    try {
+      const body = await getBody(req);
+      const current = await loadQrSettings();
+      const next = {
+        ...current,
+        ...(body || {}),
+        style: { ...current.style, ...(body?.style || {}) },
+        routingRules: { ...current.routingRules, ...(body?.routingRules || {}) }
+      };
+      const fileCfg = readDataFile('config.json', {});
+      fileCfg.qr_settings = next;
+      writeDataFile('config.json', fileCfg);
+      if (isMySqlActive) {
+        await dbPool.query(
+          "INSERT INTO tbl_config (key_name, value) VALUES ('qr_settings', ?) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW()",
+          [JSON.stringify(next)]
+        );
+      }
+      return sendJSON(res, 200, { success: true, settings: next });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/admin/qr-migrate-legacy' && req.method === 'POST') {
+    try {
+      const targetOrigin = 'https://lconq.com';
+      const rewriteLegacyUrl = (u) => String(u || '')
+        .replace(/https?:\/\/(?:www\.)?lconq\.ma/gi, targetOrigin)
+        .replace(/https?:\/\/(?:www\.)?elboutkhili\.jimdofree\.com/gi, targetOrigin);
+
+      const links = await loadAllQrLinks();
+      let updatedCount = 0;
+      for (const l of links) {
+        const nextUrl = rewriteLegacyUrl(l.targetUrl);
+        if (nextUrl !== l.targetUrl) {
+          await upsertQrLinkRecord({ ...l, targetUrl: nextUrl });
+          updatedCount++;
+        }
+      }
+
+      const fileCfg = readDataFile('config.json', {});
+      if (fileCfg?.branding?.profSite && /lconq\.ma|elboutkhili\.jimdofree\.com/i.test(fileCfg.branding.profSite)) {
+        fileCfg.branding.profSite = targetOrigin;
+      }
+      if (fileCfg?.qr_settings) {
+        fileCfg.qr_settings.baseDomain = targetOrigin;
+      }
+      writeDataFile('config.json', fileCfg);
+      if (isMySqlActive) {
+        if (fileCfg?.branding) {
+          await dbPool.query("INSERT INTO tbl_config (key_name, value) VALUES ('branding', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify(fileCfg.branding)]).catch(() => { });
+        }
+        if (fileCfg?.qr_settings) {
+          await dbPool.query("INSERT INTO tbl_config (key_name, value) VALUES ('qr_settings', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [JSON.stringify(fileCfg.qr_settings)]).catch(() => { });
+        }
+      }
+      return sendJSON(res, 200, { success: true, updatedCount, baseDomain: targetOrigin });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
     }
@@ -4365,6 +4989,7 @@ export const handleApiRequest = async (req, res, next) => {
           'flashcard_settings',
           'omr_scanner_settings',
           'whatsapp_settings',
+          'qr_settings',
           'exam_settings',
           'security_settings',
           'classes_settings',
@@ -4908,7 +5533,8 @@ export const handleApiRequest = async (req, res, next) => {
         'tbl_grades',
         'tbl_devoir_prime',
         'tbl_solutions',
-        'tbl_self_learning'
+        'tbl_self_learning',
+        'tbl_qr_links'
       ];
       const report = {};
       if (isMySqlActive && dbPool) {
@@ -4975,6 +5601,7 @@ export const handleApiRequest = async (req, res, next) => {
           await conn.query('DELETE FROM tbl_devoir_prime').catch(() => { });
           await conn.query('DELETE FROM tbl_solutions').catch(() => { });
           await conn.query('DELETE FROM tbl_self_learning').catch(() => { });
+          await conn.query('DELETE FROM tbl_qr_links').catch(() => { });
           await conn.query('DELETE FROM tbl_assets');
           if (includeConfig) {
             await conn.query('DELETE FROM tbl_config');

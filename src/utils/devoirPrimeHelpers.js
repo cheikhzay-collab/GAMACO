@@ -10,6 +10,7 @@ import {
 } from './figureShortcodes.js';
 import { normalizeGraphSpec } from './mathGraphPlotter.js';
 import { splitExerciseTextToBlocks } from './nationalExamHelpers.js';
+import { resolveDocumentQrPayload } from './qrEngine.js';
 
 const VISUAL_CUE_RE = /(?:graphique\s*(?:ci[- ]dessous|suivant)|courbe[s]?.*(?:ci[- ]dessous|rep[èe]re)|figure\s*(?:ci[- ]dessous|suivante)|sch[ée]ma\s*(?:ci[- ]dessous|suivant)|tableau\s*ci[- ]dessous|repr[ée]sente.*(?:courbe|graphique)|dans\s+un\s+(?:m[êe]me\s+)?rep[èe]re|الشكل\s*(?:جانبه|أسفله)|المبيان)/i;
 
@@ -1005,12 +1006,19 @@ export function buildPointsTableFromPrimeExercises(exercises = []) {
  */
 export function buildQuestionQrPayload(lesson = {}, meta = {}, exIdx = 0, q = {}, qIdx = 0) {
   if (q?.qrUrl && q.qrUrl.trim()) return q.qrUrl.trim();
-  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const resolved = resolveDocumentQrPayload({
+    docType: 'devoir_prime',
+    lesson,
+    meta,
+    exIdx,
+    q,
+    qIdx,
+    title: meta?.title || lesson?.title || 'DEVOIR PRIME',
+    level: meta?.level || lesson?.level || ''
+  });
+  if (resolved) return resolved;
   const pts = q?.points || '1 pt';
   const num = q?.number || `${qIdx + 1}.`;
-  if (origin && lesson?.id) {
-    return `${origin}/lessons/${lesson.id}?ex=${exIdx + 1}&q=${encodeURIComponent(num)}&pts=${encodeURIComponent(pts)}`;
-  }
   return `${meta?.title || 'DEVOIR PRIME'} | Ex${exIdx + 1} Q${num} | ${pts}`;
 }
 

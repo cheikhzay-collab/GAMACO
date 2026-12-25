@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import QRCode from 'qrcode';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
 import { splitSummaryLevelTitle } from '../utils/levelHelpers';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 
 // Helper to clean raw text, protect valid LaTeX words starting with \n, and fix broken LaTeX tokens
 const cleanLatex = (str) => {
@@ -367,49 +367,26 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
 
   useEffect(() => {
     let isMounted = true;
-    let payload = meta.solution_url || header.solution_url;
-    if (!payload) {
-      let settingsPhone = '';
-      let customWaMessage = '';
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const waRaw = localStorage.getItem('whatsappSettings');
-          if (waRaw) {
-            const waParsed = JSON.parse(waRaw);
-            settingsPhone = waParsed.phoneNumber || '';
-            customWaMessage = waParsed.message || '';
-          }
-        } catch (_) {}
-        if (!settingsPhone) settingsPhone = localStorage.getItem('profPhone') || '';
-      }
-      const rawTargetPhone = settingsPhone || header.phone || '';
-      let cleanWaPhone = (rawTargetPhone || '').replace(/[^\d+]/g, '');
-      if (cleanWaPhone.startsWith('0') && cleanWaPhone.length === 10) cleanWaPhone = '212' + cleanWaPhone.slice(1);
-      else if (!cleanWaPhone.startsWith('+') && !cleanWaPhone.startsWith('212') && cleanWaPhone.length === 9) cleanWaPhone = '212' + cleanWaPhone;
-      cleanWaPhone = cleanWaPhone.replace(/^\+/, '');
-
-      if (cleanWaPhone) {
-        const msg = customWaMessage || `Bonjour Professeur, je souhaite avoir les résumés et solutions.`;
-        payload = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(msg)}`;
-      } else {
-        payload = website?.startsWith('http') ? website : `https://${website || 'elboutkhili.jimdofree.com'}`;
-      }
-    }
-    QRCode.toDataURL(payload, {
-      width: 150,
-      margin: 1,
-      color: {
-        dark: '#005086',
-        light: '#ffffff'
-      }
-    }).then(url => {
-      if (isMounted) setQrUrl(url);
-    }).catch(err => {
-      console.warn('QR Code generation error:', err);
+    const payload = resolveDocumentQrPayload({
+      docType: 'course',
+      lesson: data,
+      meta,
+      header,
+      title: header.fiche_title || data?.title || '',
+      level: header.level || data?.level || '',
+      phone: header.phone || '',
+      website
     });
+    if (!payload) {
+      if (isMounted) setQrUrl('');
+      return () => { isMounted = false; };
+    }
+    generateStyledQrDataUrl(payload, { width: 150, margin: 1 })
+      .then(url => { if (isMounted) setQrUrl(url); })
+      .catch(err => { console.warn('QR Code generation error:', err); });
 
     return () => { isMounted = false; };
-  }, [meta.solution_url, header.solution_url, website]);
+  }, [data, meta, header, website]);
 
   const hasManualColumns = rawSections.some(sec => sec.column || sec.col);
 

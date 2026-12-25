@@ -3,9 +3,9 @@
 // Features the redesigned E-Book Editorial Masthead paired with the 3-column academic sheet layout.
 
 import katex from 'katex';
-import QRCode from 'qrcode';
 import { getLevelDisplayName, normalizeLevel, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from './qrEngine.js';
 
 const formatEbookLevelParts = (rawLevel, isArabic = false) => {
   if (!rawLevel) {
@@ -1243,46 +1243,22 @@ export const openEbookTemplatePrintWindow = async (data, options = {}) => {
   const header = data?.content?.header || data?.header || {};
   const meta = header.summary_meta || {};
   const rawTitle = meta.title || header.fiche_title || data?.title || 'E-Book';
-  let qrTarget = meta.solution_url || header.solution_url;
-
-  if (!qrTarget) {
-    let settingsPhone = '';
-    let customWaMessage = '';
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const waRaw = localStorage.getItem('whatsappSettings');
-        if (waRaw) {
-          const waParsed = JSON.parse(waRaw);
-          settingsPhone = waParsed.phoneNumber || '';
-          customWaMessage = waParsed.message || '';
-        }
-      } catch (_) { }
-      if (!settingsPhone) {
-        settingsPhone = localStorage.getItem('profPhone') || '';
-      }
-    }
-    const rawTargetPhone = settingsPhone || header.phone || data?.phone || '';
-    let cleanWaPhone = (rawTargetPhone || '').replace(/[^\d+]/g, '');
-    if (cleanWaPhone.startsWith('0') && cleanWaPhone.length === 10) cleanWaPhone = '212' + cleanWaPhone.slice(1);
-    else if (!cleanWaPhone.startsWith('+') && !cleanWaPhone.startsWith('212') && cleanWaPhone.length === 9) cleanWaPhone = '212' + cleanWaPhone;
-    cleanWaPhone = cleanWaPhone.replace(/^\+/, '');
-
-    if (cleanWaPhone) {
-      const msg = customWaMessage || `Bonjour Professeur, je souhaite obtenir les solutions de l'E-Book "${rawTitle}".`;
-      qrTarget = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(msg)}`;
-    } else {
-      const website = meta.website || header.phone || header.contact || 'www.elboutkhili.jimdofree.com';
-      qrTarget = website?.startsWith('http') ? website : `https://${website || 'elboutkhili.jimdofree.com'}`;
-    }
-  }
+  const qrTarget = resolveDocumentQrPayload({
+    docType: 'ebook',
+    lesson: data,
+    meta,
+    header,
+    title: rawTitle,
+    level: header.level || data?.level || '',
+    phone: header.phone || data?.phone || '',
+    website: meta.website || header.contact || ''
+  });
 
   let qrDataUrl = '';
   try {
-    qrDataUrl = await QRCode.toDataURL(qrTarget, {
-      width: 150,
-      margin: 1,
-      color: { dark: '#004777', light: '#ffffff' }
-    });
+    if (qrTarget) {
+      qrDataUrl = await generateStyledQrDataUrl(qrTarget, { width: 150, margin: 1 });
+    }
   } catch (err) {
     console.warn('Ebook QR Code generation error:', err);
   }

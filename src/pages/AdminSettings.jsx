@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail } from 'lucide-react';
+import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail, QrCode } from 'lucide-react';
+import QrStudioTab from '../components/QrStudioTab';
 import { getAllClasses } from '../services/classService';
 import { localDb } from '../lib/localDbClient';
 import {
@@ -2529,6 +2530,7 @@ export default function AdminSettings() {
             { id: 'backup_omr', label: 'Sauvegarde & OMR', desc: 'Backup JSON & scanner', icon: Download },
             { id: 'whatsapp', label: 'WhatsApp', desc: 'Bouton support direct', icon: MessageCircle, dot: waEnabled ? '#10b981' : '#94a3b8' },
             { id: 'pdf', label: 'Modèles PDF', desc: 'LaTeX, styles & polices', icon: FileText },
+            { id: 'qr_hub', label: 'QR Studio', desc: 'Liens intelligents, design & verrouillage', icon: QrCode },
             { id: 'flashcards', label: 'Flashcards', desc: 'Révélation & animations', icon: Layers },
             { id: 'apis', label: 'Clés API & IA', desc: 'Gemini, DeepSeek, OpenAI', icon: KeyRound, badge: `${configuredAiCount}/5` },
             { id: 'logbook', label: 'Cahier de Textes', desc: 'Emploi du temps & vacances', icon: BookOpen },
@@ -6111,6 +6113,11 @@ export default function AdminSettings() {
                   )}
                 </button>
               </div>
+            </div>
+          )}
+          {activeTab === 'qr_hub' && (
+            <div className="modern-card animate-fade-in">
+              <QrStudioTab />
             </div>
           )}
            </SectionErrorBoundary>

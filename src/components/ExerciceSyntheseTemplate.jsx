@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
 import { Printer, Eye, EyeOff, PenTool, CheckCircle2, Sigma } from 'lucide-react';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 import useIsMobile from '../hooks/useIsMobile';
 import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
 import { buildUnifiedSectionText } from '../utils/mathEnvHelper';
@@ -404,14 +404,27 @@ export default function ExerciceSyntheseTemplate({
   }, []);
 
   useEffect(() => {
-    const cleanPhone = String(phone || '').replace(/[^\d]/g, '');
-    const target = cleanPhone
-      ? `https://wa.me/${cleanPhone.startsWith('0') ? `212${cleanPhone.slice(1)}` : cleanPhone}?text=${encodeURIComponent(isArabic ? `السلام عليكم أستاذ، أريد تصحيح التمرين التوليفي: ${title}` : `Bonjour Professeur, corrigé de l'Exercice de Synthèse : ${title}`)}`
-      : 'https://lconq.ma';
-    QRCode.toDataURL(target, { width: 120, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
-      .then(setQrDataUrl)
-      .catch(() => setQrDataUrl(''));
-  }, [phone, title, isArabic]);
+    let active = true;
+    const target = resolveDocumentQrPayload({
+      docType: 'exercice_synthese',
+      lesson,
+      header,
+      title,
+      level: normLevel,
+      phone,
+      customMessage: isArabic
+        ? `السلام عليكم أستاذ، أريد تصحيح التمرين التوليفي: ${title}`
+        : `Bonjour Professeur, corrigé de l'Exercice de Synthèse : ${title}`
+    });
+    if (!target) {
+      setQrDataUrl('');
+      return () => { active = false; };
+    }
+    generateStyledQrDataUrl(target, { width: 120, margin: 1 })
+      .then((url) => { if (active) setQrDataUrl(url); })
+      .catch(() => { if (active) setQrDataUrl(''); });
+    return () => { active = false; };
+  }, [lesson, header, phone, title, normLevel, isArabic]);
 
   const selectedFont = SYNTHESE_FONT_OPTIONS.find((f) => f.id === fontId) || SYNTHESE_FONT_OPTIONS[0];
   const handwritingFamily = isArabic ? "'Aref Ruqaa', 'Cairo', serif" : selectedFont.family;

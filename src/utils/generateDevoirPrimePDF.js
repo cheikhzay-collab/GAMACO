@@ -7,8 +7,8 @@
 //   * showSolutions = false -> Clean empty dotted lines ONLY (student exam copy)
 //   * showSolutions = true  -> Concise Moroccan teacher-style clean math solution in blue ink + yellow highlighted final result boxes
 
-import QRCode from 'qrcode';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
+import { generateStyledQrDataUrl } from './qrEngine.js';
 import {
   getDefaultDevoirPrimeMeta,
   normalizeToDevoirPrimeExercises,
@@ -833,7 +833,7 @@ export async function buildDevoirPrimeBookEntry(lesson, options = {}) {
         const key = `${eIdx}_${qIdx}`;
         const payload = buildQuestionQrPayload(lesson, meta, eIdx, q, qIdx);
         try {
-          qrMap[key] = await QRCode.toDataURL(payload, { width: 96, margin: 1 });
+          qrMap[key] = payload ? await generateStyledQrDataUrl(payload, { compact: true, width: 96, margin: 1 }) : '';
         } catch {
           qrMap[key] = '';
         }

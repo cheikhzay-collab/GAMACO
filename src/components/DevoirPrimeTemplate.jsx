@@ -2,7 +2,7 @@
 // Interactive viewer, editor, concise AI solver, and print controller for DEVOIR PRIME.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import QRCode from 'qrcode';
+import { generateStyledQrDataUrl } from '../utils/qrEngine';
 import {
   Printer, Sparkles, Settings, Save, Eye, EyeOff,
   Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, Scissors
@@ -442,7 +442,7 @@ export default function DevoirPrimeTemplate({
           const key = `${eIdx}_${qIdx}`;
           const payload = buildQuestionQrPayload(lesson, meta, eIdx, q, qIdx);
           try {
-            next[key] = await QRCode.toDataURL(payload, { width: 96, margin: 1 });
+            next[key] = payload ? await generateStyledQrDataUrl(payload, { compact: true, width: 96, margin: 1 }) : '';
           } catch {
             next[key] = '';
           }

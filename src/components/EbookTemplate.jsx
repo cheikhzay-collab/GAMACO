@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import QRCode from 'qrcode';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
 import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 
 /**
  * Formats and splits a Moroccan school level into two balanced display lines,
@@ -374,47 +374,26 @@ export default function EbookTemplate({
 
   useEffect(() => {
     let isMounted = true;
-    let payload = meta.solution_url || header.solution_url;
-    if (!payload) {
-      let settingsPhone = '';
-      let customWaMessage = '';
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const waRaw = localStorage.getItem('whatsappSettings');
-          if (waRaw) {
-            const waParsed = JSON.parse(waRaw);
-            settingsPhone = waParsed.phoneNumber || '';
-            customWaMessage = waParsed.message || '';
-          }
-        } catch (_) {}
-        if (!settingsPhone) settingsPhone = localStorage.getItem('profPhone') || '';
-      }
-      const rawTargetPhone = settingsPhone || header.phone || data?.phone || '';
-      let cleanWaPhone = (rawTargetPhone || '').replace(/[^\d+]/g, '');
-      if (cleanWaPhone.startsWith('0') && cleanWaPhone.length === 10) cleanWaPhone = '212' + cleanWaPhone.slice(1);
-      else if (!cleanWaPhone.startsWith('+') && !cleanWaPhone.startsWith('212') && cleanWaPhone.length === 9) cleanWaPhone = '212' + cleanWaPhone;
-      cleanWaPhone = cleanWaPhone.replace(/^\+/, '');
-
-      if (cleanWaPhone) {
-        const msg = customWaMessage || `Bonjour Professeur, je souhaite obtenir les solutions de l'E-Book "${rawTitle}".`;
-        payload = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(msg)}`;
-      } else {
-        const site = website || 'elboutkhili.jimdofree.com';
-        payload = site.startsWith('http') ? site : `https://${site}`;
-      }
-    }
-    QRCode.toDataURL(payload, {
-      width: 150,
-      margin: 1,
-      color: { dark: '#004777', light: '#ffffff' }
-    }).then(url => {
-      if (isMounted) setQrUrl(url);
-    }).catch(err => {
-      console.warn('Ebook QR Code error:', err);
+    const payload = resolveDocumentQrPayload({
+      docType: 'ebook',
+      lesson: data,
+      meta,
+      header,
+      title: rawTitle,
+      level: rawLevel,
+      phone: header.phone || data?.phone || '',
+      website
     });
+    if (!payload) {
+      if (isMounted) setQrUrl('');
+      return () => { isMounted = false; };
+    }
+    generateStyledQrDataUrl(payload, { width: 150, margin: 1 })
+      .then(url => { if (isMounted) setQrUrl(url); })
+      .catch(err => { console.warn('Ebook QR Code error:', err); });
 
     return () => { isMounted = false; };
-  }, [meta.solution_url, header.solution_url, header.phone, data?.phone, website, rawTitle]);
+  }, [data, meta, header, website, rawTitle, rawLevel]);
 
   const effectiveCols = [1, 2, 3].includes(Number(columnsCount)) ? Number(columnsCount) : 3;
 

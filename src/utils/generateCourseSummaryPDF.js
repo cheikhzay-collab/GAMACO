@@ -2,9 +2,9 @@
 // Standalone high-fidelity HTML & PDF print generator for Moroccan 3-Column Course Summary sheets.
 
 import katex from 'katex';
-import QRCode from 'qrcode';
 import { buildPdfDocumentTitle, openHtmlPrintWindow, splitSummaryLevelTitle } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from './qrEngine.js';
 
 const LATEX_COMMAND_RE = /\\(?:boxed|lim|frac|dfrac|left|right|cdot|sqrt|sum|int|prod|infty|to|ln|log|exp|sin|cos|tan|arcsin|arccos|arctan|alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|mathbb|mathcal|mathbf|mathrm|text|vec|hat|bar|tilde|overline|underline|widehat|widetilde|dot|ddot|pm|mp|times|div|cap|cup|in|notin|subset|supset|leq|geq|le|ge|neq|approx|equiv|sim|forall|exists|partial|nabla|rightarrow|leftarrow|Rightarrow|Leftarrow|Leftrightarrow|iff|implies|quad|qquad|ell|Re|Im|max|min|sup|inf|det|dim|ker|rank|mod|circ|bullet|star|oplus|otimes|begin|end)\b/;
 
@@ -1510,45 +1510,22 @@ export const openCourseSummaryPrintWindow = async (data, options = {}) => {
 
   const header = data?.content?.header || data?.header || {};
   const meta = header.summary_meta || {};
-  let qrTarget = meta.solution_url || header.solution_url;
-  if (!qrTarget) {
-    let settingsPhone = '';
-    let customWaMessage = '';
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        const waRaw = localStorage.getItem('whatsappSettings');
-        if (waRaw) {
-          const waParsed = JSON.parse(waRaw);
-          settingsPhone = waParsed.phoneNumber || '';
-          customWaMessage = waParsed.message || '';
-        }
-      } catch (_) { }
-      if (!settingsPhone) {
-        settingsPhone = localStorage.getItem('profPhone') || '';
-      }
-    }
-    const rawTargetPhone = settingsPhone || header.phone || '';
-    let cleanWaPhone = (rawTargetPhone || '').replace(/[^\d+]/g, '');
-    if (cleanWaPhone.startsWith('0') && cleanWaPhone.length === 10) cleanWaPhone = '212' + cleanWaPhone.slice(1);
-    else if (!cleanWaPhone.startsWith('+') && !cleanWaPhone.startsWith('212') && cleanWaPhone.length === 9) cleanWaPhone = '212' + cleanWaPhone;
-    cleanWaPhone = cleanWaPhone.replace(/^\+/, '');
-
-    if (cleanWaPhone) {
-      const msg = customWaMessage || `Bonjour Professeur, je souhaite avoir les résumés et solutions.`;
-      qrTarget = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(msg)}`;
-    } else {
-      const website = meta.website || header.phone || header.contact || 'www.elboutkhili.jimdofree.com';
-      qrTarget = website?.startsWith('http') ? website : `https://${website || 'elboutkhili.jimdofree.com'}`;
-    }
-  }
+  const qrTarget = resolveDocumentQrPayload({
+    docType: 'course',
+    lesson: data,
+    meta,
+    header,
+    title: header.fiche_title || data?.title || '',
+    level: header.level || data?.level || '',
+    phone: header.phone || '',
+    website: meta.website || header.contact || ''
+  });
 
   let qrDataUrl = '';
   try {
-    qrDataUrl = await QRCode.toDataURL(qrTarget, {
-      width: 150,
-      margin: 1,
-      color: { dark: '#005086', light: '#ffffff' }
-    });
+    if (qrTarget) {
+      qrDataUrl = await generateStyledQrDataUrl(qrTarget, { width: 150, margin: 1 });
+    }
   } catch (err) {
     console.warn('QR Code generation error:', err);
   }

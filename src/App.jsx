@@ -36,6 +36,7 @@ const AuthCallback       = lazy(() => import('./pages/AuthCallback'));
 const AdminSelfLearning   = lazy(() => import('./pages/AdminSelfLearning'));
 const PrintView          = lazy(() => import('./pages/PrintView'));
 const NationalExamsPage  = lazy(() => import('./pages/NationalExamsPage'));
+const PublicQrResolverPage = lazy(() => import('./pages/PublicQrResolverPage'));
 
 // ─── Route Guards ─────────────────────────────────────────────────────────────
 
@@ -169,6 +170,8 @@ function AppContent() {
         title = "Admin : Vitrine Accueil — L'CONQ";
       } else if (path.startsWith('/vitrine/lesson/')) {
         title = "Ressource Publique — L'CONQ";
+      } else if (path.startsWith('/q/') || path === '/solve') {
+        title = "Micro-Solveur & Ressources — L'CONQ";
       } else if (path === '/register') {
         title = "Inscription — L'CONQ";
       } else if (path === '/dashboard') {
@@ -232,6 +235,8 @@ function AppContent() {
           {/* Public Showcase Home & Guest Reader Routes */}
           <Route path="/" element={<PublicHomePage />} />
           <Route path="/vitrine/lesson/:id" element={<LessonViewerPage publicMode={true} />} />
+          <Route path="/q/:code" element={<PublicQrResolverPage />} />
+          <Route path="/solve" element={<PublicQrResolverPage legacySolve={true} />} />
           <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/auth/callback" element={<AuthCallback />} />

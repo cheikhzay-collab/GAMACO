@@ -1,5 +1,5 @@
-import QRCode from 'qrcode';
 import { parseNationalExamExercise, extractNationalExamMeta } from './nationalExamHelpers.js';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from './qrEngine.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import {
@@ -412,13 +412,17 @@ export const buildNationalExamBookEntry = async (examData, settings = {}) => {
         if (blk.kind !== 'question') continue;
         qCounter++;
         const key = `ex${eIdx}_b${bIdx}`;
-        const payload = blk.qr_code_data || blk.qr_code_url || `https://lconq.ma/solve?ex=${eIdx + 1}&q=${qCounter}&code=${encodeURIComponent(code)}`;
+        const payload = blk.qr_code_data || blk.qr_code_url || resolveDocumentQrPayload({
+          docType: 'national',
+          lesson: examData,
+          code,
+          exIdx: eIdx,
+          qIdx: qCounter - 1,
+          title: meta?.title || examData?.title || '',
+          level: meta?.level || examData?.level || ''
+        });
         try {
-          qrCodeUrls[key] = await QRCode.toDataURL(payload, {
-            width: 96,
-            margin: 1,
-            color: { dark: '#0f172a', light: '#ffffff' }
-          });
+          qrCodeUrls[key] = payload ? await generateStyledQrDataUrl(payload, { compact: true, width: 96, margin: 1 }) : '';
         } catch {
           qrCodeUrls[key] = '';
         }

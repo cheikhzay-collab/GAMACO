@@ -4,7 +4,7 @@
 
 import katex from 'katex';
 import katexCss from './katexInlineCss.js';
-import QRCode from 'qrcode';
+import { resolveDocumentQrPayload, generateStyledQrDataUrl } from './qrEngine.js';
 import {
   buildPdfDocumentTitle,
   getLevelDisplayName,
@@ -370,18 +370,23 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
   const mathFontStack = getSyntheseHwFontStack(defaultFontName, isArabic);
   const mathScale = defaultFontName === 'Caveat' && !isArabic ? '1.14em' : '1.04em';
 
-  const cleanPhone = String(phone || '').replace(/[^\d]/g, '');
-  const qrUrlTarget = cleanPhone
-    ? `https://wa.me/${cleanPhone.startsWith('0') ? `212${cleanPhone.slice(1)}` : cleanPhone}?text=${encodeURIComponent(isArabic ? `السلام عليكم أستاذ، أريد تصحيح التمرين التوليفي: ${title}` : `Bonjour Professeur, je souhaite consulter le corrigé de l'Exercice de Synthèse : ${title}`)}`
-    : `https://lconq.ma`;
+  const qrUrlTarget = resolveDocumentQrPayload({
+    docType: 'exercice_synthese',
+    lesson,
+    header,
+    title,
+    level: normLevel,
+    phone,
+    customMessage: isArabic
+      ? `السلام عليكم أستاذ، أريد تصحيح التمرين التوليفي: ${title}`
+      : `Bonjour Professeur, je souhaite consulter le corrigé de l'Exercice de Synthèse : ${title}`
+  });
 
   let qrDataUrl = '';
   try {
-    qrDataUrl = await QRCode.toDataURL(qrUrlTarget, {
-      width: 140,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    });
+    if (qrUrlTarget) {
+      qrDataUrl = await generateStyledQrDataUrl(qrUrlTarget, { width: 140, margin: 1 });
+    }
   } catch {
     qrDataUrl = '';
   }
