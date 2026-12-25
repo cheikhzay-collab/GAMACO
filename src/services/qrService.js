@@ -2,7 +2,7 @@
 // Service client pour la gestion et la résolution des QR Codes intelligents (QR Studio)
 
 import { localDb } from '../lib/localDbClient';
-import { queryCache } from '../utils/queryCache';
+import { queryCache } from './queryCache';
 import { getDefaultQrSettings, mergeQrSettings, saveQrSettingsCache } from '../utils/qrEngine';
 
 const QR_SETTINGS_CACHE_KEY = 'config_qr_settings';
