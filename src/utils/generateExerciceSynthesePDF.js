@@ -25,7 +25,19 @@ import {
   SYNTHESE_HANDWRITING_FONTS,
   SYNTHESE_HANDWRITTEN_MATH_CSS,
   getSyntheseHwFontStack,
+  buildSyntheseFigureMap,
+  fixStrayNumberedBold,
+  collectSectionAllImages,
 } from './syntheseMathTheme.js';
+import {
+  hasFigureToken,
+  isStandaloneFigureLine,
+  splitTextByFigureTokens,
+  resolveFigureItem,
+  getImageItemUrl,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
+} from './figureShortcodes.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -73,7 +85,31 @@ function renderTextWithBold(text) {
     .join('');
 }
 
-function renderInlineContent(line) {
+function renderFigureHTML(fig) {
+  const src = getImageItemUrl(fig);
+  if (!src) return '';
+  const align = fig.align || 'center';
+  const widthPct = Math.min(100, Math.max(25, Number(fig.width_pct) || 75));
+  const cap = fig.caption || fig.alt || '';
+  const showCap = cap && !/^(figure(\s*g[ée]om[ée]trique)?|illustration|image|photo|شكل(\s*هندسي)?)$/i.test(cap.trim());
+  return `<div class="es-fig-box" style="text-align:${esc(align)};"><div style="display:inline-block;max-width:${widthPct}%;"><img src="${esc(src)}" alt="${esc(cap || 'Figure')}" />${showCap ? `<div class="es-fig-cap">${esc(cap)}</div>` : ''}</div></div>`;
+}
+
+function renderInlineContent(line, figMap = null, renderedUrls = null) {
+  if (figMap && figMap.size > 0 && hasFigureToken(line)) {
+    return splitTextByFigureTokens(line)
+      .map((seg) => {
+        if (seg.type !== 'figure') {
+          return seg.value ? renderInlineContent(seg.value, null, null) : '';
+        }
+        const fig = resolveFigureItem(figMap, seg);
+        if (!fig) return esc(seg.rawToken);
+        const url = getImageItemUrl(fig);
+        if (url && renderedUrls) renderedUrls.add(url);
+        return renderFigureHTML(fig);
+      })
+      .join('');
+  }
   const prepared = autoWrapLatex(cleanControlChars(line));
   const tokens = tokenizeMath(prepared);
   return tokens
@@ -85,7 +121,7 @@ function renderInlineContent(line) {
     .join('');
 }
 
-function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = false } = {}) {
+function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = false, figMap = null, renderedUrls = null } = {}) {
   if (!rawText) return '';
   const normalized = normalizeMathEnvironments(
     String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
@@ -112,6 +148,19 @@ function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = fals
       htmlOut.push('<div class="es-spacer"></div>');
       i++;
       continue;
+    }
+
+    // Standalone [[FIG:N]] token line
+    const figTok = isStandaloneFigureLine(trimmed);
+    if (figTok && figMap) {
+      const fig = resolveFigureItem(figMap, figTok);
+      if (fig) {
+        const url = getImageItemUrl(fig);
+        if (url && renderedUrls) renderedUrls.add(url);
+        htmlOut.push(renderFigureHTML(fig));
+        i++;
+        continue;
+      }
     }
 
     // Multi-line block $$...$$
@@ -205,11 +254,11 @@ function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = fals
     const numMatch = trimmed.match(/^(?:\*\*)?(\d+)\s*[.)]\s*(?:\*\*)?(.*)$/);
     if (numMatch) {
       const num = numMatch[1];
-      const rest = numMatch[2].trim();
+      const rest = fixStrayNumberedBold(trimmed, numMatch[2]);
       htmlOut.push(`
         <div class="es-q-row" ${isArabic ? 'dir="rtl"' : ''}>
           <span class="es-q-num ${isCorrection ? 'es-q-num-corr' : ''}">${esc(num)}</span>
-          <div class="es-q-body">${renderInlineContent(rest)}</div>
+          <div class="es-q-body">${renderInlineContent(rest, figMap, renderedUrls)}</div>
         </div>
       `);
       i++;
@@ -220,11 +269,11 @@ function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = fals
     const subMatch = trimmed.match(/^(?:\*\*)?([a-e]|i{1,3}|iv)\s*[.)]\s*(?:\*\*)?(.*)$/i);
     if (subMatch && trimmed.length < 400) {
       const letter = subMatch[1];
-      const rest = subMatch[2].trim();
+      const rest = fixStrayNumberedBold(trimmed, subMatch[2]);
       htmlOut.push(`
         <div class="es-subq-row" ${isArabic ? 'dir="rtl"' : ''}>
           <span class="es-subq-letter ${isCorrection ? 'es-subq-letter-corr' : ''}">${esc(letter)})</span>
-          <div class="es-subq-body">${renderInlineContent(rest)}</div>
+          <div class="es-subq-body">${renderInlineContent(rest, figMap, renderedUrls)}</div>
         </div>
       `);
       i++;
@@ -237,7 +286,7 @@ function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = fals
       htmlOut.push(`
         <div class="es-bullet-row" ${isArabic ? 'dir="rtl"' : ''}>
           <span class="es-bullet-dot ${isCorrection ? 'es-bullet-dot-corr' : ''}">•</span>
-          <div class="es-bullet-body">${renderInlineContent(rest)}</div>
+          <div class="es-bullet-body">${renderInlineContent(rest, figMap, renderedUrls)}</div>
         </div>
       `);
       i++;
@@ -252,7 +301,7 @@ function renderSyntheseBodyHTML(rawText, { isArabic = false, isCorrection = fals
     }
 
     // Regular paragraph line
-    htmlOut.push(`<div class="es-para-line">${renderInlineContent(trimmed)}</div>`);
+    htmlOut.push(`<div class="es-para-line">${renderInlineContent(trimmed, figMap, renderedUrls)}</div>`);
     i++;
   }
 
@@ -341,19 +390,41 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
       const secTitle = sec?.title && sec.title !== title ? sec.title : '';
       const points = sec?.points || '';
       const numBadge = String(idx + 1).padStart(2, '0');
-      const exerciseImages = [
-        ...(sec?.image ? [{ url: sec.image, caption: sec.imageCaption || '' }] : []),
-        ...((sec?.items || []).filter((it) => it?.type === 'image' && (it.url || it.src || it.dataUrl))),
-      ];
+      const figMap = buildSyntheseFigureMap(sec, sections, lesson);
+      const renderedUrls = new Set();
+      const allFigs = collectSectionAllImages(sec);
+      const {
+        cleanedText,
+        topFigs,
+        sideRightFigs,
+        sideLeftFigs,
+        bottomFigs,
+      } = partitionTextAndFiguresByPosition(statementText, figMap, allFigs, sec?.image || '', renderedUrls);
 
-      const imagesHtml = exerciseImages
-        .map((img) => {
-          const src = img.url || img.src || img.dataUrl;
-          return src
-            ? `<div class="es-fig-box"><img src="${esc(src)}" alt="${esc(img.caption || 'Figure')}" />${img.caption ? `<div class="es-fig-cap">${esc(img.caption)}</div>` : ''}</div>`
-            : '';
-        })
-        .join('');
+      const statementBodyHtml = renderSyntheseBodyHTML(cleanedText, {
+        isArabic,
+        isCorrection: false,
+        figMap,
+        renderedUrls,
+      });
+
+      const topFigsHtml = (topFigs || []).map((f) => renderFigureHTML(f)).join('');
+      const sideFigs = [...(sideRightFigs || []), ...(sideLeftFigs || [])];
+      const sideFigsHtml = sideFigs.map((f) => renderFigureHTML(f)).join('');
+      const extraBottomFigs = (bottomFigs || []).filter((f) => {
+        const u = getImageItemUrl(f);
+        if (!u || renderedUrls.has(u)) return false;
+        renderedUrls.add(u);
+        return true;
+      });
+      const imagesHtml = extraBottomFigs.map((f) => renderFigureHTML(f)).join('');
+
+      let mainCanvasHtml = `${topFigsHtml}${statementBodyHtml}${imagesHtml}`;
+      if (sideFigs.length > 0) {
+        const sidePct = resolveSideFigureWidthPct(sideFigs[0]?.width_pct);
+        const sideLeft = sideLeftFigs.length > 0;
+        mainCanvasHtml = `${topFigsHtml}<div style="display:flex;flex-direction:${sideLeft ? 'row-reverse' : 'row'};gap:12px;align-items:flex-start;"><div style="flex:1;min-width:0;">${statementBodyHtml}</div><div style="width:${sidePct}%;flex-shrink:0;">${sideFigsHtml}</div></div>${imagesHtml}`;
+      }
 
       const enoncePage = `
       <section class="es-sheet es-sheet-enonce ${idx > 0 ? 'es-page-break' : ''}">
@@ -387,8 +458,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
         ${secTitle ? `<div class="es-sec-ribbon"><span>${esc(secTitle)}</span></div>` : ''}
 
         <div class="es-canvas es-handwriting-body">
-          ${renderSyntheseBodyHTML(statementText, { isArabic, isCorrection: false })}
-          ${imagesHtml}
+          ${mainCanvasHtml}
         </div>
 
         <footer class="es-sheet-footer">
@@ -429,7 +499,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
         ${secTitle ? `<div class="es-sec-ribbon es-sec-ribbon-corr"><span>${isArabic ? 'حل :' : 'Solution :'} ${esc(secTitle)}</span></div>` : ''}
 
         <div class="es-canvas es-handwriting-body es-canvas-corr">
-          ${renderSyntheseBodyHTML(solText, { isArabic, isCorrection: true })}
+          ${renderSyntheseBodyHTML(solText, { isArabic, isCorrection: true, figMap, renderedUrls: new Set() })}
         </div>
 
         <footer class="es-sheet-footer es-footer-corr">

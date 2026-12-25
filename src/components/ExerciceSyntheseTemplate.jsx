@@ -10,11 +10,76 @@ import {
   SYNTHESE_FONT_OPTIONS,
   SYNTHESE_HANDWRITTEN_MATH_CSS,
   getSyntheseHwFontStack,
+  buildSyntheseFigureMap,
+  fixStrayNumberedBold,
+  collectSectionAllImages,
 } from '../utils/syntheseMathTheme';
+import {
+  hasFigureToken,
+  isStandaloneFigureLine,
+  splitTextByFigureTokens,
+  resolveFigureItem,
+  getImageItemUrl,
+  resolveSideFigureWidthPct,
+  partitionTextAndFiguresByPosition,
+} from '../utils/figureShortcodes';
 
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
 
-function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false } = {}) {
+function renderSyntheseFigureNode(fig, key, isMobile = false) {
+  const src = getImageItemUrl(fig);
+  if (!src) return null;
+  const align = fig.align || 'center';
+  const widthPct = Math.min(100, Math.max(25, Number(fig.width_pct) || 75));
+  const cap = fig.caption || fig.alt || '';
+  const showCap = cap && !/^(figure(\s*g[ée]om[ée]trique)?|illustration|image|photo|شكل(\s*هندسي)?)$/i.test(cap.trim());
+
+  return (
+    <figure key={key} style={{ margin: '0.75rem 0', textAlign: align }}>
+      <div style={{ display: 'inline-block', maxWidth: isMobile ? '100%' : `${widthPct}%` }}>
+        <img
+          src={src}
+          alt={cap || 'Figure'}
+          style={{
+            maxWidth: '100%',
+            maxHeight: '290px',
+            borderRadius: '10px',
+            border: '1px solid #cbd5e1',
+            background: '#fff',
+            padding: '4px',
+            display: 'block',
+            margin: align === 'center' ? '0 auto' : undefined,
+          }}
+        />
+        {showCap && (
+          <figcaption style={{ fontSize: '0.78em', color: '#64748b', marginTop: '4px', textAlign: 'center' }}>
+            {renderWithMath(cap)}
+          </figcaption>
+        )}
+      </div>
+    </figure>
+  );
+}
+
+function renderInlineWithFigures(text, { figMap, renderedUrls, isMobile = false, keyPrefix = 'inl' } = {}) {
+  if (!text) return null;
+  if (!figMap || figMap.size === 0 || !hasFigureToken(text)) {
+    return renderWithMath(text);
+  }
+  const segs = splitTextByFigureTokens(text);
+  return segs.map((seg, sIdx) => {
+    if (seg.type !== 'figure') {
+      return seg.value ? <span key={`${keyPrefix}-t-${sIdx}`}>{renderWithMath(seg.value)}</span> : null;
+    }
+    const fig = resolveFigureItem(figMap, seg);
+    if (!fig) return <span key={`${keyPrefix}-raw-${sIdx}`}>{seg.rawToken}</span>;
+    const url = getImageItemUrl(fig);
+    if (url && renderedUrls) renderedUrls.add(url);
+    return renderSyntheseFigureNode(fig, `${keyPrefix}-f-${sIdx}`, isMobile);
+  });
+}
+
+function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false, figMap = null, renderedUrls = null, isMobile = false } = {}) {
   if (!rawText) return null;
   const cleaned = String(rawText)
     .replace(/\r\n/g, '\n')
@@ -37,6 +102,19 @@ function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false }
       nodes.push(<div key={`sp-${i}`} style={{ height: '0.45rem' }} />);
       i++;
       continue;
+    }
+
+    // Standalone [[FIG:N]] line
+    const figTok = isStandaloneFigureLine(t);
+    if (figTok && figMap) {
+      const fig = resolveFigureItem(figMap, figTok);
+      if (fig) {
+        const url = getImageItemUrl(fig);
+        if (url && renderedUrls) renderedUrls.add(url);
+        nodes.push(renderSyntheseFigureNode(fig, `fig-${i}`, isMobile));
+        i++;
+        continue;
+      }
     }
 
     // Multi-line block math $$...$$
@@ -176,7 +254,9 @@ function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false }
           >
             {numMatch[1]}
           </span>
-          <div style={{ flex: 1, minWidth: 0 }}>{renderWithMath(numMatch[2].trim())}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {renderInlineWithFigures(fixStrayNumberedBold(t, numMatch[2]), { figMap, renderedUrls, isMobile, keyPrefix: `q-${i}` })}
+          </div>
         </div>
       );
       i++;
@@ -211,7 +291,9 @@ function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false }
           >
             {subMatch[1]})
           </span>
-          <div style={{ flex: 1, minWidth: 0 }}>{renderWithMath(subMatch[2].trim())}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {renderInlineWithFigures(fixStrayNumberedBold(t, subMatch[2]), { figMap, renderedUrls, isMobile, keyPrefix: `sq-${i}` })}
+          </div>
         </div>
       );
       i++;
@@ -227,7 +309,9 @@ function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false }
           style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', margin: '0.25rem 0', paddingInlineStart: '0.6rem' }}
         >
           <span style={{ color: isCorrection ? '#059669' : '#1d4ed8', fontWeight: 900, flexShrink: 0 }}>•</span>
-          <div style={{ flex: 1, minWidth: 0 }}>{renderWithMath(t.replace(/^[-•*]\s+/, ''))}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {renderInlineWithFigures(t.replace(/^[-•*]\s+/, ''), { figMap, renderedUrls, isMobile, keyPrefix: `bl-${i}` })}
+          </div>
         </div>
       );
       i++;
@@ -236,7 +320,7 @@ function renderSyntheseLines(rawText, { isArabic = false, isCorrection = false }
 
     nodes.push(
       <div key={`p-${i}`} style={{ marginBottom: '0.3rem' }}>
-        {renderWithMath(t)}
+        {renderInlineWithFigures(t, { figMap, renderedUrls, isMobile, keyPrefix: `p-${i}` })}
       </div>
     );
     i++;
@@ -615,22 +699,68 @@ export default function ExerciceSyntheseTemplate({
                 </div>
               )}
 
-              {/* Handwritten Exercise Body */}
-              <div
-                className={handwrittenMath ? 'es-handwriting-math' : ''}
-                style={{ fontSize: isMobile ? '1.12rem' : '1.28rem', lineHeight: 1.76, color: '#1e293b' }}
-              >
-                {renderSyntheseLines(statementText, { isArabic, isCorrection: false })}
-                {sec?.image && (
-                  <div style={{ textAlign: 'center', margin: '0.85rem 0' }}>
-                    <img
-                      src={sec.image}
-                      alt={sec.imageCaption || 'Illustration'}
-                      style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff', padding: '4px' }}
-                    />
+              {/* Handwritten Exercise Body (with inline [[FIG:N]] & side/top/bottom figure support) */}
+              {(() => {
+                const figMap = buildSyntheseFigureMap(sec, sections, lesson);
+                const renderedUrls = new Set();
+                const allFigs = collectSectionAllImages(sec);
+                const {
+                  cleanedText,
+                  topFigs,
+                  sideRightFigs,
+                  sideLeftFigs,
+                  bottomFigs,
+                } = partitionTextAndFiguresByPosition(statementText, figMap, allFigs, sec?.image || '', renderedUrls);
+
+                const bodyNodes = renderSyntheseLines(cleanedText, {
+                  isArabic,
+                  isCorrection: false,
+                  figMap,
+                  renderedUrls,
+                  isMobile,
+                });
+
+                const extraBottom = (bottomFigs || []).filter((f) => {
+                  const u = getImageItemUrl(f);
+                  if (!u || renderedUrls.has(u)) return false;
+                  renderedUrls.add(u);
+                  return true;
+                });
+
+                const hasSide = !isMobile && (sideRightFigs.length > 0 || sideLeftFigs.length > 0);
+                const sideFig = sideRightFigs[0] || sideLeftFigs[0];
+                const sidePct = sideFig ? resolveSideFigureWidthPct(sideFig.width_pct) : 38;
+
+                return (
+                  <div
+                    className={handwrittenMath ? 'es-handwriting-math' : ''}
+                    style={{ fontSize: isMobile ? '1.12rem' : '1.28rem', lineHeight: 1.76, color: '#1e293b' }}
+                  >
+                    {topFigs.map((f, fIdx) => renderSyntheseFigureNode(f, `top-f-${fIdx}`, isMobile))}
+                    {hasSide ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: sideLeftFigs.length > 0 ? 'row-reverse' : 'row',
+                          gap: '1.1rem',
+                          alignItems: 'flex-start',
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>{bodyNodes}</div>
+                        <div style={{ width: `${sidePct}%`, flexShrink: 0 }}>
+                          {[...sideRightFigs, ...sideLeftFigs].map((f, fIdx) => renderSyntheseFigureNode(f, `side-f-${fIdx}`, false))}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {bodyNodes}
+                        {isMobile && [...sideRightFigs, ...sideLeftFigs].map((f, fIdx) => renderSyntheseFigureNode(f, `mside-f-${fIdx}`, true))}
+                      </>
+                    )}
+                    {extraBottom.map((f, fIdx) => renderSyntheseFigureNode(f, `bot-f-${fIdx}`, isMobile))}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               <footer
                 style={{
@@ -749,12 +879,18 @@ export default function ExerciceSyntheseTemplate({
                   </div>
                 </header>
 
-                <div
-                  className={handwrittenMath ? 'es-handwriting-math es-canvas-corr' : 'es-canvas-corr'}
-                  style={{ fontSize: isMobile ? '1.1rem' : '1.25rem', lineHeight: 1.76, color: '#1e293b' }}
-                >
-                  {renderSyntheseLines(solText, { isArabic, isCorrection: true })}
-                </div>
+                {(() => {
+                  const figMap = buildSyntheseFigureMap(sec, sections, lesson);
+                  const renderedUrls = new Set();
+                  return (
+                    <div
+                      className={handwrittenMath ? 'es-handwriting-math es-canvas-corr' : 'es-canvas-corr'}
+                      style={{ fontSize: isMobile ? '1.1rem' : '1.25rem', lineHeight: 1.76, color: '#1e293b' }}
+                    >
+                      {renderSyntheseLines(solText, { isArabic, isCorrection: true, figMap, renderedUrls, isMobile })}
+                    </div>
+                  );
+                })()}
 
                 <footer
                   style={{

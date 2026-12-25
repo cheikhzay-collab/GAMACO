@@ -2,6 +2,79 @@
 // Ensures variables, digits, brackets, and operators adopt the active handwriting font
 // while preserving KaTeX symbol/delimiter/blackboard fonts (KaTeX_AMS, KaTeX_Size1..4, etc.).
 
+import { getImageItemUrl, getSectionImageEntries } from './figureShortcodes.js';
+
+export function buildSyntheseFigureMap(section, allSections = [], lessonObj = null) {
+  const map = new Map();
+  const addEntry = (entry, fallbackNum) => {
+    if (!entry?.item?.url) return;
+    const key = String(entry.figId || fallbackNum).trim().toLowerCase();
+    if (key && !map.has(key)) map.set(key, entry);
+    const numKey = String(fallbackNum);
+    if (!map.has(numKey)) map.set(numKey, entry);
+  };
+
+  let counter = 0;
+  const ingestContainer = (obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    for (const entry of getSectionImageEntries(obj)) {
+      counter += 1;
+      addEntry(entry, counter);
+    }
+    if (Array.isArray(obj.figures)) {
+      for (const f of obj.figures) {
+        const u = getImageItemUrl(typeof f === 'string' ? { url: f } : f);
+        if (u) {
+          counter += 1;
+          addEntry({
+            figId: String(f?.figId || counter),
+            item: { type: 'image', ...(typeof f === 'object' ? f : {}), url: u },
+          }, counter);
+        }
+      }
+    }
+    if (obj.image) {
+      const url = String(obj.image).trim();
+      if (url && !Array.from(map.values()).some((e) => e.item?.url === url)) {
+        counter += 1;
+        addEntry({
+          figId: String(counter),
+          item: { type: 'image', url, caption: obj.imageCaption || '', width_pct: 75, align: 'center' },
+        }, counter);
+      }
+    }
+  };
+
+  if (section) ingestContainer(section);
+  if (Array.isArray(allSections)) {
+    for (const s of allSections) {
+      if (s && s !== section) ingestContainer(s);
+    }
+  }
+  if (lessonObj?.content) ingestContainer(lessonObj.content);
+  if (lessonObj) ingestContainer(lessonObj);
+
+  return map;
+}
+
+export function fixStrayNumberedBold(rawLine, rest) {
+  const r = String(rest || '').trim();
+  if (!String(rawLine || '').trim().startsWith('**')) return r;
+  const markerCount = (r.match(/\*\*/g) || []).length;
+  return markerCount % 2 === 1 ? `**${r}` : r;
+}
+
+export function collectSectionAllImages(section) {
+  const out = [...getSectionImageEntries(section).map((e) => e.item)];
+  if (section?.image) {
+    const u = String(section.image).trim();
+    if (u && !out.some((it) => getImageItemUrl(it) === u)) {
+      out.push({ type: 'image', url: u, caption: section.imageCaption || '', width_pct: 75, align: 'center' });
+    }
+  }
+  return out;
+}
+
 export const SYNTHESE_HANDWRITING_FONTS = {
   'Patrick Hand': "'Patrick Hand', 'Kalam', cursive, sans-serif",
   Kalam: "'Kalam', 'Patrick Hand', cursive, sans-serif",
