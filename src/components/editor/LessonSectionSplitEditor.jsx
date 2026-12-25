@@ -358,6 +358,9 @@ export default function LessonSectionSplitEditor({
     if (!item.figId) {
       onUpdateItem(secIdx, itemIdx, 'figId', figId);
     }
+    if (normalizeFigurePosition(item.position) === 'top') {
+      onUpdateItem(secIdx, itemIdx, 'position', 'bottom');
+    }
     if (field === 'solution' && !solutionExpanded) {
       setSolutionExpanded(true);
     }

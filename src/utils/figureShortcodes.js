@@ -341,7 +341,17 @@ export const partitionTextAndFiguresByPosition = (
       }
       if (resolved.url) inlineUrls.add(resolved.url);
       const pos = normalizeFigurePosition(resolved.position);
-      if (pos === 'side_right' || pos === 'side_left' || pos === 'top') {
+      const textBeforeToken = rebuilt.join('').trim();
+      const explicitTop = seg.posOverride === 'top';
+      const explicitSide = seg.posOverride === 'side_right' || seg.posOverride === 'side_left';
+      // Respect inline [[FIG:N]] placement: never hoist an inline token to top of the section
+      // unless [[FIG:N|top]] was explicitly written; and only float side_right/side_left
+      // to the block wrapper when explicitly overridden or in the opening short paragraph.
+      const shouldLiftTop = pos === 'top' && (explicitTop || textBeforeToken.length === 0);
+      const shouldLiftSide = (pos === 'side_right' || pos === 'side_left') &&
+        (explicitSide || (textBeforeToken.length < 220 && !textBeforeToken.includes('\n\n')));
+
+      if (shouldLiftTop || shouldLiftSide) {
         if (renderedUrlsSet && resolved.url) renderedUrlsSet.add(resolved.url);
         pushPositioned(resolved);
       } else {
