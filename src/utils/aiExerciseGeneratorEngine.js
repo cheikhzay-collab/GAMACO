@@ -303,15 +303,124 @@ export function auditExerciseCompliance(ex, normLevel, language = 'fr') {
   };
 }
 
+const MIN_SUBSTANTIAL_STATEMENT_LEN = 25;
+
+/**
+ * Formate récursivement un tableau/objet structuré de questions en texte numéroté.
+ */
+function formatStructuredQuestions(items, depth = 0) {
+  if (!Array.isArray(items) || items.length === 0) return '';
+  const indent = depth > 0 ? '   '.repeat(depth) : '';
+  return items
+    .map((q, idx) => {
+      if (typeof q === 'string') return `${indent}${q.trim()}`;
+      if (!q || typeof q !== 'object') return '';
+      const rawLabel = q.label || q.num || q.number || '';
+      const defaultLabel = depth === 0 ? `${idx + 1})` : `${String.fromCharCode(97 + (idx % 26))})`;
+      const labelStr = String(rawLabel).trim();
+      const prefix = labelStr
+        ? (/[).:-]$/.test(labelStr) ? labelStr : `${labelStr})`)
+        : defaultLabel;
+      const body = String(
+        q.statement || q.question || q.text || q.enonce || q['énoncé'] || q.prompt || q.content || ''
+      ).trim();
+      const head = body ? `${indent}${prefix} ${body}` : '';
+      const nested = formatStructuredQuestions(
+        q.sub_questions || q.subQuestions || q.parts || q.sous_questions,
+        depth + 1
+      );
+      return [head, nested].filter(Boolean).join('\n');
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Extrait de manière résiliente l'énoncé d'un exercice quels que soient les noms de champs retournés par l'IA.
+ */
+export function extractExerciseStatementText(ex) {
+  if (!ex) return '';
+  if (typeof ex === 'string') return ex.trim();
+  if (typeof ex !== 'object') return '';
+
+  const stringFields = [
+    ex.statement,
+    ex.content,
+    ex.enonce,
+    ex['énoncé'],
+    ex.problem,
+    ex.body,
+    ex.text,
+    ex.contenu,
+    ex.description
+  ];
+  for (const val of stringFields) {
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const nested = extractExerciseStatementText(val);
+      if (nested) return nested;
+    }
+  }
+
+  const intro = String(ex.preamble || ex.intro || ex.context || ex.consigne || '').trim();
+  const qList = ex.questions || ex.parts || ex.sub_questions || ex.items;
+  const formattedQuestions = formatStructuredQuestions(Array.isArray(qList) ? qList : []);
+  return [intro, formattedQuestions].filter(Boolean).join('\n').trim();
+}
+
+/**
+ * Extrait de manière résiliente le corrigé d'un exercice (chaîne ou étapes structurées).
+ */
+export function extractExerciseSolutionText(ex) {
+  if (!ex || typeof ex !== 'object') return '';
+  const stringFields = [
+    ex.solution,
+    ex.corrige,
+    ex['corrigé'],
+    ex.correction,
+    ex.detailed_solution,
+    ex.answer,
+    ex.reponse,
+    ex['réponse']
+  ];
+  for (const val of stringFields) {
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim();
+    }
+  }
+  const steps = ex.solution_steps || ex.steps;
+  if (Array.isArray(steps) && steps.length > 0) {
+    return steps
+      .map((s) => {
+        if (typeof s === 'string') return s.trim();
+        if (s && typeof s === 'object') {
+          const label = s.step || s.label || s.title || '';
+          const txt = s.text || s.explanation || s.detail || s.result || '';
+          return [label ? `**${label}**` : '', txt].filter(Boolean).join(' : ');
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+function hasSubstantialStatement(ex) {
+  return extractExerciseStatementText(ex).length >= MIN_SUBSTANTIAL_STATEMENT_LEN;
+}
+
 /**
  * Post-traite un exercice brut retourné par le modèle.
  */
 export function normalizeExerciseSection(ex, idx, { normLevel, language, docType, sheetTitle }) {
   const isAr = language === 'ar';
-  const rawStatement = (ex.statement || ex.content || '').trim();
+  const rawStatement = extractExerciseStatementText(ex);
   const statement = cleanGeneratedMathText(rawStatement);
 
-  let solution = (ex.solution || '').trim();
+  let solution = extractExerciseSolutionText(ex);
   if (solution) {
     solution = filterBaremeByDocType(solution, docType, sheetTitle);
     solution = cleanGeneratedMathText(solution);
@@ -336,6 +445,16 @@ export function normalizeExerciseSection(ex, idx, { normLevel, language, docType
   return normalized;
 }
 
+function extractGeminiCandidateText(candidate) {
+  const parts = candidate?.content?.parts || [];
+  const nonThought = parts.filter(p => !p.thought);
+  const text = (nonThought.length > 0 ? nonThought : parts).map(p => p.text || '').join('');
+  return {
+    text,
+    finishReason: candidate?.finishReason || ''
+  };
+}
+
 /**
  * Appel unifié Gemini Multimodal : priorise le proxy serveur sécurisé (/api/gemini/generate)
  * puis bascule vers les modèles actifs directs si nécessaire.
@@ -346,7 +465,7 @@ async function callGeminiMultimodal({
   images = [],
   geminiKey = '',
   temperature = 0.35,
-  maxOutputTokens = 16384,
+  maxOutputTokens = 32768,
   preferPro = false
 }) {
   const storedModel = (typeof localStorage !== 'undefined' ? (localStorage.getItem('geminiModel') || '') : '').trim().replace(/^models\//, '');
@@ -395,11 +514,8 @@ async function callGeminiMultimodal({
 
     if (proxyRes.ok) {
       const proxyData = await proxyRes.json();
-      const candidate = proxyData?.data?.candidates?.[0];
-      const parts = candidate?.content?.parts || [];
-      const nonThought = parts.filter(p => !p.thought);
-      const text = (nonThought.length > 0 ? nonThought : parts).map(p => p.text || '').join('');
-      if (text) return text;
+      const extracted = extractGeminiCandidateText(proxyData?.data?.candidates?.[0]);
+      if (extracted.text) return extracted;
     } else {
       const errBody = await proxyRes.json().catch(() => ({}));
       lastError = new Error(errBody?.error || `Erreur serveur IA (${proxyRes.status})`);
@@ -432,11 +548,8 @@ async function callGeminiMultimodal({
 
         if (res.ok) {
           const data = await res.json();
-          const candidate = data?.candidates?.[0];
-          const parts = candidate?.content?.parts || [];
-          const nonThought = parts.filter(p => !p.thought);
-          const text = (nonThought.length > 0 ? nonThought : parts).map(p => p.text || '').join('');
-          if (text) return text;
+          const extracted = extractGeminiCandidateText(data?.candidates?.[0]);
+          if (extracted.text) return extracted;
         } else {
           const errData = await res.json().catch(() => ({}));
           lastError = new Error(errData?.error?.message || `HTTP ${res.status}`);
@@ -453,28 +566,90 @@ async function callGeminiMultimodal({
 /**
  * Extrait et normalise l'objet JSON retourné par parseAiJsonResponse ({ parsed, strategyUsed }).
  */
-function unwrapParsedAiPayload(rawText) {
+function unwrapParsedAiPayload(rawResult) {
+  const rawText = typeof rawResult === 'string' ? rawResult : (rawResult?.text || '');
+  const finishReason = typeof rawResult === 'object' ? (rawResult?.finishReason || '') : '';
   const res = parseAiJsonResponse(rawText);
   const obj = res?.parsed !== undefined ? res.parsed : res;
+  const strategyUsed = res?.strategyUsed || '';
+  const isTruncated = finishReason === 'MAX_TOKENS' || strategyUsed === 'truncated_full_repair';
+
+  const attachMeta = (payload) => {
+    if (!payload || typeof payload !== 'object') return payload;
+    return { ...payload, __truncated: isTruncated, __strategyUsed: strategyUsed };
+  };
+
   if (Array.isArray(obj)) {
-    return { exercises: obj };
+    return attachMeta({ exercises: obj });
   }
   if (!obj || typeof obj !== 'object') {
     return obj;
   }
   if (Array.isArray(obj.exercises) && obj.exercises.length > 0) {
-    return obj;
+    return attachMeta(obj);
   }
   if (Array.isArray(obj.sections) && obj.sections.length > 0) {
-    return { ...obj, exercises: obj.sections };
+    return attachMeta({ ...obj, exercises: obj.sections });
+  }
+  if (Array.isArray(obj.items) && obj.items.length > 0) {
+    return attachMeta({ ...obj, exercises: obj.items });
   }
   if (Array.isArray(obj.data?.exercises) && obj.data.exercises.length > 0) {
-    return { ...obj.data };
+    return attachMeta({ ...obj.data });
   }
-  if (obj.statement || obj.content) {
-    return { sheet_title: obj.sheet_title || obj.title || '', exercises: [obj] };
+  if (Array.isArray(obj.data?.sections) && obj.data.sections.length > 0) {
+    return attachMeta({ ...obj.data, exercises: obj.data.sections });
   }
-  return obj;
+  if (hasSubstantialStatement(obj)) {
+    return attachMeta({ sheet_title: obj.sheet_title || obj.title || '', exercises: [obj] });
+  }
+  return attachMeta(obj);
+}
+
+/**
+ * Fusionne prudemment les exercices audités (Pass 2) avec le brouillon (Pass 1)
+ * pour ne jamais écraser un énoncé ou un corrigé valide par un champ vidé/tronqué.
+ */
+function mergeAuditedExercisesSafely(draft, audited) {
+  if (!audited?.exercises || !Array.isArray(audited.exercises) || audited.exercises.length === 0) {
+    return draft;
+  }
+  const draftList = draft?.exercises || [];
+  const validAuditedCount = audited.exercises.filter(hasSubstantialStatement).length;
+  if (validAuditedCount === 0) {
+    return draft;
+  }
+
+  const mergedExercises = [];
+  const totalLen = Math.max(draftList.length, audited.exercises.length);
+  for (let i = 0; i < totalLen; i++) {
+    const dEx = draftList[i];
+    const aEx = audited.exercises[i];
+    if (!aEx || !hasSubstantialStatement(aEx)) {
+      if (dEx && hasSubstantialStatement(dEx)) {
+        mergedExercises.push(dEx);
+      }
+      continue;
+    }
+    const keptSolution = extractExerciseSolutionText(aEx) ? undefined : extractExerciseSolutionText(dEx);
+    mergedExercises.push({
+      ...dEx,
+      ...aEx,
+      title: (aEx.title && aEx.title.trim()) || dEx?.title || '',
+      ...(keptSolution ? { solution: keptSolution } : {})
+    });
+  }
+
+  if (mergedExercises.length === 0) {
+    return draft;
+  }
+
+  return {
+    ...draft,
+    ...audited,
+    sheet_title: (audited.sheet_title && audited.sheet_title.trim()) || draft.sheet_title || '',
+    exercises: mergedExercises
+  };
 }
 
 /**
@@ -516,14 +691,11 @@ Retourne UNIQUEMENT le JSON corrigé complet avec exactement la même structure 
     userPrompt: auditUser,
     geminiKey,
     temperature: 0.12,
-    maxOutputTokens: 16384
+    maxOutputTokens: 32768
   });
 
   const parsed = unwrapParsedAiPayload(rawVerified);
-  if (parsed?.exercises && Array.isArray(parsed.exercises) && parsed.exercises.length > 0) {
-    return parsed;
-  }
-  return draft;
+  return mergeAuditedExercisesSafely(draft, parsed);
 }
 
 /**
@@ -653,19 +825,42 @@ RÈGLE JSON CRITIQUE : Double impérativement les antislashs LaTeX dans les cha�
     ? `En te basant sur l'(les) image(s) d'exercice jointe(s) selon le mode "${inspirationMode}", génère ${count} exercice(s) complet(s) de difficulté "${diffDesc}" pour "${levelLabel}" sur "${chapterTitle}".`
     : `Conçois une série de ${count} exercice(s) 100% inédits et complets de difficulté "${diffDesc}" pour "${levelLabel}" sur le chapitre "${chapterTitle}". Vérifie chaque calcul avant de répondre.`;
 
-  const rawDraft = await callGeminiMultimodal({
-    systemInstruction: systemPrompt,
-    userPrompt,
-    images: referenceImages,
-    geminiKey,
-    temperature: inspirationMode === 'extract_clean' && hasImages ? 0.15 : 0.4,
-    maxOutputTokens: 16384
-  });
+  const runDraftPass = async (retryAttempt = false) => {
+    const rawDraft = await callGeminiMultimodal({
+      systemInstruction: systemPrompt,
+      userPrompt: retryAttempt
+        ? `${userPrompt}\nIMPORTANT : Retourne impérativement un champ "statement" complet et non vide avec toutes les questions numérotées (1), a), b), 2)...) pour chaque exercice.`
+        : userPrompt,
+      images: referenceImages,
+      geminiKey,
+      temperature: retryAttempt ? 0.2 : (inspirationMode === 'extract_clean' && hasImages ? 0.15 : 0.4),
+      maxOutputTokens: retryAttempt ? 65536 : 32768
+    });
 
-  let parsed = unwrapParsedAiPayload(rawDraft);
-  if (!parsed?.exercises || !Array.isArray(parsed.exercises) || parsed.exercises.length === 0) {
-    throw new Error(isAr ? 'لم يتم توليد أي تمرين صالح. يرجى المحاولة مرة أخرى.' : 'Aucun exercice valide n\'a été retourné par l\'IA.');
+    const candidateParsed = unwrapParsedAiPayload(rawDraft);
+    const list = Array.isArray(candidateParsed?.exercises) ? candidateParsed.exercises : [];
+    const validOnly = list.filter(hasSubstantialStatement);
+    return { parsed: candidateParsed, validOnly };
+  };
+
+  let { parsed, validOnly } = await runDraftPass(false);
+  if (validOnly.length === 0) {
+    if (onProgress) {
+      onProgress(isAr ? 'إعادة طلب التوليد بسبب رد ناقص من النموذج...' : 'Réponse IA incomplète détectée — relance automatique avec plus de capacité...');
+    }
+    const retried = await runDraftPass(true);
+    parsed = retried.parsed;
+    validOnly = retried.validOnly;
   }
+
+  if (validOnly.length === 0) {
+    throw new Error(
+      isAr
+        ? 'أرجع نموذج الذكاء الاصطناعي تمريناً فارغاً أو مبتوراً. يرجى إعادة المحاولة أو تقليل عدد التمارين.'
+        : 'Le modèle IA a retourné une réponse tronquée ou sans énoncé. Veuillez réessayer.'
+    );
+  }
+  parsed = { ...parsed, exercises: validOnly };
 
   // Pass 2 : Audit mathématique & conformité MEN autonome
   if (autoVerify) {
@@ -806,12 +1001,12 @@ Retourne UNIQUEMENT un objet JSON :
     userPrompt: user,
     geminiKey,
     temperature: action === 'verify_enrich' ? 0.12 : 0.4,
-    maxOutputTokens: 8192
+    maxOutputTokens: 16384
   });
 
   const parsed = unwrapParsedAiPayload(raw);
   const exObj = parsed?.exercises?.[0] || parsed;
-  if (!exObj || !(exObj.statement || exObj.content)) {
+  if (!exObj || !hasSubstantialStatement(exObj)) {
     throw new Error(isAr ? 'تعذر تحديث التمرين. يرجى المحاولة مرة أخرى.' : 'Réponse invalide lors de la transformation de l\'exercice.');
   }
 

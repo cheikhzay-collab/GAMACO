@@ -1564,11 +1564,11 @@ export default function AdminAIExercisesGenerator({ onBack }) {
                 </div>
 
                 {/* Editable Sheet Title */}
-                <input
-                  type="text"
+                <textarea
+                  rows={Math.max(1, Math.min(3, Math.ceil((generatedSheet.title || '').length / 32)))}
                   value={generatedSheet.title}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const val = e.target.value.replace(/\r?\n/g, ' ');
                     setGeneratedSheet(prev => ({
                       ...prev,
                       title: val,
@@ -1582,12 +1582,16 @@ export default function AdminAIExercisesGenerator({ onBack }) {
                     width: '100%',
                     fontSize: isMobile ? '1.15rem' : '1.38rem',
                     fontWeight: 850,
+                    lineHeight: 1.32,
                     color: 'var(--text-main)',
                     background: 'transparent',
                     border: '1px solid transparent',
                     borderRadius: '8px',
                     padding: '0.15rem 0.25rem',
-                    outline: 'none'
+                    outline: 'none',
+                    resize: 'none',
+                    overflow: 'hidden',
+                    fontFamily: 'inherit'
                   }}
                   title={isAr ? 'انقر لتعديل عنوان السلسلة' : 'Cliquez pour modifier le titre'}
                 />

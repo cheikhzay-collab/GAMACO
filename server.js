@@ -1899,6 +1899,10 @@ export const handleApiRequest = async (req, res, next) => {
   // CORS Headers (Restricted to trusted origins + same-origin credentials)
   const reqOrigin = req.headers?.origin || '';
   const allowedOrigins = new Set([
+    'https://lconq.com',
+    'https://www.lconq.com',
+    'http://lconq.com',
+    'http://www.lconq.com',
     'https://firebrick-rail-798462.hostingersite.com',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
