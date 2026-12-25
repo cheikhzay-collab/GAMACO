@@ -75,6 +75,22 @@ export function collectSectionAllImages(section) {
   return out;
 }
 
+export function resolveSyntheseFicheBadge(baseFicheRaw, idx = 0, sectionOverride = '') {
+  const secVal = String(sectionOverride ?? '').trim();
+  if (secVal) {
+    return /^\d+$/.test(secVal) ? secVal.padStart(2, '0') : secVal;
+  }
+  const baseVal = String(baseFicheRaw ?? '').trim();
+  if (!baseVal) {
+    return String(idx + 1).padStart(2, '0');
+  }
+  if (/^\d+$/.test(baseVal)) {
+    const n = parseInt(baseVal, 10) + idx;
+    return String(Math.max(1, n)).padStart(2, '0');
+  }
+  return idx === 0 ? baseVal : `${baseVal}-${idx + 1}`;
+}
+
 export const SYNTHESE_HANDWRITING_FONTS = {
   'Patrick Hand': "'Patrick Hand', 'Kalam', cursive, sans-serif",
   Kalam: "'Kalam', 'Patrick Hand', cursive, sans-serif",

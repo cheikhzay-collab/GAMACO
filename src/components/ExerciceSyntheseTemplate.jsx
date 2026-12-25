@@ -13,6 +13,7 @@ import {
   buildSyntheseFigureMap,
   fixStrayNumberedBold,
   collectSectionAllImages,
+  resolveSyntheseFicheBadge,
 } from '../utils/syntheseMathTheme';
 import {
   hasFigureToken,
@@ -341,7 +342,26 @@ export default function ExerciceSyntheseTemplate({
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   const header = lesson?.content?.header || {};
+  const initialFicheNumber = String(
+    header.fiche_number ??
+      lesson?.chapterNumber ??
+      lesson?.chapter_number ??
+      header.chapter_number ??
+      '01'
+  ).trim() || '01';
+  const [ficheNumberInput, setFicheNumberInput] = useState(initialFicheNumber);
   const sections = useMemo(() => lesson?.content?.sections || lesson?.sections || [], [lesson]);
+
+  useEffect(() => {
+    setFicheNumberInput(initialFicheNumber);
+  }, [initialFicheNumber]);
+
+  const stepFicheNumber = (delta) => {
+    const parsed = parseInt(String(ficheNumberInput || '1').replace(/[^\d]/g, ''), 10);
+    const cur = Number.isNaN(parsed) ? 1 : parsed;
+    const next = Math.max(1, Math.min(999, cur + delta));
+    setFicheNumberInput(String(next).padStart(2, '0'));
+  };
 
   const title = header.fiche_title || lesson?.title || 'Exercice de Synthèse';
   const rawLevel = lesson?.level || header.level || '';
@@ -499,6 +519,76 @@ export default function ExerciceSyntheseTemplate({
                 : isArabic ? 'رموز LaTeX عادية' : 'Maths LaTeX'}
             </span>
           </button>
+
+          {/* Fiche Number Control */}
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '2px',
+              padding: '2px 5px',
+              borderRadius: '99px',
+              border: '1px solid var(--border)',
+              background: 'var(--bg-main)',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+            }}
+            title={isArabic ? 'تعديل رقم الورقة (FICHE)' : 'Modifier le numéro de FICHE'}
+          >
+            <span style={{ padding: '0 4px', color: 'var(--text-muted)' }}>
+              {isArabic ? 'ورقة N°' : 'FICHE N°'}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepFicheNumber(-1)}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: '99px',
+                border: '1px solid var(--border)',
+                background: 'var(--bg-card)',
+                color: 'var(--text-main)',
+                fontWeight: 900,
+                cursor: 'pointer',
+                lineHeight: 1,
+              }}
+            >
+              −
+            </button>
+            <input
+              type="text"
+              value={ficheNumberInput}
+              onChange={(e) => setFicheNumberInput(e.target.value)}
+              maxLength={6}
+              style={{
+                width: '36px',
+                textAlign: 'center',
+                border: 'none',
+                background: 'transparent',
+                color: '#1d4ed8',
+                fontWeight: 900,
+                fontSize: '0.78rem',
+                outline: 'none',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => stepFicheNumber(1)}
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: '99px',
+                border: '1px solid var(--border)',
+                background: 'var(--bg-card)',
+                color: 'var(--text-main)',
+                fontWeight: 900,
+                cursor: 'pointer',
+                lineHeight: 1,
+              }}
+            >
+              +
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -533,7 +623,14 @@ export default function ExerciceSyntheseTemplate({
           {typeof onExportPDF === 'function' && (
             <button
               type="button"
-              onClick={() => onExportPDF({ handwritingFont: fontId, showSolutions: showSolutionSheet, handwrittenMath })}
+              onClick={() =>
+                onExportPDF({
+                  handwritingFont: fontId,
+                  showSolutions: showSolutionSheet,
+                  handwrittenMath,
+                  ficheNumber: ficheNumberInput,
+                })
+              }
               className="btn"
               style={{
                 padding: '0.4rem 0.95rem',
@@ -554,7 +651,11 @@ export default function ExerciceSyntheseTemplate({
       {targetSections.map((sec, idx) => {
         const statementText = buildUnifiedSectionText(sec) || sec?.content || '';
         const secTitle = sec?.title && sec.title !== title ? sec.title : '';
-        const numBadge = String(idx + 1).padStart(2, '0');
+        const numBadge = resolveSyntheseFicheBadge(
+          ficheNumberInput,
+          idx,
+          sec?.fiche_number || sec?.exercise_number
+        );
         const solText = String(sec?.solution || '').trim();
 
         return (

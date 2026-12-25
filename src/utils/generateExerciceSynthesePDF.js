@@ -28,6 +28,7 @@ import {
   buildSyntheseFigureMap,
   fixStrayNumberedBold,
   collectSectionAllImages,
+  resolveSyntheseFicheBadge,
 } from './syntheseMathTheme.js';
 import {
   hasFigureToken,
@@ -357,6 +358,15 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
     ? options.handwritingFont
     : 'Patrick Hand';
   const defaultFontPt = Number(options.fontSizePt) || 14;
+  const baseFicheRaw = String(
+    options.ficheNumber ??
+      header.fiche_number ??
+      lesson?.chapterNumber ??
+      lesson?.chapter_number ??
+      header.chapter_number ??
+      '01'
+  ).trim() || '01';
+  const baseFicheDisplay = /^\d+$/.test(baseFicheRaw) ? baseFicheRaw.padStart(2, '0') : baseFicheRaw;
   const mathFontStack = getSyntheseHwFontStack(defaultFontName, isArabic);
   const mathScale = defaultFontName === 'Caveat' && !isArabic ? '1.14em' : '1.04em';
 
@@ -389,7 +399,11 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
       const statementText = buildUnifiedSectionText(sec) || sec?.content || '';
       const secTitle = sec?.title && sec.title !== title ? sec.title : '';
       const points = sec?.points || '';
-      const numBadge = String(idx + 1).padStart(2, '0');
+      const numBadge = resolveSyntheseFicheBadge(
+        baseFicheRaw,
+        idx,
+        sec?.fiche_number || sec?.exercise_number
+      );
       const figMap = buildSyntheseFigureMap(sec, sections, lesson);
       const renderedUrls = new Set();
       const allFigs = collectSectionAllImages(sec);
@@ -449,7 +463,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
           <div class="es-mast-right">
             <div class="es-num-stamp">
               <span class="es-stamp-top">${isArabic ? 'ورقة' : 'FICHE'}</span>
-              <span class="es-stamp-num">${numBadge}</span>
+              <span class="es-stamp-num" data-fiche-idx="${idx}">${esc(numBadge)}</span>
             </div>
             ${qrDataUrl ? `<div class="es-qr-card"><img src="${qrDataUrl}" alt="QR Corrigé" /><span>${isArabic ? 'الحل' : 'CORRIGÉ'}</span></div>` : ''}
           </div>
@@ -491,7 +505,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
           <div class="es-mast-right">
             <div class="es-num-stamp es-num-stamp-corr">
               <span class="es-stamp-top">${isArabic ? 'تصحيح' : 'SOL.'}</span>
-              <span class="es-stamp-num">${numBadge}</span>
+              <span class="es-stamp-num" data-fiche-idx="${idx}">${esc(numBadge)}</span>
             </div>
           </div>
         </header>
@@ -504,7 +518,7 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
 
         <footer class="es-sheet-footer es-footer-corr">
           <span>${isArabic ? 'منهجية مصححة وفق التوجيهات الرسمية' : 'Rédaction rigoureuse conforme au Programme Marocain'}</span>
-          <span>L'CONQ Edition · Corrigé ${numBadge}</span>
+          <span class="es-corr-footer-num" data-fiche-idx="${idx}">L'CONQ Edition · Corrigé ${esc(numBadge)}</span>
         </footer>
       </section>`
         : '';
@@ -1094,6 +1108,12 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
         <button id="esBtnNoSol" class="es-btn-sm ${!showSolutions ? 'active' : ''}" onclick="setEsSol(false)">📄 Énoncé seul</button>
       </div>` : ''}
       <div class="es-ctrl-group">
+        <span style="font-size:7.2pt;font-weight:800;opacity:0.8;padding:0 4px;">${isArabic ? 'ورقة N°' : 'FICHE N°'}</span>
+        <button class="es-btn-sm" onclick="stepEsFiche(-1)">−</button>
+        <input id="esFicheInp" type="text" value="${esc(baseFicheDisplay)}" maxlength="6" oninput="applyEsFicheNum(this.value)" style="width:36px;text-align:center;background:transparent;border:none;color:#38bdf8;font-weight:900;font-size:8pt;outline:none;font-family:inherit;" />
+        <button class="es-btn-sm" onclick="stepEsFiche(1)">+</button>
+      </div>
+      <div class="es-ctrl-group">
         <button class="es-btn-sm" onclick="adjEsSize(-0.5)">A−</button>
         <span id="esSizeLbl" style="font-size:7.6pt;font-weight:800;padding:0 5px;">${defaultFontPt}pt</span>
         <button class="es-btn-sm" onclick="adjEsSize(0.5)">A+</button>
@@ -1136,6 +1156,37 @@ export async function generateExerciceSyntheseHTML(lesson, options = {}) {
       document.querySelectorAll('.es-canvas').forEach(function(el) {
         el.style.fontSize = _esSize + 'pt';
       });
+    }
+    function applyEsFicheNum(val) {
+      var clean = String(val || '').trim();
+      var isNum = /^\\d+$/.test(clean);
+      document.querySelectorAll('.es-stamp-num[data-fiche-idx]').forEach(function(el) {
+        var idx = parseInt(el.getAttribute('data-fiche-idx') || '0', 10) || 0;
+        var badge = !clean
+          ? String(idx + 1).padStart(2, '0')
+          : isNum
+            ? String(Math.max(1, parseInt(clean, 10) + idx)).padStart(2, '0')
+            : (idx === 0 ? clean : clean + '-' + (idx + 1));
+        el.textContent = badge;
+      });
+      document.querySelectorAll('.es-corr-footer-num[data-fiche-idx]').forEach(function(el) {
+        var idx = parseInt(el.getAttribute('data-fiche-idx') || '0', 10) || 0;
+        var badge = !clean
+          ? String(idx + 1).padStart(2, '0')
+          : isNum
+            ? String(Math.max(1, parseInt(clean, 10) + idx)).padStart(2, '0')
+            : (idx === 0 ? clean : clean + '-' + (idx + 1));
+        el.textContent = "L'CONQ Edition · Corrigé " + badge;
+      });
+    }
+    function stepEsFiche(delta) {
+      var inp = document.getElementById('esFicheInp');
+      if (!inp) return;
+      var parsed = parseInt(String(inp.value || '1').replace(/[^\\d]/g, ''), 10);
+      var next = Math.max(1, Math.min(999, (isNaN(parsed) ? 1 : parsed) + delta));
+      var formatted = String(next).padStart(2, '0');
+      inp.value = formatted;
+      applyEsFicheNum(formatted);
     }
   </script>
 </body>

@@ -233,7 +233,9 @@ export default function LessonEditorSettingsDrawer({
                 <input className="input-control" value={subject} onChange={e => onChangeField('subject', e.target.value)} style={{ width: '100%', padding: '0.42rem 0.6rem', fontSize: '0.82rem' }} />
               </div>
               <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>N° du chapitre / leçon</label>
+                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
+                  {docType === 'exercice_synthese' ? 'N° de Fiche (ex: 01, 04)' : 'N° du chapitre / leçon'}
+                </label>
                 <input className="input-control" value={chapterNumber} onChange={e => onChangeField('chapterNumber', e.target.value)} placeholder="Ex: 01" style={{ width: '100%', padding: '0.42rem 0.6rem', fontSize: '0.82rem' }} />
               </div>
               <div>
