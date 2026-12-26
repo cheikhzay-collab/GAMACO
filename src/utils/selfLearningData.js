@@ -1172,3 +1172,209 @@ export function extractExercises(raw) {
   if (exercises.length > 0) return exercises;
   return [{ id: 'ex-1', title: 'Exercices générés', statement: raw.trim(), hint: '', solution: '' }];
 }
+
+// ─── Smart Topic Matching, Curriculum Grouping & Duplicate Detection ─────────
+
+export function normalizeSlText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[—–\-_:/()[\].,'’"]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const SL_STOP_WORDS = new Set([
+  'de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'un', 'une', 'dans', 'sur',
+  'pour', 'avec', 'par', 'au', 'aux', 'resume', 'standard', 'serie', 'td', 'exos',
+  'coach', 'preuve', 'rigoureuse', 'quiz', 'qcm', 'cours', 'fiche'
+]);
+
+function extractTokens(str) {
+  return normalizeSlText(str)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !SL_STOP_WORDS.has(w));
+}
+
+function topicMatchScore(candidateText, topicName) {
+  const normCand = normalizeSlText(candidateText);
+  const normTopic = normalizeSlText(topicName);
+  if (!normCand || !normTopic) return 0;
+  if (normCand === normTopic) return 100;
+  if (normCand.includes(normTopic)) return 88;
+  if (normTopic.includes(normCand) && normCand.length >= 12) return 76;
+
+  const topicTokens = extractTokens(normTopic);
+  if (topicTokens.length === 0) return 0;
+  const candSet = new Set(extractTokens(normCand));
+  const overlap = topicTokens.filter((t) => candSet.has(t)).length;
+  const ratio = overlap / topicTokens.length;
+  if (overlap >= 2 && ratio >= 0.65) return Math.round(50 + ratio * 25);
+  return 0;
+}
+
+/**
+ * Rattache intelligemment une note sauvegardée au cycle, module et thème officiel correspondant.
+ * Retourne { cycleKey, moduleId, moduleName, topicName, exact } ou null si non classée.
+ */
+export function resolveNoteCurriculumPlacement(note) {
+  if (!note) return null;
+  const normCycle = String(note.cycle || '').trim();
+  const normMod = normalizeSlText(note.module);
+  const noteTopic = String(note.topic || '').trim();
+  const noteTitle = String(note.title || '').trim();
+
+  const cycleKeys = normCycle && SL_CURRICULA[normCycle]
+    ? [normCycle, ...Object.keys(SL_CURRICULA).filter((k) => k !== normCycle)]
+    : Object.keys(SL_CURRICULA);
+
+  let best = null;
+
+  for (const cKey of cycleKeys) {
+    const cur = SL_CURRICULA[cKey];
+    if (!cur?.modules) continue;
+    const sameCycle = normCycle && cKey === normCycle;
+
+    for (const mod of cur.modules) {
+      const mNorm = normalizeSlText(mod.name);
+      const sameModule = Boolean(normMod && (mNorm === normMod || mNorm.includes(normMod) || normMod.includes(mNorm)));
+
+      // Si cycle + module sont renseignés sur la note, ne pas sauter sur un autre module sauf si score très fort
+      for (const topicName of (mod.topics || [])) {
+        const sTopic = topicMatchScore(noteTopic, topicName);
+        const sTitle = topicMatchScore(noteTitle, topicName);
+        const baseScore = Math.max(sTopic, sTitle);
+        if (baseScore === 0) continue;
+
+        const bonus = (sameCycle ? 20 : 0) + (sameModule ? 25 : 0);
+        const total = baseScore + bonus;
+
+        // Éviter les faux positifs hors-module quand un module valide existe déjà
+        if (normMod && !sameModule && baseScore < 85) continue;
+
+        if (!best || total > best.score) {
+          best = {
+            cycleKey: cKey,
+            moduleId: mod.id,
+            moduleName: mod.name,
+            topicName,
+            exact: sameCycle && sameModule && sTopic === 100,
+            score: total,
+          };
+        }
+      }
+    }
+  }
+
+  return best && best.score >= 70 ? best : null;
+}
+
+/**
+ * Identifie les IDs de doublons potentiels (même thème/titre normalisé + même type).
+ * Conserve la version la plus récente comme principale et marque les doublons plus anciens.
+ */
+export function detectDuplicateNoteIds(notes = []) {
+  const sorted = [...notes].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  const seen = new Set();
+  const duplicateIds = new Set();
+
+  for (const n of sorted) {
+    if (!n?.id) continue;
+    const placement = resolveNoteCurriculumPlacement(n);
+    const keyBase = placement
+      ? `${placement.cycleKey}|${placement.moduleId}|${normalizeSlText(placement.topicName)}|${n.type || 'summary'}`
+      : `${normalizeSlText(n.title || n.topic)}|${n.type || 'summary'}`;
+    if (seen.has(keyBase) && normalizeSlText(n.title || n.topic)) {
+      duplicateIds.add(n.id);
+    } else {
+      seen.add(keyBase);
+    }
+  }
+  return duplicateIds;
+}
+
+/**
+ * Regroupe les ressources selon l'arborescence officielle (Cycle -> Module -> Thème)
+ * et retourne aussi les index O(1) par thème et par cycle pour la Feuille de route.
+ */
+export function groupNotesByCurriculum(notes = []) {
+  const TYPE_ORDER = { summary: 0, exercises: 1, quiz: 2, coach: 3 };
+  const sortNotes = (arr) =>
+    [...arr].sort((a, b) => {
+      const ta = TYPE_ORDER[a.type] ?? 9;
+      const tb = TYPE_ORDER[b.type] ?? 9;
+      if (ta !== tb) return ta - tb;
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    });
+
+  const topicNotesMap = new Map();
+  const cycleCountMap = new Map();
+  const placementByNoteId = new Map();
+  const unclassified = [];
+
+  for (const note of notes) {
+    const placement = resolveNoteCurriculumPlacement(note);
+    if (!placement) {
+      unclassified.push(note);
+      continue;
+    }
+    placementByNoteId.set(note.id, placement);
+    const tKey = makeTopicKey(placement.cycleKey, placement.moduleName, placement.topicName);
+    if (!topicNotesMap.has(tKey)) topicNotesMap.set(tKey, []);
+    topicNotesMap.get(tKey).push(note);
+    cycleCountMap.set(placement.cycleKey, (cycleCountMap.get(placement.cycleKey) || 0) + 1);
+  }
+
+  for (const [k, list] of topicNotesMap.entries()) {
+    topicNotesMap.set(k, sortNotes(list));
+  }
+
+  const cycles = [];
+  for (const [cycleKey, cur] of Object.entries(SL_CURRICULA)) {
+    const modules = [];
+    let cycleTotal = 0;
+
+    for (const mod of (cur.modules || [])) {
+      const topics = [];
+      let modTotal = 0;
+
+      (mod.topics || []).forEach((topicName, idx) => {
+        const tKey = makeTopicKey(cycleKey, mod.name, topicName);
+        const list = topicNotesMap.get(tKey) || [];
+        if (list.length > 0) {
+          topics.push({ topicName, topicIndex: idx + 1, topicKey: tKey, notes: list });
+          modTotal += list.length;
+        }
+      });
+
+      if (topics.length > 0) {
+        modules.push({
+          moduleId: mod.id,
+          moduleName: mod.name,
+          totalCount: modTotal,
+          topics,
+        });
+        cycleTotal += modTotal;
+      }
+    }
+
+    if (modules.length > 0) {
+      cycles.push({
+        cycleKey,
+        label: cur.label,
+        shortLabel: cur.shortLabel || cycleKey,
+        totalCount: cycleTotal,
+        modules,
+      });
+    }
+  }
+
+  return {
+    cycles,
+    unclassified: sortNotes(unclassified),
+    topicNotesMap,
+    cycleCountMap,
+    placementByNoteId,
+  };
+}

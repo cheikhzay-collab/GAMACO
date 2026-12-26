@@ -3,13 +3,18 @@ import { useSearchParams } from 'react-router-dom';
 import {
     BookOpen, PenTool, Target, MessageSquare, Sparkles, Search, Star,
     Trash2, Eye, FileDown, X, Award, CheckCircle2, Clock, Circle,
-    ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark, Printer
+    ChevronDown, ChevronRight, Layers, ArrowRight, Bookmark, Printer,
+    FolderTree, LayoutGrid, FolderInput, AlertTriangle, Wand2, FileText
 } from 'lucide-react';
+import useIsMobile from '../hooks/useIsMobile';
 import {
     SL_CURRICULA,
     makeTopicKey,
     openSelfLearningPrintWindow,
     extractExercises,
+    groupNotesByCurriculum,
+    detectDuplicateNoteIds,
+    resolveNoteCurriculumPlacement,
 } from '../utils/selfLearningData';
 
 const AdminSLSummaryGenerator = lazy(() => import('./AdminSLSummaryGenerator'));
@@ -208,10 +213,21 @@ export default function AdminSelfLearning() {
     const [mastery, setMastery] = useState({});
     const [loadingData, setLoadingData] = useState(true);
 
-    // Library filters
+    // Library filters & hierarchical organizer state
+    const isMobile = useIsMobile();
     const [filterType, setFilterType] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedNote, setSelectedNote] = useState(null);
+    const [libraryViewMode, setLibraryViewMode] = useState('tree'); // 'tree' | 'grid'
+    const [libraryCycleFilter, setLibraryCycleFilter] = useState('all'); // 'all' | 'roadmap' | 'unclassified' | cycleKey
+    const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+    const [collapsedLibraryModules, setCollapsedLibraryModules] = useState({});
+    const [expandedTopicKeys, setExpandedTopicKeys] = useState({});
+    const [reassignTarget, setReassignTarget] = useState(null);
+    const [reassignForm, setReassignForm] = useState({ title: '', cycle: 'S1', module: '', topic: '' });
+    const [savingReassign, setSavingReassign] = useState(false);
+    const [autoSyncingAll, setAutoSyncingAll] = useState(false);
+    const [orgToast, setOrgToast] = useState('');
 
     // Curriculum Roadmap explorer
     const [roadmapCycle, setRoadmapCycle] = useState('S1');
@@ -219,6 +235,11 @@ export default function AdminSelfLearning() {
         const firstId = SL_CURRICULA.S1?.modules?.[0]?.id;
         return firstId ? { [firstId]: true } : {};
     });
+
+    const showOrgNotice = useCallback((msg) => {
+        setOrgToast(msg);
+        setTimeout(() => setOrgToast((prev) => (prev === msg ? '' : prev)), 3600);
+    }, []);
 
     const loadHubData = useCallback(async () => {
         setLoadingData(true);
@@ -285,32 +306,107 @@ export default function AdminSelfLearning() {
         });
     };
 
+    // Curriculum-linked grouping & duplicate detection across ALL saved notes
+    const allGrouped = useMemo(() => groupNotesByCurriculum(notes), [notes]);
+    const duplicateIds = useMemo(() => detectDuplicateNoteIds(notes), [notes]);
+
+    const softMatchedNotesCount = useMemo(() => {
+        let cnt = 0;
+        for (const n of notes) {
+            const p = allGrouped.placementByNoteId.get(n.id);
+            if (p && !p.exact) cnt++;
+        }
+        return cnt;
+    }, [notes, allGrouped]);
+
     const getModuleNotes = useCallback((mod, cycleKey) => {
-        const modLower = (mod?.name || '').trim().toLowerCase();
-        const topicOrder = new Map((mod?.topics || []).map((t, idx) => [t.trim().toLowerCase(), idx]));
-        const typeOrder = { summary: 0, exercises: 1, quiz: 2, coach: 3 };
-
-        return notes
-            .filter((n) => {
-                if ((n.module || '').trim().toLowerCase() !== modLower) return false;
-                return !n.cycle || n.cycle === cycleKey;
-            })
-            .sort((a, b) => {
-                const ta = topicOrder.has((a.topic || '').trim().toLowerCase())
-                    ? topicOrder.get((a.topic || '').trim().toLowerCase())
-                    : 9999;
-                const tb = topicOrder.has((b.topic || '').trim().toLowerCase())
-                    ? topicOrder.get((b.topic || '').trim().toLowerCase())
-                    : 9999;
-                if (ta !== tb) return ta - tb;
-                const pa = typeOrder[a.type] ?? 9;
-                const pb = typeOrder[b.type] ?? 9;
-                if (pa !== pb) return pa - pb;
-                return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+        const collected = [];
+        const seenIds = new Set();
+        (mod?.topics || []).forEach((tName) => {
+            const list = allGrouped.topicNotesMap.get(makeTopicKey(cycleKey, mod.name, tName)) || [];
+            list.forEach((n) => {
+                if (!seenIds.has(n.id)) {
+                    seenIds.add(n.id);
+                    collected.push(n);
+                }
             });
-    }, [notes]);
+        });
+        return collected;
+    }, [allGrouped]);
 
-    const handlePrintModuleDossier = (mod, moduleNotes) => {
+    const openReassignModal = (note) => {
+        const placement = resolveNoteCurriculumPlacement(note);
+        const initialCycle = placement?.cycleKey || (SL_CURRICULA[note.cycle] ? note.cycle : roadmapCycle);
+        const curModules = SL_CURRICULA[initialCycle]?.modules || [];
+        const matchedMod = curModules.find((m) => m.name === (placement?.moduleName || note.module)) || curModules[0];
+        const initialModule = matchedMod?.name || '';
+        const initialTopic = (matchedMod?.topics || []).includes(placement?.topicName || note.topic)
+            ? (placement?.topicName || note.topic)
+            : (matchedMod?.topics?.[0] || '');
+
+        setReassignForm({
+            title: note.title || note.topic || '',
+            cycle: initialCycle,
+            module: initialModule,
+            topic: initialTopic,
+        });
+        setReassignTarget(note);
+    };
+
+    const handleSaveReassign = async (e) => {
+        e.preventDefault();
+        if (!reassignTarget) return;
+        setSavingReassign(true);
+        try {
+            const patch = {
+                title: reassignForm.title.trim() || reassignTarget.title || reassignForm.topic,
+                cycle: reassignForm.cycle,
+                module: reassignForm.module,
+                topic: reassignForm.topic,
+            };
+            const updated = await updateSelfLearningNote(reassignTarget.id, patch);
+            setNotes((prev) => prev.map((n) => (n.id === reassignTarget.id ? { ...n, ...(updated || patch) } : n)));
+            setReassignTarget(null);
+            showOrgNotice(`✅ Document rattaché à « ${patch.topic} » (${patch.cycle} · ${patch.module}).`);
+        } finally {
+            setSavingReassign(false);
+        }
+    };
+
+    const handleAutoSyncAllPlacements = async () => {
+        if (autoSyncingAll) return;
+        setAutoSyncingAll(true);
+        try {
+            let count = 0;
+            const nextNotes = [...notes];
+            for (let i = 0; i < nextNotes.length; i++) {
+                const n = nextNotes[i];
+                const p = allGrouped.placementByNoteId.get(n.id);
+                if (p && !p.exact) {
+                    const patch = { cycle: p.cycleKey, module: p.moduleName, topic: p.topicName };
+                    await updateSelfLearningNote(n.id, patch);
+                    nextNotes[i] = { ...n, ...patch };
+                    count++;
+                }
+            }
+            setNotes(nextNotes);
+            showOrgNotice(`✨ ${count} fichier(s) synchronisé(s) officiellement avec leurs thèmes !`);
+        } finally {
+            setAutoSyncingAll(false);
+        }
+    };
+
+    const handlePrintTopicDossier = (cycleKey, modName, topicName, topicNotes) => {
+        if (!topicNotes || topicNotes.length === 0) return;
+        handlePrintModuleDossier(
+            { name: `${modName} — ${topicName}`, topics: [topicName] },
+            topicNotes,
+            cycleKey
+        );
+    };
+
+    const handlePrintModuleDossier = (mod, moduleNotes, cycleOverride = null) => {
+        const targetCycle = cycleOverride || roadmapCycle;
         if (!moduleNotes || moduleNotes.length === 0) {
             window.alert(`Aucun fichier sauvegardé pour « ${mod.name} ». Générez d'abord un Résumé, un TD, un Quiz ou une session Coach sur un thème de ce module.`);
             return;
@@ -393,7 +489,7 @@ export default function AdminSelfLearning() {
             docTypeLabel: 'DOSSIER COMPLET DU MODULE',
             title: mod.name,
             moduleName: mod.name,
-            cycleLabel: SL_CURRICULA[roadmapCycle]?.label || roadmapCycle,
+            cycleLabel: SL_CURRICULA[targetCycle]?.label || targetCycle,
             subtitle: `${moduleNotes.length} fichier(s) compilé(s) et indexé(s)`,
             bodyHtml: `${tocCardHtml}${sectionsHtml}`,
             accentColor: '#1e3a8a',
@@ -465,17 +561,32 @@ export default function AdminSelfLearning() {
     const filteredNotes = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         return notes.filter((n) => {
+            if (onlyDuplicates && !duplicateIds.has(n.id)) return false;
             if (filterType === 'favorites' && !n.isFavorite) return false;
             if (filterType !== 'all' && filterType !== 'favorites' && n.type !== filterType) return false;
+
+            const placement = allGrouped.placementByNoteId.get(n.id);
+            if (libraryCycleFilter === 'roadmap') {
+                if (!placement || placement.cycleKey !== roadmapCycle) return false;
+            } else if (libraryCycleFilter === 'unclassified') {
+                if (placement) return false;
+            } else if (libraryCycleFilter !== 'all') {
+                if (!placement || placement.cycleKey !== libraryCycleFilter) return false;
+            }
+
             if (!q) return true;
             return (
                 (n.title || '').toLowerCase().includes(q) ||
                 (n.module || '').toLowerCase().includes(q) ||
                 (n.topic || '').toLowerCase().includes(q) ||
+                (placement?.topicName || '').toLowerCase().includes(q) ||
+                (placement?.moduleName || '').toLowerCase().includes(q) ||
                 (n.content || '').toLowerCase().includes(q)
             );
         });
-    }, [notes, filterType, searchQuery]);
+    }, [notes, filterType, searchQuery, onlyDuplicates, duplicateIds, libraryCycleFilter, roadmapCycle, allGrouped]);
+
+    const filteredGrouped = useMemo(() => groupNotesByCurriculum(filteredNotes), [filteredNotes]);
 
     // Render sub-modes (lazy-loaded on demand)
     if (activeMode === 'summary') {
@@ -656,26 +767,40 @@ export default function AdminSelfLearning() {
                     </div>
                 </div>
 
-                {/* Cycle Tabs */}
+                {/* Cycle Tabs with live file counters */}
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
-                    {Object.entries(SL_CURRICULA).map(([key, cur]) => (
-                        <button
-                            key={key}
-                            onClick={() => {
-                                setRoadmapCycle(key);
-                                const firstId = cur.modules?.[0]?.id;
-                                if (firstId) setExpandedModuleIds((prev) => ({ ...prev, [firstId]: true }));
-                            }}
-                            style={{
-                                padding: '7px 14px', borderRadius: '10px', fontSize: '13px', fontWeight: 700, cursor: 'pointer',
-                                border: roadmapCycle === key ? '1px solid #6366F1' : '1px solid var(--border)',
-                                background: roadmapCycle === key ? '#6366F1' : 'var(--bg-glass)',
-                                color: roadmapCycle === key ? '#FFFFFF' : 'var(--text-main)',
-                            }}
-                        >
-                            {cur.shortLabel || key}
-                        </button>
-                    ))}
+                    {Object.entries(SL_CURRICULA).map(([key, cur]) => {
+                        const cCount = allGrouped.cycleCountMap.get(key) || 0;
+                        const active = roadmapCycle === key;
+                        return (
+                            <button
+                                key={key}
+                                onClick={() => {
+                                    setRoadmapCycle(key);
+                                    const firstId = cur.modules?.[0]?.id;
+                                    if (firstId) setExpandedModuleIds((prev) => ({ ...prev, [firstId]: true }));
+                                }}
+                                style={{
+                                    padding: '7px 13px', borderRadius: '10px', fontSize: '13px', fontWeight: 700, cursor: 'pointer',
+                                    border: active ? '1px solid #6366F1' : '1px solid var(--border)',
+                                    background: active ? '#6366F1' : 'var(--bg-glass)',
+                                    color: active ? '#FFFFFF' : 'var(--text-main)',
+                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                }}
+                            >
+                                <span>{cur.shortLabel || key}</span>
+                                {cCount > 0 && (
+                                    <span style={{
+                                        padding: '1px 6px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
+                                        background: active ? 'rgba(255,255,255,0.22)' : 'rgba(99, 102, 241, 0.14)',
+                                        color: active ? '#FFFFFF' : '#6366F1',
+                                    }}>
+                                        {cCount}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
 
                 {/* Modules Accordion */}
@@ -761,74 +886,213 @@ export default function AdminSelfLearning() {
 
                                 {isExpanded && (
                                     <div style={{ borderTop: '1px solid var(--border)', padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                        {mod.topics.map((topicName) => {
+                                        {mod.topics.map((topicName, tIdx) => {
                                             const key = makeTopicKey(roadmapCycle, mod.name, topicName);
                                             const entry = mastery[key] || {};
                                             const statusKey = entry.status || 'not_started';
                                             const statusMeta = MASTERY_CYCLE[statusKey] || MASTERY_CYCLE.not_started;
                                             const StatusIcon = statusMeta.icon;
                                             const ctx = { cycle: roadmapCycle, moduleId: mod.id, topic: topicName };
+                                            const topicNotes = allGrouped.topicNotesMap.get(key) || [];
+                                            const hasType = (t) => topicNotes.some((n) => n.type === t);
+                                            const isTopicOpen = Boolean(expandedTopicKeys[key]);
 
                                             return (
                                                 <div
                                                     key={topicName}
                                                     style={{
-                                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                                        flexWrap: 'wrap', gap: '10px',
-                                                        padding: '10px 12px', borderRadius: '11px',
-                                                        background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                        borderRadius: '12px',
+                                                        background: 'var(--bg-card)',
+                                                        border: topicNotes.length > 0 ? '1px solid rgba(99, 102, 241, 0.28)' : '1px solid var(--border)',
+                                                        overflow: 'hidden',
                                                     }}
                                                 >
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 260px' }}>
-                                                        <button
-                                                            onClick={() => handleCycleMastery(roadmapCycle, mod.name, topicName)}
-                                                            title="Cliquer pour changer l’état de maîtrise"
-                                                            style={{
-                                                                display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                                                padding: '4px 10px', borderRadius: '99px', border: '1px solid var(--border)',
-                                                                background: statusMeta.bg, color: statusMeta.color,
-                                                                fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-                                                            }}
-                                                        >
-                                                            <StatusIcon size={13} /> {statusMeta.label}
-                                                        </button>
-                                                        <span style={{ fontSize: '13.5px', fontWeight: 600 }}>{topicName}</span>
-                                                        {typeof entry.quizScore === 'number' && (
+                                                    <div style={{
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                        flexWrap: 'wrap', gap: '10px', padding: '10px 12px',
+                                                    }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 260px', flexWrap: 'wrap' }}>
                                                             <span style={{
-                                                                padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 800,
-                                                                background: 'rgba(99, 102, 241, 0.12)', color: '#6366F1',
+                                                                fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)',
+                                                                background: 'var(--bg-glass)', border: '1px solid var(--border)',
+                                                                borderRadius: '6px', padding: '2px 6px', flexShrink: 0,
                                                             }}>
-                                                                QCM {entry.quizScore}%
+                                                                {String(tIdx + 1).padStart(2, '0')}
                                                             </span>
-                                                        )}
+                                                            <button
+                                                                onClick={() => handleCycleMastery(roadmapCycle, mod.name, topicName)}
+                                                                title="Cliquer pour changer l’état de maîtrise"
+                                                                style={{
+                                                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                    padding: '4px 9px', borderRadius: '99px', border: '1px solid var(--border)',
+                                                                    background: statusMeta.bg, color: statusMeta.color,
+                                                                    fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+                                                                }}
+                                                            >
+                                                                <StatusIcon size={13} /> {statusMeta.label}
+                                                            </button>
+                                                            <span style={{ fontSize: '13.5px', fontWeight: 700 }}>{topicName}</span>
+                                                            {typeof entry.quizScore === 'number' && (
+                                                                <span style={{
+                                                                    padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 800,
+                                                                    background: 'rgba(99, 102, 241, 0.12)', color: '#6366F1',
+                                                                }}>
+                                                                    QCM {entry.quizScore}%
+                                                                </span>
+                                                            )}
+                                                            {topicNotes.length > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setExpandedTopicKeys((prev) => ({ ...prev, [key]: !prev[key] }))}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                        padding: '3px 9px', borderRadius: '99px', cursor: 'pointer',
+                                                                        background: 'rgba(99, 102, 241, 0.12)', color: '#6366F1',
+                                                                        border: '1px solid rgba(99, 102, 241, 0.25)',
+                                                                        fontSize: '11.5px', fontWeight: 800,
+                                                                    }}
+                                                                >
+                                                                    <FileText size={12} />
+                                                                    <span>{topicNotes.length} fichier{topicNotes.length > 1 ? 's' : ''}</span>
+                                                                    {isTopicOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                                                </button>
+                                                            )}
+                                                        </div>
+
+                                                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                                            {[
+                                                                { id: 'summary', label: 'Résumé', color: '#8B5CF6' },
+                                                                { id: 'exercises', label: 'TD', color: '#10B981' },
+                                                                { id: 'quiz', label: 'Quiz', color: '#6366F1' },
+                                                                { id: 'coach', label: 'Coach', color: '#D97706' },
+                                                            ].map((btn) => {
+                                                                const exists = hasType(btn.id);
+                                                                return (
+                                                                    <button
+                                                                        key={btn.id}
+                                                                        onClick={() => openMode(btn.id, ctx)}
+                                                                        title={exists ? `${btn.label} déjà généré — cliquer pour en créer un autre` : `Générer ${btn.label}`}
+                                                                        style={{
+                                                                            padding: '5px 9px', borderRadius: '8px', cursor: 'pointer',
+                                                                            border: exists ? `1px solid ${btn.color}55` : '1px solid var(--border)',
+                                                                            background: exists ? `${btn.color}16` : 'var(--bg-glass)',
+                                                                            color: btn.color, fontSize: '12px', fontWeight: 700,
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '3px',
+                                                                        }}
+                                                                    >
+                                                                        <span>{btn.label}</span>
+                                                                        {exists && <span style={{ fontSize: '10px', fontWeight: 900 }}>✓</span>}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
                                                     </div>
 
-                                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                                        <button
-                                                            onClick={() => openMode('summary', ctx)}
-                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#8B5CF6', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                                                        >
-                                                            Résumé
-                                                        </button>
-                                                        <button
-                                                            onClick={() => openMode('exercises', ctx)}
-                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#10B981', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                                                        >
-                                                            TD
-                                                        </button>
-                                                        <button
-                                                            onClick={() => openMode('quiz', ctx)}
-                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#6366F1', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                                                        >
-                                                            Quiz
-                                                        </button>
-                                                        <button
-                                                            onClick={() => openMode('coach', ctx)}
-                                                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: '#D97706', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                                                        >
-                                                            Coach
-                                                        </button>
-                                                    </div>
+                                                    {/* Inline Topic Vault Chips (quick 1-click access) */}
+                                                    {topicNotes.length > 0 && !isTopicOpen && (
+                                                        <div style={{
+                                                            padding: '0 12px 10px',
+                                                            display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
+                                                        }}>
+                                                            {topicNotes.map((n) => {
+                                                                const meta = TYPE_META[n.type] || TYPE_META.summary;
+                                                                const isDup = duplicateIds.has(n.id);
+                                                                return (
+                                                                    <button
+                                                                        key={n.id}
+                                                                        type="button"
+                                                                        onClick={() => setSelectedNote(n)}
+                                                                        title={`Ouvrir : ${n.title || n.topic}`}
+                                                                        style={{
+                                                                            display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                            padding: '4px 9px', borderRadius: '8px', cursor: 'pointer',
+                                                                            background: 'var(--bg-glass)', border: `1px solid ${meta.color}40`,
+                                                                            color: 'var(--text-main)', fontSize: '11.5px', fontWeight: 700,
+                                                                            maxWidth: '280px',
+                                                                        }}
+                                                                    >
+                                                                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: meta.color, flexShrink: 0 }} />
+                                                                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                            {meta.label} · {n.title || n.topic}
+                                                                        </span>
+                                                                        {isDup && <span style={{ fontSize: '9.5px', color: '#F59E0B', fontWeight: 800 }}>Doublon</span>}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Expanded Topic File Drawer */}
+                                                    {topicNotes.length > 0 && isTopicOpen && (
+                                                        <div style={{
+                                                            borderTop: '1px solid var(--border)',
+                                                            background: 'var(--bg-glass)',
+                                                            padding: '10px 12px',
+                                                            display: 'flex', flexDirection: 'column', gap: '6px',
+                                                        }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '2px' }}>
+                                                                <span style={{ fontSize: '11.5px', fontWeight: 800, color: 'var(--text-muted)' }}>
+                                                                    Ressources rattachées à ce thème ({topicNotes.length})
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handlePrintTopicDossier(roadmapCycle, mod.name, topicName, topicNotes)}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                                        padding: '4px 10px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                                                        background: '#0F172A', color: '#FFFFFF', fontSize: '11.5px', fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    <Printer size={12} /> Imprimer ce thème (PDF)
+                                                                </button>
+                                                            </div>
+                                                            {topicNotes.map((n) => {
+                                                                const meta = TYPE_META[n.type] || TYPE_META.summary;
+                                                                const isDup = duplicateIds.has(n.id);
+                                                                return (
+                                                                    <div
+                                                                        key={n.id}
+                                                                        style={{
+                                                                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                                            flexWrap: 'wrap', gap: '8px', padding: '7px 10px',
+                                                                            borderRadius: '9px', background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                                        }}
+                                                                    >
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 220px' }}>
+                                                                            <span style={{
+                                                                                padding: '2px 8px', borderRadius: '99px', fontSize: '10.5px', fontWeight: 800,
+                                                                                background: `${meta.color}1F`, color: meta.color, flexShrink: 0,
+                                                                            }}>
+                                                                                {meta.label}
+                                                                            </span>
+                                                                            <span style={{ fontSize: '13px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                                {n.title || n.topic}
+                                                                            </span>
+                                                                            {isDup && (
+                                                                                <span style={{ padding: '1px 6px', borderRadius: '6px', fontSize: '10px', fontWeight: 800, background: 'rgba(245,158,11,0.16)', color: '#D97706', flexShrink: 0 }}>
+                                                                                    Doublon
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                                                            <button onClick={() => setSelectedNote(n)} style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                                                <Eye size={12} /> Ouvrir
+                                                                            </button>
+                                                                            <button onClick={() => handlePrintSavedNote(n)} style={{ padding: '4px 8px', borderRadius: '7px', border: 'none', background: '#0F172A', color: '#fff', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                                                                                <FileDown size={12} /> PDF
+                                                                            </button>
+                                                                            <button onClick={() => openReassignModal(n)} title="Reclasser ou renommer" style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                                                                                <FolderInput size={12} />
+                                                                            </button>
+                                                                            <button onClick={() => handleDeleteNote(n.id)} title="Supprimer" style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid rgba(239,68,68,0.25)', background: 'rgba(239,68,68,0.1)', color: '#EF4444', cursor: 'pointer' }}>
+                                                                                <Trash2 size={12} />
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}
@@ -840,32 +1104,117 @@ export default function AdminSelfLearning() {
                 </div>
             </div>
 
-            {/* Saved Library Section */}
+            {/* Saved Library Section — Organized by Curriculum Hierarchy */}
             <div
                 id="slLibrarySection"
                 style={{
                     background: 'var(--bg-card)', border: '1px solid var(--border)',
-                    borderRadius: '20px', padding: '22px',
+                    borderRadius: '20px', padding: isMobile ? '16px' : '22px',
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '18px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                         <Bookmark size={20} color="#6366F1" />
-                        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
-                            Bibliothèque &amp; Fichiers sauvegardés ({filteredNotes.length})
-                        </h2>
+                        <div>
+                            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>
+                                Bibliothèque classée par Thèmes ({filteredNotes.length})
+                            </h2>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                                Vos documents sont automatiquement rattachés à leur Cycle → Module → Thème officiel.
+                            </div>
+                        </div>
                     </div>
 
+                    {/* View Toggle + Utility Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {softMatchedNotesCount > 0 && (
+                            <button
+                                type="button"
+                                disabled={autoSyncingAll}
+                                onClick={handleAutoSyncAllPlacements}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                    padding: '7px 11px', borderRadius: '9px', cursor: 'pointer',
+                                    background: 'rgba(16, 185, 129, 0.12)', color: '#10B981',
+                                    border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: '12px', fontWeight: 800,
+                                }}
+                            >
+                                <Wand2 size={13} />
+                                {autoSyncingAll ? 'Synchronisation...' : `Lier auto (${softMatchedNotesCount})`}
+                            </button>
+                        )}
+                        {duplicateIds.size > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setOnlyDuplicates((d) => !d)}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                    padding: '7px 11px', borderRadius: '9px', cursor: 'pointer',
+                                    background: onlyDuplicates ? '#F59E0B' : 'rgba(245, 158, 11, 0.12)',
+                                    color: onlyDuplicates ? '#FFFFFF' : '#D97706',
+                                    border: '1px solid rgba(245, 158, 11, 0.35)', fontSize: '12px', fontWeight: 800,
+                                }}
+                            >
+                                <AlertTriangle size={13} />
+                                {duplicateIds.size} doublon{duplicateIds.size > 1 ? 's' : ''}
+                            </button>
+                        )}
+                        <div style={{
+                            display: 'inline-flex', padding: '3px', borderRadius: '10px',
+                            background: 'var(--bg-glass)', border: '1px solid var(--border)',
+                        }}>
+                            <button
+                                type="button"
+                                onClick={() => setLibraryViewMode('tree')}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                    padding: '5px 10px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                    background: libraryViewMode === 'tree' ? '#6366F1' : 'transparent',
+                                    color: libraryViewMode === 'tree' ? '#FFFFFF' : 'var(--text-muted)',
+                                    fontSize: '12px', fontWeight: 700,
+                                }}
+                            >
+                                <FolderTree size={13} /> Par Thèmes
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setLibraryViewMode('grid')}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                    padding: '5px 10px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                    background: libraryViewMode === 'grid' ? '#6366F1' : 'transparent',
+                                    color: libraryViewMode === 'grid' ? '#FFFFFF' : 'var(--text-muted)',
+                                    fontSize: '12px', fontWeight: 700,
+                                }}
+                            >
+                                <LayoutGrid size={13} /> Grille
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {orgToast && (
+                    <div style={{
+                        marginBottom: '12px', padding: '9px 12px', borderRadius: '10px',
+                        background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)',
+                        color: '#10B981', fontSize: '12.5px', fontWeight: 700,
+                    }}>
+                        {orgToast}
+                    </div>
+                )}
+
+                {/* Search + Type Filter + Cycle Filter */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                        <div style={{ position: 'relative' }}>
+                        <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '0 1 260px' }}>
                             <Search size={15} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                             <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Rechercher un titre, module..."
+                                placeholder="Rechercher un titre, thème, module..."
                                 style={{
-                                    padding: '8px 12px 8px 34px', borderRadius: '10px', width: '230px',
+                                    padding: '8px 12px 8px 34px', borderRadius: '10px', width: '100%', boxSizing: 'border-box',
                                     background: 'var(--bg-glass)', border: '1px solid var(--border)',
                                     color: 'var(--text-main)', fontSize: '13px',
                                 }}
@@ -885,7 +1234,7 @@ export default function AdminSelfLearning() {
                                     key={pill.id}
                                     onClick={() => setFilterType(pill.id)}
                                     style={{
-                                        padding: '7px 12px', borderRadius: '9px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer',
+                                        padding: '7px 11px', borderRadius: '9px', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
                                         border: filterType === pill.id ? '1px solid #6366F1' : '1px solid var(--border)',
                                         background: filterType === pill.id ? '#6366F1' : 'var(--bg-glass)',
                                         color: filterType === pill.id ? '#FFFFFF' : 'var(--text-muted)',
@@ -895,6 +1244,37 @@ export default function AdminSelfLearning() {
                                 </button>
                             ))}
                         </div>
+                    </div>
+
+                    {/* Cycle quick filter strip */}
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {[
+                            { id: 'all', label: `Tous les cycles (${notes.length})` },
+                            { id: 'roadmap', label: `Cycle actif : ${roadmapCycle} (${allGrouped.cycleCountMap.get(roadmapCycle) || 0})` },
+                            ...Object.entries(SL_CURRICULA)
+                                .filter(([k]) => (allGrouped.cycleCountMap.get(k) || 0) > 0 && k !== roadmapCycle)
+                                .map(([k]) => ({ id: k, label: `${k} (${allGrouped.cycleCountMap.get(k)})` })),
+                            ...(allGrouped.unclassified.length > 0
+                                ? [{ id: 'unclassified', label: `Non classés (${allGrouped.unclassified.length})` }]
+                                : []),
+                        ].map((cf) => {
+                            const active = libraryCycleFilter === cf.id;
+                            return (
+                                <button
+                                    key={cf.id}
+                                    type="button"
+                                    onClick={() => setLibraryCycleFilter(cf.id)}
+                                    style={{
+                                        padding: '5px 10px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer',
+                                        border: active ? '1px solid var(--violet)' : '1px solid var(--border)',
+                                        background: active ? 'var(--violet-soft)' : 'transparent',
+                                        color: active ? 'var(--violet)' : 'var(--text-muted)',
+                                    }}
+                                >
+                                    {cf.label}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
 
@@ -910,13 +1290,282 @@ export default function AdminSelfLearning() {
                         <Award size={28} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
                         <div style={{ fontWeight: 700, marginBottom: '4px' }}>Aucune ressource trouvée</div>
                         <div style={{ fontSize: '13px' }}>
-                            Générez un résumé, une série TD, un quiz ou une session Coach puis cliquez sur « Sauvegarder ».
+                            Modifiez vos filtres ou générez un Résumé, un TD, un Quiz ou une session Coach.
                         </div>
                     </div>
+                ) : libraryViewMode === 'tree' ? (
+                    /* ── HIERARCHICAL VIEW: CYCLE -> MODULE -> TOPIC ── */
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                        {filteredGrouped.cycles.map((cycleGroup) => (
+                            <div key={cycleGroup.cycleKey} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        <span style={{
+                                            padding: '3px 10px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 900,
+                                            background: '#6366F1', color: '#FFFFFF',
+                                        }}>
+                                            {cycleGroup.cycleKey}
+                                        </span>
+                                        <span style={{ fontSize: '14px', fontWeight: 800 }}>{cycleGroup.label}</span>
+                                    </div>
+                                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                                        {cycleGroup.totalCount} fichier{cycleGroup.totalCount > 1 ? 's' : ''}
+                                    </span>
+                                </div>
+
+                                {cycleGroup.modules.map((modGroup) => {
+                                    const modKey = `${cycleGroup.cycleKey}:${modGroup.moduleId}`;
+                                    const isCollapsed = Boolean(collapsedLibraryModules[modKey]);
+                                    const modAllNotes = modGroup.topics.flatMap((t) => t.notes);
+
+                                    return (
+                                        <div
+                                            key={modKey}
+                                            style={{
+                                                borderRadius: '14px', border: '1px solid var(--border)',
+                                                background: 'var(--bg-glass)', overflow: 'hidden',
+                                            }}
+                                        >
+                                            <div
+                                                role="button"
+                                                tabIndex={0}
+                                                onClick={() => setCollapsedLibraryModules((p) => ({ ...p, [modKey]: !p[modKey] }))}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        setCollapsedLibraryModules((p) => ({ ...p, [modKey]: !p[modKey] }));
+                                                    }
+                                                }}
+                                                style={{
+                                                    padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                    flexWrap: 'wrap', gap: '8px', cursor: 'pointer',
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                    {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                                                    <span style={{ fontSize: '14.5px', fontWeight: 800 }}>{modGroup.moduleName}</span>
+                                                    <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                                                        ({modGroup.topics.length} thème{modGroup.topics.length > 1 ? 's' : ''} · {modGroup.totalCount} fichier{modGroup.totalCount > 1 ? 's' : ''})
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handlePrintModuleDossier(
+                                                            { name: modGroup.moduleName, topics: modGroup.topics.map((t) => t.topicName) },
+                                                            modAllNotes,
+                                                            cycleGroup.cycleKey
+                                                        );
+                                                    }}
+                                                    style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                                        padding: '4px 10px', borderRadius: '99px', border: 'none', cursor: 'pointer',
+                                                        background: '#0F172A', color: '#FFFFFF', fontSize: '11.5px', fontWeight: 700,
+                                                    }}
+                                                >
+                                                    <Printer size={12} /> Dossier PDF ({modAllNotes.length})
+                                                </button>
+                                            </div>
+
+                                            {!isCollapsed && (
+                                                <div style={{ borderTop: '1px solid var(--border)', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                                    {modGroup.topics.map((topicGroup) => (
+                                                        <div
+                                                            key={topicGroup.topicKey}
+                                                            style={{
+                                                                borderRadius: '11px', background: 'var(--bg-card)',
+                                                                border: '1px solid var(--border)', padding: '10px 12px',
+                                                                display: 'flex', flexDirection: 'column', gap: '7px',
+                                                            }}
+                                                        >
+                                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                                                                    <span style={{
+                                                                        fontSize: '10.5px', fontWeight: 800, color: '#6366F1',
+                                                                        background: 'rgba(99, 102, 241, 0.12)', borderRadius: '6px', padding: '2px 6px',
+                                                                    }}>
+                                                                        Thème {String(topicGroup.topicIndex).padStart(2, '0')}
+                                                                    </span>
+                                                                    <span style={{ fontSize: '13.5px', fontWeight: 800 }}>{topicGroup.topicName}</span>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handlePrintTopicDossier(cycleGroup.cycleKey, modGroup.moduleName, topicGroup.topicName, topicGroup.notes)}
+                                                                    style={{
+                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                        padding: '3px 9px', borderRadius: '7px', border: '1px solid var(--border)',
+                                                                        background: 'var(--bg-glass)', color: 'var(--text-main)',
+                                                                        fontSize: '11px', fontWeight: 700, cursor: 'pointer',
+                                                                    }}
+                                                                >
+                                                                    <Printer size={11} /> PDF du thème
+                                                                </button>
+                                                            </div>
+
+                                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                                                {topicGroup.notes.map((note) => {
+                                                                    const meta = TYPE_META[note.type] || TYPE_META.summary;
+                                                                    const isDup = duplicateIds.has(note.id);
+                                                                    return (
+                                                                        <div
+                                                                            key={note.id}
+                                                                            style={{
+                                                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                                                flexWrap: 'wrap', gap: '8px', padding: '8px 10px',
+                                                                                borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)',
+                                                                            }}
+                                                                        >
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px', minWidth: 0 }}>
+                                                                                <span style={{
+                                                                                    padding: '2px 8px', borderRadius: '99px', fontSize: '10.5px', fontWeight: 800,
+                                                                                    background: `${meta.color}1F`, color: meta.color, flexShrink: 0,
+                                                                                }}>
+                                                                                    {meta.label}
+                                                                                </span>
+                                                                                <span style={{ fontSize: '13px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                                                    {note.title || note.topic}
+                                                                                </span>
+                                                                                {isDup && (
+                                                                                    <span style={{ padding: '1px 6px', borderRadius: '6px', fontSize: '10px', fontWeight: 800, background: 'rgba(245,158,11,0.16)', color: '#D97706', flexShrink: 0 }}>
+                                                                                        Doublon
+                                                                                    </span>
+                                                                                )}
+                                                                                <span style={{ fontSize: '11px', color: 'var(--text-muted)', flexShrink: 0 }}>
+                                                                                    {note.created_at ? new Date(note.created_at).toLocaleDateString('fr-FR') : ''}
+                                                                                </span>
+                                                                            </div>
+
+                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                                                                                <button
+                                                                                    onClick={() => handleToggleFavorite(note)}
+                                                                                    title="Favori"
+                                                                                    style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: note.isFavorite ? '#F59E0B' : 'var(--text-muted)', padding: '3px' }}
+                                                                                >
+                                                                                    <Star size={14} fill={note.isFavorite ? '#F59E0B' : 'none'} />
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={() => setSelectedNote(note)}
+                                                                                    style={{
+                                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                                        padding: '5px 10px', borderRadius: '7px', cursor: 'pointer',
+                                                                                        background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                                                        color: 'var(--text-main)', fontSize: '11.5px', fontWeight: 700,
+                                                                                    }}
+                                                                                >
+                                                                                    <Eye size={12} /> Ouvrir
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={() => handlePrintSavedNote(note)}
+                                                                                    style={{
+                                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                                        padding: '5px 9px', borderRadius: '7px', cursor: 'pointer',
+                                                                                        background: '#0F172A', border: 'none',
+                                                                                        color: '#FFFFFF', fontSize: '11.5px', fontWeight: 700,
+                                                                                    }}
+                                                                                >
+                                                                                    <FileDown size={12} /> PDF
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={() => openReassignModal(note)}
+                                                                                    title="Changer de thème / renommer"
+                                                                                    style={{
+                                                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                                                        padding: '5px 8px', borderRadius: '7px', cursor: 'pointer',
+                                                                                        background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                                                        color: 'var(--text-muted)', fontSize: '11.5px', fontWeight: 700,
+                                                                                    }}
+                                                                                >
+                                                                                    <FolderInput size={12} /> {!isMobile && 'Classer'}
+                                                                                </button>
+                                                                                <button
+                                                                                    onClick={() => handleDeleteNote(note.id)}
+                                                                                    title="Supprimer"
+                                                                                    style={{
+                                                                                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                                                        padding: '5px 8px', borderRadius: '7px', cursor: 'pointer',
+                                                                                        background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)',
+                                                                                        color: '#EF4444',
+                                                                                    }}
+                                                                                >
+                                                                                    <Trash2 size={12} />
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+
+                        {/* Unclassified Notes Group (Waiting for Manual Assignment) */}
+                        {filteredGrouped.unclassified.length > 0 && (
+                            <div style={{
+                                borderRadius: '14px', border: '1.5px dashed rgba(245, 158, 11, 0.45)',
+                                background: 'rgba(245, 158, 11, 0.05)', padding: '14px',
+                                display: 'flex', flexDirection: 'column', gap: '8px',
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '14px', color: '#D97706' }}>
+                                    <AlertTriangle size={16} />
+                                    <span>Documents à rattacher à un thème ({filteredGrouped.unclassified.length})</span>
+                                </div>
+                                {filteredGrouped.unclassified.map((note) => {
+                                    const meta = TYPE_META[note.type] || TYPE_META.summary;
+                                    return (
+                                        <div
+                                            key={note.id}
+                                            style={{
+                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                                flexWrap: 'wrap', gap: '8px', padding: '9px 11px',
+                                                borderRadius: '10px', background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                            }}
+                                        >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px', minWidth: 0 }}>
+                                                <span style={{ padding: '2px 8px', borderRadius: '99px', fontSize: '10.5px', fontWeight: 800, background: `${meta.color}1F`, color: meta.color }}>
+                                                    {meta.label}
+                                                </span>
+                                                <span style={{ fontSize: '13px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                    {note.title || note.topic}
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <button
+                                                    onClick={() => openReassignModal(note)}
+                                                    style={{
+                                                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                                        padding: '5px 11px', borderRadius: '8px', border: 'none', cursor: 'pointer',
+                                                        background: '#6366F1', color: '#FFFFFF', fontSize: '11.5px', fontWeight: 800,
+                                                    }}
+                                                >
+                                                    <FolderInput size={12} /> Rattacher à un thème
+                                                </button>
+                                                <button onClick={() => setSelectedNote(note)} style={{ padding: '5px 9px', borderRadius: '7px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer' }}>
+                                                    <Eye size={12} />
+                                                </button>
+                                                <button onClick={() => handleDeleteNote(note.id)} style={{ padding: '5px 8px', borderRadius: '7px', border: '1px solid rgba(239,68,68,0.25)', background: 'rgba(239,68,68,0.1)', color: '#EF4444', cursor: 'pointer' }}>
+                                                    <Trash2 size={12} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 ) : (
+                    /* ── QUICK GRID VIEW ── */
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '14px' }}>
                         {filteredNotes.map((note) => {
                             const meta = TYPE_META[note.type] || TYPE_META.summary;
+                            const placement = allGrouped.placementByNoteId.get(note.id);
+                            const isDup = duplicateIds.has(note.id);
                             return (
                                 <div
                                     key={note.id}
@@ -928,12 +1577,19 @@ export default function AdminSelfLearning() {
                                 >
                                     <div>
                                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                            <span style={{
-                                                padding: '3px 9px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
-                                                background: `${meta.color}1F`, color: meta.color,
-                                            }}>
-                                                {meta.label}
-                                            </span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                <span style={{
+                                                    padding: '3px 9px', borderRadius: '99px', fontSize: '11px', fontWeight: 800,
+                                                    background: `${meta.color}1F`, color: meta.color,
+                                                }}>
+                                                    {meta.label}
+                                                </span>
+                                                {isDup && (
+                                                    <span style={{ padding: '2px 7px', borderRadius: '6px', fontSize: '10px', fontWeight: 800, background: 'rgba(245,158,11,0.16)', color: '#D97706' }}>
+                                                        Doublon
+                                                    </span>
+                                                )}
+                                            </div>
                                             <button
                                                 onClick={() => handleToggleFavorite(note)}
                                                 title={note.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
@@ -947,7 +1603,9 @@ export default function AdminSelfLearning() {
                                             {note.title || note.topic}
                                         </h4>
                                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                            {note.cycle ? `${note.cycle} • ` : ''}{note.module || 'Auto-formation'}
+                                            {placement
+                                                ? `${placement.cycleKey} • ${placement.moduleName} › ${placement.topicName}`
+                                                : `${note.cycle ? `${note.cycle} • ` : ''}${note.module || 'Non classé'}`}
                                         </div>
                                     </div>
 
@@ -960,7 +1618,7 @@ export default function AdminSelfLearning() {
                                                 onClick={() => setSelectedNote(note)}
                                                 style={{
                                                     display: 'inline-flex', alignItems: 'center', gap: '5px',
-                                                    padding: '6px 11px', borderRadius: '8px', cursor: 'pointer',
+                                                    padding: '6px 10px', borderRadius: '8px', cursor: 'pointer',
                                                     background: 'var(--bg-card)', border: '1px solid var(--border)',
                                                     color: 'var(--text-main)', fontSize: '12px', fontWeight: 700,
                                                 }}
@@ -968,11 +1626,23 @@ export default function AdminSelfLearning() {
                                                 <Eye size={13} /> Ouvrir
                                             </button>
                                             <button
+                                                onClick={() => openReassignModal(note)}
+                                                title="Reclasser"
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                                    padding: '6px 9px', borderRadius: '8px', cursor: 'pointer',
+                                                    background: 'var(--bg-card)', border: '1px solid var(--border)',
+                                                    color: 'var(--text-muted)',
+                                                }}
+                                            >
+                                                <FolderInput size={13} />
+                                            </button>
+                                            <button
                                                 onClick={() => handlePrintSavedNote(note)}
                                                 title="Imprimer / PDF Pro"
                                                 style={{
                                                     display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                                    padding: '6px 10px', borderRadius: '8px', cursor: 'pointer',
+                                                    padding: '6px 9px', borderRadius: '8px', cursor: 'pointer',
                                                     background: '#0F172A', border: 'none',
                                                     color: '#FFFFFF', fontSize: '12px', fontWeight: 700,
                                                 }}
@@ -999,6 +1669,131 @@ export default function AdminSelfLearning() {
                     </div>
                 )}
             </div>
+
+            {/* Quick Re-assign / Rename Modal */}
+            {reassignTarget && (
+                <div
+                    onClick={() => !savingReassign && setReassignTarget(null)}
+                    style={{
+                        position: 'fixed', inset: 0, zIndex: 1300,
+                        background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(6px)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
+                    }}
+                >
+                    <form
+                        onSubmit={handleSaveReassign}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%', maxWidth: '500px',
+                            background: 'var(--bg-card)', color: 'var(--text-main)',
+                            border: '1px solid var(--border)', borderRadius: '18px',
+                            padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px',
+                            boxShadow: '0 24px 60px rgba(0,0,0,0.28)',
+                        }}
+                    >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 850 }}>
+                                Classer &amp; Renommer le document
+                            </h3>
+                            <button type="button" onClick={() => setReassignTarget(null)} style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                                Titre du document
+                            </label>
+                            <input
+                                type="text"
+                                required
+                                value={reassignForm.title}
+                                onChange={(e) => setReassignForm((f) => ({ ...f, title: e.target.value }))}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px' }}
+                            />
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                                Cycle / Semestre
+                            </label>
+                            <select
+                                value={reassignForm.cycle}
+                                onChange={(e) => {
+                                    const nextCycle = e.target.value;
+                                    const firstMod = SL_CURRICULA[nextCycle]?.modules?.[0];
+                                    setReassignForm((f) => ({
+                                        ...f,
+                                        cycle: nextCycle,
+                                        module: firstMod?.name || '',
+                                        topic: firstMod?.topics?.[0] || '',
+                                    }));
+                                }}
+                                style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px' }}
+                            >
+                                {Object.entries(SL_CURRICULA).map(([k, cur]) => (
+                                    <option key={k} value={k}>{cur.label}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                                Module
+                            </label>
+                            <select
+                                value={reassignForm.module}
+                                onChange={(e) => {
+                                    const nextModName = e.target.value;
+                                    const modObj = (SL_CURRICULA[reassignForm.cycle]?.modules || []).find((m) => m.name === nextModName);
+                                    setReassignForm((f) => ({
+                                        ...f,
+                                        module: nextModName,
+                                        topic: modObj?.topics?.[0] || '',
+                                    }));
+                                }}
+                                style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px' }}
+                            >
+                                {(SL_CURRICULA[reassignForm.cycle]?.modules || []).map((m) => (
+                                    <option key={m.id} value={m.name}>{m.name}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                                Thème / Axe officiel
+                            </label>
+                            <select
+                                value={reassignForm.topic}
+                                onChange={(e) => setReassignForm((f) => ({ ...f, topic: e.target.value }))}
+                                style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-main)', fontSize: '13px' }}
+                            >
+                                {((SL_CURRICULA[reassignForm.cycle]?.modules || []).find((m) => m.name === reassignForm.module)?.topics || []).map((t) => (
+                                    <option key={t} value={t}>{t}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
+                            <button
+                                type="button"
+                                onClick={() => setReassignTarget(null)}
+                                style={{ padding: '8px 14px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-muted)', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={savingReassign}
+                                style={{ padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#6366F1', color: '#FFFFFF', fontSize: '12.5px', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                                {savingReassign ? 'Enregistrement...' : 'Enregistrer le classement'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
 
             {/* Preview Modal */}
             <NoteViewModal
