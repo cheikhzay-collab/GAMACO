@@ -37,6 +37,7 @@ const AdminSelfLearning   = lazy(() => import('./pages/AdminSelfLearning'));
 const PrintView          = lazy(() => import('./pages/PrintView'));
 const NationalExamsPage  = lazy(() => import('./pages/NationalExamsPage'));
 const PublicQrResolverPage = lazy(() => import('./pages/PublicQrResolverPage'));
+const AdminAnnualPlanning = lazy(() => import('./pages/AdminAnnualPlanning'));
 
 // ─── Route Guards ─────────────────────────────────────────────────────────────
 
@@ -214,6 +215,8 @@ function AppContent() {
         title = "Admin : Paramètres Système — L'CONQ";
       } else if (path === '/admin/logbook') {
         title = "Admin : Cahier de Textes — L'CONQ";
+      } else if (path === '/admin/annual-planning') {
+        title = "Admin : Planification Annuelle & Devoirs (142-08) — L'CONQ";
       } else if (path === '/admin/classes') {
         title = "Admin : Gestion des Classes — L'CONQ";
       }
@@ -278,6 +281,7 @@ function AppContent() {
             <Route path="/admin/ebooks" element={<AdminRoute><AdminEbooks /></AdminRoute>} />
             <Route path="/admin/settings" element={<AdminRoute><AdminSettings /></AdminRoute>} />
             <Route path="/admin/logbook" element={<AdminRoute><AdminLogbook /></AdminRoute>} />
+            <Route path="/admin/annual-planning" element={<AdminRoute><AdminAnnualPlanning /></AdminRoute>} />
             <Route path="/admin/self-learning" element={<AdminRoute><AdminSelfLearning /></AdminRoute>} />
           </Route>
 

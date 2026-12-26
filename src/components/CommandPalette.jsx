@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Sparkles, BookOpen, Layers, Camera, Settings, Users, KeyRound, ArrowRight, Command, X } from 'lucide-react';
+import { Search, Sparkles, BookOpen, Layers, Camera, Settings, Users, KeyRound, ArrowRight, Command, X, CalendarDays } from 'lucide-react';
 
 export default function CommandPalette({ defaultOpen = false }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -37,6 +37,7 @@ export default function CommandPalette({ defaultOpen = false }) {
     { id: 'scanner', title: 'Scanner OMR', desc: 'Scan et correction automatique des QCM', icon: Camera, path: '/admin/omr-scanner', color: '#10B981' },
     { id: 'ai-gen', title: 'Studio IA (AI Studio)', desc: 'Génération automatique de cours et d\'exercices par IA', icon: Sparkles, path: '/admin/ai-generator', color: '#8B5CF6' },
     { id: 'lessons', title: 'Fiches de Cours & Ressources', desc: 'Gestion et consultation des cours interactifs', icon: BookOpen, path: '/admin/lessons', color: '#3B82F6' },
+    { id: 'annual-planning', title: 'Planification Annuelle & Devoirs (142-08)', desc: 'Répartition annuelle avec vacances officielles et barème /20', icon: CalendarDays, path: '/admin/annual-planning', color: '#059669' },
     { id: 'exams', title: 'Gestion des Évaluations & Devoirs', desc: 'Création de devoirs et génération des sujets A/B', icon: Layers, path: '/admin/exams', color: '#F59E0B' },
     { id: 'classes', title: 'Gestion des Classes & Élèves', desc: 'Gestion des étudiants et exportation Massar', icon: Users, path: '/admin/classes', color: '#EC4899' },
     { id: 'settings', title: 'Paramètres & Clés API', desc: 'Configuration système (Gemini, DeepSeek, Claude, Groq)', icon: Settings, path: '/admin/settings', color: '#64748B' },

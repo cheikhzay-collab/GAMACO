@@ -24,7 +24,7 @@ async function fetchConfig(key, defaultVal) {
     if (config && config[key] !== undefined) {
       return config[key];
     }
-  } catch (_) {}
+  } catch (_) { }
 
   return defaultVal;
 }
@@ -451,6 +451,42 @@ export const saveSchoolHolidaysConfig = async (holidays) => {
     queryCache.invalidate('config_school_holidays');
   }
   await saveConfig('school_holidays', holidays);
+  return { success: true };
+};
+
+// ─── 14b. Annual Pedagogical Planning Overrides (Memo 142-08) ────────────────
+
+export const getAnnualPlanningConfig = async (options = {}) => {
+  const { forceRefresh = false } = options;
+
+  return queryCache.fetchWithCache('config_annual_planning', async () => {
+    const val = await fetchConfig('annual_planning_overrides', null);
+    if (val && typeof val === 'object' && Object.keys(val).length > 0) {
+      try { localStorage.setItem('annual_planning_overrides', JSON.stringify(val)); } catch (_) { }
+      return val;
+    }
+
+    try {
+      const raw = localStorage.getItem('annual_planning_overrides');
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }, {
+    forceRefresh,
+    staleTime: 1000 * 15,
+    cacheTime: 1000 * 60 * 60
+  });
+};
+
+export const saveAnnualPlanningConfig = async (planningOverrides) => {
+  try { localStorage.setItem('annual_planning_overrides', JSON.stringify(planningOverrides || {})); } catch (_) { }
+  try {
+    await queryCache.set('config_annual_planning', planningOverrides || {});
+  } catch (_) {
+    queryCache.invalidate('config_annual_planning');
+  }
+  await saveConfig('annual_planning_overrides', planningOverrides || {});
   return { success: true };
 };
 

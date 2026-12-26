@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Users, ClipboardList, Sparkles, FileText,
   BookMarked, Camera, GraduationCap, FileUp, Layers, Settings,
   Trophy, BookOpen, Sun, Moon, LogOut, Menu, X, ChevronLeft, ChevronRight,
-  BrainCircuit, ArrowLeft, Award, Eye, Search, Zap, Globe
+  BrainCircuit, ArrowLeft, Award, Eye, Search, Zap, Globe, CalendarDays
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import LconqLogo from './LconqLogo';
@@ -19,6 +19,7 @@ function getMobileRouteMeta(pathname) {
   if (pathname.startsWith('/lessons/')) return { title: 'Lecteur de cours', isRoot: false };
   if (pathname === '/admin/national-exams' || pathname === '/national-exams') return { title: 'Examens Nationaux', isRoot: true };
   if (pathname === '/admin/logbook') return { title: 'Cahier de textes', isRoot: true };
+  if (pathname === '/admin/annual-planning') return { title: 'Planification & Devoirs', isRoot: true };
   if (pathname === '/admin/classes') return { title: 'Classes & Élèves', isRoot: true };
   if (pathname.startsWith('/admin/classes/')) return { title: 'Détails de la classe', isRoot: false };
   if (pathname.startsWith('/admin/users/')) return { title: 'Dossier élève', isRoot: false };
@@ -165,10 +166,11 @@ export default function Sidebar() {
     {
       title: 'Pédagogie & Classes',
       items: [
-        { to: '/admin/classes', icon: Users,         label: 'Classes'          },
-        { to: '/admin/logbook', icon: ClipboardList, label: 'Cahier de textes' },
-        { to: '/admin/lessons', icon: FileText,      label: 'Fiches de cours'  },
-        { to: '/levels',        icon: Layers,        label: 'Niveaux'          },
+        { to: '/admin/classes',         icon: Users,         label: 'Classes'          },
+        { to: '/admin/annual-planning', icon: CalendarDays,  label: 'Planification',   badge: '142-08', badgeTone: 'emerald' },
+        { to: '/admin/logbook',         icon: ClipboardList, label: 'Cahier de textes' },
+        { to: '/admin/lessons',         icon: FileText,      label: 'Fiches de cours'  },
+        { to: '/levels',                icon: Layers,        label: 'Niveaux'          },
       ],
     },
     {

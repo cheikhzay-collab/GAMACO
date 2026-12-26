@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Sparkles,
   ArrowLeft,
@@ -92,7 +92,9 @@ function useIsMobile() {
 export default function AdminAIExercisesGenerator({ onBack }) {
   const isMobile = useIsMobile();
   const navigate = useNavigate();
+  const location = useLocation();
   const fileInputRef = useRef(null);
+  const memoPresetAppliedRef = useRef(false);
 
   // ── Form State ──
   const [selectedLevel, setSelectedLevel] = useState('2bac_pc_svt');
@@ -186,12 +188,34 @@ export default function AdminAIExercisesGenerator({ onBack }) {
   useEffect(() => {
     const lvlMeta = MOROCCAN_CURRICULA[selectedLevel];
     if (lvlMeta) {
-      setLanguage(lvlMeta.defaultLang || 'fr');
+      if (!memoPresetAppliedRef.current) {
+        setLanguage(lvlMeta.defaultLang || 'fr');
+      }
       if (lvlMeta.chapters?.length > 0) {
         setSelectedChapterId(lvlMeta.chapters[0].id);
       }
     }
   }, [selectedLevel]);
+
+  // Apply Memo 142-08 Exam Preset when launched from AdminAnnualPlanning
+  useEffect(() => {
+    const preset = location.state?.memoExamPreset;
+    if (!preset || memoPresetAppliedRef.current) return;
+    memoPresetAppliedRef.current = true;
+
+    const targetLevel = MOROCCAN_CURRICULA[preset.level] ? preset.level : '2bac_pc_svt';
+    setSelectedLevel(targetLevel);
+    if (preset.docPreset) setDocPreset(preset.docPreset);
+    if (preset.chapterTitle) {
+      setIsCustomChapter(true);
+      setCustomChapterTitle(preset.chapterTitle);
+    }
+    if (preset.count) setCount(preset.count);
+    if (preset.language) setLanguage(preset.language);
+    if (preset.directives) setCustomDirectives(preset.directives);
+    setIncludeBareme(true);
+    setRespectGuidelines(true);
+  }, [location.state]);
 
   // Keep pdfColumns & count coherent with homework / exercice_synthese presets
   useEffect(() => {
