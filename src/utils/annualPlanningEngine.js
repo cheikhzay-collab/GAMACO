@@ -3,7 +3,7 @@
 // Automatically maps Memo 142-08 effective weeks onto real calendar weeks,
 // shifting lessons, homeworks (DM), and supervised exams (DS) around official holidays.
 
-import { getMemoTrackById, computeExamBreakdown, SKILL_PROFILES } from './moroccanEvaluationMemo142';
+import { getMemoTrackById, computeExamBreakdown, SKILL_PROFILES } from './moroccanEvaluationMemo142.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -649,5 +649,171 @@ export function buildAnnualPlan({
       weeklyHours: track.weeklyHours,
       examDurationHours: track.examDurationHours,
     },
+  };
+}
+
+/**
+ * Computes this week's (and next week's) Memo 142-08 pedagogical milestones
+ * across the teacher's active tracks for the compact Admin Dashboard reminder card.
+ */
+export function getWeeklyPlanningDigest({
+  trackIds = ['common_core_sci', '1bac_sci', '2bac_pc_svt'],
+  academicYear = null,
+  holidays = null,
+  planningConfig = {},
+  referenceDate = new Date(),
+} = {}) {
+  const year = academicYear || getDefaultAcademicYear();
+  const refUtc = new Date(Date.UTC(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  ));
+  // If today is Sunday, anchor onto Monday (tomorrow) so the upcoming school week shows
+  const anchorUtc = refUtc.getUTCDay() === 0 ? addDaysUtc(refUtc, 1) : refUtc;
+  const todayIso = toIsoDate(anchorUtc);
+
+  const yearHolidays = planningConfig?.holidaysByYear?.[year]?.length
+    ? normalizeHolidaysForYear(planningConfig.holidaysByYear[year], year)
+    : (Array.isArray(holidays) && holidays.length > 0
+      ? normalizeHolidaysForYear(holidays, year)
+      : getMoroccanAcademicHolidays(year));
+
+  const uniqueTrackIds = [...new Set((trackIds || []).filter(Boolean))];
+  const effectiveTrackIds = uniqueTrackIds.length > 0
+    ? uniqueTrackIds
+    : ['common_core_sci', '1bac_sci', '2bac_pc_svt'];
+
+  const items = effectiveTrackIds.map((tId) => {
+    const scopeKey = `${year}__${tId}`;
+    const overrides = planningConfig?.tracks?.[scopeKey] || {};
+    const plan = buildAnnualPlan({
+      trackId: tId,
+      academicYear: year,
+      holidays: yearHolidays,
+      overrides,
+    });
+
+    const allRows = [...plan.semesters.S1.rows, ...plan.semesters.S2.rows];
+    const currentIdx = allRows.findIndex((r) => todayIso >= r.startDate && todayIso <= r.endDate);
+    const currentRow = currentIdx >= 0 ? allRows[currentIdx] : null;
+
+    // Find next teaching row after currentIdx (skipping holiday weeks) for proactive DS/DM alerts
+    let nextTeachingRow = null;
+    if (currentIdx >= 0) {
+      for (let i = currentIdx + 1; i < allRows.length; i += 1) {
+        if (allRows[i].type === 'teaching') {
+          nextTeachingRow = allRows[i];
+          break;
+        }
+      }
+    }
+
+    // Fallback: next upcoming row in the academic year if today is before start or between semesters
+    const nextFutureRow = currentRow
+      ? null
+      : allRows.find((r) => r.startDate >= todayIso) || allRows[0] || null;
+
+    const alerts = [];
+
+    if (currentRow?.type === 'holiday') {
+      alerts.push({
+        priority: 2,
+        tone: 'amber',
+        kind: 'holiday',
+        textAr: `عطلة مدرسية: ${currentRow.holidays.map((h) => h.labelAr).join(' · ')}`,
+        textFr: `Vacances : ${currentRow.holidays.map((h) => h.labelFr).join(' · ')}`,
+      });
+    } else if (currentRow?.type === 'teaching') {
+      // Current week's direct milestones
+      for (const ev of currentRow.events) {
+        const isDs = ev.kind === 'ds_exam';
+        const isDm = ev.kind === 'dm_give';
+        alerts.push({
+          priority: isDs ? 1 : isDm ? 2 : 3,
+          tone: isDs ? 'rose' : isDm ? 'indigo' : 'teal',
+          kind: ev.kind,
+          textAr: isDs
+            ? `موعد ${ev.labelAr} هذا الأسبوع`
+            : isDm
+            ? `موعد ${ev.labelAr} هذا الأسبوع`
+            : `${ev.labelAr} هذا الأسبوع`,
+          textFr: isDs
+            ? `${ev.labelFr} cette semaine`
+            : isDm
+            ? `${ev.labelFr} cette semaine`
+            : `${ev.labelFr} cette semaine`,
+        });
+      }
+
+      // Proactive alert for next week's DS or DM
+      if (nextTeachingRow) {
+        for (const ev of nextTeachingRow.events) {
+          if (ev.kind === 'ds_exam') {
+            alerts.push({
+              priority: 2,
+              tone: 'amber',
+              kind: 'upcoming_ds',
+              textAr: `اقتراب الفرض المحروس رقم ${ev.examNum} (الأسبوع القادم: ${formatWeekRange(nextTeachingRow.startDate, nextTeachingRow.endDate, 'ar')})`,
+              textFr: `DS n°${ev.examNum} la semaine prochaine (${formatWeekRange(nextTeachingRow.startDate, nextTeachingRow.endDate, 'fr')})`,
+            });
+          } else if (ev.kind === 'dm_give' && alerts.length === 0) {
+            alerts.push({
+              priority: 3,
+              tone: 'indigo',
+              kind: 'upcoming_dm',
+              textAr: `اقتراب تسليم الفرض المنزلي ${ev.examNum} (الأسبوع القادم)`,
+              textFr: `Remise DM n°${ev.examNum} la semaine prochaine`,
+            });
+          }
+        }
+      }
+    } else if (nextFutureRow) {
+      const nextDsEvent = allRows
+        .filter((r) => r.startDate >= todayIso)
+        .flatMap((r) => r.events.map((ev) => ({ ...ev, row: r })))
+        .find((e) => e.kind === 'ds_exam' || e.kind === 'dm_give');
+
+      if (nextDsEvent) {
+        alerts.push({
+          priority: 3,
+          tone: nextDsEvent.kind === 'ds_exam' ? 'rose' : 'indigo',
+          kind: nextDsEvent.kind,
+          textAr: `المحطة القادمة: ${nextDsEvent.labelAr} (${formatWeekRange(nextDsEvent.row.startDate, nextDsEvent.row.endDate, 'ar')})`,
+          textFr: `Prochaine échéance : ${nextDsEvent.labelFr} (${formatWeekRange(nextDsEvent.row.startDate, nextDsEvent.row.endDate, 'fr')})`,
+        });
+      }
+    }
+
+    alerts.sort((a, b) => a.priority - b.priority);
+
+    const activeRow = currentRow || nextFutureRow;
+    const primaryLesson = activeRow?.lessons?.[0] || null;
+
+    return {
+      trackId: plan.track.id,
+      code: plan.track.code,
+      shortAr: plan.track.shortAr,
+      shortFr: plan.track.shortFr,
+      semester: activeRow?.semester || 'S1',
+      effectiveWeek: activeRow?.effectiveWeek || null,
+      weekRangeAr: activeRow ? formatWeekRange(activeRow.startDate, activeRow.endDate, 'ar') : '',
+      weekRangeFr: activeRow ? formatWeekRange(activeRow.startDate, activeRow.endDate, 'fr') : '',
+      isHolidayWeek: currentRow?.type === 'holiday',
+      primaryLessonAr: primaryLesson?.titleAr || '',
+      primaryLessonFr: primaryLesson?.titleFr || '',
+      primaryAlert: alerts[0] || null,
+      alerts: alerts.slice(0, 2),
+    };
+  });
+
+  // Sort so tracks with urgent DS/DM alerts appear first
+  items.sort((a, b) => (a.primaryAlert?.priority ?? 9) - (b.primaryAlert?.priority ?? 9));
+
+  return {
+    academicYear: year,
+    todayIso,
+    items,
+    urgentCount: items.filter((it) => it.primaryAlert && it.primaryAlert.priority <= 2).length,
   };
 }

@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   FolderOpen, BookOpen, ClipboardList, Camera, Sparkles,
-  ChevronRight, Calendar, Clock, Award, TrendingUp, Plus,
+  ChevronRight, Calendar, CalendarDays, Clock, Award, TrendingUp, Plus,
   FileText, ArrowLeft, Layers, Users, GraduationCap,
-  Activity, BarChart3, ArrowUpRight, Zap, Target, BookMarked
+  Activity, BarChart3, ArrowUpRight, Zap, Target, BookMarked, BellRing
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,9 @@ import { getAllClasses } from '../services/classService';
 import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllUsers } from '../services/userService';
+import { getSchoolHolidaysConfig, getAnnualPlanningConfig } from '../services/schoolService';
+import { getWeeklyPlanningDigest } from '../utils/annualPlanningEngine';
+import { MEMO_142_TRACKS } from '../utils/moroccanEvaluationMemo142';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
 import useIsMobile from '../hooks/useIsMobile';
 
@@ -113,6 +116,8 @@ export default function AdminOverview() {
   const [classes, setClasses] = useState([]);
   const [lessons, setLessons] = useState([]);
   const [logbookEntries, setLogbookEntries] = useState([]);
+  const [schoolHolidays, setSchoolHolidays] = useState([]);
+  const [planningConfig, setPlanningConfig] = useState({});
   const [loading, setLoading] = useState(true);
 
   // Fetch all data on mount
@@ -120,15 +125,19 @@ export default function AdminOverview() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [cls, les, entries] = await Promise.all([
+        const [cls, les, entries, _users, hols, planCfg] = await Promise.all([
           getAllClasses().catch(() => []),
           getAllLessons().catch(() => []),
           getLogbookEntries().catch(() => []),
-          getAllUsers().catch(() => [])
+          getAllUsers().catch(() => []),
+          getSchoolHolidaysConfig().catch(() => []),
+          getAnnualPlanningConfig().catch(() => ({}))
         ]);
         setClasses(cls || []);
         setLessons(les || []);
         setLogbookEntries(entries || []);
+        setSchoolHolidays(Array.isArray(hols) ? hols : []);
+        setPlanningConfig(planCfg && typeof planCfg === 'object' ? planCfg : {});
       } catch (err) {
         console.warn('[AdminOverview] Failed to load data:', err);
       } finally {
@@ -201,6 +210,19 @@ export default function AdminOverview() {
       return dYMD === todayYMD;
     });
   }, [logbookEntries]);
+
+  // Weekly Memo 142-08 Milestones Digest across the teacher's active levels
+  const weeklyDigest = useMemo(() => {
+    const validIds = new Set(MEMO_142_TRACKS.map(t => t.id));
+    const activeTrackIds = classes
+      .map(c => c.level)
+      .filter(lvl => lvl && validIds.has(lvl));
+    return getWeeklyPlanningDigest({
+      trackIds: activeTrackIds.length > 0 ? activeTrackIds : ['common_core_sci', '1bac_sci', '2bac_pc_svt'],
+      holidays: schoolHolidays,
+      planningConfig,
+    });
+  }, [classes, schoolHolidays, planningConfig]);
 
   return (
     <div className="dash-2026">
@@ -360,6 +382,177 @@ export default function AdminOverview() {
             loading={loading}
             delay={0.4}
           />
+        </section>
+
+        {/* ── COMPACT WEEKLY MEMO 142-08 MILESTONES REMINDER CARD ── */}
+        <section
+          className="dash-card"
+          dir="rtl"
+          style={{
+            marginBottom: '1.15rem',
+            padding: isMobile ? '0.9rem 0.95rem' : '1rem 1.25rem',
+            borderInlineStart: '3.5px solid var(--violet)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+              marginBottom: '0.78rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 9,
+                  background: 'var(--violet-soft)',
+                  color: 'var(--violet)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <BellRing size={15} />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    محطات هذا الأسبوع التربوية
+                  </h3>
+                  <span
+                    style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 600,
+                      padding: '1.5px 7px',
+                      borderRadius: '999px',
+                      background: 'rgba(13, 148, 136, 0.1)',
+                      color: '#0f766e',
+                      border: '1px solid rgba(13, 148, 136, 0.24)',
+                    }}
+                  >
+                    المذكرة 142-08 • {weeklyDigest.academicYear}
+                  </span>
+                  {weeklyDigest.urgentCount > 0 && (
+                    <span
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 600,
+                        padding: '1.5px 7px',
+                        borderRadius: '999px',
+                        background: 'rgba(190, 18, 60, 0.1)',
+                        color: '#be123c',
+                        border: '1px solid rgba(190, 18, 60, 0.24)',
+                      }}
+                    >
+                      {weeklyDigest.urgentCount} {weeklyDigest.urgentCount > 1 ? 'تنبيهات فروض' : 'تنبيه فرض'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="dash-card__action"
+              onClick={() => navigate('/admin/annual-planning')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.76rem' }}
+            >
+              <CalendarDays size={13} />
+              <span>التوزيع السنوي والفروض</span>
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr' : `repeat(${Math.min(4, Math.max(1, weeklyDigest.items.length))}, minmax(0, 1fr))`,
+              gap: '0.6rem',
+            }}
+          >
+            {weeklyDigest.items.slice(0, 4).map((item) => {
+              const alert = item.primaryAlert;
+              const toneStyles = {
+                rose: { bg: 'rgba(190, 18, 60, 0.08)', color: '#be123c', border: 'rgba(190, 18, 60, 0.24)' },
+                amber: { bg: 'rgba(180, 83, 9, 0.09)', color: '#b45309', border: 'rgba(180, 83, 9, 0.25)' },
+                indigo: { bg: 'rgba(67, 56, 202, 0.08)', color: '#4338ca', border: 'rgba(67, 56, 202, 0.22)' },
+                teal: { bg: 'rgba(15, 118, 110, 0.08)', color: '#0f766e', border: 'rgba(15, 118, 110, 0.22)' },
+              }[alert?.tone || 'indigo'];
+
+              return (
+                <div
+                  key={item.trackId}
+                  onClick={() => navigate('/admin/annual-planning', { state: { trackId: item.trackId } })}
+                  style={{
+                    padding: '0.68rem 0.82rem',
+                    borderRadius: '11px',
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.35rem',
+                    transition: 'border-color 0.16s ease, transform 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.shortAr}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.67rem',
+                        fontWeight: 600,
+                        padding: '1px 6px',
+                        borderRadius: '6px',
+                        background: 'var(--bg-card)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-muted)',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.semester}{item.effectiveWeek ? ` · أ${item.effectiveWeek}` : ''}
+                    </span>
+                  </div>
+
+                  {alert ? (
+                    <div
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        padding: '0.26rem 0.52rem',
+                        borderRadius: '7px',
+                        background: toneStyles.bg,
+                        color: toneStyles.color,
+                        border: `1px solid ${toneStyles.border}`,
+                        lineHeight: 1.38,
+                      }}
+                    >
+                      {alert.textAr}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)', lineHeight: 1.38 }}>
+                      {item.primaryLessonAr
+                        ? `الدرس المقرر: ${item.primaryLessonAr}`
+                        : 'متابعة السير العادي للدروس'}
+                    </div>
+                  )}
+
+                  {alert && item.primaryLessonAr && !item.isHolidayWeek && (
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      الدرس: {item.primaryLessonAr}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
 
         {/* ── ROW 2: Classes + Studio IA ── */}
