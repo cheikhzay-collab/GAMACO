@@ -387,11 +387,10 @@ export default function AdminOverview() {
         {/* ── COMPACT WEEKLY MEMO 142-08 MILESTONES REMINDER CARD ── */}
         <section
           className="dash-card"
-          dir="rtl"
           style={{
             marginBottom: '1.15rem',
-            padding: isMobile ? '0.9rem 0.95rem' : '1rem 1.25rem',
-            borderInlineStart: '3.5px solid var(--violet)',
+            padding: isMobile ? '0.9rem 0.95rem' : '1.05rem 1.3rem',
+            borderLeft: '3.5px solid var(--violet)',
           }}
         >
           <div
@@ -401,14 +400,14 @@ export default function AdminOverview() {
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '0.6rem',
-              marginBottom: '0.78rem',
+              marginBottom: '0.82rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
               <div
                 style={{
-                  width: 30,
-                  height: 30,
+                  width: 32,
+                  height: 32,
                   borderRadius: 9,
                   background: 'var(--violet-soft)',
                   color: 'var(--violet)',
@@ -420,40 +419,38 @@ export default function AdminOverview() {
               >
                 <BellRing size={15} />
               </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                  <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                    محطات هذا الأسبوع التربوية
-                  </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+                  Échéances pédagogiques de la semaine
+                </h3>
+                <span
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(13, 148, 136, 0.09)',
+                    color: '#0f766e',
+                    border: '1px solid rgba(13, 148, 136, 0.22)',
+                  }}
+                >
+                  Note 142-08 · {weeklyDigest.academicYear}
+                </span>
+                {weeklyDigest.urgentCount > 0 && (
                   <span
                     style={{
-                      fontSize: '0.68rem',
+                      fontSize: '0.7rem',
                       fontWeight: 600,
-                      padding: '1.5px 7px',
+                      padding: '2px 8px',
                       borderRadius: '999px',
-                      background: 'rgba(13, 148, 136, 0.1)',
-                      color: '#0f766e',
-                      border: '1px solid rgba(13, 148, 136, 0.24)',
+                      background: 'rgba(190, 18, 60, 0.09)',
+                      color: '#be123c',
+                      border: '1px solid rgba(190, 18, 60, 0.22)',
                     }}
                   >
-                    المذكرة 142-08 • {weeklyDigest.academicYear}
+                    {weeklyDigest.urgentCount} {weeklyDigest.urgentCount > 1 ? 'devoirs à prévoir' : 'devoir à prévoir'}
                   </span>
-                  {weeklyDigest.urgentCount > 0 && (
-                    <span
-                      style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 600,
-                        padding: '1.5px 7px',
-                        borderRadius: '999px',
-                        background: 'rgba(190, 18, 60, 0.1)',
-                        color: '#be123c',
-                        border: '1px solid rgba(190, 18, 60, 0.24)',
-                      }}
-                    >
-                      {weeklyDigest.urgentCount} {weeklyDigest.urgentCount > 1 ? 'تنبيهات فروض' : 'تنبيه فرض'}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
             </div>
 
@@ -461,10 +458,11 @@ export default function AdminOverview() {
               type="button"
               className="dash-card__action"
               onClick={() => navigate('/admin/annual-planning')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.76rem' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.77rem' }}
             >
               <CalendarDays size={13} />
-              <span>التوزيع السنوي والفروض</span>
+              <span>Planification & Devoirs</span>
+              <ChevronRight size={12} />
             </button>
           </div>
 
@@ -472,16 +470,16 @@ export default function AdminOverview() {
             style={{
               display: 'grid',
               gridTemplateColumns: isMobile ? '1fr' : `repeat(${Math.min(4, Math.max(1, weeklyDigest.items.length))}, minmax(0, 1fr))`,
-              gap: '0.6rem',
+              gap: '0.65rem',
             }}
           >
             {weeklyDigest.items.slice(0, 4).map((item) => {
               const alert = item.primaryAlert;
               const toneStyles = {
-                rose: { bg: 'rgba(190, 18, 60, 0.08)', color: '#be123c', border: 'rgba(190, 18, 60, 0.24)' },
-                amber: { bg: 'rgba(180, 83, 9, 0.09)', color: '#b45309', border: 'rgba(180, 83, 9, 0.25)' },
-                indigo: { bg: 'rgba(67, 56, 202, 0.08)', color: '#4338ca', border: 'rgba(67, 56, 202, 0.22)' },
-                teal: { bg: 'rgba(15, 118, 110, 0.08)', color: '#0f766e', border: 'rgba(15, 118, 110, 0.22)' },
+                rose: { bg: 'rgba(190, 18, 60, 0.08)', color: '#be123c', border: 'rgba(190, 18, 60, 0.22)' },
+                amber: { bg: 'rgba(180, 83, 9, 0.08)', color: '#b45309', border: 'rgba(180, 83, 9, 0.22)' },
+                indigo: { bg: 'rgba(67, 56, 202, 0.08)', color: '#4338ca', border: 'rgba(67, 56, 202, 0.2)' },
+                teal: { bg: 'rgba(15, 118, 110, 0.08)', color: '#0f766e', border: 'rgba(15, 118, 110, 0.2)' },
               }[alert?.tone || 'indigo'];
 
               return (
@@ -489,26 +487,26 @@ export default function AdminOverview() {
                   key={item.trackId}
                   onClick={() => navigate('/admin/annual-planning', { state: { trackId: item.trackId } })}
                   style={{
-                    padding: '0.68rem 0.82rem',
+                    padding: '0.7rem 0.85rem',
                     borderRadius: '11px',
                     background: 'var(--bg-surface)',
                     border: '1px solid var(--border)',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.35rem',
+                    gap: '0.36rem',
                     transition: 'border-color 0.16s ease, transform 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.shortAr}
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.shortFr}
                     </span>
                     <span
                       style={{
                         fontSize: '0.67rem',
                         fontWeight: 600,
-                        padding: '1px 6px',
+                        padding: '1.5px 6.5px',
                         borderRadius: '6px',
                         background: 'var(--bg-card)',
                         border: '1px solid var(--border)',
@@ -517,7 +515,7 @@ export default function AdminOverview() {
                         flexShrink: 0,
                       }}
                     >
-                      {item.semester}{item.effectiveWeek ? ` · أ${item.effectiveWeek}` : ''}
+                      {item.semester}{item.effectiveWeek ? ` · Sem. ${item.effectiveWeek}` : ''}
                     </span>
                   </div>
 
@@ -526,7 +524,7 @@ export default function AdminOverview() {
                       style={{
                         fontSize: '0.74rem',
                         fontWeight: 600,
-                        padding: '0.26rem 0.52rem',
+                        padding: '0.28rem 0.54rem',
                         borderRadius: '7px',
                         background: toneStyles.bg,
                         color: toneStyles.color,
@@ -534,19 +532,19 @@ export default function AdminOverview() {
                         lineHeight: 1.38,
                       }}
                     >
-                      {alert.textAr}
+                      {alert.textFr}
                     </div>
                   ) : (
-                    <div style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)', lineHeight: 1.38 }}>
-                      {item.primaryLessonAr
-                        ? `الدرس المقرر: ${item.primaryLessonAr}`
-                        : 'متابعة السير العادي للدروس'}
+                    <div style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                      {item.primaryLessonFr
+                        ? `Chapitre en cours : ${item.primaryLessonFr}`
+                        : 'Progression normale du programme'}
                     </div>
                   )}
 
-                  {alert && item.primaryLessonAr && !item.isHolidayWeek && (
+                  {alert && item.primaryLessonFr && !item.isHolidayWeek && (
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      الدرس: {item.primaryLessonAr}
+                      Chapitre : {item.primaryLessonFr}
                     </div>
                   )}
                 </div>
