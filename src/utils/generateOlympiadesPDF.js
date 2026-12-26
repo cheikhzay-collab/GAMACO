@@ -50,6 +50,47 @@ const esc = (s) =>
 
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
 
+/**
+ * Strips generic exercise-sheet prefixes so the Olympiad title reads cleanly and aristocratically.
+ */
+export function cleanOlympiadDisplayTitle(rawTitle = '') {
+  const s = String(rawTitle || '').trim();
+  if (!s) return 'Olympiades de Mathématiques';
+  const cleaned = s
+    .replace(/^(?:s[ée]rie\s+d['’]exercices|fiche\s+d['’]exercices|exercices?|devoir\s+surveill[ée]|سلسلة\s+تمارين|تمارين)\s*[:\-–—]\s*/i, '')
+    .trim();
+  return cleaned || s;
+}
+
+/**
+ * Resolves a clean 2-digit Olympiad number (e.g. '01', '04') safely from lesson/override.
+ */
+export function resolveOlympiadNumber(lesson, override = null) {
+  const header = lesson?.content?.header || {};
+  const rawBase =
+    override ??
+    header.fiche_number ??
+    lesson?.chapterNumber ??
+    lesson?.chapter_number ??
+    header.chapter_number ??
+    '01';
+  const res = resolveSyntheseFicheBadge(rawBase, 0);
+  return String(res || '01').trim() || '01';
+}
+
+/**
+ * 4 Engraved Golden Filigree Corner Ornaments (SVG)
+ */
+function buildFiligreeCornersHtml() {
+  const cornerSvg = (cls) => `
+    <svg class="oly-corner ${cls}" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M2 22 V4 C2 2.9 2.9 2 4 2 H22" stroke="#D4AF37" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M6 17 V7.5 C6 6.7 6.7 6 7.5 6 H17" stroke="#E5C66B" stroke-width="0.85" stroke-linecap="round" opacity="0.75"/>
+      <polygon points="4.8,4.8 6.4,6.4 4.8,8 3.2,6.4" fill="#F5D061"/>
+    </svg>`;
+  return `${cornerSvg('oly-corner--tl')}${cornerSvg('oly-corner--tr')}${cornerSvg('oly-corner--bl')}${cornerSvg('oly-corner--br')}`;
+}
+
 const KATEX_OPTIONS = {
   strict: 'ignore',
   throwOnError: false,
@@ -439,6 +480,7 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
   const {
     includeSolutions = true,
     ficheNumberOverride = null,
+    headerTheme = 'obsidian', // 'obsidian' | 'ivory'
     academicYear = '',
     teacherName = '',
     schoolName = '',
@@ -447,6 +489,7 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
   const header = lesson?.content?.header || {};
   const sections = lesson?.content?.sections || lesson?.sections || [];
   const rawTitle = lesson?.title || header.title || 'Olympiades de Mathématiques';
+  const displayTitle = cleanOlympiadDisplayTitle(rawTitle);
   const isArabic =
     lesson?.language === 'ar' ||
     header.language === 'ar' ||
@@ -471,20 +514,18 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
   const school = schoolName || ls('profSchool') || header.school || "L'CONQ · Excellence";
   const year = academicYear || ls('profAcademicYear') || ls('academicYear') || header.year || defaultYear;
 
-  const ficheBadge = resolveSyntheseFicheBadge(lesson, ficheNumberOverride);
-  const olympiadNum = ficheBadge.num || '01';
+  const olympiadNum = resolveOlympiadNumber(lesson, ficheNumberOverride);
 
-  // Smart QR Code (gilded obsidian styling for Olympiades prestige)
+  // Smart QR Code (gilded obsidian styling with safe fallback URL so QR is always crisp)
   let qrDataUrl = '';
   try {
     const qrPayload = await resolveDocumentQrPayload(lesson, { docType: 'olympiades' });
-    if (qrPayload?.url) {
-      qrDataUrl = await generateStyledQrDataUrl(qrPayload.url, {
-        darkColor: '#0f172a',
-        lightColor: '#fffdf7',
-        sizePdf: 140,
-      });
-    }
+    const targetUrl = qrPayload?.url || (lesson?.id ? `https://lconq.com/vitrine/lesson/${encodeURIComponent(lesson.id)}` : 'https://lconq.com');
+    qrDataUrl = await generateStyledQrDataUrl(targetUrl, {
+      darkColor: '#0f172a',
+      lightColor: '#fffdf7',
+      sizePdf: 140,
+    });
   } catch {
     qrDataUrl = '';
   }
@@ -510,8 +551,9 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
     isArabic,
   });
 
-  const crestSvg = buildGoldenOlympiadCrestSvg(58);
-  const smallCrestSvg = buildGoldenOlympiadCrestSvg(36);
+  const crestSvg = buildGoldenOlympiadCrestSvg(48);
+  const smallCrestSvg = buildGoldenOlympiadCrestSvg(34);
+  const isIvoryInitial = headerTheme === 'ivory';
 
   const toolbarHtml = `
     <div class="oly-toolbar no-print" dir="${isArabic ? 'rtl' : 'ltr'}">
@@ -524,6 +566,9 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
           </button>
         </div>
         <div class="tb-actions">
+          <button type="button" class="tb-btn ${isIvoryInitial ? 'is-active' : ''}" id="btn-toggle-ivory">
+            <span id="lbl-ivory">${isIvoryInitial ? (isArabic ? 'النمط: عاجي ذهبي' : 'Thème : Ivoire & Or') : (isArabic ? 'النمط: ليلي ذهبي' : 'Thème : Obsidian Or')}</span>
+          </button>
           ${hasSolutions ? `
             <button type="button" class="tb-btn ${includeSolutions ? 'is-active' : ''}" id="btn-toggle-corrige">
               <span id="lbl-corrige">${includeSolutions ? (isArabic ? 'التصحيح: ظاهر' : 'Corrigé : Inclus') : (isArabic ? 'التصحيح: مخفي' : 'Sujet seul')}</span>
@@ -649,47 +694,61 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
     /* ── Prestige Golden Header ── */
     .oly-header {
       position: relative;
-      border: 2px solid #c9a227;
+      border: 1.8px solid #c9a227;
       border-radius: 12px;
       overflow: hidden;
-      background: linear-gradient(145deg, #0b132b 0%, #16213e 55%, #0f172a 100%);
+      background:
+        radial-gradient(circle at 50% 24%, rgba(212, 175, 55, 0.22) 0%, rgba(212, 175, 55, 0) 56%),
+        linear-gradient(145deg, #0b132b 0%, #15213c 55%, #0e172a 100%);
       color: #ffffff;
-      margin-bottom: 12px;
-      box-shadow: inset 0 0 0 3px rgba(201, 162, 39, 0.24);
+      margin-bottom: 11px;
+      box-shadow: inset 0 0 0 3px rgba(201, 162, 39, 0.18);
     }
     .oly-header::before {
       content: '';
       position: absolute;
-      inset: 4px;
-      border: 1px solid rgba(245, 208, 97, 0.32);
+      inset: 5px;
+      border: 1px solid rgba(245, 208, 97, 0.28);
       border-radius: 8px;
       pointer-events: none;
     }
+    .oly-corner {
+      position: absolute;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .oly-corner--tl { top: 8px; left: 8px; }
+    .oly-corner--tr { top: 8px; right: 8px; transform: scaleX(-1); }
+    .oly-corner--bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+    .oly-corner--br { bottom: 8px; right: 8px; transform: scale(-1); }
+
     .oly-hdr-grid {
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: 155px 1fr 155px;
+      grid-template-columns: 158px 1fr 158px;
       align-items: center;
       gap: 10px;
-      padding: 13px 16px 12px;
+      padding: 11px 18px 10px;
     }
     .oly-hdr-side {
-      font-size: 7.8pt;
-      line-height: 1.5;
+      font-size: 7.6pt;
+      line-height: 1.48;
       color: #cbd5e1;
+      padding-${isArabic ? 'left' : 'right'}: 8px;
+      border-${isArabic ? 'left' : 'right'}: 1px solid rgba(212, 175, 55, 0.24);
     }
     .oly-hdr-brand {
       display: inline-block;
-      font-size: 7pt;
+      font-size: 6.8pt;
       font-weight: 700;
       letter-spacing: 0.08em;
       color: #fde68a;
-      border: 1px solid rgba(245, 208, 97, 0.4);
-      background: rgba(212, 175, 55, 0.14);
-      padding: 2px 8px;
+      border: 1px solid rgba(245, 208, 97, 0.42);
+      background: rgba(212, 175, 55, 0.13);
+      padding: 1.5px 8px;
       border-radius: 999px;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
     .oly-hdr-meta strong { color: #f8fafc; font-weight: 600; }
 
@@ -698,47 +757,47 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      gap: 2.5px;
     }
     .oly-prestige-ribbon {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 7pt;
+      gap: 7px;
+      font-size: 6.7pt;
       font-weight: 700;
-      letter-spacing: ${isArabic ? '0.02em' : '0.12em'};
+      letter-spacing: ${isArabic ? '0.02em' : '0.13em'};
       text-transform: uppercase;
       color: #0f172a;
-      background: linear-gradient(90deg, #e5b84b 0%, #fef08a 50%, #d4af37 100%);
-      padding: 2px 12px;
+      background: linear-gradient(90deg, #d4af37 0%, #fef08a 50%, #d4af37 100%);
+      padding: 2px 13px;
       border-radius: 999px;
-      box-shadow: 0 2px 8px rgba(212, 175, 55, 0.35);
+      box-shadow: 0 2px 8px rgba(212, 175, 55, 0.32);
     }
     .oly-title {
-      margin: 4px 0 1px;
+      margin: 3px 0 0;
       font-family: ${isArabic ? "'Amiri', 'Cairo', serif" : "'Playfair Display', 'Cinzel', Georgia, serif"};
-      font-size: ${isArabic ? '16pt' : '15pt'};
+      font-size: ${isArabic ? '15.2pt' : '14.2pt'};
       font-weight: 700;
       color: #fffdf5;
-      line-height: 1.25;
+      line-height: 1.24;
       letter-spacing: ${isArabic ? '0' : '0.01em'};
     }
     .oly-gold-divider {
       color: #d4af37;
-      font-size: 8.5pt;
-      letter-spacing: 4px;
+      font-size: 8pt;
+      letter-spacing: 3.5px;
       opacity: 0.85;
     }
     .oly-level-pill {
       display: inline-block;
-      font-size: 7.7pt;
+      font-size: 7.4pt;
       font-weight: 600;
       color: #fef3c7;
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(245, 208, 97, 0.35);
-      padding: 2px 11px;
+      border: 1px solid rgba(245, 208, 97, 0.34);
+      padding: 1.5px 11px;
       border-radius: 999px;
-      margin-top: 2px;
+      margin-top: 1px;
     }
 
     .oly-hdr-end {
@@ -746,31 +805,41 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
+      padding-${isArabic ? 'right' : 'left'}: 8px;
+      border-${isArabic ? 'right' : 'left'}: 1px solid rgba(212, 175, 55, 0.24);
     }
     .oly-num-medallion {
       text-align: center;
-      padding: 6px 10px;
+      padding: 5px 9px 4px;
       border-radius: 10px;
-      background: linear-gradient(145deg, #d4af37 0%, #b8860b 100%);
-      border: 1.5px solid #fef08a;
+      background: linear-gradient(155deg, #f5d061 0%, #d4af37 48%, #a67c00 100%);
+      border: 1.5px solid #fef3c7;
+      box-shadow: inset 0 0 0 1.5px rgba(15, 23, 42, 0.25), 0 3px 10px rgba(0, 0, 0, 0.28);
       color: #0f172a;
-      min-width: 58px;
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      min-width: 64px;
     }
     .oly-num-lbl {
       display: block;
-      font-size: 6.2pt;
+      font-size: 5.9pt;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       text-transform: uppercase;
-      opacity: 0.85;
+      opacity: 0.9;
     }
     .oly-num-val {
       display: block;
       font-family: 'Cinzel', 'Cairo', serif;
-      font-size: 13pt;
+      font-size: 13.5pt;
       font-weight: 700;
-      line-height: 1.15;
+      line-height: 1.1;
+      margin: 1px 0;
+    }
+    .oly-num-stars {
+      display: block;
+      font-size: 5.8pt;
+      letter-spacing: 1.5px;
+      color: #451a03;
+      opacity: 0.8;
     }
     .oly-qr-box {
       background: #fffdf7;
@@ -1051,6 +1120,36 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
     }
     .oly-motto { color: #8b6508; font-weight: 600; font-style: italic; }
 
+    /* ── Royal Ivory & Gold Header Theme ── */
+    body.ivory-gold .oly-header {
+      background:
+        radial-gradient(circle at 50% 24%, rgba(212, 175, 55, 0.14) 0%, rgba(212, 175, 55, 0) 58%),
+        linear-gradient(145deg, #fffdf6 0%, #faf3e0 55%, #fffef9 100%) !important;
+      color: #0f172a !important;
+      border-color: #c9a227 !important;
+      box-shadow: inset 0 0 0 3px rgba(201, 162, 39, 0.2) !important;
+    }
+    body.ivory-gold .oly-header::before { border-color: rgba(184, 134, 11, 0.35); }
+    body.ivory-gold .oly-hdr-side { color: #475569; border-color: rgba(184, 134, 11, 0.28); }
+    body.ivory-gold .oly-hdr-end { border-color: rgba(184, 134, 11, 0.28); }
+    body.ivory-gold .oly-hdr-brand {
+      background: #0f172a;
+      color: #fde68a;
+      border-color: #c9a227;
+    }
+    body.ivory-gold .oly-hdr-meta strong { color: #0f172a; }
+    body.ivory-gold .oly-title { color: #0f172a !important; }
+    body.ivory-gold .oly-level-pill {
+      background: #ffffff;
+      color: #785206;
+      border-color: #d4af37;
+    }
+    body.ivory-gold .oly-prestige-ribbon {
+      background: linear-gradient(90deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+      color: #fde68a;
+      border: 1px solid #d4af37;
+    }
+
     /* ── Eco-Ink Mode ── */
     body.eco-ink .oly-header,
     body.eco-ink .oly-corr-banner {
@@ -1140,6 +1239,20 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
           });
         }
 
+        var bIvory = document.getElementById('btn-toggle-ivory');
+        if (bIvory) {
+          bIvory.addEventListener('click', function () {
+            var isIvory = document.body.classList.toggle('ivory-gold');
+            bIvory.classList.toggle('is-active', isIvory);
+            var lbl = document.getElementById('lbl-ivory');
+            if (lbl) {
+              lbl.textContent = isIvory
+                ? (isAr ? 'النمط: عاجي ذهبي' : 'Thème : Ivoire & Or')
+                : (isAr ? 'النمط: ليلي ذهبي' : 'Thème : Obsidian Or');
+            }
+          });
+        }
+
         var bEco = document.getElementById('btn-toggle-eco');
         if (bEco) {
           bEco.addEventListener('click', function () {
@@ -1176,11 +1289,12 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
   <title>${esc(pdfTitle)}</title>
   <style>${css}</style>
 </head>
-<body class="${includeSolutions ? '' : 'hide-corrige'}">
+<body class="${includeSolutions ? '' : 'hide-corrige'} ${isIvoryInitial ? 'ivory-gold' : ''}">
   ${toolbarHtml}
   <div class="oly-sheet">
     <!-- ═══ GOLDEN PRESTIGE HEADER ═══ -->
     <header class="oly-header">
+      ${buildFiligreeCornersHtml()}
       <div class="oly-hdr-grid">
         <div class="oly-hdr-side">
           <div class="oly-hdr-brand">${esc(school)}</div>
@@ -1191,11 +1305,11 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
         <div class="oly-hdr-center">
           ${crestSvg}
           <div class="oly-prestige-ribbon">
-            <span>★</span>
-            <span>${isArabic ? 'إصدار التميّز والتفوّق • أولمبياد الرياضيات' : 'ÉDITION PRESTIGE · OLYMPIADES DE MATHÉMATIQUES'}</span>
-            <span>★</span>
+            <span>✦</span>
+            <span>${isArabic ? 'إصدار التميّز والتفوّق · أولمبياد الرياضيات' : 'ÉDITION PRESTIGE · OLYMPIADES'}</span>
+            <span>✦</span>
           </div>
-          <h1 class="oly-title">${esc(rawTitle)}</h1>
+          <h1 class="oly-title">${esc(displayTitle)}</h1>
           <div class="oly-gold-divider">✦ ─── ❖ ─── ✦</div>
           <div class="oly-level-pill">${esc(levelLabel)}</div>
         </div>
@@ -1204,6 +1318,7 @@ export async function generateOlympiadesHTML(lesson, options = {}) {
           <div class="oly-num-medallion">
             <span class="oly-num-lbl">${isArabic ? 'أولمبياد' : 'OLYMPIADE'}</span>
             <span class="oly-num-val">${esc(olympiadNum)}</span>
+            <span class="oly-num-stars">★ ★ ★</span>
           </div>
           ${qrDataUrl ? `
             <div class="oly-qr-box">

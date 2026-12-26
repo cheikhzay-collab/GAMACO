@@ -4,7 +4,7 @@
 // Obsidian-Gold Header, KaTeX math rendering, inline [[FIG:N]] figures, and toggleable Corrigé.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Printer, Eye, EyeOff, Trophy, CheckCircle2, Sparkles } from 'lucide-react';
+import { Printer, Eye, EyeOff, Trophy, CheckCircle2 } from 'lucide-react';
 import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 import useIsMobile from '../hooks/useIsMobile';
 import { getLevelDisplayName, normalizeLevel } from '../utils/levelHelpers';
@@ -14,7 +14,6 @@ import {
   buildSyntheseFigureMap,
   fixStrayNumberedBold,
   collectSectionAllImages,
-  resolveSyntheseFicheBadge,
 } from '../utils/syntheseMathTheme';
 import {
   hasFigureToken,
@@ -25,9 +24,46 @@ import {
   resolveSideFigureWidthPct,
   partitionTextAndFiguresByPosition,
 } from '../utils/figureShortcodes';
-import { openOlympiadesPrintWindow } from '../utils/generateOlympiadesPDF';
+import {
+  openOlympiadesPrintWindow,
+  cleanOlympiadDisplayTitle,
+  resolveOlympiadNumber,
+} from '../utils/generateOlympiadesPDF';
 
 const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
+
+const OLYMPIAD_SERIF_FONT_CSS = `
+  @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cinzel:wght@600;700&family=Playfair+Display:wght@600;700&display=swap');
+`;
+
+function FiligreeCorner({ position }) {
+  const transforms = {
+    tl: undefined,
+    tr: 'scaleX(-1)',
+    bl: 'scaleY(-1)',
+    br: 'scale(-1)',
+  };
+  const posStyles = {
+    tl: { top: '8px', left: '8px' },
+    tr: { top: '8px', right: '8px' },
+    bl: { bottom: '8px', left: '8px' },
+    br: { bottom: '8px', right: '8px' },
+  };
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ position: 'absolute', zIndex: 2, pointerEvents: 'none', transform: transforms[position], ...posStyles[position] }}
+    >
+      <path d="M2 22 V4 C2 2.9 2.9 2 4 2 H22" stroke="#D4AF37" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M6 17 V7.5 C6 6.7 6.7 6 7.5 6 H17" stroke="#E5C66B" strokeWidth="0.85" strokeLinecap="round" opacity="0.75" />
+      <polygon points="4.8,4.8 6.4,6.4 4.8,8 3.2,6.4" fill="#F5D061" />
+    </svg>
+  );
+}
 
 function GoldenCrestIcon({ size = 54 }) {
   return (
@@ -292,21 +328,16 @@ export default function OlympiadesTemplate({
 }) {
   const isMobile = useIsMobile(768);
   const [showSolutionSheet, setShowSolutionSheet] = useState(showSolutionsDefault);
+  const [headerTheme, setHeaderTheme] = useState('obsidian'); // 'obsidian' | 'ivory'
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   const header = lesson?.content?.header || {};
-  const initialFicheNumber = String(
-    header.fiche_number ??
-      lesson?.chapterNumber ??
-      lesson?.chapter_number ??
-      header.chapter_number ??
-      '01'
-  ).trim() || '01';
   const [olympiadNumOverride, setOlympiadNumOverride] = useState(null);
-  const olympiadNumInput = olympiadNumOverride ?? initialFicheNumber;
+  const olympiadNum = resolveOlympiadNumber(lesson, olympiadNumOverride);
   const sections = useMemo(() => lesson?.content?.sections || lesson?.sections || [], [lesson]);
 
   const rawTitle = lesson?.title || header.title || 'Olympiades de Mathématiques';
+  const displayTitle = cleanOlympiadDisplayTitle(rawTitle);
   const isArabic =
     lesson?.language === 'ar' ||
     header.language === 'ar' ||
@@ -314,7 +345,7 @@ export default function OlympiadesTemplate({
 
   const normLevel = normalizeLevel(lesson?.level || header.level || '2bac_sm');
   const levelLabel = getLevelDisplayName(normLevel, isArabic);
-  const ficheBadge = resolveSyntheseFicheBadge(lesson, olympiadNumInput);
+  const isIvory = headerTheme === 'ivory';
 
   const teacher = (typeof window !== 'undefined' && localStorage.getItem('profName')) || header.teacher || 'Professeur';
   const school = (typeof window !== 'undefined' && localStorage.getItem('profSchool')) || header.school || "L'CONQ · Excellence";
@@ -328,8 +359,9 @@ export default function OlympiadesTemplate({
     (async () => {
       try {
         const payload = await resolveDocumentQrPayload(lesson, { docType: 'olympiades' });
-        if (!active || !payload?.url) return;
-        const url = await generateStyledQrDataUrl(payload.url, { darkColor: '#0f172a', lightColor: '#fffdf7', sizePdf: 120 });
+        const targetUrl = payload?.url || (lesson?.id ? `https://lconq.com/vitrine/lesson/${encodeURIComponent(lesson.id)}` : 'https://lconq.com');
+        if (!active) return;
+        const url = await generateStyledQrDataUrl(targetUrl, { darkColor: '#0f172a', lightColor: '#fffdf7', sizePdf: 120 });
         if (active) setQrDataUrl(url);
       } catch { /* ignore */ }
     })();
@@ -342,19 +374,20 @@ export default function OlympiadesTemplate({
   );
 
   const stepNum = (delta) => {
-    const parsed = parseInt(String(olympiadNumInput || '1').replace(/[^\d]/g, ''), 10);
+    const parsed = parseInt(String(olympiadNum || '1').replace(/[^\d]/g, ''), 10);
     const next = Math.max(1, (Number.isFinite(parsed) ? parsed : 1) + delta);
     setOlympiadNumOverride(String(next).padStart(2, '0'));
   };
 
   const handlePrint = () => {
     if (typeof onExportPDF === 'function') {
-      onExportPDF({ includeSolutions: showSolutionSheet, ficheNumberOverride: olympiadNumInput });
+      onExportPDF({ includeSolutions: showSolutionSheet, ficheNumberOverride: olympiadNum, headerTheme });
       return;
     }
     openOlympiadesPrintWindow(lesson, {
       includeSolutions: showSolutionSheet,
-      ficheNumberOverride: olympiadNumInput,
+      ficheNumberOverride: olympiadNum,
+      headerTheme,
     });
   };
 
@@ -489,6 +522,7 @@ export default function OlympiadesTemplate({
 
   return (
     <div style={{ width: '100%', paddingBottom: '2rem' }} dir={isArabic ? 'rtl' : 'ltr'}>
+      <style>{OLYMPIAD_SERIF_FONT_CSS}</style>
       {/* ── Control Bar ── */}
       <div
         className="no-print"
@@ -541,8 +575,52 @@ export default function OlympiadesTemplate({
           >
             <span style={{ color: 'var(--text-muted)' }}>N°</span>
             <button type="button" onClick={() => stepNum(-1)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-main)', fontWeight: 700, padding: '0 4px' }}>−</button>
-            <span style={{ minWidth: '22px', textAlign: 'center', color: '#b8860b', fontWeight: 700 }}>{ficheBadge.num}</span>
+            <span style={{ minWidth: '22px', textAlign: 'center', color: '#b8860b', fontWeight: 700 }}>{olympiadNum}</span>
             <button type="button" onClick={() => stepNum(1)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-main)', fontWeight: 700, padding: '0 4px' }}>+</button>
+          </div>
+
+          {/* Dual Royal Header Theme Switcher (Obsidian Gold / Ivory & Gold) */}
+          <div
+            style={{
+              display: 'inline-flex',
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '8px',
+              padding: '2px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setHeaderTheme('obsidian')}
+              style={{
+                border: 'none',
+                borderRadius: '6px',
+                padding: '0.22rem 0.55rem',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: !isIvory ? '#0f172a' : 'transparent',
+                color: !isIvory ? '#fde68a' : 'var(--text-muted)',
+              }}
+            >
+              {isArabic ? 'ليلي ذهبي' : 'Obsidian Or'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeaderTheme('ivory')}
+              style={{
+                border: 'none',
+                borderRadius: '6px',
+                padding: '0.22rem 0.55rem',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: isIvory ? '#fef3c7' : 'transparent',
+                color: isIvory ? '#785206' : 'var(--text-muted)',
+              }}
+            >
+              {isArabic ? 'عاجي ذهبي' : 'Ivoire & Or'}
+            </button>
           </div>
         </div>
 
@@ -606,80 +684,166 @@ export default function OlympiadesTemplate({
           boxShadow: '0 10px 32px rgba(15, 23, 42, 0.08)',
         }}
       >
-        {/* Golden Obsidian Header */}
+        {/* Golden Prestige Header (Obsidian Gold / Ivory & Gold) */}
         <header
           style={{
-            border: '2px solid #c9a227',
+            position: 'relative',
+            border: '1.8px solid #c9a227',
             borderRadius: '12px',
-            background: 'linear-gradient(145deg, #0b132b 0%, #16213e 55%, #0f172a 100%)',
-            color: '#fff',
-            padding: isMobile ? '0.95rem 0.85rem' : '1.15rem 1.3rem',
+            background: isIvory
+              ? 'radial-gradient(circle at 50% 22%, rgba(212, 175, 55, 0.14) 0%, rgba(212, 175, 55, 0) 58%), linear-gradient(145deg, #fffdf6 0%, #faf3e0 55%, #fffef9 100%)'
+              : 'radial-gradient(circle at 50% 22%, rgba(212, 175, 55, 0.22) 0%, rgba(212, 175, 55, 0) 56%), linear-gradient(145deg, #0b132b 0%, #15213c 55%, #0e172a 100%)',
+            color: isIvory ? '#0f172a' : '#fff',
+            padding: isMobile ? '0.9rem 0.85rem' : '0.95rem 1.35rem',
             marginBottom: '1rem',
-            boxShadow: 'inset 0 0 0 3px rgba(201, 162, 39, 0.22)',
+            boxShadow: isIvory
+              ? 'inset 0 0 0 3px rgba(201, 162, 39, 0.2)'
+              : 'inset 0 0 0 3px rgba(201, 162, 39, 0.18)',
+            overflow: 'hidden',
           }}
         >
+          {/* Inner delicate gold frame & 4 engraved filigree corners */}
           <div
             style={{
+              position: 'absolute',
+              inset: '5px',
+              border: `1px solid ${isIvory ? 'rgba(184, 134, 11, 0.34)' : 'rgba(245, 208, 97, 0.26)'}`,
+              borderRadius: '8px',
+              pointerEvents: 'none',
+            }}
+          />
+          <FiligreeCorner position="tl" />
+          <FiligreeCorner position="tr" />
+          <FiligreeCorner position="bl" />
+          <FiligreeCorner position="br" />
+
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
               display: 'grid',
-              gridTemplateColumns: isMobile ? '1fr' : '150px 1fr 150px',
+              gridTemplateColumns: isMobile ? '1fr' : '158px 1fr 158px',
               alignItems: 'center',
-              gap: '0.85rem',
+              gap: '0.75rem',
               textAlign: isMobile ? 'center' : 'inherit',
             }}
           >
             {!isMobile && (
-              <div style={{ fontSize: '0.76rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                <div style={{ display: 'inline-block', fontSize: '0.67rem', fontWeight: 700, color: '#fde68a', border: '1px solid rgba(245,208,97,0.4)', background: 'rgba(212,175,55,0.14)', padding: '2px 8px', borderRadius: '999px', marginBottom: '4px' }}>
+              <div
+                style={{
+                  fontSize: '0.75rem',
+                  color: isIvory ? '#475569' : '#cbd5e1',
+                  lineHeight: 1.5,
+                  paddingInlineEnd: '0.6rem',
+                  borderInlineEnd: `1px solid ${isIvory ? 'rgba(184, 134, 11, 0.26)' : 'rgba(212, 175, 55, 0.24)'}`,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'inline-block',
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    color: '#fde68a',
+                    border: `1px solid ${isIvory ? '#c9a227' : 'rgba(245,208,97,0.42)'}`,
+                    background: isIvory ? '#0f172a' : 'rgba(212,175,55,0.13)',
+                    padding: '1.5px 8px',
+                    borderRadius: '999px',
+                    marginBottom: '4px',
+                  }}
+                >
                   {school}
                 </div>
-                <div><strong style={{ color: '#fff' }}>{isArabic ? 'الأستاذ:' : 'Pr.'}</strong> {teacher}</div>
-                <div><strong style={{ color: '#fff' }}>{isArabic ? 'السنة:' : 'A.S.'}</strong> {year}</div>
+                <div><strong style={{ color: isIvory ? '#0f172a' : '#fff', fontWeight: 600 }}>{isArabic ? 'الأستاذ:' : 'Pr.'}</strong> {teacher}</div>
+                <div><strong style={{ color: isIvory ? '#0f172a' : '#fff', fontWeight: 600 }}>{isArabic ? 'السنة:' : 'A.S.'}</strong> {year}</div>
               </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.28rem' }}>
-              <GoldenCrestIcon size={isMobile ? 48 : 58} />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.22rem' }}>
+              <GoldenCrestIcon size={isMobile ? 44 : 48} />
               <div
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.68rem',
+                  gap: '0.45rem',
+                  fontSize: '0.66rem',
                   fontWeight: 700,
-                  letterSpacing: isArabic ? '0.01em' : '0.08em',
+                  letterSpacing: isArabic ? '0.02em' : '0.12em',
                   textTransform: 'uppercase',
-                  color: '#0f172a',
-                  background: 'linear-gradient(90deg, #e5b84b 0%, #fef08a 50%, #d4af37 100%)',
-                  padding: '2px 11px',
+                  color: isIvory ? '#fde68a' : '#0f172a',
+                  background: isIvory
+                    ? 'linear-gradient(90deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)'
+                    : 'linear-gradient(90deg, #d4af37 0%, #fef08a 50%, #d4af37 100%)',
+                  border: isIvory ? '1px solid #d4af37' : 'none',
+                  padding: '2px 13px',
+                  borderRadius: '999px',
+                  boxShadow: '0 2px 8px rgba(212, 175, 55, 0.25)',
+                }}
+              >
+                <span>✦</span>
+                <span>{isArabic ? 'إصدار التميّز والتفوّق · أولمبياد الرياضيات' : 'ÉDITION PRESTIGE · OLYMPIADES'}</span>
+                <span>✦</span>
+              </div>
+              <h1
+                style={{
+                  margin: '0.2rem 0 0',
+                  fontFamily: isArabic ? "'Amiri', 'Cairo', serif" : "'Playfair Display', 'Cinzel', Georgia, serif",
+                  fontSize: isMobile ? '1.16rem' : '1.36rem',
+                  fontWeight: 700,
+                  color: isIvory ? '#0f172a' : '#fffdf5',
+                  lineHeight: 1.24,
+                  letterSpacing: isArabic ? '0' : '0.005em',
+                }}
+              >
+                {displayTitle}
+              </h1>
+              <div style={{ fontSize: '0.72rem', color: '#d4af37', letterSpacing: '3.5px' }}>✦ ─── ❖ ─── ✦</div>
+              <div
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                  color: isIvory ? '#785206' : '#fef3c7',
+                  background: isIvory ? '#ffffff' : 'rgba(255,255,255,0.08)',
+                  border: `1px solid ${isIvory ? '#d4af37' : 'rgba(245,208,97,0.34)'}`,
+                  padding: '1.5px 11px',
                   borderRadius: '999px',
                 }}
               >
-                <Sparkles size={11} />
-                <span>{isArabic ? 'إصدار التميّز والتفوّق • أولمبياد الرياضيات' : 'ÉDITION PRESTIGE · OLYMPIADES'}</span>
-              </div>
-              <h1 style={{ margin: '0.25rem 0 0', fontSize: isMobile ? '1.18rem' : '1.42rem', fontWeight: 700, color: '#fffdf5', lineHeight: 1.25 }}>
-                {rawTitle}
-              </h1>
-              <div style={{ fontSize: '0.74rem', color: '#d4af37', letterSpacing: '3px' }}>✦ ─── ❖ ─── ✦</div>
-              <div style={{ fontSize: '0.76rem', fontWeight: 600, color: '#fef3c7', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(245,208,97,0.35)', padding: '2px 10px', borderRadius: '999px' }}>
                 {levelLabel}
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-end', gap: '0.5rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: isMobile ? 'center' : 'flex-end',
+                gap: '0.5rem',
+                paddingInlineStart: isMobile ? 0 : '0.6rem',
+                borderInlineStart: isMobile ? 'none' : `1px solid ${isIvory ? 'rgba(184, 134, 11, 0.26)' : 'rgba(212, 175, 55, 0.24)'}`,
+              }}
+            >
               <div
                 style={{
                   textAlign: 'center',
-                  padding: '0.35rem 0.65rem',
+                  padding: '0.32rem 0.62rem 0.26rem',
                   borderRadius: '10px',
-                  background: 'linear-gradient(145deg, #d4af37 0%, #b8860b 100%)',
-                  border: '1.5px solid #fef08a',
+                  background: 'linear-gradient(155deg, #f5d061 0%, #d4af37 48%, #a67c00 100%)',
+                  border: '1.5px solid #fef3c7',
+                  boxShadow: 'inset 0 0 0 1.5px rgba(15, 23, 42, 0.22), 0 3px 10px rgba(0, 0, 0, 0.22)',
                   color: '#0f172a',
-                  minWidth: '58px',
+                  minWidth: '64px',
                 }}
               >
-                <div style={{ fontSize: '0.58rem', fontWeight: 700, textTransform: 'uppercase' }}>{isArabic ? 'أولمبياد' : 'OLYMPIADE'}</div>
-                <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.15 }}>{ficheBadge.num}</div>
+                <div style={{ fontSize: '0.55rem', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', opacity: 0.9 }}>
+                  {isArabic ? 'أولمبياد' : 'OLYMPIADE'}
+                </div>
+                <div style={{ fontFamily: "'Cinzel', 'Cairo', serif", fontSize: '1.22rem', fontWeight: 700, lineHeight: 1.1, margin: '1px 0' }}>
+                  {olympiadNum}
+                </div>
+                <div style={{ fontSize: '0.52rem', letterSpacing: '1.5px', color: '#451a03', opacity: 0.8 }}>
+                  ★ ★ ★
+                </div>
               </div>
               {qrDataUrl && (
                 <div style={{ background: '#fffdf7', border: '1.5px solid #d4af37', borderRadius: '8px', padding: '3px', textAlign: 'center' }}>
