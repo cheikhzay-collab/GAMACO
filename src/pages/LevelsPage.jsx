@@ -35,6 +35,7 @@ const resolveResourceDocType = (l) => {
   if (raw === 'devoir_prime' || (Array.isArray(l.content?.devoir_prime_exercises) && l.content.devoir_prime_exercises.length > 0)) return 'devoir_prime';
   if (raw === 'homework' || raw === 'devoir') return 'homework';
   if (raw === 'exercice_synthese') return 'exercice_synthese';
+  if (raw === 'olympiades') return 'olympiades';
   if (raw === 'exercises' || raw === 'serie') return 'exercises';
   if (raw === 'ebook') return 'ebook';
   return 'course';

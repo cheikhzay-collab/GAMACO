@@ -31,12 +31,14 @@ import EbookTemplate from '../components/EbookTemplate';
 import DevoirPrimeTemplate from '../components/DevoirPrimeTemplate';
 import CourseMasterTemplate from '../components/CourseMasterTemplate';
 import ExerciceSyntheseTemplate from '../components/ExerciceSyntheseTemplate';
+import OlympiadesTemplate from '../components/OlympiadesTemplate';
 import { openNationalExamPrintWindow } from '../utils/generateNationalExamPDF';
 import { openCourseSummaryPrintWindow } from '../utils/generateCourseSummaryPDF';
 import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
 import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
+import { openOlympiadesPrintWindow } from '../utils/generateOlympiadesPDF';
 import { isCourseDocument } from '../utils/courseHelpers';
 import { isLessonCompleted, toggleCompletedLesson } from '../utils/studentProgressStorage';
 import { buildPointsTableFromPrimeExercises } from '../utils/devoirPrimeHelpers';
@@ -933,6 +935,7 @@ export default function LessonViewerPage({ publicMode = false }) {
   const [viewEbookMode, setViewEbookMode] = useState(false);
   const [viewDevoirPrimeMode, setViewDevoirPrimeMode] = useState(false);
   const [viewSyntheseMode, setViewSyntheseMode] = useState(false);
+  const [viewOlympiadesMode, setViewOlympiadesMode] = useState(false);
   const [ebookColumns, setEbookColumns] = useState(3);
   const [summaryColumns, setSummaryColumns] = useState(3);
   const [solvingSecId, setSolvingSecId] = useState(null);
@@ -1069,27 +1072,44 @@ export default function LessonViewerPage({ publicMode = false }) {
             data.content?.type === 'exercice_synthese' ||
             data.content?.header?.doc_type === 'exercice_synthese'
           );
+          const isOlympiadesDoc = !isPrime && !isEb && !isSyntheseDoc && Boolean(
+            data.docType === 'olympiades' ||
+            data.type === 'olympiades' ||
+            data.content?.doc_type === 'olympiades' ||
+            data.content?.type === 'olympiades' ||
+            data.content?.header?.doc_type === 'olympiades'
+          );
           if (isPrime) {
             setViewDevoirPrimeMode(true);
             setViewEbookMode(false);
             setViewSummaryMode(false);
             setViewSyntheseMode(false);
+            setViewOlympiadesMode(false);
           } else if (isEb) {
             setViewDevoirPrimeMode(false);
             setViewEbookMode(true);
             setViewSummaryMode(false);
             setViewSyntheseMode(false);
+            setViewOlympiadesMode(false);
             const prefCols = Number(data.content?.columns_count || data.columns_count || 3);
             setEbookColumns([1, 2, 3].includes(prefCols) ? prefCols : 3);
+          } else if (isOlympiadesDoc) {
+            setViewDevoirPrimeMode(false);
+            setViewEbookMode(false);
+            setViewSummaryMode(false);
+            setViewSyntheseMode(false);
+            setViewOlympiadesMode(true);
           } else if (isSyntheseDoc) {
             setViewDevoirPrimeMode(false);
             setViewEbookMode(false);
             setViewSummaryMode(false);
             setViewSyntheseMode(true);
+            setViewOlympiadesMode(false);
           } else {
             setViewDevoirPrimeMode(false);
             setViewEbookMode(false);
             setViewSyntheseMode(false);
+            setViewOlympiadesMode(false);
             const isExDoc = Boolean(
               data.docType === 'exercises' ||
               data.content?.doc_type === 'exercises' ||
@@ -1598,6 +1618,13 @@ export default function LessonViewerPage({ publicMode = false }) {
       if (typeof trackDownload === 'function') {
         trackDownload({ type: 'lesson', id: lesson.id, title: lesson.content?.header?.fiche_title || lesson.title || 'Fiche de Cours' });
       }
+      if (viewOlympiadesMode || lesson?.docType === 'olympiades' || lesson?.content?.doc_type === 'olympiades') {
+        openOlympiadesPrintWindow(lesson, {
+          includeSolutions: includeSolutionsInPdf,
+          academicYear: profAcademicYear,
+        });
+        return;
+      }
       if (viewSyntheseMode || lesson?.docType === 'exercice_synthese' || lesson?.content?.doc_type === 'exercice_synthese') {
         openExerciceSynthesePrintWindow(lesson, {
           showSolutions: includeSolutionsInPdf,
@@ -1797,6 +1824,15 @@ export default function LessonViewerPage({ publicMode = false }) {
     content?.doc_type === 'exercice_synthese' ||
     content?.type === 'exercice_synthese' ||
     header?.doc_type === 'exercice_synthese'
+  );
+
+  // Olympiades Prestige detection
+  const isOlympiades = !isDevoirPrime && !isSynthese && Boolean(
+    lesson?.docType === 'olympiades' ||
+    lesson?.type === 'olympiades' ||
+    content?.doc_type === 'olympiades' ||
+    content?.type === 'olympiades' ||
+    header?.doc_type === 'olympiades'
   );
 
   // Devoir Surveillé detection
@@ -3521,6 +3557,36 @@ export default function LessonViewerPage({ publicMode = false }) {
             </button>
           )}
 
+          {(isOlympiades || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !viewOlympiadesMode;
+                setViewOlympiadesMode(next);
+                if (next) {
+                  setViewSummaryMode(false);
+                  setViewSyntheseMode(false);
+                  setViewDevoirPrimeMode(false);
+                }
+              }}
+              className="btn-secondary"
+              style={{
+                padding: '0.45rem 0.85rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                background: viewOlympiadesMode ? 'linear-gradient(135deg, #0f172a, #b8860b)' : 'rgba(212, 175, 55, 0.12)',
+                color: viewOlympiadesMode ? '#fef3c7' : '#92660a',
+                borderColor: '#c9a227',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {viewOlympiadesMode ? '📄 Vue Standard' : '🏆 Modèle Olympiades'}
+            </button>
+          )}
+
           {/* DEVOIR PRIME toggle / converter button (for DEVOIR PRIME, National Exams and all homeworks) */}
           {(isDevoirPrime || isHomework || isNat || lesson?.docType === 'national') && (
             <button
@@ -3722,8 +3788,22 @@ export default function LessonViewerPage({ publicMode = false }) {
         </div>
       </div>
 
-      {/* ── DEVOIR PRIME / SYNTHÈSE TEMPLATE VIEW MODE ── */}
-      {viewSyntheseMode && !isDirectEdit ? (
+      {/* ── OLYMPIADES / DEVOIR PRIME / SYNTHÈSE TEMPLATE VIEW MODE ── */}
+      {viewOlympiadesMode && !isDirectEdit ? (
+        <div style={{ marginBottom: '2rem' }}>
+          <OlympiadesTemplate
+            lesson={lesson}
+            showSolutionsDefault={includeSolutionsInPdf}
+            onExportPDF={(opts) =>
+              openOlympiadesPrintWindow(lesson, {
+                includeSolutions: includeSolutionsInPdf,
+                academicYear: profAcademicYear,
+                ...(opts || {}),
+              })
+            }
+          />
+        </div>
+      ) : viewSyntheseMode && !isDirectEdit ? (
         <div style={{ marginBottom: '2rem' }}>
           <ExerciceSyntheseTemplate
             lesson={lesson}

@@ -21,6 +21,7 @@ import { renderWithMath } from '../utils/mathRenderer';
 import { normalizeLevel, buildPdfDocumentTitle } from '../utils/levelHelpers';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
+import { openOlympiadesPrintWindow } from '../utils/generateOlympiadesPDF';
 import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 
@@ -52,6 +53,7 @@ const LESSON_DOC_META = {
   devoir_prime:       { label: '⭐ DEVOIR PRIME', color: '#d97706', bg: 'rgba(245,158,11,0.14)', accent: '#f59e0b' },
   homework:           { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', accent: '#ef4444' },
   exercice_synthese:  { label: '✍️ SYNTHÈSE', color: '#1d4ed8', bg: 'rgba(37,99,235,0.12)', accent: '#2563eb' },
+  olympiades:         { label: '🏆 OLYMPIADES', color: '#92660a', bg: 'rgba(212,175,55,0.18)', accent: '#c9a227' },
   exercises:          { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245,158,11,0.1)', accent: '#f59e0b' },
   summary: { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.12)', accent: '#10b981' },
   concours: { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', accent: '#10b981' },
@@ -714,6 +716,8 @@ ${sectionsContentText}
         openDevoirPrimePrintWindow(item, { showSolutions: true });
       } else if (item?.docType === 'exercice_synthese' || item?.content?.doc_type === 'exercice_synthese') {
         openExerciceSynthesePrintWindow(item, { showSolutions: true });
+      } else if (item?.docType === 'olympiades' || item?.content?.doc_type === 'olympiades') {
+        openOlympiadesPrintWindow(item, { includeSolutions: true });
       } else if (item?.docType === 'ebook' || item?.content?.doc_type === 'ebook') {
         openEbookTemplatePrintWindow(item, { columnsCount: 3, showSolutions: true });
       } else {
@@ -1288,6 +1292,7 @@ ${sectionsContentText}
             <option value="ebook">E-Book</option>
             <option value="exercises">Série d&apos;exercices</option>
             <option value="exercice_synthese">Exercice de Synthèse ✍️</option>
+            <option value="olympiades">🏆 Olympiades (Excellence)</option>
             <option value="homework">Devoirs surveillés</option>
             <option value="devoir_prime">DEVOIR PRIME ⭐</option>
             <option value="national">Examen National</option>
@@ -1325,6 +1330,7 @@ ${sectionsContentText}
                 { id: 'summary', label: 'Résumé' },
                 { id: 'exercises', label: 'Exercices' },
                 { id: 'exercice_synthese', label: '✍️ Synthèse' },
+                { id: 'olympiades', label: '🏆 Olympiades' },
                 { id: 'devoir_prime', label: '⭐ PRIME' },
                 { id: 'homework', label: 'Devoir' },
                 { id: 'national', label: 'National' },

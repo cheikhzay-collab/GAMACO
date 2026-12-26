@@ -25,6 +25,7 @@ export const QR_DOC_TYPE_META = [
   { id: 'course', label: 'Résumé de Cours', desc: 'Fiches de cours et résumés PDF' },
   { id: 'exercises', label: 'Série d’Exercices', desc: 'Séries générées ou importées' },
   { id: 'exercice_synthese', label: 'Exercice de Synthèse', desc: 'Fiches manuscrites Fiche XX' },
+  { id: 'olympiades', label: 'Olympiades (Excellence)', desc: 'Sujets Prestige Or pour les élèves brillants' },
   { id: 'devoir_prime', label: 'Devoir Surveillé / Prime', desc: 'Devoirs et questions notées' },
   { id: 'national', label: 'Examen National & Recueils', desc: 'Sujets du Bac & recueils thématiques' },
   { id: 'ebook', label: 'E-Book Pédagogique', desc: 'Livrets et fascicules multi-pages' }
@@ -50,6 +51,7 @@ export const getDefaultQrSettings = () => ({
     course: 'solution',
     exercises: 'solution',
     exercice_synthese: 'solution',
+    olympiades: 'solution',
     devoir_prime: 'solution',
     national: 'solution',
     ebook: 'whatsapp'
@@ -166,6 +168,7 @@ export function buildShortQrCode({ docType = 'doc', lessonId = '', code = '', ex
     course: 'cr',
     exercises: 'ex',
     exercice_synthese: 'syn',
+    olympiades: 'oly',
     devoir_prime: 'dp',
     national: 'nat',
     ebook: 'eb',

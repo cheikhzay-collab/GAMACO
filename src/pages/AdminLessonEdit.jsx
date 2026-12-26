@@ -33,6 +33,7 @@ import {
 } from '../utils/devoirPrimeHelpers';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
+import { openOlympiadesPrintWindow } from '../utils/generateOlympiadesPDF';
 import { openNationalExamPrintWindow } from '../utils/generateNationalExamPDF';
 import { getNextFigId } from '../utils/figureShortcodes';
 import { openCourseSummaryPrintWindow } from '../utils/generateCourseSummaryPDF';
@@ -989,6 +990,8 @@ export default function AdminLessonEdit() {
       openCourseSummaryPrintWindow(liveLesson.content || liveLesson);
     } else if (docType === 'exercice_synthese') {
       openExerciceSynthesePrintWindow(liveLesson, { showSolutions: hasSolutions });
+    } else if (docType === 'olympiades') {
+      openOlympiadesPrintWindow(liveLesson, { includeSolutions: hasSolutions });
     } else {
       openLessonPrintWindow(liveLesson, {
         showSolutions: hasSolutions,
@@ -1375,8 +1378,8 @@ export default function AdminLessonEdit() {
                   fontWeight: 800,
                   padding: '0.18rem 0.55rem',
                   borderRadius: '99px',
-                  background: docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.16)' : docType === 'exercice_synthese' ? 'rgba(37, 99, 235, 0.12)' : 'rgba(99, 102, 241, 0.12)',
-                  color: docType === 'devoir_prime' ? '#b45309' : docType === 'exercice_synthese' ? '#1d4ed8' : 'var(--violet)',
+                  background: docType === 'olympiades' ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.22), rgba(184, 134, 11, 0.14))' : docType === 'devoir_prime' ? 'rgba(245, 158, 11, 0.16)' : docType === 'exercice_synthese' ? 'rgba(37, 99, 235, 0.12)' : 'rgba(99, 102, 241, 0.12)',
+                  color: docType === 'olympiades' ? '#92660a' : docType === 'devoir_prime' ? '#b45309' : docType === 'exercice_synthese' ? '#1d4ed8' : 'var(--violet)',
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
                 }}

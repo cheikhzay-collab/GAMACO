@@ -20,6 +20,7 @@ export const DOC_TYPES = [
   { id: 'course', labelFr: 'Cours théorique', labelAr: 'درس نظري' },
   { id: 'exercises', labelFr: "Série d'exercices", labelAr: 'سلسلة تمارين تطبيقية' },
   { id: 'exercice_synthese', labelFr: 'Exercice de Synthèse ✍️', labelAr: 'تمرين توليفي شامل ✍️' },
+  { id: 'olympiades', labelFr: '🏆 Olympiades (Excellence)', labelAr: '🏆 أولمبياد (إصدار التميز الذهبي)' },
   { id: 'homework', labelFr: 'Devoir surveillé', labelAr: 'فرض محروس' },
   { id: 'devoir_prime', labelFr: 'DEVOIR PRIME ⭐', labelAr: '⭐ DEVOIR PRIME (مصحح بالنقط)' },
   { id: 'national', labelFr: 'Examen National', labelAr: 'امتحان وطني موحد' },
@@ -234,7 +235,11 @@ export default function LessonEditorSettingsDrawer({
               </div>
               <div>
                 <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
-                  {docType === 'exercice_synthese' ? 'N° de Fiche (ex: 01, 04)' : 'N° du chapitre / leçon'}
+                  {docType === 'exercice_synthese'
+                    ? 'N° de Fiche (ex: 01, 04)'
+                    : docType === 'olympiades'
+                    ? "N° d'Olympiade (ex: 01, 04)"
+                    : 'N° du chapitre / leçon'}
                 </label>
                 <input className="input-control" value={chapterNumber} onChange={e => onChangeField('chapterNumber', e.target.value)} placeholder="Ex: 01" style={{ width: '100%', padding: '0.42rem 0.6rem', fontSize: '0.82rem' }} />
               </div>

@@ -40,6 +40,7 @@ import { getAllLessons, addLesson } from '../services/lessonService';
 import { renderWithMath } from '../utils/mathRenderer';
 import { openLessonPrintWindow } from '../utils/generateLessonPDF';
 import { openExerciceSynthesePrintWindow } from '../utils/generateExerciceSynthesePDF';
+import { openOlympiadesPrintWindow } from '../utils/generateOlympiadesPDF';
 import { normalizeLevel, getLevelDisplayName } from '../utils/levelHelpers';
 import {
   MOROCCAN_CURRICULA,
@@ -217,13 +218,16 @@ export default function AdminAIExercisesGenerator({ onBack }) {
     setRespectGuidelines(true);
   }, [location.state]);
 
-  // Keep pdfColumns & count coherent with homework / exercice_synthese presets
+  // Keep pdfColumns & count coherent with homework / exercice_synthese / olympiades presets
   useEffect(() => {
     if (docPreset === 'homework') {
       setPdfColumns(1);
     } else if (docPreset === 'exercice_synthese') {
       setPdfColumns(1);
       setCount(1);
+    } else if (docPreset === 'olympiades') {
+      setPdfColumns(1);
+      setDifficulty('olympiades');
     }
   }, [docPreset]);
 
@@ -531,6 +535,10 @@ export default function AdminAIExercisesGenerator({ onBack }) {
   // ── Print / PDF ──
   const handlePrint = () => {
     if (!generatedSheet) return;
+    if (generatedSheet.docType === 'olympiades' || docPreset === 'olympiades') {
+      openOlympiadesPrintWindow(generatedSheet, { includeSolutions });
+      return;
+    }
     if (generatedSheet.docType === 'exercice_synthese' || docPreset === 'exercice_synthese') {
       openExerciceSynthesePrintWindow(generatedSheet, { showSolutions: includeSolutions });
       return;
@@ -1623,7 +1631,7 @@ export default function AdminAIExercisesGenerator({ onBack }) {
 
               {/* Action Toolbar */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                {docPreset !== 'homework' && docPreset !== 'exercice_synthese' && (
+                {docPreset !== 'homework' && docPreset !== 'exercice_synthese' && docPreset !== 'olympiades' && (
                   <div style={{
                     display: 'inline-flex',
                     background: 'var(--surface-2)',
