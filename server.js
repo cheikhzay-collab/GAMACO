@@ -638,6 +638,8 @@ const initMySQL = async () => {
         title TEXT,
         subject VARCHAR(255),
         level VARCHAR(100),
+        doc_type VARCHAR(64) DEFAULT 'course',
+        total_points DECIMAL(6,2) DEFAULT 20.00,
         data LONGTEXT NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -2039,7 +2041,7 @@ export const handleApiRequest = async (req, res, next) => {
   // ── Home Showcase Helpers (shared by /api/public/* & /api/admin/home-showcase*) ──
   const classifyShowcaseCategory = (docType) => {
     const dt = String(docType || '').toLowerCase().trim();
-    if (dt === 'exercises' || dt === 'serie' || dt === 'exercice' || dt === 'exercice_synthese') return 'exercises';
+    if (dt === 'exercises' || dt === 'serie' || dt === 'exercice' || dt === 'exercice_synthese' || dt === 'olympiades') return 'exercises';
     if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
     return 'course';
   };
@@ -2428,6 +2430,7 @@ export const handleApiRequest = async (req, res, next) => {
       course: 'solution',
       exercises: 'solution',
       exercice_synthese: 'solution',
+      olympiades: 'solution',
       devoir_prime: 'solution',
       national: 'solution',
       ebook: 'whatsapp'
@@ -4993,7 +4996,8 @@ export const handleApiRequest = async (req, res, next) => {
           'exam_settings',
           'security_settings',
           'classes_settings',
-          'level_programs'
+          'level_programs',
+          'annual_planning_overrides'
         ]);
 
         for (const [k, v] of Object.entries(payload || {})) {
@@ -5041,6 +5045,13 @@ export const handleApiRequest = async (req, res, next) => {
                 }
               }
               finalVal = nextAi;
+            } else if (k === 'annual_planning_overrides') {
+              finalVal = {
+                ...currentObj,
+                ...v,
+                tracks: { ...(currentObj.tracks || {}), ...(v.tracks || {}) },
+                holidaysByYear: { ...(currentObj.holidaysByYear || {}), ...(v.holidaysByYear || {}) },
+              };
             } else {
               finalVal = { ...currentObj, ...v };
             }

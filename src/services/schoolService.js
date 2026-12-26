@@ -669,7 +669,7 @@ export const syncAllConfigsAndSchedule = async () => {
   };
 
   try {
-    const [cloudSched, cloudHols, cloudStyle, cloudAi, cloudBranding, cloudPdf, cloudFlash, cloudWa] = await Promise.allSettled([
+    const [cloudSched, cloudHols, cloudStyle, cloudAi, cloudBranding, cloudPdf, cloudFlash, cloudWa, cloudAnnual] = await Promise.allSettled([
       getTeacherScheduleConfig({ forceRefresh: true }),
       getSchoolHolidaysConfig({ forceRefresh: true }),
       getLogbookStyleConfig({ forceRefresh: true }),
@@ -677,7 +677,8 @@ export const syncAllConfigsAndSchedule = async () => {
       getBrandingConfig({ forceRefresh: true }),
       getPdfSettingsConfig({ forceRefresh: true }),
       getFlashcardSettingsConfig({ forceRefresh: true }),
-      getWhatsAppSettingsConfig({ forceRefresh: true })
+      getWhatsAppSettingsConfig({ forceRefresh: true }),
+      getAnnualPlanningConfig({ forceRefresh: true })
     ]);
 
     if (cloudSched.status === 'fulfilled' && cloudSched.value) {
@@ -720,6 +721,11 @@ export const syncAllConfigsAndSchedule = async () => {
     if (cloudWa.status === 'fulfilled' && cloudWa.value) {
       await saveWhatsAppSettingsConfig(cloudWa.value);
       syncResults.syncedKeys.push('whatsapp_settings');
+    }
+
+    if (cloudAnnual.status === 'fulfilled' && cloudAnnual.value && Object.keys(cloudAnnual.value).length > 0) {
+      await saveAnnualPlanningConfig(cloudAnnual.value);
+      syncResults.syncedKeys.push('annual_planning_overrides');
     }
 
     return { success: true, ...syncResults };
