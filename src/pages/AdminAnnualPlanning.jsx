@@ -1,5 +1,5 @@
 // src/pages/AdminAnnualPlanning.jsx
-// Interactive Pedagogical Studio for Annual Distribution (التوزيع السنوي)
+// Refined Editorial Pedagogical Studio for Annual Distribution (التوزيع السنوي)
 // and Continuous Assessment / Exam Grading Plan (مخطط الفروض — المذكرة 142-08)
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
@@ -62,11 +62,59 @@ function useIsMobile() {
 }
 
 const HOLIDAY_CATEGORY_META = {
-  inter_trimester: { ar: 'عطلة بينية', fr: 'Inter-trimestrielle', bg: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: 'rgba(245, 158, 11, 0.35)' },
-  mid_year: { ar: 'منتصف السنة', fr: 'Mi-année', bg: 'rgba(59, 130, 246, 0.14)', color: '#2563eb', border: 'rgba(59, 130, 246, 0.35)' },
-  national: { ar: 'عيد وطني', fr: 'Fête nationale', bg: 'rgba(16, 185, 129, 0.14)', color: '#059669', border: 'rgba(16, 185, 129, 0.35)' },
-  religious: { ar: 'عيد ديني', fr: 'Fête religieuse', bg: 'rgba(139, 92, 246, 0.14)', color: '#7c3aed', border: 'rgba(139, 92, 246, 0.35)' },
+  inter_trimester: { ar: 'عطلة بينية', fr: 'Inter-trimestrielle', bg: 'rgba(180, 83, 9, 0.09)', color: '#b45309', border: 'rgba(180, 83, 9, 0.24)' },
+  mid_year: { ar: 'منتصف السنة', fr: 'Mi-année', bg: 'rgba(67, 56, 202, 0.09)', color: '#4338ca', border: 'rgba(67, 56, 202, 0.24)' },
+  national: { ar: 'عيد وطني', fr: 'Fête nationale', bg: 'rgba(15, 118, 110, 0.09)', color: '#0f766e', border: 'rgba(15, 118, 110, 0.24)' },
+  religious: { ar: 'عيد ديني', fr: 'Fête religieuse', bg: 'rgba(109, 40, 217, 0.09)', color: '#6d28d9', border: 'rgba(109, 40, 217, 0.24)' },
 };
+
+const SCOPED_CSS = `
+  .ap-studio {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .ap-num {
+    font-variant-numeric: tabular-nums;
+  }
+  .ap-btn-subtle {
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+  }
+  .ap-btn-subtle:hover {
+    border-color: rgba(79, 70, 229, 0.35) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    transform: translateY(-1px);
+  }
+  .ap-btn-primary {
+    transition: transform 0.15s ease, box-shadow 0.18s ease, filter 0.18s ease;
+  }
+  .ap-btn-primary:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 6px 18px rgba(30, 41, 59, 0.22) !important;
+    transform: translateY(-1px);
+  }
+  .ap-track-card {
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease, transform 0.15s ease;
+  }
+  .ap-track-card:hover {
+    border-color: rgba(79, 70, 229, 0.42) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+  }
+  .ap-kpi-card {
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .ap-kpi-card:hover {
+    border-color: rgba(79, 70, 229, 0.28) !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  }
+  .ap-table-row {
+    transition: background-color 0.14s ease;
+  }
+  .ap-table-row:hover {
+    background: rgba(79, 70, 229, 0.03);
+  }
+`;
 
 export default function AdminAnnualPlanning() {
   const navigate = useNavigate();
@@ -102,6 +150,8 @@ export default function AdminAnnualPlanning() {
   });
 
   const isAr = lang === 'ar';
+  const headingFont = isAr ? "'Cairo', 'Inter', sans-serif" : "'Plus Jakarta Sans', 'Inter', sans-serif";
+  const bodyFont = isAr ? "'Cairo', 'Inter', sans-serif" : "'Inter', 'Plus Jakarta Sans', sans-serif";
 
   const showToast = useCallback((message, tone = 'success') => {
     setToast({ message, tone });
@@ -190,7 +240,6 @@ export default function AdminAnnualPlanning() {
         },
       };
       await saveAnnualPlanningConfig(payload);
-      // Also sync active year's holidays to school_holidays so Logbook stays aligned
       await saveSchoolHolidaysConfig(activeHolidays).catch(() => {});
       setSavedSchoolHolidays(activeHolidays);
       setAllPlanningOverrides(payload);
@@ -334,14 +383,17 @@ export default function AdminAnnualPlanning() {
 
   return (
     <div
+      className="ap-studio"
       dir={isAr ? 'rtl' : 'ltr'}
       style={{
         maxWidth: '1320px',
         margin: '0 auto',
-        padding: isMobile ? '0.9rem 0.75rem 4rem' : '1.5rem 1.75rem 3.5rem',
-        fontFamily: isAr ? "'Cairo', var(--font-sans, sans-serif)" : 'inherit',
+        padding: isMobile ? '0.9rem 0.75rem 4rem' : '1.45rem 1.75rem 3.5rem',
+        fontFamily: bodyFont,
       }}
     >
+      <style>{SCOPED_CSS}</style>
+
       {/* ── Toast Notification ── */}
       {toast && (
         <div
@@ -353,36 +405,50 @@ export default function AdminAnnualPlanning() {
             zIndex: 9999,
             display: 'flex',
             alignItems: 'center',
-            gap: '0.6rem',
-            padding: '0.75rem 1.25rem',
+            gap: '0.55rem',
+            padding: '0.7rem 1.2rem',
             borderRadius: '999px',
-            background: toast.tone === 'error' ? '#dc2626' : '#059669',
+            background: toast.tone === 'error' ? '#be123c' : '#0f766e',
             color: '#fff',
-            fontWeight: 700,
-            fontSize: '0.88rem',
-            boxShadow: '0 12px 32px rgba(0,0,0,0.28)',
+            fontWeight: 600,
+            fontSize: '0.84rem',
+            letterSpacing: '0.005em',
+            boxShadow: '0 12px 28px rgba(15, 23, 42, 0.24)',
           }}
         >
-          {toast.tone === 'error' ? <AlertTriangle size={17} /> : <CheckCircle2 size={17} />}
+          {toast.tone === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
           <span>{toast.message}</span>
         </div>
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          HERO HEADER + PRINT SUITE
+          EXECUTIVE HERO HEADER + REFINED PRINT SUITE
       ═══════════════════════════════════════════════════════════════════════ */}
       <div
         style={{
           background: 'var(--bg-card)',
           border: '1px solid var(--border)',
           borderRadius: '18px',
-          padding: isMobile ? '1.1rem' : '1.4rem 1.6rem',
+          padding: isMobile ? '1.15rem 1.05rem' : '1.45rem 1.7rem',
           marginBottom: '1.15rem',
-          boxShadow: 'var(--shadow-sm)',
+          boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.03)',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
+        {/* Subtle top editorial hairline accent */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: '3px',
+            background: 'linear-gradient(90deg, #312e81 0%, #4f46e5 50%, #0d9488 100%)',
+            opacity: 0.85,
+          }}
+        />
+
         <div
           style={{
             display: 'flex',
@@ -392,54 +458,66 @@ export default function AdminAnnualPlanning() {
             gap: '1rem',
           }}
         >
-          <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+          <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginBottom: '0.6rem' }}>
               <span
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.35rem',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  padding: '0.24rem 0.7rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  padding: '0.24rem 0.68rem',
                   borderRadius: '999px',
-                  background: 'var(--violet-soft)',
+                  background: 'rgba(79, 70, 229, 0.08)',
                   color: 'var(--violet)',
-                  border: '1px solid rgba(99, 102, 241, 0.25)',
+                  border: '1px solid rgba(79, 70, 229, 0.2)',
+                  letterSpacing: '0.01em',
                 }}
               >
-                <Award size={13} />
+                <Award size={12} />
                 {isAr
                   ? `المذكرة الوزارية ${MEMO_142_METADATA.number} (${MEMO_142_METADATA.dateAr})`
                   : `Note Ministérielle ${MEMO_142_METADATA.number} (${MEMO_142_METADATA.dateFr})`}
               </span>
               <span
                 style={{
-                  fontSize: '0.73rem',
-                  fontWeight: 800,
-                  padding: '0.22rem 0.65rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  padding: '0.24rem 0.68rem',
                   borderRadius: '999px',
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  color: '#059669',
-                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                  background: 'rgba(13, 148, 136, 0.08)',
+                  color: '#0f766e',
+                  border: '1px solid rgba(13, 148, 136, 0.22)',
                 }}
               >
-                {isAr ? '12 مسلكاً رسمياً • متزامن مع العطل' : '12 filières officielles • Vacances dynamiques'}
+                {isAr ? '12 مسلكاً رسمياً • متزامن مع العطل' : '12 filières officielles · Vacances dynamiques'}
               </span>
             </div>
 
             <h1
               style={{
                 margin: 0,
-                fontSize: isMobile ? '1.35rem' : '1.7rem',
-                fontWeight: 800,
+                fontFamily: headingFont,
+                fontSize: isMobile ? '1.3rem' : '1.62rem',
+                fontWeight: 700,
                 color: 'var(--text-main)',
-                lineHeight: 1.25,
+                letterSpacing: isAr ? '0' : '-0.025em',
+                lineHeight: 1.28,
               }}
             >
-              {isAr ? 'التوزيع السنوي ومخطط الفروض والمراقبة المستمرة' : 'Répartition Annuelle & Plan des Devoirs (Note 142-08)'}
+              {isAr ? 'التوزيع السنوي ومخطط الفروض والمراقبة المستمرة' : 'Répartition Annuelle & Plan des Devoirs'}
             </h1>
-            <p style={{ margin: '0.35rem 0 0', fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+            <p
+              style={{
+                margin: '0.38rem 0 0',
+                fontSize: '0.86rem',
+                fontWeight: 400,
+                color: 'var(--text-muted)',
+                lineHeight: 1.55,
+                maxWidth: '640px',
+              }}
+            >
               {isAr
                 ? 'برمجة ذكية للأسابيع الفعلية حسب العطل الرسمية لكل سنة دراسية، مع توزيع نقط كل درس (/20) ونسخ رسمية جاهزة للطباعة.'
                 : 'Planification intelligente des semaines effectives autour des vacances officielles, barème sur /20 par chapitre et impression PDF officielle.'}
@@ -448,7 +526,6 @@ export default function AdminAnnualPlanning() {
 
           {/* Language + Orientation + Save Controls */}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
-            {/* Language Switcher */}
             <div
               style={{
                 display: 'inline-flex',
@@ -464,12 +541,13 @@ export default function AdminAnnualPlanning() {
                 style={{
                   border: 'none',
                   borderRadius: '7px',
-                  padding: '0.38rem 0.72rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 800,
+                  padding: '0.36rem 0.72rem',
+                  fontSize: '0.78rem',
+                  fontWeight: isAr ? 600 : 500,
                   cursor: 'pointer',
                   background: isAr ? 'var(--violet)' : 'transparent',
                   color: isAr ? '#fff' : 'var(--text-muted)',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 العربية
@@ -480,146 +558,156 @@ export default function AdminAnnualPlanning() {
                 style={{
                   border: 'none',
                   borderRadius: '7px',
-                  padding: '0.38rem 0.72rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 800,
+                  padding: '0.36rem 0.72rem',
+                  fontSize: '0.78rem',
+                  fontWeight: !isAr ? 600 : 500,
                   cursor: 'pointer',
                   background: !isAr ? 'var(--violet)' : 'transparent',
                   color: !isAr ? '#fff' : 'var(--text-muted)',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 Français BIOF
               </button>
             </div>
 
-            {/* Orientation Switcher */}
             <button
               type="button"
+              className="ap-btn-subtle"
               onClick={() => setPrintOrientation((p) => (p === 'portrait' ? 'landscape' : 'portrait'))}
               title={isAr ? 'تبديل اتجاه ورقة الطباعة' : 'Changer l’orientation A4'}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                padding: '0.48rem 0.8rem',
+                padding: '0.46rem 0.82rem',
                 borderRadius: '10px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontSize: '0.8rem',
-                fontWeight: 700,
+                fontSize: '0.79rem',
+                fontWeight: 500,
                 cursor: 'pointer',
               }}
             >
-              <FileText size={15} />
-              {printOrientation === 'portrait'
-                ? (isAr ? 'A4 عمودي' : 'A4 Portrait')
-                : (isAr ? 'A4 أفقي' : 'A4 Paysage')}
+              <FileText size={14} style={{ color: 'var(--text-muted)' }} />
+              <span>
+                {printOrientation === 'portrait'
+                  ? (isAr ? 'A4 عمودي' : 'A4 Portrait')
+                  : (isAr ? 'A4 أفقي' : 'A4 Paysage')}
+              </span>
             </button>
 
             <button
               type="button"
+              className="ap-btn-primary"
               onClick={() => handlePersistAll()}
               disabled={saving}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.5rem 0.95rem',
+                gap: '0.42rem',
+                padding: '0.48rem 0.98rem',
                 borderRadius: '10px',
                 border: 'none',
-                background: '#059669',
+                background: '#0f766e',
                 color: '#fff',
-                fontSize: '0.82rem',
-                fontWeight: 800,
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                letterSpacing: '0.005em',
                 cursor: saving ? 'wait' : 'pointer',
-                opacity: saving ? 0.7 : 1,
+                opacity: saving ? 0.72 : 1,
+                boxShadow: '0 2px 8px rgba(15, 118, 110, 0.22)',
               }}
             >
-              <Save size={15} />
-              {saving ? (isAr ? 'جاري الحفظ...' : 'Sauvegarde...') : (isAr ? 'حفظ التعديلات' : 'Enregistrer')}
+              <Save size={14} />
+              <span>{saving ? (isAr ? 'جاري الحفظ...' : 'Sauvegarde...') : (isAr ? 'حفظ التعديلات' : 'Enregistrer')}</span>
             </button>
           </div>
         </div>
 
-        {/* ── Quick Official Print Bar ── */}
+        {/* ── Cohesive Print Suite Bar ── */}
         <div
           style={{
-            marginTop: '1rem',
+            marginTop: '1.05rem',
             paddingTop: '0.9rem',
-            borderTop: '1px dashed var(--border)',
+            borderTop: '1px solid var(--border)',
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '0.6rem',
+            gap: '0.65rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-muted)' }}>
-            <Printer size={15} style={{ color: 'var(--violet)' }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.79rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+            <Printer size={14} style={{ color: 'var(--violet)' }} />
             <span>{isAr ? 'طباعة رسمية فورية (PDF A4 بترويسة وزارية):' : 'Impression PDF officielle A4 (En-tête ministériel) :'}</span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
             <button
               type="button"
+              className="ap-btn-subtle"
               onClick={() => handlePrint('annual')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
+                gap: '0.42rem',
                 padding: '0.48rem 0.9rem',
                 borderRadius: '10px',
-                border: '1px solid rgba(59, 130, 246, 0.35)',
-                background: 'rgba(59, 130, 246, 0.1)',
-                color: '#2563eb',
-                fontSize: '0.81rem',
-                fontWeight: 800,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <CalendarDays size={15} />
-              {isAr ? 'طباعة التوزيع السنوي' : 'Imprimer Répartition'}
+              <CalendarDays size={14} style={{ color: '#4f46e5' }} />
+              <span>{isAr ? 'طباعة التوزيع السنوي' : 'Imprimer Répartition'}</span>
             </button>
             <button
               type="button"
+              className="ap-btn-subtle"
               onClick={() => handlePrint('exams')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
+                gap: '0.42rem',
                 padding: '0.48rem 0.9rem',
                 borderRadius: '10px',
-                border: '1px solid rgba(239, 68, 68, 0.32)',
-                background: 'rgba(239, 68, 68, 0.09)',
-                color: '#dc2626',
-                fontSize: '0.81rem',
-                fontWeight: 800,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <ClipboardCheck size={15} />
-              {isAr ? 'طباعة مخطط الفروض (/20)' : 'Imprimer Plan Devoirs (/20)'}
+              <ClipboardCheck size={14} style={{ color: '#be123c' }} />
+              <span>{isAr ? 'طباعة مخطط الفروض (/20)' : 'Imprimer Plan Devoirs (/20)'}</span>
             </button>
             <button
               type="button"
+              className="ap-btn-primary"
               onClick={() => handlePrint('full')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.48rem 1rem',
+                gap: '0.45rem',
+                padding: '0.48rem 1.05rem',
                 borderRadius: '10px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #0f2d52 0%, #2563eb 100%)',
+                background: 'linear-gradient(135deg, #1e293b 0%, #3730a3 100%)',
                 color: '#fff',
-                fontSize: '0.82rem',
-                fontWeight: 800,
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                letterSpacing: '0.005em',
                 cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
+                boxShadow: '0 3px 12px rgba(30, 41, 59, 0.18)',
               }}
             >
-              <Printer size={15} />
-              {isAr ? 'طباعة الملف الشامل (التوزيع + الفروض + العطل)' : 'Dossier Complet (Répartition + Devoirs + Vacances)'}
+              <Printer size={14} />
+              <span>{isAr ? 'طباعة الملف الشامل (التوزيع + الفروض + العطل)' : 'Dossier Complet (Répartition + Devoirs + Vacances)'}</span>
             </button>
           </div>
         </div>
@@ -633,14 +721,15 @@ export default function AdminAnnualPlanning() {
           background: 'var(--bg-card)',
           border: '1px solid var(--border)',
           borderRadius: '16px',
-          padding: isMobile ? '0.9rem' : '1.1rem 1.35rem',
+          padding: isMobile ? '0.95rem' : '1.15rem 1.4rem',
           marginBottom: '1.1rem',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.9rem',
+          gap: '0.95rem',
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
         }}
       >
-        {/* Row 1: Cycle Filter + Year + Semester + Dates */}
+        {/* Row 1: Cycle Filter + Year + Semester */}
         <div
           style={{
             display: 'grid',
@@ -649,65 +738,70 @@ export default function AdminAnnualPlanning() {
             gap: '0.7rem',
           }}
         >
-          {/* Cycle Filter Pills */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
             <button
               type="button"
               onClick={() => setCycleFilter('all')}
               style={{
-                padding: '0.38rem 0.72rem',
+                padding: '0.36rem 0.78rem',
                 borderRadius: '999px',
-                border: '1px solid var(--border)',
+                border: cycleFilter === 'all' ? '1px solid transparent' : '1px solid var(--border)',
                 background: cycleFilter === 'all' ? 'var(--violet)' : 'var(--bg-surface)',
-                color: cycleFilter === 'all' ? '#fff' : 'var(--text-main)',
-                fontSize: '0.78rem',
-                fontWeight: 800,
+                color: cycleFilter === 'all' ? '#fff' : 'var(--text-muted)',
+                fontSize: '0.77rem',
+                fontWeight: 600,
                 cursor: 'pointer',
+                transition: 'all 0.15s ease',
               }}
             >
               {isAr ? 'الكل (12)' : 'Tous (12)'}
             </button>
-            {CYCLE_GROUPS.map((cg) => (
-              <button
-                key={cg.id}
-                type="button"
-                onClick={() => {
-                  setCycleFilter(cg.id);
-                  const first = MEMO_142_TRACKS.find((t) => t.cycle === cg.id);
-                  if (first && plan.track.cycle !== cg.id) setTrackId(first.id);
-                }}
-                style={{
-                  padding: '0.38rem 0.72rem',
-                  borderRadius: '999px',
-                  border: '1px solid var(--border)',
-                  background: cycleFilter === cg.id ? 'var(--violet)' : 'var(--bg-surface)',
-                  color: cycleFilter === cg.id ? '#fff' : 'var(--text-main)',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                {isAr ? cg.shortAr : cg.shortFr}
-              </button>
-            ))}
+            {CYCLE_GROUPS.map((cg) => {
+              const active = cycleFilter === cg.id;
+              return (
+                <button
+                  key={cg.id}
+                  type="button"
+                  onClick={() => {
+                    setCycleFilter(cg.id);
+                    const first = MEMO_142_TRACKS.find((t) => t.cycle === cg.id);
+                    if (first && plan.track.cycle !== cg.id) setTrackId(first.id);
+                  }}
+                  style={{
+                    padding: '0.36rem 0.78rem',
+                    borderRadius: '999px',
+                    border: active ? '1px solid transparent' : '1px solid var(--border)',
+                    background: active ? 'var(--violet)' : 'var(--bg-surface)',
+                    color: active ? '#fff' : 'var(--text-muted)',
+                    fontSize: '0.77rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {isAr ? cg.shortAr : cg.shortFr}
+                </button>
+              );
+            })}
           </div>
 
           <div />
 
-          {/* Academic Year Select */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.79rem', fontWeight: 500, color: 'var(--text-muted)' }}>
             <span>{isAr ? 'السنة الدراسية:' : 'Année :'}</span>
             <select
+              className="ap-num"
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value)}
               style={{
-                padding: '0.42rem 0.7rem',
+                padding: '0.38rem 0.7rem',
                 borderRadius: '9px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontWeight: 800,
-                fontSize: '0.82rem',
+                fontWeight: 600,
+                fontSize: '0.8rem',
+                cursor: 'pointer',
               }}
             >
               {AVAILABLE_ACADEMIC_YEARS.map((yr) => (
@@ -716,7 +810,6 @@ export default function AdminAnnualPlanning() {
             </select>
           </label>
 
-          {/* Semester Filter */}
           <div
             style={{
               display: 'inline-flex',
@@ -730,57 +823,62 @@ export default function AdminAnnualPlanning() {
               { id: 'all', ar: 'السنة كاملة', fr: 'Année' },
               { id: 'S1', ar: 'الأسدوس 1', fr: 'S1' },
               { id: 'S2', ar: 'الأسدوس 2', fr: 'S2' },
-            ].map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSemesterFilter(opt.id)}
-                style={{
-                  border: 'none',
-                  borderRadius: '7px',
-                  padding: '0.34rem 0.68rem',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  background: semesterFilter === opt.id ? 'var(--violet)' : 'transparent',
-                  color: semesterFilter === opt.id ? '#fff' : 'var(--text-muted)',
-                }}
-              >
-                {isAr ? opt.ar : opt.fr}
-              </button>
-            ))}
+            ].map((opt) => {
+              const active = semesterFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSemesterFilter(opt.id)}
+                  style={{
+                    border: 'none',
+                    borderRadius: '7px',
+                    padding: '0.32rem 0.7rem',
+                    fontSize: '0.77rem',
+                    fontWeight: active ? 600 : 500,
+                    cursor: 'pointer',
+                    background: active ? 'var(--violet)' : 'transparent',
+                    color: active ? '#fff' : 'var(--text-muted)',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {isAr ? opt.ar : opt.fr}
+                </button>
+              );
+            })}
           </div>
 
           {hasCustomTrackChanges && (
             <button
               type="button"
+              className="ap-btn-subtle"
               onClick={handleResetTrackOverrides}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.35rem',
-                padding: '0.42rem 0.72rem',
+                padding: '0.4rem 0.72rem',
                 borderRadius: '9px',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
-                background: 'rgba(245, 158, 11, 0.1)',
-                color: '#d97706',
-                fontSize: '0.78rem',
-                fontWeight: 800,
+                border: '1px solid rgba(180, 83, 9, 0.28)',
+                background: 'rgba(180, 83, 9, 0.08)',
+                color: '#b45309',
+                fontSize: '0.77rem',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <RotateCcw size={14} />
-              {isAr ? 'استعادة 142-08' : 'Réinitialiser'}
+              <RotateCcw size={13} />
+              <span>{isAr ? 'استعادة 142-08' : 'Réinitialiser'}</span>
             </button>
           )}
         </div>
 
-        {/* Row 2: All 12 Official Tracks Selector */}
+        {/* Row 2: All 12 Official Tracks — Clean Single-Line Badges & Refined Weight */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(150px, 1fr))' : 'repeat(auto-fill, minmax(195px, 1fr))',
-            gap: '0.5rem',
+            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(156px, 1fr))' : 'repeat(auto-fill, minmax(195px, 1fr))',
+            gap: '0.55rem',
           }}
         >
           {visibleTracks.map((t) => {
@@ -789,46 +887,70 @@ export default function AdminAnnualPlanning() {
               <button
                 key={t.id}
                 type="button"
+                className="ap-track-card"
                 onClick={() => {
                   setTrackId(t.id);
                   setEditingExamKey(null);
                 }}
                 style={{
                   textAlign: isAr ? 'right' : 'left',
-                  padding: '0.62rem 0.78rem',
-                  borderRadius: '11px',
-                  border: active ? '2px solid var(--violet)' : '1px solid var(--border)',
-                  background: active ? 'var(--violet-soft)' : 'var(--bg-surface)',
+                  padding: '0.68rem 0.82rem',
+                  borderRadius: '12px',
+                  border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                  background: active ? 'rgba(79, 70, 229, 0.06)' : 'var(--bg-surface)',
+                  boxShadow: active ? '0 4px 14px rgba(79, 70, 229, 0.11)' : 'none',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.2rem',
+                  gap: '0.32rem',
+                  minWidth: 0,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.35rem',
+                    width: '100%',
+                  }}
+                >
                   <span
                     style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      padding: '1px 6px',
-                      borderRadius: '5px',
+                      fontSize: '0.66rem',
+                      fontWeight: 600,
+                      letterSpacing: '0.025em',
+                      padding: '2px 7px',
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
                       background: active ? 'var(--violet)' : 'var(--bg-card)',
                       color: active ? '#fff' : 'var(--text-muted)',
+                      border: active ? '1px solid transparent' : '1px solid var(--border)',
                     }}
                   >
                     {t.code}
                   </span>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                    {t.weeklyHours}{isAr ? 'س' : 'h'} • {t.examsPerSemester * 2} {isAr ? 'فروض' : 'DS'}
+                  <span
+                    className="ap-num"
+                    style={{
+                      fontSize: '0.69rem',
+                      fontWeight: 500,
+                      color: active ? 'var(--violet)' : 'var(--text-muted)',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {t.weeklyHours}{isAr ? 'س' : 'h'} · {t.examsPerSemester * 2} {isAr ? 'فروض' : 'DS'}
                   </span>
                 </div>
                 <div
                   style={{
+                    fontFamily: headingFont,
                     fontSize: '0.82rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     color: active ? 'var(--violet)' : 'var(--text-main)',
-                    lineHeight: 1.3,
+                    lineHeight: 1.32,
+                    letterSpacing: isAr ? '0' : '-0.01em',
                   }}
                 >
                   {isAr ? t.shortAr : t.shortFr}
@@ -838,64 +960,66 @@ export default function AdminAnnualPlanning() {
           })}
         </div>
 
-        {/* Row 3: Semester Start Date Fine-Tuning */}
+        {/* Row 3: Semester Start Dates */}
         <div
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
             gap: '1rem',
-            paddingTop: '0.6rem',
+            paddingTop: '0.7rem',
             borderTop: '1px solid var(--border)',
-            fontSize: '0.8rem',
+            fontSize: '0.79rem',
           }}
         >
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-muted)', fontWeight: 500 }}>
             <CalendarDays size={14} style={{ color: 'var(--violet)' }} />
             <span>{isAr ? 'انطلاق الأسدوس 1:' : 'Début S1 :'}</span>
             <input
               type="date"
+              className="ap-num"
               value={currentOverrides.s1Start || plan.s1Start}
               onChange={(e) => updateCurrentOverrides({ s1Start: e.target.value })}
               style={{
-                padding: '0.32rem 0.55rem',
+                padding: '0.32rem 0.58rem',
                 borderRadius: '8px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontWeight: 700,
-                fontSize: '0.8rem',
+                fontWeight: 500,
+                fontSize: '0.79rem',
               }}
             />
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-            <CalendarDays size={14} style={{ color: '#059669' }} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+            <CalendarDays size={14} style={{ color: '#0f766e' }} />
             <span>{isAr ? 'انطلاق الأسدوس 2:' : 'Début S2 :'}</span>
             <input
               type="date"
+              className="ap-num"
               value={currentOverrides.s2Start || plan.s2Start}
               onChange={(e) => updateCurrentOverrides({ s2Start: e.target.value })}
               style={{
-                padding: '0.32rem 0.55rem',
+                padding: '0.32rem 0.58rem',
                 borderRadius: '8px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontWeight: 700,
-                fontSize: '0.8rem',
+                fontWeight: 500,
+                fontSize: '0.79rem',
               }}
             />
           </label>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
+          <span className="ap-num" style={{ color: 'var(--text-muted)', fontSize: '0.76rem', fontWeight: 400 }}>
             {isAr
               ? `• العطل المطبّقة: ${plan.summary.totalHolidaysCount} عطلة (${plan.summary.totalHolidayWeeks} أسابيع كاملة مزاحة تلقائياً)`
-              : `• Vacances actives : ${plan.summary.totalHolidaysCount} périodes (${plan.summary.totalHolidayWeeks} semaines complètes décalées)`}
+              : `· Vacances actives : ${plan.summary.totalHolidaysCount} périodes (${plan.summary.totalHolidayWeeks} semaines complètes décalées)`}
           </span>
         </div>
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          4 KPI SUMMARY CARDS
+          4 REFINED KPI CARDS
       ═══════════════════════════════════════════════════════════════════════ */}
       <div
         style={{
@@ -908,56 +1032,57 @@ export default function AdminAnnualPlanning() {
         {[
           {
             icon: BookOpen,
-            color: '#2563eb',
-            bg: 'rgba(37, 99, 235, 0.12)',
+            color: '#4338ca',
+            bg: 'rgba(67, 56, 202, 0.09)',
             label: isAr ? 'الدروس والغلاف الزمني' : 'Chapitres & Volume',
             value: `${plan.summary.totalLessons} ${isAr ? 'دروس' : 'leçons'}`,
             sub: `${plan.summary.totalHours} ${isAr ? 'ساعة سنوياً' : 'h / an'} (${plan.track.weeklyHours}${isAr ? 'س/أسبوع' : 'h/sem'})`,
           },
           {
             icon: Clock,
-            color: '#7c3aed',
-            bg: 'rgba(124, 58, 237, 0.12)',
+            color: '#6d28d9',
+            bg: 'rgba(109, 40, 217, 0.09)',
             label: isAr ? 'الأسابيع الفعلية للتدريس' : 'Semaines effectives',
             value: `${plan.summary.totalEffectiveWeeks} ${isAr ? 'أسبوعاً' : 'semaines'}`,
-            sub: `${isAr ? 'S1:' : 'S1 :'} ${plan.semesters.S1.effectiveWeeks} • ${isAr ? 'S2:' : 'S2 :'} ${plan.semesters.S2.effectiveWeeks}`,
+            sub: `S1 : ${plan.semesters.S1.effectiveWeeks} · S2 : ${plan.semesters.S2.effectiveWeeks}`,
           },
           {
             icon: ClipboardCheck,
-            color: '#dc2626',
-            bg: 'rgba(220, 38, 38, 0.12)',
+            color: '#be123c',
+            bg: 'rgba(190, 18, 60, 0.08)',
             label: isAr ? 'فروض المراقبة المستمرة' : 'Contrôle Continu',
             value: `${plan.summary.totalExams} ${isAr ? 'فروض محروسة' : 'DS'}`,
-            sub: `+ ${plan.summary.totalExams} ${isAr ? 'منزلية' : 'DM'} • ${isAr ? 'المدة:' : 'Durée :'} ${plan.track.examDurationHours}${isAr ? 'س' : 'h'}`,
+            sub: `+ ${plan.summary.totalExams} ${isAr ? 'منزلية' : 'DM'} · ${isAr ? 'المدة:' : 'Durée :'} ${plan.track.examDurationHours}${isAr ? 'س' : 'h'}`,
           },
           {
             icon: Sun,
-            color: '#d97706',
-            bg: 'rgba(217, 119, 6, 0.12)',
+            color: '#b45309',
+            bg: 'rgba(180, 83, 9, 0.09)',
             label: isAr ? 'العطل الرسمية المدمجة' : 'Vacances intégrées',
             value: `${plan.summary.totalHolidaysCount} ${isAr ? 'عطلة' : 'périodes'}`,
-            sub: `${plan.summary.totalHolidayDays} ${isAr ? 'يوماً' : 'jours'} • ${plan.summary.totalHolidayWeeks} ${isAr ? 'أسابيع كاملة' : 'sem. pleines'}`,
+            sub: `${plan.summary.totalHolidayDays} ${isAr ? 'يوماً' : 'jours'} · ${plan.summary.totalHolidayWeeks} ${isAr ? 'أسابيع كاملة' : 'sem. pleines'}`,
           },
         ].map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
             <div
               key={idx}
+              className="ap-kpi-card"
               style={{
                 background: 'var(--bg-card)',
                 border: '1px solid var(--border)',
                 borderRadius: '14px',
-                padding: isMobile ? '0.8rem' : '0.95rem 1.1rem',
+                padding: isMobile ? '0.82rem' : '0.95rem 1.12rem',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.8rem',
+                gap: '0.82rem',
               }}
             >
               <div
                 style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '11px',
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '10px',
                   background: kpi.bg,
                   color: kpi.color,
                   display: 'flex',
@@ -966,12 +1091,28 @@ export default function AdminAnnualPlanning() {
                   flexShrink: 0,
                 }}
               >
-                <Icon size={20} />
+                <Icon size={18} strokeWidth={2} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)' }}>{kpi.label}</div>
-                <div style={{ fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.25 }}>{kpi.value}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>{kpi.sub}</div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 500, color: 'var(--text-muted)', letterSpacing: '0.01em' }}>
+                  {kpi.label}
+                </div>
+                <div
+                  className="ap-num"
+                  style={{
+                    fontFamily: headingFont,
+                    fontSize: '1.08rem',
+                    fontWeight: 700,
+                    color: 'var(--text-main)',
+                    lineHeight: 1.3,
+                    letterSpacing: isAr ? '0' : '-0.015em',
+                  }}
+                >
+                  {kpi.value}
+                </div>
+                <div className="ap-num" style={{ fontSize: '0.72rem', fontWeight: 400, color: 'var(--text-muted)', marginTop: '1px' }}>
+                  {kpi.sub}
+                </div>
               </div>
             </div>
           );
@@ -985,12 +1126,12 @@ export default function AdminAnnualPlanning() {
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '0.5rem',
-          marginBottom: '1.1rem',
+          gap: '0.4rem',
+          marginBottom: '1.15rem',
           background: 'var(--bg-card)',
           border: '1px solid var(--border)',
           borderRadius: '14px',
-          padding: '0.45rem',
+          padding: '0.4rem',
         }}
       >
         {[
@@ -1025,19 +1166,19 @@ export default function AdminAnnualPlanning() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.5rem',
-                padding: '0.68rem 1rem',
+                gap: '0.48rem',
+                padding: '0.64rem 1rem',
                 borderRadius: '10px',
                 border: 'none',
                 background: active ? 'var(--violet)' : 'transparent',
                 color: active ? '#fff' : 'var(--text-muted)',
-                fontWeight: 800,
-                fontSize: '0.85rem',
+                fontWeight: 600,
+                fontSize: '0.83rem',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
+                transition: 'all 0.16s ease',
               }}
             >
-              <Icon size={16} />
+              <Icon size={15} />
               <span>{isAr ? tab.ar : tab.fr}</span>
             </button>
           );
@@ -1045,7 +1186,7 @@ export default function AdminAnnualPlanning() {
       </div>
 
       {loadingConfig && (
-        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)', fontWeight: 500, fontSize: '0.86rem' }}>
           {isAr ? 'جاري تحميل إعدادات السنة الدراسية والعطل...' : 'Chargement de la configuration annuelle...'}
         </div>
       )}
@@ -1055,7 +1196,6 @@ export default function AdminAnnualPlanning() {
       ═══════════════════════════════════════════════════════════════════════ */}
       {!loadingConfig && activeTab === 'annual' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* Quick Lesson Hours Edit Toggle */}
           <div
             style={{
               display: 'flex',
@@ -1066,35 +1206,41 @@ export default function AdminAnnualPlanning() {
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               borderRadius: '12px',
-              padding: '0.7rem 1rem',
+              padding: '0.72rem 1.05rem',
             }}
           >
-            <div style={{ fontSize: '0.83rem', fontWeight: 700, color: 'var(--text-main)' }}>
-              {isAr
-                ? `المسلك المختار: ${plan.track.nameAr} — التواريخ محسوبة آلياً بإزاحة أسابيع العطل الرسمية`
-                : `Filière : ${plan.track.nameFr} — Dates décalées automatiquement autour des vacances`}
+            <div style={{ fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-main)' }}>
+              <strong style={{ fontWeight: 600 }}>{isAr ? plan.track.nameAr : plan.track.nameFr}</strong>
+              <span style={{ color: 'var(--text-muted)', marginInlineStart: '0.5rem', fontSize: '0.79rem' }}>
+                {isAr
+                  ? '— التواريخ محسوبة آلياً بإزاحة أسابيع العطل الرسمية'
+                  : '— Dates décalées automatiquement autour des vacances'}
+              </span>
             </div>
             <button
               type="button"
+              className="ap-btn-subtle"
               onClick={() => setEditingHours((v) => !v)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.4rem',
-                padding: '0.4rem 0.8rem',
+                padding: '0.4rem 0.82rem',
                 borderRadius: '8px',
                 border: '1px solid var(--border)',
-                background: editingHours ? 'var(--violet-soft)' : 'var(--bg-surface)',
+                background: editingHours ? 'rgba(79, 70, 229, 0.08)' : 'var(--bg-surface)',
                 color: editingHours ? 'var(--violet)' : 'var(--text-main)',
-                fontSize: '0.79rem',
-                fontWeight: 800,
+                fontSize: '0.78rem',
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              <Sliders size={14} />
-              {editingHours
-                ? (isAr ? 'إنهاء تعديل الغلاف الساعي' : 'Terminer édition heures')
-                : (isAr ? 'تخصيص الغلاف الساعي للدروس' : 'Personnaliser les heures')}
+              <Sliders size={13} />
+              <span>
+                {editingHours
+                  ? (isAr ? 'إنهاء تعديل الغلاف الساعي' : 'Terminer édition heures')
+                  : (isAr ? 'تخصيص الغلاف الساعي للدروس' : 'Personnaliser les heures')}
+              </span>
             </button>
           </div>
 
@@ -1102,15 +1248,15 @@ export default function AdminAnnualPlanning() {
             <div
               style={{
                 background: 'var(--bg-card)',
-                border: '1px solid rgba(99, 102, 241, 0.35)',
+                border: '1px solid rgba(79, 70, 229, 0.28)',
                 borderRadius: '14px',
                 padding: '1rem 1.2rem',
               }}
             >
-              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-main)', marginBottom: '0.75rem' }}>
+              <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-main)', marginBottom: '0.75rem' }}>
                 {isAr ? 'تعديل عدد الساعات المخصصة لكل درس (يُحفظ لهذا المسلك وهذه السنة):' : 'Modifier le volume horaire par leçon :'}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)', gap: '0.6rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)', gap: '0.55rem' }}>
                 {semestersToShow.flatMap((sem) =>
                   sem.lessons.map((l) => (
                     <div
@@ -1120,14 +1266,14 @@ export default function AdminAnnualPlanning() {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '0.6rem',
-                        padding: '0.5rem 0.75rem',
+                        padding: '0.5rem 0.78rem',
                         borderRadius: '10px',
                         background: 'var(--bg-surface)',
                         border: '1px solid var(--border)',
                       }}
                     >
-                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        <span style={{ color: 'var(--violet)', marginInlineEnd: '0.4rem' }}>{sem.semester}</span>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 500, color: 'var(--text-main)' }}>
+                        <span style={{ color: 'var(--violet)', fontWeight: 600, marginInlineEnd: '0.4rem' }}>{sem.semester}</span>
                         {isAr ? l.titleAr : l.titleFr}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
@@ -1135,6 +1281,7 @@ export default function AdminAnnualPlanning() {
                           type="number"
                           min={1}
                           max={40}
+                          className="ap-num"
                           value={l.hours}
                           onChange={(e) => {
                             const val = Math.max(1, parseInt(e.target.value, 10) || 1);
@@ -1144,17 +1291,17 @@ export default function AdminAnnualPlanning() {
                             }));
                           }}
                           style={{
-                            width: '60px',
-                            padding: '0.3rem 0.45rem',
+                            width: '58px',
+                            padding: '0.28rem 0.45rem',
                             borderRadius: '7px',
                             border: '1px solid var(--border)',
                             background: 'var(--bg-card)',
                             color: 'var(--text-main)',
-                            fontWeight: 800,
+                            fontWeight: 600,
                             textAlign: 'center',
                           }}
                         />
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>{isAr ? 'س' : 'h'}</span>
+                        <span style={{ fontSize: '0.77rem', fontWeight: 500, color: 'var(--text-muted)' }}>{isAr ? 'س' : 'h'}</span>
                       </div>
                     </div>
                   ))
@@ -1172,6 +1319,7 @@ export default function AdminAnnualPlanning() {
                 border: '1px solid var(--border)',
                 borderRadius: '16px',
                 overflow: 'hidden',
+                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
               }}
             >
               {/* Semester Header Bar */}
@@ -1182,7 +1330,7 @@ export default function AdminAnnualPlanning() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '0.6rem',
-                  padding: '0.9rem 1.2rem',
+                  padding: '0.92rem 1.25rem',
                   background: 'var(--bg-surface)',
                   borderBottom: '1px solid var(--border)',
                 }}
@@ -1190,50 +1338,59 @@ export default function AdminAnnualPlanning() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                   <span
                     style={{
-                      background: semPlan.semester === 'S1' ? '#2563eb' : '#059669',
+                      background: semPlan.semester === 'S1' ? '#312e81' : '#0f766e',
                       color: '#fff',
-                      fontWeight: 800,
-                      fontSize: '0.78rem',
-                      padding: '0.24rem 0.65rem',
+                      fontWeight: 600,
+                      fontSize: '0.74rem',
+                      letterSpacing: '0.03em',
+                      padding: '0.22rem 0.65rem',
                       borderRadius: '999px',
                     }}
                   >
                     {semPlan.semester}
                   </span>
-                  <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                  <h2
+                    style={{
+                      margin: 0,
+                      fontFamily: headingFont,
+                      fontSize: '1.02rem',
+                      fontWeight: 700,
+                      color: 'var(--text-main)',
+                      letterSpacing: isAr ? '0' : '-0.015em',
+                    }}
+                  >
                     {semPlan.semester === 'S1'
                       ? (isAr ? 'الأسدوس الأول (الدورة الأولى)' : 'Semestre 1 (S1)')
                       : (isAr ? 'الأسدوس الثاني (الدورة الثانية)' : 'Semestre 2 (S2)')}
                   </h2>
                 </div>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                <div className="ap-num" style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--text-muted)' }}>
                   {formatFullDate(semPlan.startDate, lang)} ← {formatFullDate(semPlan.endDate, lang)}
-                  {' • '}
+                  {' · '}
                   {semPlan.effectiveWeeks} {isAr ? 'أسبوعاً فعلياً' : 'sem. effectives'}
-                  {' • '}
+                  {' · '}
                   {semPlan.totalHours} {isAr ? 'ساعة' : 'h'}
                 </div>
               </div>
 
-              {/* Desktop Table vs Mobile Stacked Cards */}
               {!isMobile ? (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
                     <thead>
                       <tr style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)' }}>
-                        <th style={{ padding: '0.72rem 0.85rem', textAlign: 'center', width: '74px', fontWeight: 800, color: 'var(--text-muted)' }}>
+                        <th style={{ padding: '0.68rem 0.85rem', textAlign: 'center', width: '74px', fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)', letterSpacing: '0.02em' }}>
                           {isAr ? 'الأسبوع' : 'Sem.'}
                         </th>
-                        <th style={{ padding: '0.72rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '165px', fontWeight: 800, color: 'var(--text-muted)' }}>
+                        <th style={{ padding: '0.68rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '165px', fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)', letterSpacing: '0.02em' }}>
                           {isAr ? 'الفترة الزمنية' : 'Période'}
                         </th>
-                        <th style={{ padding: '0.72rem 0.85rem', textAlign: isAr ? 'right' : 'left', fontWeight: 800, color: 'var(--text-muted)' }}>
+                        <th style={{ padding: '0.68rem 0.85rem', textAlign: isAr ? 'right' : 'left', fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)', letterSpacing: '0.02em' }}>
                           {isAr ? 'الدروس المقررة (الغلاف الساعي)' : 'Chapitres / Leçons (Heures)'}
                         </th>
-                        <th style={{ padding: '0.72rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '250px', fontWeight: 800, color: 'var(--text-muted)' }}>
+                        <th style={{ padding: '0.68rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '250px', fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)', letterSpacing: '0.02em' }}>
                           {isAr ? 'محطات المراقبة المستمرة' : 'Évaluations (DM / DS)'}
                         </th>
-                        <th style={{ padding: '0.72rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '190px', fontWeight: 800, color: 'var(--text-muted)' }}>
+                        <th style={{ padding: '0.68rem 0.85rem', textAlign: isAr ? 'right' : 'left', width: '190px', fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)', letterSpacing: '0.02em' }}>
                           {isAr ? 'عطل جزئية / ملاحظات' : 'Jours fériés / Notes'}
                         </th>
                       </tr>
@@ -1247,72 +1404,75 @@ export default function AdminAnnualPlanning() {
                             <tr
                               key={row.rowId}
                               style={{
-                                background: 'rgba(245, 158, 11, 0.11)',
-                                borderBottom: '1px solid rgba(245, 158, 11, 0.28)',
+                                background: 'rgba(180, 83, 9, 0.065)',
+                                borderBottom: '1px solid rgba(180, 83, 9, 0.18)',
                               }}
                             >
-                              <td style={{ padding: '0.68rem', textAlign: 'center', color: '#d97706', fontWeight: 900 }}>
-                                <Sun size={16} />
+                              <td style={{ padding: '0.68rem', textAlign: 'center', color: '#b45309' }}>
+                                <Sun size={15} />
                               </td>
-                              <td style={{ padding: '0.68rem 0.85rem', fontWeight: 800, color: '#b45309', whiteSpace: 'nowrap' }}>
+                              <td className="ap-num" style={{ padding: '0.68rem 0.85rem', fontWeight: 600, color: '#92400e', whiteSpace: 'nowrap', fontSize: '0.81rem' }}>
                                 {rangeStr}
                               </td>
                               <td colSpan={3} style={{ padding: '0.68rem 0.85rem' }}>
                                 <span
                                   style={{
                                     display: 'inline-block',
-                                    background: '#d97706',
-                                    color: '#fff',
-                                    fontSize: '0.71rem',
-                                    fontWeight: 800,
+                                    background: 'rgba(180, 83, 9, 0.14)',
+                                    color: '#92400e',
+                                    border: '1px solid rgba(180, 83, 9, 0.28)',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 600,
                                     padding: '2px 8px',
                                     borderRadius: '999px',
                                     marginInlineEnd: '0.55rem',
                                   }}
                                 >
-                                  {isAr ? 'عطلة مدرسية رسمية' : 'VACANCES SCOLAIRES'}
+                                  {isAr ? 'عطلة مدرسية رسمية' : 'Vacances scolaires'}
                                 </span>
-                                <strong style={{ color: 'var(--text-main)' }}>
-                                  {row.holidays.map((h) => (isAr ? h.labelAr : h.labelFr)).join(' • ')}
-                                </strong>
+                                <span style={{ fontWeight: 600, color: 'var(--text-main)', fontSize: '0.84rem' }}>
+                                  {row.holidays.map((h) => (isAr ? h.labelAr : h.labelFr)).join(' · ')}
+                                </span>
                               </td>
                             </tr>
                           );
                         }
 
                         return (
-                          <tr key={row.rowId} style={{ borderBottom: '1px solid var(--border)' }}>
-                            <td style={{ padding: '0.7rem 0.6rem', textAlign: 'center' }}>
+                          <tr key={row.rowId} className="ap-table-row" style={{ borderBottom: '1px solid var(--border)' }}>
+                            <td style={{ padding: '0.72rem 0.6rem', textAlign: 'center' }}>
                               <span
+                                className="ap-num"
                                 style={{
                                   display: 'inline-block',
                                   minWidth: '34px',
-                                  padding: '0.2rem 0.45rem',
+                                  padding: '0.2rem 0.48rem',
                                   borderRadius: '7px',
-                                  background: 'var(--violet-soft)',
+                                  background: 'rgba(79, 70, 229, 0.08)',
                                   color: 'var(--violet)',
-                                  fontWeight: 800,
-                                  fontSize: '0.78rem',
+                                  fontWeight: 600,
+                                  fontSize: '0.76rem',
                                 }}
                               >
                                 {isAr ? `أ ${row.effectiveWeek}` : `S${row.effectiveWeek}`}
                               </span>
                             </td>
-                            <td style={{ padding: '0.7rem 0.85rem', fontWeight: 700, color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
+                            <td className="ap-num" style={{ padding: '0.72rem 0.85rem', fontWeight: 500, color: 'var(--text-main)', whiteSpace: 'nowrap', fontSize: '0.81rem' }}>
                               {rangeStr}
                             </td>
-                            <td style={{ padding: '0.7rem 0.85rem' }}>
+                            <td style={{ padding: '0.72rem 0.85rem' }}>
                               {row.lessons.length > 0 ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
                                   {row.lessons.map((l) => (
                                     <div key={l.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                      <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>
-                                        • {isAr ? l.titleAr : l.titleFr}
+                                      <span style={{ fontWeight: 500, color: 'var(--text-main)' }}>
+                                        {isAr ? l.titleAr : l.titleFr}
                                       </span>
                                       <span
+                                        className="ap-num"
                                         style={{
-                                          fontSize: '0.72rem',
-                                          fontWeight: 800,
+                                          fontSize: '0.71rem',
+                                          fontWeight: 500,
                                           padding: '1px 7px',
                                           borderRadius: '6px',
                                           background: 'var(--bg-surface)',
@@ -1327,28 +1487,28 @@ export default function AdminAnnualPlanning() {
                                   ))}
                                 </div>
                               ) : (
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                                <span style={{ color: 'var(--text-muted)', fontSize: '0.79rem' }}>
                                   {isAr ? 'دعم وتقويم / مراجعة' : 'Soutien & révision'}
                                 </span>
                               )}
                             </td>
-                            <td style={{ padding: '0.7rem 0.85rem' }}>
+                            <td style={{ padding: '0.72rem 0.85rem' }}>
                               {row.events.length > 0 ? (
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
                                   {row.events.map((ev, eIdx) => {
                                     const styleMap = {
-                                      ds_exam: { bg: 'rgba(220, 38, 38, 0.13)', color: '#dc2626', border: 'rgba(220, 38, 38, 0.35)' },
-                                      ds_correct: { bg: 'rgba(16, 185, 129, 0.13)', color: '#059669', border: 'rgba(16, 185, 129, 0.35)' },
-                                      dm_give: { bg: 'rgba(79, 70, 229, 0.13)', color: '#4f46e5', border: 'rgba(79, 70, 229, 0.35)' },
-                                      dm_correct: { bg: 'rgba(147, 51, 234, 0.13)', color: '#9333ea', border: 'rgba(147, 51, 234, 0.35)' },
+                                      ds_exam: { bg: 'rgba(190, 18, 60, 0.08)', color: '#be123c', border: 'rgba(190, 18, 60, 0.24)' },
+                                      ds_correct: { bg: 'rgba(15, 118, 110, 0.08)', color: '#0f766e', border: 'rgba(15, 118, 110, 0.24)' },
+                                      dm_give: { bg: 'rgba(67, 56, 202, 0.08)', color: '#4338ca', border: 'rgba(67, 56, 202, 0.22)' },
+                                      dm_correct: { bg: 'rgba(109, 40, 217, 0.08)', color: '#6d28d9', border: 'rgba(109, 40, 217, 0.22)' },
                                     }[ev.kind];
                                     return (
                                       <span
                                         key={eIdx}
                                         style={{
-                                          fontSize: '0.74rem',
-                                          fontWeight: 800,
-                                          padding: '0.2rem 0.55rem',
+                                          fontSize: '0.73rem',
+                                          fontWeight: 600,
+                                          padding: '0.2rem 0.56rem',
                                           borderRadius: '7px',
                                           background: styleMap.bg,
                                           color: styleMap.color,
@@ -1361,23 +1521,23 @@ export default function AdminAnnualPlanning() {
                                   })}
                                 </div>
                               ) : (
-                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                                <span style={{ color: 'var(--text-muted)', opacity: 0.6 }}>—</span>
                               )}
                             </td>
-                            <td style={{ padding: '0.7rem 0.85rem' }}>
+                            <td style={{ padding: '0.72rem 0.85rem' }}>
                               {row.holidays.length > 0 ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                                   {row.holidays.map((h) => (
                                     <span
                                       key={h.id}
                                       style={{
-                                        fontSize: '0.73rem',
-                                        fontWeight: 700,
+                                        fontSize: '0.72rem',
+                                        fontWeight: 500,
                                         padding: '0.18rem 0.5rem',
                                         borderRadius: '6px',
-                                        background: 'rgba(245, 158, 11, 0.14)',
-                                        color: '#b45309',
-                                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                                        background: 'rgba(180, 83, 9, 0.08)',
+                                        color: '#92400e',
+                                        border: '1px solid rgba(180, 83, 9, 0.22)',
                                       }}
                                     >
                                       {isAr ? h.labelAr : h.labelFr} ({formatShortDate(h.startDate, lang)})
@@ -1385,7 +1545,7 @@ export default function AdminAnnualPlanning() {
                                   ))}
                                 </div>
                               ) : (
-                                <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>—</span>
+                                <span style={{ color: 'var(--text-muted)', opacity: 0.6 }}>—</span>
                               )}
                             </td>
                           </tr>
@@ -1395,7 +1555,6 @@ export default function AdminAnnualPlanning() {
                   </table>
                 </div>
               ) : (
-                /* Mobile Cards View */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', padding: '0.75rem' }}>
                   {semPlan.rows.map((row) => {
                     const rangeStr = formatWeekRange(row.startDate, row.endDate, lang);
@@ -1406,18 +1565,18 @@ export default function AdminAnnualPlanning() {
                           style={{
                             padding: '0.75rem',
                             borderRadius: '12px',
-                            background: 'rgba(245, 158, 11, 0.12)',
-                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            background: 'rgba(180, 83, 9, 0.08)',
+                            border: '1px solid rgba(180, 83, 9, 0.24)',
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fff', background: '#d97706', padding: '2px 8px', borderRadius: '999px' }}>
-                              {isAr ? 'عطلة رسمية' : 'VACANCES'}
+                            <span style={{ fontSize: '0.71rem', fontWeight: 600, color: '#92400e', background: 'rgba(180, 83, 9, 0.14)', padding: '2px 8px', borderRadius: '999px' }}>
+                              {isAr ? 'عطلة رسمية' : 'Vacances'}
                             </span>
-                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#b45309' }}>{rangeStr}</span>
+                            <span className="ap-num" style={{ fontSize: '0.76rem', fontWeight: 600, color: '#92400e' }}>{rangeStr}</span>
                           </div>
-                          <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-main)' }}>
-                            {row.holidays.map((h) => (isAr ? h.labelAr : h.labelFr)).join(' • ')}
+                          <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)' }}>
+                            {row.holidays.map((h) => (isAr ? h.labelAr : h.labelFr)).join(' · ')}
                           </div>
                         </div>
                       );
@@ -1434,15 +1593,15 @@ export default function AdminAnnualPlanning() {
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
-                          <span style={{ fontSize: '0.76rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: 'var(--violet-soft)', color: 'var(--violet)' }}>
+                          <span className="ap-num" style={{ fontSize: '0.74rem', fontWeight: 600, padding: '2px 8px', borderRadius: '6px', background: 'rgba(79, 70, 229, 0.08)', color: 'var(--violet)' }}>
                             {isAr ? `الأسبوع ${row.effectiveWeek}` : `Semaine ${row.effectiveWeek}`}
                           </span>
-                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>{rangeStr}</span>
+                          <span className="ap-num" style={{ fontSize: '0.76rem', fontWeight: 500, color: 'var(--text-muted)' }}>{rangeStr}</span>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: row.events.length || row.holidays.length ? '0.5rem' : 0 }}>
                           {row.lessons.map((l) => (
-                            <div key={l.id} style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                              • {isAr ? l.titleAr : l.titleFr} <span style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>({l.hours}{isAr ? 'س' : 'h'})</span>
+                            <div key={l.id} style={{ fontSize: '0.83rem', fontWeight: 500, color: 'var(--text-main)' }}>
+                              • {isAr ? l.titleAr : l.titleFr} <span className="ap-num" style={{ color: 'var(--text-muted)', fontSize: '0.73rem' }}>({l.hours}{isAr ? 'س' : 'h'})</span>
                             </div>
                           ))}
                         </div>
@@ -1452,12 +1611,12 @@ export default function AdminAnnualPlanning() {
                               <span
                                 key={eIdx}
                                 style={{
-                                  fontSize: '0.72rem',
-                                  fontWeight: 800,
+                                  fontSize: '0.71rem',
+                                  fontWeight: 600,
                                   padding: '2px 7px',
                                   borderRadius: '6px',
-                                  background: ev.kind === 'ds_exam' ? 'rgba(220, 38, 38, 0.14)' : 'rgba(79, 70, 229, 0.13)',
-                                  color: ev.kind === 'ds_exam' ? '#dc2626' : '#4f46e5',
+                                  background: ev.kind === 'ds_exam' ? 'rgba(190, 18, 60, 0.09)' : 'rgba(67, 56, 202, 0.09)',
+                                  color: ev.kind === 'ds_exam' ? '#be123c' : '#4338ca',
                                 }}
                               >
                                 {isAr ? ev.labelAr : ev.labelFr}
@@ -1466,8 +1625,8 @@ export default function AdminAnnualPlanning() {
                           </div>
                         )}
                         {row.holidays.length > 0 && (
-                          <div style={{ marginTop: '0.4rem', fontSize: '0.74rem', fontWeight: 700, color: '#b45309' }}>
-                            ✦ {row.holidays.map((h) => `${isAr ? h.labelAr : h.labelFr} (${formatShortDate(h.startDate, lang)})`).join(' • ')}
+                          <div style={{ marginTop: '0.4rem', fontSize: '0.73rem', fontWeight: 500, color: '#92400e' }}>
+                            ✦ {row.holidays.map((h) => `${isAr ? h.labelAr : h.labelFr} (${formatShortDate(h.startDate, lang)})`).join(' · ')}
                           </div>
                         )}
                       </div>
@@ -1494,9 +1653,9 @@ export default function AdminAnnualPlanning() {
               padding: isMobile ? '0.95rem' : '1.15rem 1.4rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
               <GraduationCap size={18} style={{ color: 'var(--violet)' }} />
-              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              <h3 style={{ margin: 0, fontFamily: headingFont, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)' }}>
                 {isAr
                   ? `ضوابط بناء الفروض والمستويات المهارية — ${plan.skillProfile.labelAr}`
                   : `Règles de conception & Niveaux de maîtrise — ${plan.skillProfile.labelFr}`}
@@ -1508,27 +1667,26 @@ export default function AdminAnnualPlanning() {
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border)',
                   borderRadius: '12px',
-                  padding: '0.85rem 1rem',
+                  padding: '0.88rem 1rem',
                 }}
               >
-                <p style={{ margin: '0 0 0.65rem', fontSize: '0.83rem', color: 'var(--text-main)', lineHeight: 1.55 }}>
+                <p style={{ margin: '0 0 0.65rem', fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.55, fontWeight: 400 }}>
                   {isAr ? plan.skillProfile.ruleAr : plan.skillProfile.ruleFr}
                 </p>
-                {/* Visual Skill Bar */}
-                <div style={{ display: 'flex', height: '10px', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.55rem' }}>
-                  <div style={{ width: `${plan.skillProfile.n1}%`, background: '#10b981' }} />
-                  <div style={{ width: `${plan.skillProfile.n2}%`, background: '#3b82f6' }} />
-                  {plan.skillProfile.n3 > 0 && <div style={{ width: `${plan.skillProfile.n3}%`, background: '#ec4899' }} />}
+                <div style={{ display: 'flex', height: '8px', borderRadius: '999px', overflow: 'hidden', marginBottom: '0.6rem', gap: '2px' }}>
+                  <div style={{ width: `${plan.skillProfile.n1}%`, background: '#0d9488', borderRadius: '999px' }} />
+                  <div style={{ width: `${plan.skillProfile.n2}%`, background: '#4f46e5', borderRadius: '999px' }} />
+                  {plan.skillProfile.n3 > 0 && <div style={{ width: `${plan.skillProfile.n3}%`, background: '#be123c', borderRadius: '999px' }} />}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.75rem', fontWeight: 800 }}>
-                  <span style={{ color: '#059669' }}>
+                <div className="ap-num" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', fontSize: '0.74rem', fontWeight: 600 }}>
+                  <span style={{ color: '#0f766e' }}>
                     ● {isAr ? `المستوى 1 (تطبيق مباشر): ~${plan.skillProfile.n1}%` : `Niveau 1 : ~${plan.skillProfile.n1}%`}
                   </span>
-                  <span style={{ color: '#2563eb' }}>
+                  <span style={{ color: '#4338ca' }}>
                     ● {isAr ? `المستوى 2 (تطبيق مركب): ~${plan.skillProfile.n2}%` : `Niveau 2 : ~${plan.skillProfile.n2}%`}
                   </span>
                   {plan.skillProfile.n3 > 0 && (
-                    <span style={{ color: '#db2777' }}>
+                    <span style={{ color: '#be123c' }}>
                       ● {isAr ? `المستوى 3 (حل مسائل): ~${plan.skillProfile.n3}%` : `Niveau 3 : ~${plan.skillProfile.n3}%`}
                     </span>
                   )}
@@ -1540,21 +1698,22 @@ export default function AdminAnnualPlanning() {
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border)',
                   borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                  fontSize: '0.81rem',
+                  padding: '0.88rem 1rem',
+                  fontSize: '0.8rem',
                   color: 'var(--text-muted)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.45rem',
                   justifyContent: 'center',
+                  lineHeight: 1.5,
                 }}
               >
                 <div>
-                  <strong style={{ color: 'var(--text-main)' }}>{isAr ? 'الفروض المنزلية: ' : 'Devoirs Maison : '}</strong>
+                  <strong style={{ color: 'var(--text-main)', fontWeight: 600 }}>{isAr ? 'الفروض المنزلية: ' : 'Devoirs Maison : '}</strong>
                   {isAr ? MEMO_142_METADATA.homeworkRules.ar : MEMO_142_METADATA.homeworkRules.fr}
                 </div>
                 <div>
-                  <strong style={{ color: 'var(--text-main)' }}>{isAr ? 'تغطية المقرر: ' : 'Couverture : '}</strong>
+                  <strong style={{ color: 'var(--text-main)', fontWeight: 600 }}>{isAr ? 'تغطية المقرر: ' : 'Couverture : '}</strong>
                   {isAr ? MEMO_142_METADATA.coverageRule.ar : MEMO_142_METADATA.coverageRule.fr}
                 </div>
               </div>
@@ -1564,20 +1723,21 @@ export default function AdminAnnualPlanning() {
           {/* Semesters Exams Grid */}
           {semestersToShow.map((semPlan) => (
             <section key={semPlan.semester}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.8rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.85rem' }}>
                 <span
                   style={{
-                    background: semPlan.semester === 'S1' ? '#2563eb' : '#059669',
+                    background: semPlan.semester === 'S1' ? '#312e81' : '#0f766e',
                     color: '#fff',
-                    fontWeight: 800,
-                    fontSize: '0.78rem',
-                    padding: '0.24rem 0.7rem',
+                    fontWeight: 600,
+                    fontSize: '0.74rem',
+                    padding: '0.22rem 0.68rem',
                     borderRadius: '999px',
+                    letterSpacing: '0.03em',
                   }}
                 >
                   {semPlan.semester}
                 </span>
-                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <h2 style={{ margin: 0, fontFamily: headingFont, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)' }}>
                   {semPlan.semester === 'S1'
                     ? (isAr ? 'مخطط فروض الأسدوس الأول ونقط كل درس (/20)' : 'Plan des Devoirs — Semestre 1 (Barème /20)')
                     : (isAr ? 'مخطط فروض الأسدوس الثاني ونقط كل درس (/20)' : 'Plan des Devoirs — Semestre 2 (Barème /20)')}
@@ -1603,12 +1763,13 @@ export default function AdminAnnualPlanning() {
                         overflow: 'hidden',
                         display: 'flex',
                         flexDirection: 'column',
+                        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)',
                       }}
                     >
                       {/* Card Top */}
                       <div
                         style={{
-                          padding: '0.85rem 1.05rem',
+                          padding: '0.85rem 1.08rem',
                           background: 'var(--bg-surface)',
                           borderBottom: '1px solid var(--border)',
                           display: 'flex',
@@ -1620,41 +1781,42 @@ export default function AdminAnnualPlanning() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
                           <span
                             style={{
-                              background: '#0f2d52',
+                              background: '#1e293b',
                               color: '#fff',
-                              fontWeight: 800,
-                              fontSize: '0.84rem',
-                              padding: '0.28rem 0.7rem',
+                              fontWeight: 600,
+                              fontSize: '0.8rem',
+                              padding: '0.26rem 0.72rem',
                               borderRadius: '8px',
                             }}
                           >
                             {isAr ? `الفرض المحروس ${ex.num}` : `DS n°${ex.num}`}
                           </span>
-                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)' }}>
-                            {ex.durationHours} {isAr ? 'ساعات' : 'h'} • 20/20
+                          <span className="ap-num" style={{ fontSize: '0.77rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+                            {ex.durationHours} {isAr ? 'ساعات' : 'h'} · 20/20
                           </span>
                         </div>
 
                         {!isEditingThis ? (
                           <button
                             type="button"
+                            className="ap-btn-subtle"
                             onClick={() => startEditExamWeights(ex)}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.3rem',
+                              gap: '0.32rem',
                               padding: '0.32rem 0.65rem',
                               borderRadius: '8px',
                               border: '1px solid var(--border)',
                               background: 'var(--bg-card)',
                               color: 'var(--text-main)',
-                              fontSize: '0.75rem',
-                              fontWeight: 700,
+                              fontSize: '0.74rem',
+                              fontWeight: 500,
                               cursor: 'pointer',
                             }}
                           >
-                            <Edit3 size={13} />
-                            {isAr ? 'تعديل النقط' : 'Ajuster %'}
+                            <Edit3 size={12} />
+                            <span>{isAr ? 'تعديل النقط' : 'Ajuster %'}</span>
                           </button>
                         ) : (
                           <div style={{ display: 'flex', gap: '0.3rem' }}>
@@ -1665,18 +1827,18 @@ export default function AdminAnnualPlanning() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.25rem',
-                                padding: '0.3rem 0.6rem',
+                                padding: '0.3rem 0.62rem',
                                 borderRadius: '7px',
                                 border: 'none',
-                                background: '#059669',
+                                background: '#0f766e',
                                 color: '#fff',
                                 fontSize: '0.74rem',
-                                fontWeight: 800,
+                                fontWeight: 600,
                                 cursor: 'pointer',
                               }}
                             >
                               <Check size={13} />
-                              {isAr ? 'تطبيق' : 'OK'}
+                              <span>{isAr ? 'تطبيق' : 'OK'}</span>
                             </button>
                             <button
                               type="button"
@@ -1703,23 +1865,23 @@ export default function AdminAnnualPlanning() {
                         style={{
                           display: 'grid',
                           gridTemplateColumns: '1fr 1fr',
-                          gap: '0.45rem',
-                          padding: '0.75rem 1.05rem',
+                          gap: '0.5rem',
+                          padding: '0.78rem 1.08rem',
                           borderBottom: '1px dashed var(--border)',
-                          fontSize: '0.76rem',
+                          fontSize: '0.75rem',
                         }}
                       >
-                        <div style={{ background: 'rgba(79, 70, 229, 0.08)', borderRadius: '8px', padding: '0.42rem 0.6rem' }}>
-                          <div style={{ fontWeight: 800, color: '#4f46e5' }}>{isAr ? 'الفرض المنزلي (تسليم ← تصحيح)' : 'Devoir Maison (Remise → Corr.)'}</div>
-                          <div style={{ color: 'var(--text-main)', fontWeight: 700, marginTop: '2px' }}>
+                        <div style={{ background: 'rgba(67, 56, 202, 0.06)', borderRadius: '9px', padding: '0.46rem 0.65rem' }}>
+                          <div style={{ fontWeight: 600, color: '#4338ca' }}>{isAr ? 'الفرض المنزلي (تسليم ← تصحيح)' : 'Devoir Maison (Remise → Corr.)'}</div>
+                          <div className="ap-num" style={{ color: 'var(--text-main)', fontWeight: 500, marginTop: '2px' }}>
                             {ex.dmGiveRow ? formatWeekRange(ex.dmGiveRow.startDate, ex.dmGiveRow.endDate, lang) : `W${ex.dmGiveWeek}`}
                             {' ← '}
                             {ex.dmCorrectRow ? formatWeekRange(ex.dmCorrectRow.startDate, ex.dmCorrectRow.endDate, lang) : `W${ex.dmCorrectWeek}`}
                           </div>
                         </div>
-                        <div style={{ background: 'rgba(220, 38, 38, 0.08)', borderRadius: '8px', padding: '0.42rem 0.6rem' }}>
-                          <div style={{ fontWeight: 800, color: '#dc2626' }}>{isAr ? 'الفرض المحروس (إنجاز ← تصحيح)' : 'Devoir Surveillé (Pass. → Corr.)'}</div>
-                          <div style={{ color: 'var(--text-main)', fontWeight: 700, marginTop: '2px' }}>
+                        <div style={{ background: 'rgba(190, 18, 60, 0.06)', borderRadius: '9px', padding: '0.46rem 0.65rem' }}>
+                          <div style={{ fontWeight: 600, color: '#be123c' }}>{isAr ? 'الفرض المحروس (إنجاز ← تصحيح)' : 'Devoir Surveillé (Pass. → Corr.)'}</div>
+                          <div className="ap-num" style={{ color: 'var(--text-main)', fontWeight: 500, marginTop: '2px' }}>
                             {ex.dsRow ? formatWeekRange(ex.dsRow.startDate, ex.dsRow.endDate, lang) : `W${ex.dsWeek}`}
                             {' ← '}
                             {ex.dsCorrectRow ? formatWeekRange(ex.dsCorrectRow.startDate, ex.dsCorrectRow.endDate, lang) : `W${ex.dsCorrectWeek}`}
@@ -1728,14 +1890,14 @@ export default function AdminAnnualPlanning() {
                       </div>
 
                       {/* Lesson Weights & /20 Points */}
-                      <div style={{ padding: '0.85rem 1.05rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <div style={{ padding: '0.88rem 1.08rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                         {ex.breakdown.items.map((item, cIdx) => (
-                          <div key={cIdx} style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                          <div key={cIdx} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                              <span style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                              <span style={{ fontWeight: 500, fontSize: '0.83rem', color: 'var(--text-main)' }}>
                                 {isAr ? item.titleAr : item.titleFr}
                               </span>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                              <div className="ap-num" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
                                 {isEditingThis ? (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                                     <input
@@ -1749,33 +1911,33 @@ export default function AdminAnnualPlanning() {
                                         setDraftExamWeights(next);
                                       }}
                                       style={{
-                                        width: '56px',
+                                        width: '54px',
                                         padding: '0.2rem 0.35rem',
                                         borderRadius: '6px',
                                         border: '1px solid var(--violet)',
                                         background: 'var(--bg-surface)',
                                         color: 'var(--text-main)',
-                                        fontWeight: 800,
+                                        fontWeight: 600,
                                         textAlign: 'center',
                                       }}
                                     />
-                                    <span style={{ fontSize: '0.75rem', fontWeight: 800 }}>%</span>
+                                    <span style={{ fontSize: '0.74rem', fontWeight: 600 }}>%</span>
                                   </div>
                                 ) : (
                                   <>
-                                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+                                    <span style={{ fontSize: '0.76rem', fontWeight: 500, color: 'var(--text-muted)' }}>
                                       {item.normalizedPercent}%
                                     </span>
                                     <span
                                       style={{
-                                        fontSize: '0.8rem',
-                                        fontWeight: 800,
-                                        padding: '0.16rem 0.55rem',
+                                        fontSize: '0.78rem',
+                                        fontWeight: 600,
+                                        padding: '0.16rem 0.54rem',
                                         borderRadius: '7px',
-                                        background: 'rgba(37, 99, 235, 0.13)',
-                                        color: '#2563eb',
-                                        border: '1px solid rgba(37, 99, 235, 0.3)',
-                                        minWidth: '58px',
+                                        background: 'rgba(67, 56, 202, 0.09)',
+                                        color: '#4338ca',
+                                        border: '1px solid rgba(67, 56, 202, 0.22)',
+                                        minWidth: '56px',
                                         textAlign: 'center',
                                       }}
                                     >
@@ -1785,13 +1947,13 @@ export default function AdminAnnualPlanning() {
                                 )}
                               </div>
                             </div>
-                            <div style={{ height: '7px', borderRadius: '999px', background: 'var(--bg-surface)', overflow: 'hidden' }}>
+                            <div style={{ height: '6px', borderRadius: '999px', background: 'var(--bg-surface)', overflow: 'hidden' }}>
                               <div
                                 style={{
                                   width: `${Math.min(100, item.normalizedPercent)}%`,
                                   height: '100%',
                                   borderRadius: '999px',
-                                  background: 'linear-gradient(90deg, #2563eb, #7c3aed)',
+                                  background: 'linear-gradient(90deg, #4338ca, #6366f1)',
                                 }}
                               />
                             </div>
@@ -1804,13 +1966,14 @@ export default function AdminAnnualPlanning() {
                               marginTop: '0.25rem',
                               padding: '0.5rem 0.65rem',
                               borderRadius: '9px',
-                              background: 'rgba(245, 158, 11, 0.1)',
-                              border: '1px solid rgba(245, 158, 11, 0.32)',
-                              fontSize: '0.74rem',
-                              color: '#b45309',
+                              background: 'rgba(180, 83, 9, 0.07)',
+                              border: '1px solid rgba(180, 83, 9, 0.22)',
+                              fontSize: '0.73rem',
+                              color: '#92400e',
                               display: 'flex',
                               gap: '0.4rem',
                               alignItems: 'flex-start',
+                              lineHeight: 1.45,
                             }}
                           >
                             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
@@ -1819,10 +1982,10 @@ export default function AdminAnnualPlanning() {
                         )}
                       </div>
 
-                      {/* Card Footer: 1-Click AI Generator Shortcut */}
+                      {/* Card Footer */}
                       <div
                         style={{
-                          padding: '0.7rem 1.05rem',
+                          padding: '0.72rem 1.08rem',
                           borderTop: '1px solid var(--border)',
                           background: 'var(--bg-surface)',
                           display: 'flex',
@@ -1831,28 +1994,29 @@ export default function AdminAnnualPlanning() {
                           gap: '0.5rem',
                         }}
                       >
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                        <span className="ap-num" style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>
                           {isAr ? `المجموع: ${ex.breakdown.totalPoints} / 20` : `Total : ${ex.breakdown.totalPoints} / 20`}
                         </span>
                         <button
                           type="button"
+                          className="ap-btn-primary"
                           onClick={() => handleLaunchAiExam(ex)}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.4rem',
-                            padding: '0.42rem 0.8rem',
+                            padding: '0.42rem 0.84rem',
                             borderRadius: '9px',
                             border: 'none',
-                            background: 'linear-gradient(135deg, #7c3aed, #2563eb)',
+                            background: 'linear-gradient(135deg, #4338ca 0%, #6366f1 100%)',
                             color: '#fff',
-                            fontSize: '0.77rem',
-                            fontWeight: 800,
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
                             cursor: 'pointer',
                           }}
                         >
-                          <Sparkles size={14} />
-                          {isAr ? 'إنشاء فرض مطابق عبر مولد IA' : 'Générer ce DS avec l’IA'}
+                          <Sparkles size={13} />
+                          <span>{isAr ? 'إنشاء فرض مطابق عبر مولد IA' : 'Générer ce DS avec l’IA'}</span>
                         </button>
                       </div>
                     </div>
@@ -1865,7 +2029,7 @@ export default function AdminAnnualPlanning() {
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          TAB 3: OFFICIAL MOROCCAN HOLIDAYS MANAGER FOR ACADEMIC YEAR
+          TAB 3: OFFICIAL MOROCCAN HOLIDAYS MANAGER
       ═══════════════════════════════════════════════════════════════════════ */}
       {!loadingConfig && activeTab === 'holidays' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
@@ -1874,15 +2038,15 @@ export default function AdminAnnualPlanning() {
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               borderRadius: '16px',
-              padding: isMobile ? '0.95rem' : '1.2rem 1.4rem',
+              padding: isMobile ? '0.95rem' : '1.25rem 1.45rem',
             }}
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.7rem', marginBottom: '1rem' }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                <h2 style={{ margin: 0, fontFamily: headingFont, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)' }}>
                   {isAr ? `لائحة العطل الرسمية للسنة الدراسية ${academicYear}` : `Vacances scolaires officielles — ${academicYear}`}
                 </h2>
-                <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 400 }}>
                   {isAr
                     ? 'أي تعديل على تواريخ العطل البينية أو الدينية يعيد حساب التوزيع السنوي ومواعيد الفروض تلقائياً.'
                     : 'Toute modification des dates recalcule instantanément la répartition annuelle et le calendrier des devoirs.'}
@@ -1891,43 +2055,45 @@ export default function AdminAnnualPlanning() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <button
                   type="button"
+                  className="ap-btn-subtle"
                   onClick={handleRestoreOfficialHolidays}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.4rem',
-                    padding: '0.46rem 0.85rem',
+                    padding: '0.45rem 0.85rem',
                     borderRadius: '9px',
                     border: '1px solid var(--border)',
                     background: 'var(--bg-surface)',
                     color: 'var(--text-main)',
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
+                    fontSize: '0.79rem',
+                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
-                  <RotateCcw size={14} />
-                  {isAr ? 'استعادة العطل الرسمية' : 'Restaurer officielles'}
+                  <RotateCcw size={13} />
+                  <span>{isAr ? 'استعادة العطل الرسمية' : 'Restaurer officielles'}</span>
                 </button>
                 <button
                   type="button"
+                  className="ap-btn-primary"
                   onClick={() => handlePersistAll()}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '0.4rem',
-                    padding: '0.46rem 0.9rem',
+                    padding: '0.45rem 0.92rem',
                     borderRadius: '9px',
                     border: 'none',
-                    background: '#059669',
+                    background: '#0f766e',
                     color: '#fff',
-                    fontSize: '0.8rem',
-                    fontWeight: 800,
+                    fontSize: '0.79rem',
+                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
-                  <Save size={14} />
-                  {isAr ? 'حفظ ومزامنة مع دفتر النصوص' : 'Enregistrer & Synchroniser'}
+                  <Save size={13} />
+                  <span>{isAr ? 'حفظ ومزامنة مع دفتر النصوص' : 'Enregistrer & Synchroniser'}</span>
                 </button>
               </div>
             </div>
@@ -1952,12 +2118,12 @@ export default function AdminAnnualPlanning() {
                 value={newHoliday.labelAr}
                 onChange={(e) => setNewHoliday((p) => ({ ...p, labelAr: e.target.value }))}
                 style={{
-                  padding: '0.45rem 0.65rem',
+                  padding: '0.44rem 0.65rem',
                   borderRadius: '8px',
                   border: '1px solid var(--border)',
                   background: 'var(--bg-card)',
                   color: 'var(--text-main)',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
                 }}
               />
               <input
@@ -1966,25 +2132,25 @@ export default function AdminAnnualPlanning() {
                 value={newHoliday.labelFr}
                 onChange={(e) => setNewHoliday((p) => ({ ...p, labelFr: e.target.value }))}
                 style={{
-                  padding: '0.45rem 0.65rem',
+                  padding: '0.44rem 0.65rem',
                   borderRadius: '8px',
                   border: '1px solid var(--border)',
                   background: 'var(--bg-card)',
                   color: 'var(--text-main)',
-                  fontSize: '0.82rem',
+                  fontSize: '0.8rem',
                 }}
               />
               <select
                 value={newHoliday.category}
                 onChange={(e) => setNewHoliday((p) => ({ ...p, category: e.target.value }))}
                 style={{
-                  padding: '0.45rem 0.55rem',
+                  padding: '0.44rem 0.55rem',
                   borderRadius: '8px',
                   border: '1px solid var(--border)',
                   background: 'var(--bg-card)',
                   color: 'var(--text-main)',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
+                  fontSize: '0.79rem',
+                  fontWeight: 500,
                 }}
               >
                 {Object.entries(HOLIDAY_CATEGORY_META).map(([key, meta]) => (
@@ -1993,6 +2159,7 @@ export default function AdminAnnualPlanning() {
               </select>
               <input
                 type="date"
+                className="ap-num"
                 value={newHoliday.startDate}
                 onChange={(e) => setNewHoliday((p) => ({ ...p, startDate: e.target.value, endDate: p.endDate || e.target.value }))}
                 style={{
@@ -2001,11 +2168,12 @@ export default function AdminAnnualPlanning() {
                   border: '1px solid var(--border)',
                   background: 'var(--bg-card)',
                   color: 'var(--text-main)',
-                  fontSize: '0.8rem',
+                  fontSize: '0.79rem',
                 }}
               />
               <input
                 type="date"
+                className="ap-num"
                 value={newHoliday.endDate}
                 onChange={(e) => setNewHoliday((p) => ({ ...p, endDate: e.target.value }))}
                 style={{
@@ -2014,34 +2182,35 @@ export default function AdminAnnualPlanning() {
                   border: '1px solid var(--border)',
                   background: 'var(--bg-card)',
                   color: 'var(--text-main)',
-                  fontSize: '0.8rem',
+                  fontSize: '0.79rem',
                 }}
               />
               <button
                 type="button"
+                className="ap-btn-primary"
                 onClick={handleAddHoliday}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '0.35rem',
-                  padding: '0.48rem 0.85rem',
+                  padding: '0.46rem 0.85rem',
                   borderRadius: '8px',
                   border: 'none',
                   background: 'var(--violet)',
                   color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  fontSize: '0.79rem',
                   cursor: 'pointer',
                 }}
               >
-                <Plus size={15} />
-                {isAr ? 'إضافة' : 'Ajouter'}
+                <Plus size={14} />
+                <span>{isAr ? 'إضافة' : 'Ajouter'}</span>
               </button>
             </div>
 
             {/* Holidays List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {activeHolidays.map((h) => {
                 const cat = HOLIDAY_CATEGORY_META[h.category] || HOLIDAY_CATEGORY_META.national;
                 const sDate = new Date(`${h.startDate}T00:00:00Z`);
@@ -2052,20 +2221,20 @@ export default function AdminAnnualPlanning() {
                     key={h.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: isMobile ? '1fr' : '1.6fr 125px 145px 145px 72px 40px',
+                      gridTemplateColumns: isMobile ? '1fr' : '1.6fr 128px 145px 145px 72px 38px',
                       alignItems: 'center',
                       gap: '0.6rem',
-                      padding: '0.65rem 0.85rem',
+                      padding: '0.62rem 0.85rem',
                       borderRadius: '11px',
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border)',
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--text-main)' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text-main)' }}>
                         {isAr ? h.labelAr : h.labelFr}
                       </div>
-                      <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 400 }}>
                         {isAr ? h.labelFr : h.labelAr}
                       </div>
                     </div>
@@ -2073,8 +2242,8 @@ export default function AdminAnnualPlanning() {
                       <span
                         style={{
                           display: 'inline-block',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
+                          fontSize: '0.71rem',
+                          fontWeight: 600,
                           padding: '2px 8px',
                           borderRadius: '999px',
                           background: cat.bg,
@@ -2087,34 +2256,36 @@ export default function AdminAnnualPlanning() {
                     </div>
                     <input
                       type="date"
+                      className="ap-num"
                       value={h.startDate}
                       onChange={(e) => handleUpdateHolidayField(h.id, 'startDate', e.target.value)}
                       style={{
-                        padding: '0.35rem 0.5rem',
+                        padding: '0.34rem 0.5rem',
                         borderRadius: '8px',
                         border: '1px solid var(--border)',
                         background: 'var(--bg-card)',
                         color: 'var(--text-main)',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
+                        fontSize: '0.77rem',
+                        fontWeight: 500,
                       }}
                     />
                     <input
                       type="date"
+                      className="ap-num"
                       value={h.endDate}
                       onChange={(e) => handleUpdateHolidayField(h.id, 'endDate', e.target.value)}
                       style={{
-                        padding: '0.35rem 0.5rem',
+                        padding: '0.34rem 0.5rem',
                         borderRadius: '8px',
                         border: '1px solid var(--border)',
                         background: 'var(--bg-card)',
                         color: 'var(--text-main)',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
+                        fontSize: '0.77rem',
+                        fontWeight: 500,
                       }}
                     />
-                    <div style={{ textAlign: 'center', fontWeight: 800, fontSize: '0.78rem', color: 'var(--text-main)' }}>
-                      {days} {isAr ? (days > 2 && days <= 10 ? 'أيام' : 'يوم') : (days > 1 ? 'j' : 'j')}
+                    <div className="ap-num" style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.77rem', color: 'var(--text-main)' }}>
+                      {days} {isAr ? (days > 2 && days <= 10 ? 'أيام' : 'يوم') : 'j'}
                     </div>
                     <button
                       type="button"
@@ -2122,18 +2293,18 @@ export default function AdminAnnualPlanning() {
                       title={isAr ? 'حذف' : 'Supprimer'}
                       style={{
                         border: 'none',
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        color: '#dc2626',
+                        background: 'rgba(190, 18, 60, 0.08)',
+                        color: '#be123c',
                         borderRadius: '8px',
-                        width: '34px',
-                        height: '34px',
+                        width: '32px',
+                        height: '32px',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
                       }}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 );

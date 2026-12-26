@@ -487,7 +487,7 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
   const safeFileName = (docTitleMap[docType] || docTitleMap.full).replace(/[\s/]+/g, '_');
 
   const css = `
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
 
     @page {
       size: A4 ${orientation === 'landscape' ? 'landscape' : 'portrait'};
@@ -500,9 +500,10 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: ${isAr ? "'Cairo', 'Segoe UI', Tahoma, sans-serif" : "'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif"};
-      font-size: ${orientation === 'landscape' ? '9.6pt' : '9pt'};
-      line-height: 1.42;
+      font-family: ${isAr ? "'Cairo', 'Segoe UI', Tahoma, sans-serif" : "'Inter', 'Plus Jakarta Sans', system-ui, sans-serif"};
+      font-size: ${orientation === 'landscape' ? '9.3pt' : '8.8pt'};
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
       direction: ${isAr ? 'rtl' : 'ltr'};
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
@@ -517,7 +518,8 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
     /* ── Ministerial Header ── */
     .official-header {
       margin-bottom: 12px;
-      border: 1.5px solid #0f2d52;
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #1e293b;
       border-radius: 10px;
       overflow: hidden;
       background: #ffffff;
@@ -527,65 +529,66 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
       gap: 10px;
-      padding: 10px 14px 8px;
-      background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+      padding: 10px 14px 9px;
+      background: #ffffff;
       border-bottom: 1px solid #e2e8f0;
     }
-    .hdr-col { font-size: 8.2pt; line-height: 1.38; }
+    .hdr-col { font-size: 8pt; line-height: 1.42; }
     .hdr-col--end { text-align: ${isAr ? 'left' : 'right'}; }
-    .hdr-kingdom { font-weight: 800; color: #0f2d52; font-size: 9pt; }
-    .hdr-ministry { font-weight: 700; color: #1e3a5f; font-size: 8.3pt; }
-    .hdr-sub { color: #475569; font-size: 7.8pt; }
-    .hdr-school { font-weight: 800; color: #0f2d52; font-size: 8.8pt; margin-bottom: 2px; }
-    .hdr-meta-line { color: #334155; font-size: 7.9pt; }
+    .hdr-kingdom { font-weight: 700; color: #0f172a; font-size: 8.8pt; }
+    .hdr-ministry { font-weight: 600; color: #334155; font-size: 8pt; }
+    .hdr-sub { color: #64748b; font-size: 7.6pt; }
+    .hdr-school { font-weight: 700; color: #0f172a; font-size: 8.6pt; margin-bottom: 2px; }
+    .hdr-meta-line { color: #475569; font-size: 7.7pt; }
     .hdr-emblem { text-align: center; padding: 0 6px; }
     .hdr-code {
       display: inline-block;
-      font-size: 7.4pt;
-      font-weight: 800;
-      color: #0f2d52;
-      background: #e0f2fe;
-      border: 1px solid #bae6fd;
-      padding: 1px 7px;
+      font-size: 7.2pt;
+      font-weight: 600;
+      color: #312e81;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      padding: 1px 8px;
       border-radius: 999px;
       letter-spacing: 0.03em;
     }
 
     .hdr-banner {
-      background: linear-gradient(135deg, #0f2d52 0%, #1d4e89 100%);
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
       color: #ffffff;
       text-align: center;
       padding: 10px 14px;
     }
     .hdr-badge {
       display: inline-block;
-      font-size: 7.4pt;
-      font-weight: 800;
-      letter-spacing: 0.04em;
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      color: #fde68a;
+      font-size: 7.1pt;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #e2e8f0;
       padding: 2px 10px;
       border-radius: 999px;
       margin-bottom: 4px;
     }
     .hdr-title {
       margin: 0;
-      font-size: 13.5pt;
-      font-weight: 800;
-      letter-spacing: -0.01em;
+      font-family: ${isAr ? "'Cairo', sans-serif" : "'Plus Jakarta Sans', sans-serif"};
+      font-size: 13pt;
+      font-weight: 700;
+      letter-spacing: ${isAr ? '0' : '-0.02em'};
     }
     .hdr-subtitle {
-      font-size: 8.5pt;
-      color: #e2e8f0;
+      font-size: 8.2pt;
+      color: #cbd5e1;
       margin-top: 2px;
-      font-weight: 600;
+      font-weight: 400;
     }
 
     .kpi-strip {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      border-top: 1px solid #cbd5e1;
+      border-top: 1px solid #e2e8f0;
       background: #f8fafc;
     }
     .kpi-box {
@@ -594,8 +597,8 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       border-${isAr ? 'left' : 'right'}: 1px solid #e2e8f0;
     }
     .kpi-box:last-child { border-${isAr ? 'left' : 'right'}: none; }
-    .kpi-label { display: block; font-size: 7.2pt; color: #64748b; font-weight: 700; }
-    .kpi-val { display: block; font-size: 8.6pt; color: #0f2d52; font-weight: 800; margin-top: 1px; }
+    .kpi-label { display: block; font-size: 7pt; color: #64748b; font-weight: 500; }
+    .kpi-val { display: block; font-size: 8.3pt; color: #0f172a; font-weight: 700; margin-top: 1px; }
 
     /* ── Semester Section & Table ── */
     .sem-section { margin-bottom: 14px; }
@@ -604,9 +607,9 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: #eef2ff;
-      border: 1px solid #c7d2fe;
-      border-${isAr ? 'right' : 'left'}: 4px solid #0f2d52;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-${isAr ? 'right' : 'left'}: 3.5px solid #312e81;
       border-radius: 7px;
       padding: 6px 10px;
       margin-bottom: 6px;
@@ -615,30 +618,30 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-weight: 800;
-      font-size: 9.8pt;
-      color: #0f2d52;
+      font-weight: 700;
+      font-size: 9.4pt;
+      color: #0f172a;
     }
     .sem-pill {
       display: inline-block;
-      background: #0f2d52;
+      background: #312e81;
       color: #ffffff;
-      font-size: 7.6pt;
-      font-weight: 800;
+      font-size: 7.3pt;
+      font-weight: 600;
       padding: 2px 8px;
       border-radius: 999px;
     }
     .sem-bar-meta {
-      font-size: 7.8pt;
-      font-weight: 700;
-      color: #334155;
+      font-size: 7.6pt;
+      font-weight: 500;
+      color: #475569;
     }
 
     .subpage-title {
-      background: #0f2d52;
+      background: #1e293b;
       color: #ffffff;
-      font-weight: 800;
-      font-size: 10.2pt;
+      font-weight: 700;
+      font-size: 9.8pt;
       padding: 7px 12px;
       border-radius: 7px;
       margin-bottom: 10px;
@@ -648,55 +651,56 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
     .official-table {
       width: 100%;
       border-collapse: collapse;
-      border: 1px solid #94a3b8;
-      font-size: 8.2pt;
+      border: 1px solid #cbd5e1;
+      font-size: 8pt;
     }
     .official-table thead { display: table-header-group; }
     .official-table tr { break-inside: avoid; page-break-inside: avoid; }
     .official-table th {
-      background: #0f2d52;
-      color: #ffffff;
-      font-weight: 800;
+      background: #1e293b;
+      color: #f8fafc;
+      font-weight: 600;
       padding: 6px 7px;
-      border: 1px solid #1e3a5f;
+      border: 1px solid #334155;
       text-align: ${isAr ? 'right' : 'left'};
-      font-size: 8pt;
+      font-size: 7.7pt;
     }
     .official-table td {
-      padding: 5px 7px;
-      border: 1px solid #cbd5e1;
+      padding: 5.5px 7px;
+      border: 1px solid #e2e8f0;
       vertical-align: middle;
     }
     .row-teaching:nth-child(even) { background: #f8fafc; }
     .col-center { text-align: center !important; }
-    .col-date { font-weight: 700; color: #1e293b; white-space: nowrap; font-size: 7.9pt; }
+    .col-date { font-weight: 500; color: #334155; white-space: nowrap; font-size: 7.8pt; }
     .week-num {
       display: inline-block;
       min-width: 28px;
       padding: 2px 6px;
       border-radius: 5px;
-      background: #e0f2fe;
-      color: #0369a1;
-      font-weight: 800;
-      font-size: 7.8pt;
+      background: #eef2ff;
+      color: #3730a3;
+      font-weight: 600;
+      font-size: 7.6pt;
     }
 
     .row-holiday {
-      background: #fef3c7 !important;
+      background: #fffbeb !important;
     }
     .row-holiday td {
-      border-color: #f59e0b;
+      border-color: #fde68a;
       color: #92400e;
       padding: 5px 8px;
     }
-    .hol-icon { color: #d97706; font-weight: 900; font-size: 10pt; }
-    .col-hol-banner { font-size: 8.3pt; }
+    .hol-icon { color: #b45309; font-weight: 700; font-size: 9.5pt; }
+    .col-hol-banner { font-size: 8pt; }
     .hol-tag {
       display: inline-block;
-      background: #d97706;
-      color: #ffffff;
-      font-size: 7pt;
-      font-weight: 800;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      font-size: 6.9pt;
+      font-weight: 600;
       padding: 1px 7px;
       border-radius: 999px;
       margin-${isAr ? 'left' : 'right'}: 6px;
@@ -710,18 +714,19 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
     }
     .lesson-line:last-child { margin-bottom: 0; }
     .lesson-dot {
-      width: 5px;
-      height: 5px;
+      width: 4.5px;
+      height: 4.5px;
       border-radius: 50%;
-      background: #1d4e89;
+      background: #4338ca;
       flex-shrink: 0;
     }
-    .lesson-name { font-weight: 700; color: #0f172a; flex: 1; }
+    .lesson-name { font-weight: 500; color: #0f172a; flex: 1; }
     .lesson-hrs {
-      font-size: 7.2pt;
-      font-weight: 800;
+      font-size: 7pt;
+      font-weight: 600;
       color: #475569;
-      background: #e2e8f0;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
       padding: 0px 5px;
       border-radius: 4px;
       white-space: nowrap;
@@ -729,60 +734,60 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
 
     .ev-pill {
       display: inline-block;
-      font-size: 7.3pt;
-      font-weight: 800;
+      font-size: 7.1pt;
+      font-weight: 600;
       padding: 2px 6px;
       border-radius: 5px;
       margin: 1px 0;
       border: 1px solid transparent;
     }
-    .ev-ds { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
-    .ev-ds-corr { background: #dcfce7; color: #166534; border-color: #86efac; }
-    .ev-dm { background: #e0e7ff; color: #3730a3; border-color: #a5b4fc; }
-    .ev-dm-corr { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+    .ev-ds { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
+    .ev-ds-corr { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+    .ev-dm { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+    .ev-dm-corr { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
 
     .mini-hol {
       display: inline-block;
-      font-size: 7.2pt;
-      font-weight: 700;
+      font-size: 7pt;
+      font-weight: 500;
       color: #92400e;
-      background: #fef3c7;
-      border: 1px solid #fcd34d;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
       padding: 1px 5px;
       border-radius: 4px;
       margin: 1px 0;
     }
-    .muted-cell { color: #94a3b8; font-size: 7.6pt; }
+    .muted-cell { color: #94a3b8; font-size: 7.5pt; }
 
     /* ── Exam Plan Table ── */
     .exam-id-cell { background: #f8fafc; }
     .exam-badge {
       display: inline-block;
-      background: #0f2d52;
+      background: #1e293b;
       color: #ffffff;
-      font-weight: 800;
-      font-size: 8.6pt;
+      font-weight: 600;
+      font-size: 8.2pt;
       padding: 3px 9px;
       border-radius: 6px;
       margin-bottom: 3px;
     }
-    .exam-dur { font-size: 7.8pt; font-weight: 700; color: #475569; }
+    .exam-dur { font-size: 7.6pt; font-weight: 500; color: #475569; }
     .exam-total {
       margin-top: 3px;
-      font-size: 7.8pt;
-      font-weight: 800;
-      color: #047857;
-      background: #d1fae5;
-      border: 1px solid #6ee7b7;
+      font-size: 7.4pt;
+      font-weight: 600;
+      color: #0f766e;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
       border-radius: 999px;
       display: inline-block;
       padding: 1px 7px;
     }
-    .date-item { font-size: 7.7pt; margin-bottom: 3px; color: #1e293b; }
+    .date-item { font-size: 7.6pt; margin-bottom: 3px; color: #334155; }
     .date-item:last-child { margin-bottom: 0; }
-    .date-tag { font-weight: 800; }
+    .date-tag { font-weight: 600; }
     .tag-dm { color: #4338ca; }
-    .tag-ds { color: #b91c1c; }
+    .tag-ds { color: #9f1239; }
 
     .comp-row {
       display: grid;
@@ -793,32 +798,32 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       border-bottom: 1px dashed #e2e8f0;
     }
     .comp-row:last-of-type { border-bottom: none; }
-    .comp-title { font-weight: 700; color: #0f172a; font-size: 8.1pt; }
+    .comp-title { font-weight: 500; color: #0f172a; font-size: 7.9pt; }
     .comp-bar-wrap {
-      height: 7px;
+      height: 6px;
       background: #e2e8f0;
       border-radius: 999px;
       overflow: hidden;
     }
     .comp-bar {
       height: 100%;
-      background: linear-gradient(90deg, #1d4e89, #0284c7);
+      background: linear-gradient(90deg, #312e81, #4f46e5);
       border-radius: 999px;
     }
-    .comp-pct { font-size: 7.8pt; font-weight: 800; color: #334155; text-align: center; }
+    .comp-pct { font-size: 7.6pt; font-weight: 600; color: #475569; text-align: center; }
     .comp-pts {
-      font-size: 8pt;
-      font-weight: 800;
-      color: #0f2d52;
-      background: #dbeafe;
-      border: 1px solid #93c5fd;
+      font-size: 7.8pt;
+      font-weight: 600;
+      color: #3730a3;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
       border-radius: 5px;
       text-align: center;
       padding: 1px 4px;
     }
     .memo-note {
       margin-top: 5px;
-      font-size: 7.2pt;
+      font-size: 7.1pt;
       color: #92400e;
       background: #fffbeb;
       border: 1px solid #fde68a;
@@ -828,7 +833,7 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
 
     /* ── Guidelines Box ── */
     .guidelines-box {
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e2e8f0;
       border-radius: 8px;
       background: #f8fafc;
       padding: 9px 11px;
@@ -837,9 +842,9 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       page-break-inside: avoid;
     }
     .guidelines-title {
-      font-weight: 800;
-      font-size: 8.8pt;
-      color: #0f2d52;
+      font-weight: 700;
+      font-size: 8.5pt;
+      color: #0f172a;
       margin-bottom: 6px;
       border-bottom: 1px solid #e2e8f0;
       padding-bottom: 4px;
@@ -854,32 +859,32 @@ export function buildAnnualPlanningHTML(plan, options = {}) {
       border: 1px solid #e2e8f0;
       border-radius: 6px;
       padding: 7px 9px;
-      font-size: 7.7pt;
+      font-size: 7.6pt;
     }
-    .guide-card p { margin: 3px 0 0; color: #334155; }
+    .guide-card p { margin: 3px 0 0; color: #475569; }
     .skill-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
     .skill-chip {
-      font-size: 7.1pt;
-      font-weight: 800;
+      font-size: 7pt;
+      font-weight: 600;
       padding: 2px 6px;
       border-radius: 4px;
     }
-    .skill-chip.s1 { background: #dcfce7; color: #166534; }
-    .skill-chip.s2 { background: #e0f2fe; color: #075985; }
-    .skill-chip.s3 { background: #fce7f3; color: #9d174d; }
+    .skill-chip.s1 { background: #f0fdfa; color: #0f766e; }
+    .skill-chip.s2 { background: #eef2ff; color: #3730a3; }
+    .skill-chip.s3 { background: #fff1f2; color: #9f1239; }
 
     /* ── Category Badges for Holidays ── */
     .cat-badge {
       display: inline-block;
-      font-size: 7.2pt;
-      font-weight: 800;
+      font-size: 7pt;
+      font-weight: 600;
       padding: 2px 7px;
       border-radius: 999px;
     }
-    .cat-inter_trimester { background: #fef3c7; color: #92400e; }
-    .cat-mid_year { background: #dbeafe; color: #1e40af; }
-    .cat-national { background: #dcfce7; color: #166534; }
-    .cat-religious { background: #f3e8ff; color: #6b21a8; }
+    .cat-inter_trimester { background: #fffbeb; color: #92400e; }
+    .cat-mid_year { background: #eef2ff; color: #3730a3; }
+    .cat-national { background: #f0fdfa; color: #0f766e; }
+    .cat-religious { background: #f5f3ff; color: #6d28d9; }
 
     /* ── Signatures ── */
     .signatures-block {
