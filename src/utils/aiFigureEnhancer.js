@@ -1,23 +1,177 @@
 // src/utils/aiFigureEnhancer.js
-// Moteur intelligent de régénération et d'amélioration ultra-haute résolution pour figures mathématiques
-// Spécifiquement optimisé pour le programme marocain (Lycée: Tronc Commun, 1BAC, 2BAC - SM, PC, SVT, Éco)
+// Moteur hybride ultra-précis de régénération et d'amélioration de figures mathématiques :
+// 1) Precision Plotter Engine (Gemini Vision JSON -> mathGraphPlotter.js déterministe)
+// 2) Vector SVG IA Engine (Géométrie, 3D, arbres de probabilités, schémas libres)
+// 3) Super-Resolution HD Filter + Outils Canvas (Upload, Auto-Trim, Rotation 90°)
+
+import { buildMathGraphSvg, normalizeGraphSpec } from './mathGraphPlotter';
+import { parseAiJsonResponse } from './safeJsonParser';
+
+/**
+ * Prépare un fichier image importé/collé/déposé en Data URL optimisée sur fond blanc.
+ */
+export function prepareUploadedImageFile(file, maxEdge = 2000) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type?.startsWith('image/')) {
+      reject(new Error('Format non supporté. Veuillez choisir une image (PNG, JPG, WebP, SVG).'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Impossible de lire l'image sélectionnée."));
+    reader.onload = () => {
+      const rawUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width || 1;
+          const origH = img.naturalHeight || img.height || 1;
+          const scale = Math.min(1, maxEdge / Math.max(origW, origH));
+          const w = Math.max(1, Math.round(origW * scale));
+          const h = Math.max(1, Math.round(origH * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve({
+            dataUrl: canvas.toDataURL('image/png', 0.96),
+            width: w,
+            height: h,
+            name: file.name || 'figure.png'
+          });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error("Image corrompue ou illisible."));
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Supprime automatiquement les marges blanches excessives autour d'une figure scannée.
+ */
+export function autoTrimWhiteMargins(imageSrc, padding = 20, whiteThreshold = 242) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const { data } = ctx.getImageData(0, 0, w, h);
+        let minX = w;
+        let minY = h;
+        let maxX = 0;
+        let maxY = 0;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+            if (r < whiteThreshold || g < whiteThreshold || b < whiteThreshold) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX <= minX || maxY <= minY) {
+          resolve({ dataUrl: imageSrc, width: w, height: h });
+          return;
+        }
+
+        const cropX = Math.max(0, minX - padding);
+        const cropY = Math.max(0, minY - padding);
+        const cropW = Math.min(w - cropX, (maxX - minX + 1) + padding * 2);
+        const cropH = Math.min(h - cropY, (maxY - minY + 1) + padding * 2);
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = cropW;
+        outCanvas.height = cropH;
+        const outCtx = outCanvas.getContext('2d');
+        outCtx.fillStyle = '#ffffff';
+        outCtx.fillRect(0, 0, cropW, cropH);
+        outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+        resolve({
+          dataUrl: outCanvas.toDataURL('image/png', 0.96),
+          width: cropW,
+          height: cropH
+        });
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error("Impossible de charger l'image pour le recadrage automatique."));
+    img.src = imageSrc;
+  });
+}
+
+/**
+ * Pivote une image de 90° (pratique pour les photos prises au téléphone).
+ */
+export function rotateImage90(imageSrc, clockwise = true) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = h;
+        canvas.height = w;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((clockwise ? 90 : -90) * (Math.PI / 180));
+        ctx.drawImage(img, -w / 2, -h / 2);
+        resolve({
+          dataUrl: canvas.toDataURL('image/png', 0.96),
+          width: canvas.width,
+          height: canvas.height
+        });
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error("Impossible de faire pivoter l'image."));
+    img.src = imageSrc;
+  });
+}
 
 /**
  * Convertit une chaîne SVG en Data URL PNG haute résolution via HTML5 Canvas.
- * @param {string} svgString Code SVG complet
- * @param {number} scale Facteur d'échelle pour rendu Retina / 300+ DPI (défaut: 2.5)
- * @returns {Promise<string>} Data URL image/png
  */
 export function svgToPngDataUrl(svgString, scale = 2.5) {
   return new Promise((resolve, reject) => {
     try {
-      // Nettoyer et valider le SVG
-      let cleanSvg = svgString.trim();
+      let cleanSvg = String(svgString || '').trim();
       if (!cleanSvg.includes('xmlns=')) {
         cleanSvg = cleanSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
       }
 
-      // Parser les dimensions du SVG
       const parser = new DOMParser();
       const doc = parser.parseFromString(cleanSvg, 'image/svg+xml');
       const svgEl = doc.querySelector('svg');
@@ -45,10 +199,8 @@ export function svgToPngDataUrl(svgString, scale = 2.5) {
         canvas.height = Math.round(height * scale);
         const ctx = canvas.getContext('2d');
 
-        // Fond blanc pur pour impression et lecture
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -57,11 +209,9 @@ export function svgToPngDataUrl(svgString, scale = 2.5) {
         resolve(canvas.toDataURL('image/png', 0.98));
       };
 
-      img.onerror = (err) => {
+      img.onerror = () => {
         URL.revokeObjectURL(url);
-        // Fallback: retourner le SVG en data URL directement
-        const encoded = encodeURIComponent(cleanSvg);
-        resolve(`data:image/svg+xml;utf8,${encoded}`);
+        resolve(`data:image/svg+xml;utf8,${encodeURIComponent(cleanSvg)}`);
       };
 
       img.src = url;
@@ -73,17 +223,13 @@ export function svgToPngDataUrl(svgString, scale = 2.5) {
 
 /**
  * Nettoie et extrait le bloc SVG pur à partir d'une réponse textuelle IA.
- * @param {string} rawText 
- * @returns {string|null}
  */
 export function extractCleanSvg(rawText) {
   if (!rawText || typeof rawText !== 'string') return null;
 
-  // 1. Chercher un bloc ```xml ou ```svg
   const codeBlockMatch = rawText.match(/```(?:xml|svg)?\s*([\s\S]*?)\s*```/i);
-  let svgContent = codeBlockMatch ? codeBlockMatch[1] : rawText;
+  const svgContent = codeBlockMatch ? codeBlockMatch[1] : rawText;
 
-  // 2. Extraire la balise <svg ... </svg>
   const startIdx = svgContent.indexOf('<svg');
   const endIdx = svgContent.lastIndexOf('</svg>');
 
@@ -100,19 +246,11 @@ export function extractCleanSvg(rawText) {
 
 /**
  * Filtre avancé d'amélioration et de super-résolution pour figures mathématiques (Canvas pur).
- * Idéal pour supprimer le fond grisâtre/jaunâtre des PDF scannés, contraster les courbes et rendre les textes nets.
- * 
- * @param {string} imageSrc Data URL ou URL de l'image source
- * @param {object} options
- * @param {number} options.whiteningThreshold Seuil de blanchiment du fond (0-255, défaut 210)
- * @param {number} options.contrast Contraste de l'encre mathématique (1.0 - 2.5, défaut 1.45)
- * @param {number} options.sharpness Netteté des contours de courbes (0.0 - 1.0, défaut 0.6)
- * @param {number} options.upscale Échelle d'upscaling (1.5 - 4.0, défaut 2.5)
- * @returns {Promise<{ dataUrl: string, width: number, height: number }>}
+ * Préserve la fidélité géométrique à 100% et les couleurs des courbes tout en blanchissant le fond.
  */
 export function enhanceMathLineArt(imageSrc, options = {}) {
   const {
-    whiteningThreshold = 210,
+    whiteningThreshold = 215,
     contrast = 1.45,
     sharpness = 0.55,
     upscale = 2.5
@@ -126,22 +264,21 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
       try {
         const origW = img.naturalWidth || img.width;
         const origH = img.naturalHeight || img.height;
+        const safeUpscale = Math.min(upscale, Math.max(1, 2800 / Math.max(origW, origH, 1)));
+        const targetW = Math.round(origW * safeUpscale);
+        const targetH = Math.round(origH * safeUpscale);
 
-        // Dimensions cibles après super-résolution
-        const targetW = Math.round(origW * upscale);
-        const targetH = Math.round(origH * upscale);
-
-        // 1. Étape 1 : Dessin initial agrandi avec interpolation de haute qualité
         const canvas = document.createElement('canvas');
         canvas.width = targetW;
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
 
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetW, targetH);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-        // 2. Étape 2 : Traitement par pixel (Purification du fond et contraste de l'encre)
         const imgData = ctx.getImageData(0, 0, targetW, targetH);
         const data = imgData.data;
         const len = data.length;
@@ -151,28 +288,22 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
           const g = data[i + 1];
           const b = data[i + 2];
 
-          // Luminance perçue
           const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          // Saturation approximative
           const maxChannel = Math.max(r, g, b);
           const minChannel = Math.min(r, g, b);
           const sat = maxChannel - minChannel;
 
-          // A. Si c'est le fond de la feuille (gris clair, beige, bruit de scanneur)
-          if (lum >= whiteningThreshold && sat < 35) {
+          if (lum >= whiteningThreshold && sat < 28) {
             data[i] = 255;
             data[i + 1] = 255;
             data[i + 2] = 255;
-          } else if (lum > whiteningThreshold - 25 && sat < 30) {
-            // Zone de transition douce vers le blanc pur
-            const factor = (lum - (whiteningThreshold - 25)) / 25;
+          } else if (lum > whiteningThreshold - 24 && sat < 24) {
+            const factor = (lum - (whiteningThreshold - 24)) / 24;
             data[i] = Math.round(r + (255 - r) * factor);
             data[i + 1] = Math.round(g + (255 - g) * factor);
             data[i + 2] = Math.round(b + (255 - b) * factor);
           } else {
-            // B. Encre mathématique (courbes, axes, chiffres, graduations)
-            // Accentuer le contraste pour rendre les lignes franches et nettes
-            const factor = contrast;
+            const factor = sat > 36 ? Math.min(contrast, 1.32) : contrast;
             data[i] = Math.max(0, Math.min(255, Math.round((r - 128) * factor + 128)));
             data[i + 1] = Math.max(0, Math.min(255, Math.round((g - 128) * factor + 128)));
             data[i + 2] = Math.max(0, Math.min(255, Math.round((b - 128) * factor + 128)));
@@ -181,7 +312,6 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
 
         ctx.putImageData(imgData, 0, 0);
 
-        // 3. Étape 3 : Filtre de netteté (Unsharp Masking convolution) si activé
         if (sharpness > 0.05) {
           const sharpCanvas = document.createElement('canvas');
           sharpCanvas.width = targetW;
@@ -192,25 +322,21 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
           const dstData = sharpCtx.createImageData(targetW, targetH);
           const src = srcData.data;
           const dst = dstData.data;
+          const amount = sharpness * 0.72;
 
-          const amount = sharpness * 0.8;
-          // Kernel laplacien 3x3 pour netteté des contours de courbes
           for (let y = 1; y < targetH - 1; y++) {
             for (let x = 1; x < targetW - 1; x++) {
               const idx = (y * targetW + x) * 4;
-
               for (let c = 0; c < 3; c++) {
                 const center = src[idx + c];
-                const up     = src[((y - 1) * targetW + x) * 4 + c];
-                const down   = src[((y + 1) * targetW + x) * 4 + c];
-                const left   = src[(y * targetW + (x - 1)) * 4 + c];
-                const right  = src[(y * targetW + (x + 1)) * 4 + c];
-
-                // Formule de convolution
+                const up = src[((y - 1) * targetW + x) * 4 + c];
+                const down = src[((y + 1) * targetW + x) * 4 + c];
+                const left = src[(y * targetW + (x - 1)) * 4 + c];
+                const right = src[(y * targetW + (x + 1)) * 4 + c];
                 const sharpVal = center + amount * (center * 4 - up - down - left - right);
                 dst[idx + c] = Math.max(0, Math.min(255, Math.round(sharpVal)));
               }
-              dst[idx + 3] = src[idx + 3]; // Alpha inchangé
+              dst[idx + 3] = src[idx + 3];
             }
           }
 
@@ -232,190 +358,263 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
       }
     };
 
-    img.onerror = (err) => reject(new Error("Impossible de charger l'image source pour l'amélioration"));
+    img.onerror = () => reject(new Error("Impossible de charger l'image source pour l'amélioration"));
     img.src = imageSrc;
   });
 }
 
+function extractInlineImageParts(imageBase64OrDataUrl) {
+  if (!imageBase64OrDataUrl || typeof imageBase64OrDataUrl !== 'string') return null;
+  let mimeType = 'image/png';
+  let base64Data = imageBase64OrDataUrl;
+  if (imageBase64OrDataUrl.startsWith('data:')) {
+    const parts = imageBase64OrDataUrl.split(',');
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    if (mimeMatch) mimeType = mimeMatch[1];
+    base64Data = parts[1] || '';
+  }
+  if (!base64Data) return null;
+  return { mimeType, data: base64Data };
+}
+
+function extractGeminiText(data) {
+  const candidate = data?.candidates?.[0];
+  const parts = candidate?.content?.parts || [];
+  const nonThought = parts.filter((p) => !p.thought);
+  return (nonThought.length > 0 ? nonThought : parts).map((p) => p.text || '').join('');
+}
+
 /**
- * Régénère une figure mathématique en format SVG vectoriel pur et ultra-net via Gemini Vision.
- * Respecte à 100% les axes, les coordonnées, les asymptotes, les points clés et les conventions officielles marocaines.
- * 
- * @param {string} imageBase64OrDataUrl Image source en base64 ou data:image/...
- * @param {object} options
- * @param {string} options.apiKey Clé Gemini API (optionnelle si dans localStorage)
- * @param {string} options.customInstructions Consignes supplémentaires de l'enseignant
- * @param {string} options.caption Titre ou légende de la figure
- * @param {function} options.onStatusUpdate Callback de progression pour l'interface
- * @returns {Promise<{ svg: string, pngDataUrl: string }>}
+ * Appel unifié Gemini Vision : priorise le proxy serveur sécurisé (/api/gemini/generate)
+ * pour fonctionner même sans clé API locale, puis bascule en direct si clé locale fournie.
  */
-export async function regenerateMathFigureWithAI(imageBase64OrDataUrl, options = {}) {
+async function callGeminiFigureVision({
+  systemPrompt,
+  userPrompt,
+  imageSrc = '',
+  apiKey = '',
+  responseMimeType = '',
+  maxOutputTokens = 32768,
+  temperature = 0.1
+}) {
+  const cleanKey = (apiKey || (typeof localStorage !== 'undefined' ? (localStorage.getItem('geminiApiKey') || localStorage.getItem('gemini_api_key') || '') : '')).trim();
+  const inlineImg = extractInlineImageParts(imageSrc);
+
+  const userParts = [{ text: userPrompt }];
+  if (inlineImg) {
+    userParts.push({ inlineData: inlineImg });
+  }
+
+  const genConfig = {
+    temperature,
+    maxOutputTokens,
+    ...(responseMimeType ? { responseMimeType } : {}),
+    ...(inlineImg ? { mediaResolution: 'MEDIA_RESOLUTION_HIGH' } : {})
+  };
+
+  let lastError = null;
+
+  // 1) Proxy serveur sécurisé (cascade officielle 2.5 Flash / 2.5 Pro + clé serveur)
+  try {
+    const proxyRes = await fetch('/api/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gemini-2.5-flash',
+        apiKey: cleanKey || undefined,
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: userParts }],
+        generationConfig: genConfig
+      })
+    });
+    if (proxyRes.ok) {
+      const proxyData = await proxyRes.json();
+      const txt = extractGeminiText(proxyData?.data);
+      if (txt) return txt;
+    } else {
+      const errBody = await proxyRes.json().catch(() => ({}));
+      lastError = new Error(errBody?.error || `Erreur serveur IA (${proxyRes.status})`);
+    }
+  } catch (err) {
+    lastError = err;
+  }
+
+  // 2) Fallback REST direct uniquement si clé locale fournie
+  if (cleanKey) {
+    for (const model of ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite']) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: userParts }],
+            generationConfig: genConfig
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const txt = extractGeminiText(data);
+          if (txt) return txt;
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          lastError = new Error(errData?.error?.message || `HTTP ${res.status}`);
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+  }
+
+  throw lastError || new Error("Impossible de joindre le moteur IA Gemini. Vérifiez la configuration dans Paramètres.");
+}
+
+/**
+ * Rend immédiatement une spécification mathématique JSON via mathGraphPlotter.js en SVG + PNG 300+ DPI.
+ */
+export async function renderGraphSpecToFigure(rawSpec, options = {}) {
+  const normalized = normalizeGraphSpec(rawSpec);
+  if (!normalized) {
+    throw new Error('Spécification de courbe vide ou invalide.');
+  }
+  const svg = buildMathGraphSvg(normalized, {
+    maxWidth: options.maxWidth || 720,
+    maxHeight: options.maxHeight || 500
+  });
+  if (!svg) throw new Error('Échec du tracé mathématique SVG.');
+  const pngDataUrl = await svgToPngDataUrl(svg, options.scale || 2.5);
+  return { spec: normalized, svg, pngDataUrl };
+}
+
+/**
+ * MOTEUR 1 (PRÉCISION ABSOLUE) : Analyse une figure (ou consigne texte) en spécification mathématique JSON
+ * puis la trace de manière 100% déterministe avec mathGraphPlotter.js (courbes, asymptotes, tangentes, zones hachurées).
+ */
+export async function extractMathGraphSpecWithAI(imageSrc, options = {}) {
   const {
-    apiKey = (localStorage.getItem('geminiApiKey') || localStorage.getItem('gemini_api_key') || '').trim(),
+    apiKey = '',
     customInstructions = '',
     caption = '',
     onStatusUpdate = () => {}
   } = options;
 
-  if (!apiKey) {
-    throw new Error("Clé API Gemini introuvable. Veuillez renseigner votre clé Gemini dans les Paramètres (Admin Settings).");
+  onStatusUpdate('Analyse mathématique précise du repère, des courbes et des zones hachurées...');
+
+  const systemPrompt = `Tu es un Mathématicien Agrégé expert en analyse réelle et en tracé de courbes (programme marocain Lycée / Baccalauréat).
+À partir de l'image fournie (ou de la description textuelle), extrais les paramètres mathématiques EXACTS permettant de tracer la figure avec une précision au pixel près via un traceur analytique.
+
+SYNTAXE AUTORISÉE POUR LES EXPRESSIONS ("expr", "upperExpr", "lowerExpr") :
+- Variable unique : x
+- Constantes : e, pi
+- Fonctions : ln(x), exp(x), sqrt(x), abs(x), sin(x), cos(x), tan(x), pow(a,b)
+- Opérateurs : +, -, *, /, ^ (ex: "1 - ln(x)", "x^3", "x - 1 + exp(-x)", "(2*x + 1)/(x - 1)")
+- N'utilise JAMAIS de LaTeX dans "expr" ! (Écris "1 - ln(x)", PAS "$1 - \\ln(x)$").
+
+RÈGLES DE FIDÉLITÉ :
+1. Identifie les bornes exactes [xMin, xMax] et [yMin, yMax] visibles sur le repère.
+2. Retrouve l'expression analytique exacte de chaque courbe visible (ex: si la courbe verte passe par (1,1) et (e,0) avec asymptote x=0+, c'est "1 - ln(x)" ; si la courbe orange passe par (0,0) et (1,1) et monte vite vers (1.5, 3.375), c'est "x^3"). Vérifie chaque point clé !
+3. Détecte toutes les asymptotes (verticales, horizontales, obliques), les tangentes, les points remarquables avec projections ("project": true), les graduations symboliques spéciales ("customTicks": ex. { "axis": "x", "value": 2.71828, "label": "e" }), et les domaines hachurés/colorés d'intégrales ("shadedRegions").
+4. Si le repère d'origine n'affiche pas de flèches bleues i/j sur les axes, mets "showUnitVectors": false.
+5. Reprends fidèlement les couleurs des courbes de l'image (ex: vert "#15803d", orange/brun "#c2410c", bleu "#1d4ed8", rouge "#dc2626").
+
+RETOURNE UNIQUEMENT UN OBJET JSON VALIDE DE CETTE FORME :
+{
+  "xMin": -1,
+  "xMax": 4.5,
+  "yMin": -1.5,
+  "yMax": 4,
+  "orthonormal": true,
+  "showGrid": true,
+  "showUnitVectors": false,
+  "curves": [
+    { "expr": "1 - ln(x)", "label": "(Cg)", "color": "#15803d", "domain": [0.05, 4.4], "strokeWidth": 2.4, "dashed": false }
+  ],
+  "asymptotes": [],
+  "tangents": [],
+  "points": [
+    { "x": 1, "y": 1, "label": "", "project": true, "color": "#0f172a" }
+  ],
+  "shadedRegions": [
+    { "upperExpr": "x^3", "lowerExpr": "0", "xStart": 0, "xEnd": 1, "color": "#ea580c", "hatch": true, "opacity": 0.7 }
+  ],
+  "customTicks": [
+    { "axis": "x", "value": 2.71828, "label": "e", "color": "#0f172a" }
+  ]
+}`;
+
+  const userPrompt = imageSrc
+    ? `Analyse cette figure mathématique${caption ? ` (Légende : "${caption}")` : ''}.${customInstructions ? `\nConsignes de l'enseignant : ${customInstructions}` : ''}\nExtrais le JSON analytique exact pour la retracer avec une précision absolue.`
+    : `Construis le JSON analytique exact de cette figure demandée par l'enseignant${caption ? ` (${caption})` : ''} :\n${customInstructions || 'Courbe de f(x) = x - 1 - ln(x)/x sur ]0, 5]'}`;
+
+  const rawText = await callGeminiFigureVision({
+    systemPrompt,
+    userPrompt,
+    imageSrc,
+    apiKey,
+    responseMimeType: 'application/json',
+    maxOutputTokens: 32768,
+    temperature: 0.1
+  });
+
+  onStatusUpdate('Tracé mathématique déterministe haute précision (SVG + PNG 300 DPI)...');
+  const parsedRes = parseAiJsonResponse(rawText);
+  const specObj = parsedRes?.parsed !== undefined ? parsedRes.parsed : parsedRes;
+  const normalized = normalizeGraphSpec(specObj);
+  if (!normalized) {
+    throw new Error("L'IA n'a pas pu extraire de repère ou de courbes analytiques. Essayez le mode « Vectoriel libre (SVG) » pour les figures géométriques.");
   }
 
-  // Extraire la chaîne pure base64 et le type MIME
-  let mimeType = 'image/png';
-  let base64Data = imageBase64OrDataUrl;
+  return renderGraphSpecToFigure(normalized);
+}
 
-  if (imageBase64OrDataUrl.startsWith('data:')) {
-    const parts = imageBase64OrDataUrl.split(',');
-    const mimeMatch = parts[0].match(/:(.*?);/);
-    if (mimeMatch) mimeType = mimeMatch[1];
-    base64Data = parts[1];
-  }
+/**
+ * MOTEUR 2 (VECTORIEL LIBRE SVG) : Reconstruit toute figure (géométrie plane/3D, arbres de probabilités,
+ * cercles trigonométriques, schémas complexes) en SVG pur haute netteté via Gemini Vision.
+ */
+export async function regenerateMathFigureWithAI(imageBase64OrDataUrl, options = {}) {
+  const {
+    apiKey = '',
+    customInstructions = '',
+    caption = '',
+    onStatusUpdate = () => {}
+  } = options;
 
-  onStatusUpdate('Analyse des axes et des composantes mathématiques de la figure...');
+  onStatusUpdate('Analyse géométrique et vectorielle haute définition par IA...');
 
-  const systemPrompt = `Tu es un Expert Pédagogique et Concepteur Graphique de référence en Mathématiques pour l'enseignement secondaire marocain (Lycée : Tronc Commun, 1BAC, 2BAC Sciences Maths, PC, SVT).
-Ta mission est d'analyser minutieusement l'image fournie (qui peut être une capture scannée d'un examen, d'un cours ou d'un devoir) et de la RECONSTRUIRE INTÉGRALEMENT sous forme de code SVG vectoriel d'une pureté géométrique et mathématique ABSOLUE.
+  const systemPrompt = `Tu es un Expert Pédagogique et Illustrateur Scientifique de référence en Mathématiques pour le lycée marocain (TC, 1BAC, 2BAC).
+Ta mission est de RECONSTRUIRE INTÉGRALEMENT la figure fournie (ou demandée) en code SVG vectoriel d'une propreté éditoriale irréprochable (qualité manuel officiel / TikZ).
 
-RÈGLES MATHÉMATIQUES FONDAMENTALES :
-1. RESPECT RIGOUROUX DU REPERE ET DES COORDONNÉES :
-   - Si la figure contient un repère orthonormé (O, i, j) ou orthogonal :
-   - Détecte l'intervalle exact des abscisses [xmin, xmax] et des ordonnées [ymin, ymax].
-   - Trace l'axe horizontal (Ox) et vertical (Oy) parfaitement droits avec des flèches nettes (<marker>) au bout.
-   - Marque l'origine 'O' clairement ainsi que les vecteurs unitaires ou graduations régulières (ex: -3, -2, -1, 1, 2, 3...).
-   - Si un quadrillage (grid) existe, trace-le avec des traits très fins et discrets (#e2e8f0 ou #f1f5f9).
-
-2. FIDÉLITÉ STRICTE DES COURBES DE FONCTIONS (Cf, Cg) :
-   - Reproduis la courbe mathématique avec une trajectoire parfaitement lisse en utilisant des chemins SVG Bézier cubiques (<path d="M... C... S...">).
-   - RESPECTE SCRUPULEUSEMENT :
-     * Les extrema locaux (maximums, minimums) aux abscisses et ordonnées exactes du schéma d'origine.
-     * Les asymptotes (verticale x=a, horizontale y=b, oblique y=ax+b) tracées en lignes discontinues nettes (stroke-dasharray="6,4") et étiquetées.
-     * Les tangentes et demi-tangentes (flèches horizontales ou obliques aux points remarquables).
-     * Les points d'inflexion et les intersections avec les axes tracés avec des points distincts (<circle r="3.5">) et des projections en pointillés vers les axes.
-     * Le nom de la courbe (ex: '(Cf)', '(Cg)', '(D)').
-
-3. FIGURES GÉOMÉTRIQUES & SCHÉMAS :
-   - Si la figure représente un triangle, cercle trigonométrique, solide, arbre de probabilités ou tableau :
-   - Trace des lignes rigoureusement droites, des angles droits nets (<polyline>), des arcs d'angles précis et des lettres de sommets (A, B, C, D...) parfaitement lisibles.
-
-4. DESIGN ET ESTHÉTIQUE VISUELLE :
-   - Dimensions SVG recommandées : viewBox="0 0 800 600" ou adapté au ratio de l'image.
-   - Fond obligatoire : Blanc pur (#ffffff).
-   - Palette de couleurs officielle :
-     * Courbe principale (Cf) : Bleu roi (#0284c7 ou #2563eb) ou Marine (#005086) avec stroke-width="2.6"
-     * Asymptotes / Tangentes : Rouge cramoisi (#dc2626) ou Violet (#7c3aed)
-     * Axes et graduations : Gris ardoise foncé (#1e293b) avec stroke-width="1.6"
-     * Lignes de projection : Gris moyen en pointillés (#64748b, stroke-dasharray="4,4")
-     * Textes et symboles : Font-family standard propre (system-ui, -apple-system, sans-serif) en gras ou semi-bold.
+RÈGLES STRICTES :
+1. FIDÉLITÉ ABSOLUE : Respecte exactement les proportions, angles, longueurs, graduations, noms de points/courbes (ex: (Cg), (Ch), (Cf), Δ, O, A, B...), zones hachurées (utilise <pattern> diagonal propre), pointillés (stroke-dasharray="5,4") et couleurs originales.
+2. AUCUNE LÉGENDE TEXTUELLE EN BAS (sauf si explicitement demandée) : Ne réécris pas "Figure 1 — ..." à l'intérieur du SVG afin que l'image s'intègre proprement dans le document.
+3. LISIBILITÉ TYPOGRAPHIQUE : Utilise font-family="'STIX Two Text', 'Times New Roman', serif" pour les symboles mathématiques (italique pour x, y, e, f, g) avec un halo blanc (paint-order="stroke" stroke="#ffffff" stroke-width="3") pour qu'aucun texte ne soit coupé par un trait.
+4. DIMENSIONS & FOND : viewBox="0 0 800 600" (ou adapté au ratio réel), fond <rect width="100%" height="100%" fill="#ffffff"/>.
 
 FORMAT DE SORTIE EXCLUSIF :
-Renvoie UNIQUEMENT le bloc SVG complet débutant par <svg viewBox="..." xmlns="http://www.w3.org/2000/svg"> et se terminant par </svg>.
-Aucun commentaire, aucune balise Markdown autour du code SVG.`;
+Retourne UNIQUEMENT le code SVG complet débutant par <svg ...> et se terminant par </svg>, sans aucun texte autour.`;
 
-  const userPrompt = `Voici la figure mathématique d'origine${caption ? ` (Légende : "${caption}")` : ''}.
-${customInstructions ? `Instructions spéciales de l'enseignant : ${customInstructions}\n` : ''}
-Régénère cette figure avec une fidélité mathématique totale en code SVG pur, ultra-net, sans aucun flou ni déformation.`;
+  const userPrompt = imageBase64OrDataUrl
+    ? `Reconstruis cette figure mathématique${caption ? ` (Légende : "${caption}")` : ''} en SVG vectoriel pur qualité TikZ.${customInstructions ? `\nConsignes de l'enseignant : ${customInstructions}` : ''}`
+    : `Crée en SVG vectoriel pur qualité TikZ la figure mathématique suivante${caption ? ` (${caption})` : ''} :\n${customInstructions}`;
 
-  onStatusUpdate('Génération vectorielle SVG haute précision par IA...');
+  onStatusUpdate('Génération du tracé vectoriel SVG (Gemini 2.5)...');
 
-  // Modèles candidats de Gemini supportant la vision multimodale
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash'];
-  let lastError = null;
+  const generatedText = await callGeminiFigureVision({
+    systemPrompt,
+    userPrompt,
+    imageSrc: imageBase64OrDataUrl,
+    apiKey,
+    maxOutputTokens: 32768,
+    temperature: 0.1
+  });
 
-  for (const model of modelsToTry) {
-    try {
-      let generatedText = '';
-      if (apiKey && apiKey.trim()) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey.trim()}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: userPrompt },
-                  {
-                    inlineData: {
-                      mimeType: mimeType,
-                      data: base64Data
-                    }
-                  }
-                ]
-              }
-            ],
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            generationConfig: {
-              temperature: 0.1,
-              topK: 32,
-              topP: 0.95,
-              maxOutputTokens: 8192
-            }
-          })
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const candidate = data?.candidates?.[0];
-          const nonThoughtParts = candidate?.content?.parts?.filter(p => !p.thought) || [];
-          generatedText = (nonThoughtParts.length > 0 ? nonThoughtParts : (candidate?.content?.parts || []))
-            .map(p => p.text || '')
-            .join('');
-        }
-      }
-
-      // Proxy fallback
-      if (!generatedText) {
-        const proxyRes = await fetch('/api/gemini/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model,
-            apiKey: apiKey || undefined,
-            contents: [
-              {
-                parts: [
-                  { text: userPrompt },
-                  {
-                    inlineData: {
-                      mimeType: mimeType,
-                      data: base64Data
-                    }
-                  }
-                ]
-              }
-            ],
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: 8192
-            }
-          })
-        });
-        if (proxyRes.ok) {
-          const proxyData = await proxyRes.json();
-          const candidate = proxyData?.data?.candidates?.[0];
-          const nonThoughtParts = candidate?.content?.parts?.filter(p => !p.thought) || [];
-          generatedText = (nonThoughtParts.length > 0 ? nonThoughtParts : (candidate?.content?.parts || []))
-            .map(p => p.text || '')
-            .join('');
-        }
-      }
-
-      const cleanSvg = extractCleanSvg(generatedText);
-      if (cleanSvg) {
-        onStatusUpdate('Conversion du dessin vectoriel en image haute définition (PNG 300+ DPI)...');
-        const pngDataUrl = await svgToPngDataUrl(cleanSvg, 2.5);
-        return {
-          svg: cleanSvg,
-          pngDataUrl: pngDataUrl
-        };
-      }
-    } catch (err) {
-      console.warn(`[AI Figure Enhancer] Gemini model ${model} failed:`, err.message);
-      lastError = err;
-    }
+  const cleanSvg = extractCleanSvg(generatedText);
+  if (!cleanSvg) {
+    throw new Error("Le modèle IA n'a pas renvoyé de code SVG valide. Veuillez réessayer.");
   }
 
-  throw new Error(`Échec de la régénération vectorielle IA: ${lastError?.message || "Impossible de générer le SVG"}`);
+  onStatusUpdate('Rendu haute définition (PNG 300+ DPI)...');
+  const pngDataUrl = await svgToPngDataUrl(cleanSvg, 2.5);
+  return { svg: cleanSvg, pngDataUrl };
 }

@@ -353,15 +353,41 @@ export function normalizeGraphSpec(raw) {
         }))
     : [];
 
-  if (curves.length === 0 && asymptotes.length === 0 && tangents.length === 0 && points.length === 0) {
+  const shadedRegions = Array.isArray(raw.shadedRegions)
+    ? raw.shadedRegions
+        .filter((r) => r && Number.isFinite(Number(r.xStart)) && Number.isFinite(Number(r.xEnd)))
+        .map((r) => ({
+          upperExpr: typeof r.upperExpr === 'string' && r.upperExpr.trim() ? r.upperExpr.trim() : '0',
+          lowerExpr: typeof r.lowerExpr === 'string' && r.lowerExpr.trim() ? r.lowerExpr.trim() : '0',
+          xStart: Number(r.xStart),
+          xEnd: Number(r.xEnd),
+          color: r.color || '#ea580c',
+          hatch: r.hatch !== false,
+          opacity: toFinite(r.opacity, r.hatch === false ? 0.22 : 0.78),
+          label: String(r.label || '').trim(),
+        }))
+    : [];
+
+  const customTicks = Array.isArray(raw.customTicks)
+    ? raw.customTicks
+        .filter((t) => t && Number.isFinite(Number(t.value)) && String(t.label || '').trim())
+        .map((t) => ({
+          axis: t.axis === 'y' ? 'y' : 'x',
+          value: Number(t.value),
+          label: String(t.label).trim(),
+          color: t.color || '#0f172a',
+        }))
+    : [];
+
+  if (curves.length === 0 && asymptotes.length === 0 && tangents.length === 0 && points.length === 0 && shadedRegions.length === 0) {
     return null;
   }
 
   const width = raw.width !== undefined && raw.width !== null
-    ? Math.max(220, Math.min(720, Math.round(toFinite(raw.width, 500))))
+    ? Math.max(220, Math.min(920, Math.round(toFinite(raw.width, 500))))
     : null;
   const height = raw.height !== undefined && raw.height !== null
-    ? Math.max(160, Math.min(580, Math.round(toFinite(raw.height, 300))))
+    ? Math.max(160, Math.min(720, Math.round(toFinite(raw.height, 300))))
     : null;
 
   return {
@@ -373,11 +399,14 @@ export function normalizeGraphSpec(raw) {
     height,
     orthonormal: raw.orthonormal === true,
     showGrid: raw.showGrid !== false,
+    showUnitVectors: raw.showUnitVectors !== false,
     caption: String(raw.caption || '').trim(),
     curves,
     asymptotes,
     tangents,
     points,
+    shadedRegions,
+    customTicks,
   };
 }
 
@@ -428,12 +457,19 @@ export function buildMathGraphSvg(rawGraph, options = {}) {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" style="max-width:100%;height:auto;display:block;background:#ffffff;border:1px solid #cbd5e1;border-radius:4px;">`
   );
 
-  // Defs: ClipPath + Arrow Markers
+  // Defs: ClipPath + Arrow Markers + Integral Hatch Patterns
   parts.push(`<defs>`);
   parts.push(`<clipPath id="${clipId}"><rect x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}"/></clipPath>`);
   parts.push(`<marker id="${arrowDarkId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0f172a"/></marker>`);
   parts.push(`<marker id="${arrowVecId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1e3a8a"/></marker>`);
   parts.push(`<marker id="${arrowTanId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 2 L 8.5 5 L 0 8 z" fill="#7c3aed"/></marker>`);
+  (graph.shadedRegions || []).forEach((reg, rIdx) => {
+    if (reg.hatch) {
+      parts.push(
+        `<pattern id="${clipId}-hatch-${rIdx}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="${escapeXml(reg.color)}" stroke-width="1.35" stroke-opacity="${Math.max(0.25, Math.min(1, reg.opacity))}"/></pattern>`
+      );
+    }
+  });
   parts.push(`</defs>`);
 
   // Plot frame background
@@ -500,24 +536,65 @@ export function buildMathGraphSvg(rawGraph, options = {}) {
     const ox = fmt(toPxX(0));
     const oy = fmt(toPxY(0));
     parts.push(`<text x="${fmt(ox - 6)}" y="${fmt(oy + 14)}" text-anchor="end" font-family="'STIX Two Text', serif" font-size="11" font-weight="700" fill="#0f172a" paint-order="stroke" stroke="#ffffff" stroke-width="3">O</text>`);
-    if (graph.xMax >= 1.15) {
+    if (graph.showUnitVectors !== false && graph.xMax >= 1.15) {
       const ix = fmt(toPxX(1));
       parts.push(`<line x1="${ox}" y1="${oy}" x2="${ix}" y2="${oy}" stroke="#1e3a8a" stroke-width="2" marker-end="url(#${arrowVecId})"/>`);
       parts.push(renderSvgVectorSymbol((ox + ix) / 2, oy - 6, 'i', '#1e3a8a'));
     }
-    if (graph.yMax >= 1.15) {
+    if (graph.showUnitVectors !== false && graph.yMax >= 1.15) {
       const jy = fmt(toPxY(1));
       parts.push(`<line x1="${ox}" y1="${oy}" x2="${ox}" y2="${jy}" stroke="#1e3a8a" stroke-width="2" marker-end="url(#${arrowVecId})"/>`);
       parts.push(renderSvgVectorSymbol(ox + 10, (oy + jy) / 2 + 4, 'j', '#1e3a8a'));
     }
   }
 
+  // Custom symbolic ticks (e.g., e, pi, alpha) on Ox or Oy
+  (graph.customTicks || []).forEach((ct) => {
+    if (ct.axis === 'x' && ct.value >= graph.xMin && ct.value <= graph.xMax) {
+      const px = fmt(toPxX(ct.value));
+      parts.push(`<circle cx="${px}" cy="${axisY}" r="2.4" fill="${escapeXml(ct.color)}"/>`);
+      parts.push(`<text x="${px}" y="${fmt(axisY + 15)}" text-anchor="middle" font-family="'STIX Two Text', 'Times New Roman', serif" font-size="11" font-style="italic" font-weight="700" fill="${escapeXml(ct.color)}" paint-order="stroke" stroke="#ffffff" stroke-width="3">${escapeXml(ct.label)}</text>`);
+    } else if (ct.axis === 'y' && ct.value >= graph.yMin && ct.value <= graph.yMax) {
+      const py = fmt(toPxY(ct.value));
+      parts.push(`<circle cx="${axisX}" cy="${py}" r="2.4" fill="${escapeXml(ct.color)}"/>`);
+      parts.push(`<text x="${fmt(axisX - 7)}" y="${fmt(py + 3.5)}" text-anchor="end" font-family="'STIX Two Text', 'Times New Roman', serif" font-size="11" font-style="italic" font-weight="700" fill="${escapeXml(ct.color)}" paint-order="stroke" stroke="#ffffff" stroke-width="3">${escapeXml(ct.label)}</text>`);
+    }
+  });
+
   // Axis end labels (x, y)
   parts.push(`<text x="${fmt(pad.left + plotW + 6)}" y="${fmt(axisY + 4)}" font-family="'STIX Two Text', serif" font-size="11.5" font-style="italic" fill="#0f172a">x</text>`);
   parts.push(`<text x="${fmt(axisX + 6)}" y="${fmt(pad.top + 8)}" font-family="'STIX Two Text', serif" font-size="11.5" font-style="italic" fill="#0f172a">y</text>`);
 
-  // Clipped group for asymptotes, curves, tangents, projected points
+  // Clipped group for shaded regions, asymptotes, curves, tangents, projected points
   parts.push(`<g clip-path="url(#${clipId})">`);
+
+  // 0. Shaded / Hatched Integral Regions (drawn behind curves so curves stay crisp)
+  (graph.shadedRegions || []).forEach((reg, rIdx) => {
+    const upperFn = compileMathExpr(reg.upperExpr);
+    const lowerFn = compileMathExpr(reg.lowerExpr);
+    if (!upperFn || !lowerFn) return;
+    const x1 = Math.max(graph.xMin, Math.min(reg.xStart, reg.xEnd));
+    const x2 = Math.min(graph.xMax, Math.max(reg.xStart, reg.xEnd));
+    if (x2 <= x1) return;
+    const samples = 140;
+    const topPts = [];
+    const botPts = [];
+    for (let i = 0; i <= samples; i++) {
+      const x = x1 + ((x2 - x1) * i) / samples;
+      const yu = upperFn(x);
+      const yl = lowerFn(x);
+      if (Number.isFinite(yu) && Number.isFinite(yl)) {
+        topPts.push(`${fmt(toPxX(x))},${fmt(toPxY(Math.max(graph.yMin - 1, Math.min(graph.yMax + 1, yu))))}`);
+        botPts.push(`${fmt(toPxX(x))},${fmt(toPxY(Math.max(graph.yMin - 1, Math.min(graph.yMax + 1, yl))))}`);
+      }
+    }
+    if (topPts.length >= 2) {
+      const poly = [...topPts, ...botPts.reverse()].join(' ');
+      const fillAttr = reg.hatch ? `url(#${clipId}-hatch-${rIdx})` : escapeXml(reg.color);
+      const opacityAttr = reg.hatch ? '1' : String(Math.max(0.08, Math.min(0.65, reg.opacity)));
+      parts.push(`<polygon points="${poly}" fill="${fillAttr}" fill-opacity="${opacityAttr}" stroke="none"/>`);
+    }
+  });
 
   // 1. Asymptotes
   const labelOverlays = [];
