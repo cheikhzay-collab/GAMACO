@@ -524,7 +524,7 @@ export default function AdminAnnualPlanning() {
             </p>
           </div>
 
-          {/* Language + Orientation + Save Controls */}
+          {/* Language + Save Controls */}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
             <div
               style={{
@@ -573,33 +573,6 @@ export default function AdminAnnualPlanning() {
 
             <button
               type="button"
-              className="ap-btn-subtle"
-              onClick={() => setPrintOrientation((p) => (p === 'portrait' ? 'landscape' : 'portrait'))}
-              title={isAr ? 'تبديل اتجاه ورقة الطباعة' : 'Changer l’orientation A4'}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.46rem 0.82rem',
-                borderRadius: '10px',
-                border: '1px solid var(--border)',
-                background: 'var(--bg-surface)',
-                color: 'var(--text-main)',
-                fontSize: '0.79rem',
-                fontWeight: 500,
-                cursor: 'pointer',
-              }}
-            >
-              <FileText size={14} style={{ color: 'var(--text-muted)' }} />
-              <span>
-                {printOrientation === 'portrait'
-                  ? (isAr ? 'A4 عمودي' : 'A4 Portrait')
-                  : (isAr ? 'A4 أفقي' : 'A4 Paysage')}
-              </span>
-            </button>
-
-            <button
-              type="button"
               className="ap-btn-primary"
               onClick={() => handlePersistAll()}
               disabled={saving}
@@ -639,11 +612,57 @@ export default function AdminAnnualPlanning() {
             gap: '0.65rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.79rem', fontWeight: 500, color: 'var(--text-muted)' }}>
-            <Printer size={14} style={{ color: 'var(--violet)' }} />
-            <span>{isAr ? 'طباعة رسمية فورية (PDF A4 بترويسة وزارية):' : 'Impression PDF officielle A4 (En-tête ministériel) :'}</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.55rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.42rem', fontSize: '0.79rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+              <Printer size={14} style={{ color: 'var(--violet)' }} />
+              <span>{isAr ? 'طباعة رسمية (PDF A4):' : 'Impression PDF officielle A4 :'}</span>
+            </div>
+            <div
+              style={{
+                display: 'inline-flex',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border)',
+                borderRadius: '8px',
+                padding: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setPrintOrientation('portrait')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '0.24rem 0.56rem',
+                  fontSize: '0.73rem',
+                  fontWeight: printOrientation === 'portrait' ? 600 : 500,
+                  cursor: 'pointer',
+                  background: printOrientation === 'portrait' ? 'var(--bg-card)' : 'transparent',
+                  color: printOrientation === 'portrait' ? 'var(--text-main)' : 'var(--text-muted)',
+                  boxShadow: printOrientation === 'portrait' ? '0 1px 2px rgba(15,23,42,0.08)' : 'none',
+                }}
+              >
+                {isAr ? 'عمودي' : 'Portrait'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintOrientation('landscape')}
+                style={{
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '0.24rem 0.56rem',
+                  fontSize: '0.73rem',
+                  fontWeight: printOrientation === 'landscape' ? 600 : 500,
+                  cursor: 'pointer',
+                  background: printOrientation === 'landscape' ? 'var(--bg-card)' : 'transparent',
+                  color: printOrientation === 'landscape' ? 'var(--text-main)' : 'var(--text-muted)',
+                  boxShadow: printOrientation === 'landscape' ? '0 1px 2px rgba(15,23,42,0.08)' : 'none',
+                }}
+              >
+                {isAr ? 'أفقي' : 'Paysage'}
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.48rem' }}>
             <button
               type="button"
               className="ap-btn-subtle"
@@ -652,18 +671,18 @@ export default function AdminAnnualPlanning() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.42rem',
-                padding: '0.48rem 0.9rem',
-                borderRadius: '10px',
+                padding: '0.46rem 0.88rem',
+                borderRadius: '9px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontSize: '0.8rem',
+                fontSize: '0.79rem',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
               <CalendarDays size={14} style={{ color: '#4f46e5' }} />
-              <span>{isAr ? 'طباعة التوزيع السنوي' : 'Imprimer Répartition'}</span>
+              <span>{isAr ? 'التوزيع السنوي' : 'Répartition Annuelle'}</span>
             </button>
             <button
               type="button"
@@ -673,18 +692,18 @@ export default function AdminAnnualPlanning() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.42rem',
-                padding: '0.48rem 0.9rem',
-                borderRadius: '10px',
+                padding: '0.46rem 0.88rem',
+                borderRadius: '9px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontSize: '0.8rem',
+                fontSize: '0.79rem',
                 fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
               <ClipboardCheck size={14} style={{ color: '#be123c' }} />
-              <span>{isAr ? 'طباعة مخطط الفروض (/20)' : 'Imprimer Plan Devoirs (/20)'}</span>
+              <span>{isAr ? 'مخطط الفروض (/20)' : 'Plan Devoirs (/20)'}</span>
             </button>
             <button
               type="button"
@@ -693,21 +712,21 @@ export default function AdminAnnualPlanning() {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.48rem 1.05rem',
-                borderRadius: '10px',
+                gap: '0.44rem',
+                padding: '0.46rem 1.02rem',
+                borderRadius: '9px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #1e293b 0%, #3730a3 100%)',
+                background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
                 color: '#fff',
-                fontSize: '0.8rem',
+                fontSize: '0.79rem',
                 fontWeight: 600,
                 letterSpacing: '0.005em',
                 cursor: 'pointer',
-                boxShadow: '0 3px 12px rgba(30, 41, 59, 0.18)',
+                boxShadow: '0 3px 12px rgba(15, 23, 42, 0.18)',
               }}
             >
-              <Printer size={14} />
-              <span>{isAr ? 'طباعة الملف الشامل (التوزيع + الفروض + العطل)' : 'Dossier Complet (Répartition + Devoirs + Vacances)'}</span>
+              <FileText size={14} />
+              <span>{isAr ? 'الملف التربوي الشامل' : 'Dossier Complet (PDF)'}</span>
             </button>
           </div>
         </div>
@@ -1365,7 +1384,7 @@ export default function AdminAnnualPlanning() {
                   </h2>
                 </div>
                 <div className="ap-num" style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--text-muted)' }}>
-                  {formatFullDate(semPlan.startDate, lang)} ← {formatFullDate(semPlan.endDate, lang)}
+                  {formatFullDate(semPlan.startDate, lang)} {isAr ? '←' : '→'} {formatFullDate(semPlan.endDate, lang)}
                   {' · '}
                   {semPlan.effectiveWeeks} {isAr ? 'أسبوعاً فعلياً' : 'sem. effectives'}
                   {' · '}
@@ -1875,7 +1894,7 @@ export default function AdminAnnualPlanning() {
                           <div style={{ fontWeight: 600, color: '#4338ca' }}>{isAr ? 'الفرض المنزلي (تسليم ← تصحيح)' : 'Devoir Maison (Remise → Corr.)'}</div>
                           <div className="ap-num" style={{ color: 'var(--text-main)', fontWeight: 500, marginTop: '2px' }}>
                             {ex.dmGiveRow ? formatWeekRange(ex.dmGiveRow.startDate, ex.dmGiveRow.endDate, lang) : `W${ex.dmGiveWeek}`}
-                            {' ← '}
+                            {isAr ? ' ← ' : ' → '}
                             {ex.dmCorrectRow ? formatWeekRange(ex.dmCorrectRow.startDate, ex.dmCorrectRow.endDate, lang) : `W${ex.dmCorrectWeek}`}
                           </div>
                         </div>
@@ -1883,7 +1902,7 @@ export default function AdminAnnualPlanning() {
                           <div style={{ fontWeight: 600, color: '#be123c' }}>{isAr ? 'الفرض المحروس (إنجاز ← تصحيح)' : 'Devoir Surveillé (Pass. → Corr.)'}</div>
                           <div className="ap-num" style={{ color: 'var(--text-main)', fontWeight: 500, marginTop: '2px' }}>
                             {ex.dsRow ? formatWeekRange(ex.dsRow.startDate, ex.dsRow.endDate, lang) : `W${ex.dsWeek}`}
-                            {' ← '}
+                            {isAr ? ' ← ' : ' → '}
                             {ex.dsCorrectRow ? formatWeekRange(ex.dsCorrectRow.startDate, ex.dsCorrectRow.endDate, lang) : `W${ex.dsCorrectWeek}`}
                           </div>
                         </div>
