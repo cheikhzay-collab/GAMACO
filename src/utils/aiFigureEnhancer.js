@@ -363,16 +363,107 @@ export function enhanceMathLineArt(imageSrc, options = {}) {
   });
 }
 
-function extractInlineImageParts(imageBase64OrDataUrl) {
-  if (!imageBase64OrDataUrl || typeof imageBase64OrDataUrl !== 'string') return null;
-  let mimeType = 'image/png';
-  let base64Data = imageBase64OrDataUrl;
-  if (imageBase64OrDataUrl.startsWith('data:')) {
-    const parts = imageBase64OrDataUrl.split(',');
-    const mimeMatch = parts[0].match(/:(.*?);/);
-    if (mimeMatch) mimeType = mimeMatch[1];
-    base64Data = parts[1] || '';
+/**
+ * Rasterizes any image URL (including SVG, /api/assets?..., blob:, http(s):) onto a white PNG canvas.
+ */
+function rasterizeImageToPngDataUrl(src, maxEdge = 2048) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const origW = img.naturalWidth || img.width || 1;
+        const origH = img.naturalHeight || img.height || 1;
+        const scale = Math.min(1, maxEdge / Math.max(origW, origH));
+        const w = Math.max(1, Math.round(origW * scale));
+        const h = Math.max(1, Math.round(origH * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png', 0.95));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => reject(new Error("Impossible de charger l'image source pour l'analyse IA."));
+    img.src = src;
+  });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error("Impossible de convertir l'image en Base64."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Resolves ANY image source (data:image/*, data:image/svg+xml, /api/assets?..., http(s)://..., blob:...)
+ * into a strictly valid Gemini Vision `{ mimeType, data }` object (never passes raw URLs as Base64!).
+ */
+async function resolveInlineImageParts(imageSrc) {
+  if (!imageSrc || typeof imageSrc !== 'string') return null;
+  const trimmed = imageSrc.trim();
+  if (!trimmed) return null;
+
+  let dataUrl = '';
+
+  if (trimmed.startsWith('data:')) {
+    // Gemini Vision does not accept image/svg+xml in inlineData — rasterize SVG to PNG first
+    if (/^data:image\/svg\+xml/i.test(trimmed)) {
+      dataUrl = await rasterizeImageToPngDataUrl(trimmed);
+    } else {
+      dataUrl = trimmed;
+    }
+  } else if (
+    trimmed.startsWith('/') ||
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.startsWith('blob:')
+  ) {
+    // Convert server asset URL (/api/assets?path=...) or remote/blob URL into real Base64
+    try {
+      const res = await fetch(trimmed, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) throw new Error('Image vide');
+      const rawDataUrl = await blobToDataUrl(blob);
+      if (/^data:image\/svg\+xml/i.test(rawDataUrl) || (blob.type && blob.type.includes('svg'))) {
+        dataUrl = await rasterizeImageToPngDataUrl(rawDataUrl);
+      } else {
+        dataUrl = rawDataUrl;
+      }
+    } catch {
+      // Fallback via HTMLImageElement + Canvas
+      dataUrl = await rasterizeImageToPngDataUrl(trimmed);
+    }
+  } else if (/^[A-Za-z0-9+/=\r\n]+$/.test(trimmed) && trimmed.length > 64) {
+    // Already raw base64 bytes
+    return { mimeType: 'image/png', data: trimmed.replace(/\s+/g, '') };
+  } else {
+    throw new Error("Format d'image source non reconnu pour l'analyse IA. Essayez d'importer l'image directement.");
   }
+
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) {
+    throw new Error("Conversion Base64 de l'image échouée.");
+  }
+  const headerPart = dataUrl.slice(0, commaIdx);
+  const base64Data = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  const mimeMatch = headerPart.match(/^data:([^;]+);base64/i);
+  let mimeType = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/png';
+  if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(mimeType)) {
+    // Re-encode unknown/unsupported MIME types (e.g. octet-stream, bmp, avif) into clean PNG
+    const pngUrl = await rasterizeImageToPngDataUrl(dataUrl);
+    const pComma = pngUrl.indexOf(',');
+    return { mimeType: 'image/png', data: pngUrl.slice(pComma + 1) };
+  }
+  if (mimeType === 'image/jpg') mimeType = 'image/jpeg';
   if (!base64Data) return null;
   return { mimeType, data: base64Data };
 }
@@ -398,7 +489,7 @@ async function callGeminiFigureVision({
   temperature = 0.1
 }) {
   const cleanKey = (apiKey || (typeof localStorage !== 'undefined' ? (localStorage.getItem('geminiApiKey') || localStorage.getItem('gemini_api_key') || '') : '')).trim();
-  const inlineImg = extractInlineImageParts(imageSrc);
+  const inlineImg = await resolveInlineImageParts(imageSrc);
 
   const userParts = [{ text: userPrompt }];
   if (inlineImg) {
