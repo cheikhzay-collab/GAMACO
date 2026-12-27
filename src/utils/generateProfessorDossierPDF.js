@@ -203,7 +203,9 @@ function renderCoverPage({
               </div>` : ''}
             <div class="id-item">
               <span class="id-k">${isAr ? 'المستويات المسندة' : 'Niveaux enseignés'}</span>
-              <span class="id-v">${plans.map((p) => p.track.code).join(' · ')}</span>
+              <div class="level-chips">
+                ${plans.map((p) => `<span class="level-chip">${esc(p.track.code)}</span>`).join('')}
+              </div>
             </div>
             <div class="id-item">
               <span class="id-k">${isAr ? 'الأقسام والغلاف الأسبوعي' : 'Classes & Volume'}</span>
@@ -216,7 +218,7 @@ function renderCoverPage({
         </div>
 
         <!-- Auto Table of Contents -->
-        <div class="toc-box">
+        <div class="toc-box${tocEntries.length > 7 ? ' toc-box--dense' : ''}">
           <div class="toc-hdr">${isAr ? 'فهرس محتويات الملف التربوي' : 'SOMMAIRE DU DOSSIER PÉDAGOGIQUE'}</div>
           <div class="toc-list">
             ${tocEntries.map((item) => `
@@ -230,19 +232,26 @@ function renderCoverPage({
           </div>
         </div>
 
-        <!-- Official Visa Signatures -->
-        <div class="signatures-block cover-sigs">
-          <div class="sig-box">
-            <div class="sig-title">${isAr ? 'توقيع الأستاذ(ة)' : 'Signature du Professeur'}</div>
-            <div class="sig-space"></div>
+        <!-- Bottom Anchor: Official Visa Signatures + Ministerial Footnote -->
+        <div class="cover-bottom">
+          <div class="signatures-block cover-sigs">
+            <div class="sig-box">
+              <div class="sig-title">${isAr ? 'توقيع الأستاذ(ة)' : 'Signature du Professeur'}</div>
+              <div class="sig-space"></div>
+            </div>
+            <div class="sig-box">
+              <div class="sig-title">${isAr ? 'تأشيرة السيد(ة) مدير(ة) المؤسسة' : 'Visa du Directeur'}</div>
+              <div class="sig-space"></div>
+            </div>
+            <div class="sig-box">
+              <div class="sig-title">${isAr ? 'تأشيرة السيد(ة) المفتش(ة) التربوي(ة)' : 'Visa de l’Inspecteur Pédagogique'}</div>
+              <div class="sig-space"></div>
+            </div>
           </div>
-          <div class="sig-box">
-            <div class="sig-title">${isAr ? 'تأشيرة السيد(ة) مدير(ة) المؤسسة' : 'Visa du Directeur'}</div>
-            <div class="sig-space"></div>
-          </div>
-          <div class="sig-box">
-            <div class="sig-title">${isAr ? 'تأشيرة السيد(ة) المفتش(ة) التربوي(ة)' : 'Visa de l’Inspecteur Pédagogique'}</div>
-            <div class="sig-space"></div>
+          <div class="cover-footer-line">
+            <span>${esc(profile.school)} · ${esc(profile.direction)}</span>
+            <span>${isAr ? `المرجع الرسمي: المذكرة الوزارية ${MEMO_142_METADATA.number}` : `Référentiel Officiel : Note Ministérielle ${MEMO_142_METADATA.number}`}</span>
+            <span>${esc(academicYear)}</span>
           </div>
         </div>
       </div>
@@ -775,74 +784,88 @@ export function buildProfessorDossierHTML({
     .tb-btn--primary { background: linear-gradient(135deg, #0f172a 0%, #312e81 100%); border-color: transparent; color: #fff; padding: 7px 15px; }
     .tb-btn--close { padding: 6.5px 9px; color: #64748b; }
 
-    /* ── Cover Page ── */
+    /* ── Cover Page (Full-A4 Proportioned Executive Frame) ── */
+    .cover-page {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
     .cover-frame {
+      min-height: 272mm;
       border: 1.5px solid #0f172a;
-      border-top: 4px solid #1e293b;
+      border-top: 4.5px solid #1e293b;
+      border-bottom: 3px solid #b8862d;
       border-radius: 10px;
-      padding: 16px 18px;
+      padding: 20px 22px 16px;
       position: relative;
       box-shadow: inset 0 0 0 3px rgba(184, 134, 45, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    body.orient-landscape .cover-frame {
+      min-height: 184mm;
+      padding: 13px 18px 11px;
+      gap: 10px;
     }
     .cover-ministry-top {
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
       gap: 10px;
-      padding-bottom: 12px;
+      padding-bottom: 13px;
       border-bottom: 1px solid #e2e8f0;
-      margin-bottom: 14px;
     }
-    .cover-min-col { font-size: 8pt; line-height: 1.45; }
+    .cover-min-col { font-size: 8.1pt; line-height: 1.46; }
     .cover-min-col--end { text-align: ${isAr ? 'left' : 'right'}; }
-    .hdr-kingdom { font-weight: 700; color: #0f172a; font-size: 8.8pt; }
-    .hdr-ministry { font-weight: 600; color: #334155; font-size: 8pt; }
-    .hdr-school { font-weight: 700; color: #0f172a; font-size: 8.8pt; }
-    .hdr-sub { color: #64748b; font-size: 7.6pt; }
+    .hdr-kingdom { font-weight: 700; color: #0f172a; font-size: 9pt; }
+    .hdr-ministry { font-weight: 600; color: #334155; font-size: 8.1pt; }
+    .hdr-school { font-weight: 700; color: #0f172a; font-size: 9pt; }
+    .hdr-sub { color: #64748b; font-size: 7.7pt; }
 
     .cover-hero {
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
-      border-bottom: 2.5px solid #b8862d;
-      border-radius: 10px;
-      padding: 18px 20px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #312e81 100%);
+      border-top: 1.5px solid rgba(253, 230, 138, 0.35);
+      border-bottom: 2.8px solid #b8862d;
+      border-radius: 11px;
+      padding: 26px 24px;
       text-align: center;
       color: #ffffff;
-      margin-bottom: 14px;
     }
+    body.orient-landscape .cover-hero { padding: 14px 20px; }
     .cover-pill {
       display: inline-block;
-      font-size: 7.2pt;
+      font-size: 7.3pt;
       font-weight: 600;
       letter-spacing: ${isAr ? '0.02em' : '0.09em'};
       background: rgba(255,255,255,0.12);
-      border: 1px solid rgba(253, 230, 138, 0.4);
+      border: 1px solid rgba(253, 230, 138, 0.42);
       color: #fde68a;
-      padding: 2.5px 12px;
+      padding: 3px 13px;
       border-radius: 999px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
     .cover-title {
       margin: 0;
       font-family: ${isAr ? "'Amiri', 'Cairo', serif" : "'Playfair Display', 'Plus Jakarta Sans', serif"};
-      font-size: ${isAr ? '20pt' : '18.5pt'};
+      font-size: ${isAr ? '22pt' : '20pt'};
       font-weight: 700;
-      letter-spacing: ${isAr ? '0' : '0.01em'};
+      letter-spacing: ${isAr ? '0' : '0.015em'};
       color: #fffdf7;
     }
-    .cover-divider { color: #d4af37; font-size: 9pt; letter-spacing: 4px; margin: 5px 0; }
-    .cover-subtitle { margin: 0; font-size: 8.6pt; color: #cbd5e1; font-weight: 400; }
+    body.orient-landscape .cover-title { font-size: ${isAr ? '18pt' : '16.5pt'}; }
+    .cover-divider { color: #d4af37; font-size: 9.5pt; letter-spacing: 5px; margin: 7px 0; }
+    .cover-subtitle { margin: 0; font-size: 8.8pt; color: #cbd5e1; font-weight: 400; }
 
     .id-card {
       border: 1px solid #cbd5e1;
-      border-radius: 9px;
+      border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 14px;
     }
     .id-card-hdr {
       background: #f8fafc;
       border-bottom: 1px solid #e2e8f0;
-      padding: 6.5px 12px;
-      font-size: 7.7pt;
+      padding: 7.5px 13px;
+      font-size: 7.8pt;
       font-weight: 700;
       color: #1e293b;
       letter-spacing: 0.03em;
@@ -853,40 +876,78 @@ export function buildProfessorDossierHTML({
       gap: 0;
     }
     .id-item {
-      padding: 7px 12px;
+      padding: 8.5px 13px;
       border-bottom: 1px solid #f1f5f9;
       border-${isAr ? 'left' : 'right'}: 1px solid #f1f5f9;
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 2px;
     }
-    .id-k { font-size: 7pt; font-weight: 600; color: #64748b; }
-    .id-v { font-size: 8.6pt; font-weight: 600; color: #0f172a; }
+    body.orient-landscape .id-item { padding: 5.5px 11px; }
+    .id-k { font-size: 7.1pt; font-weight: 600; color: #64748b; }
+    .id-v { font-size: 8.8pt; font-weight: 600; color: #0f172a; }
+    .level-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+    .level-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 1.5px 7px;
+      border-radius: 5px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      color: #312e81;
+      font-size: 7.4pt;
+      font-weight: 600;
+      white-space: nowrap;
+    }
 
     .toc-box {
       border: 1px solid #cbd5e1;
-      border-radius: 9px;
+      border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 16px;
     }
     .toc-hdr {
       background: #1e293b;
       color: #f8fafc;
-      padding: 6.5px 12px;
-      font-size: 7.9pt;
+      padding: 7.5px 13px;
+      font-size: 8pt;
       font-weight: 600;
       letter-spacing: 0.03em;
     }
-    .toc-list { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
-    .toc-row { display: flex; align-items: center; gap: 8px; font-size: 8.2pt; }
+    .toc-list { padding: 11px 13px; display: flex; flex-direction: column; gap: 8.5px; }
+    .toc-box--dense .toc-list { padding: 7px 12px; gap: 4.5px; }
+    body.orient-landscape .toc-list { padding: 6.5px 12px; gap: 4.5px; }
+    .toc-row { display: flex; align-items: center; gap: 8px; font-size: 8.4pt; }
+    .toc-box--dense .toc-row { font-size: 7.8pt; }
     .toc-num {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 22px; height: 20px; border-radius: 5px;
-      background: #eef2ff; color: #3730a3; font-weight: 700; font-size: 7.4pt;
+      min-width: 24px; height: 21px; border-radius: 5px;
+      background: #eef2ff; color: #3730a3; font-weight: 700; font-size: 7.5pt;
     }
     .toc-title { font-weight: 600; color: #0f172a; }
     .toc-dots { flex: 1; border-bottom: 1px dotted #cbd5e1; margin: 0 4px; }
-    .toc-meta { font-size: 7.5pt; font-weight: 500; color: #475569; white-space: nowrap; }
+    .toc-meta { font-size: 7.6pt; font-weight: 500; color: #475569; white-space: nowrap; }
+
+    .cover-bottom {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .cover-sigs .sig-box { padding: 9px 11px; }
+    .cover-sigs .sig-space { height: 64px; }
+    body.orient-landscape .cover-sigs .sig-space { height: 38px; }
+    .cover-footer-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 7.1pt;
+      font-weight: 500;
+      color: #64748b;
+    }
 
     /* ── Section Banners & Tables ── */
     .section-banner {
