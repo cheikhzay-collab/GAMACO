@@ -11,8 +11,9 @@ import { getAllClasses } from '../services/classService';
 import { getAllLessons } from '../services/lessonService';
 import { getLogbookEntries } from '../services/logbookService';
 import { getAllUsers } from '../services/userService';
-import { getSchoolHolidaysConfig, getAnnualPlanningConfig } from '../services/schoolService';
+import { getSchoolHolidaysConfig, getAnnualPlanningConfig, getTeacherScheduleConfig } from '../services/schoolService';
 import { getWeeklyPlanningDigest } from '../utils/annualPlanningEngine';
+import { getMergedDaySessions } from '../utils/scheduleHelpers';
 import { MEMO_142_TRACKS } from '../utils/moroccanEvaluationMemo142';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
 import useIsMobile from '../hooks/useIsMobile';
@@ -76,6 +77,141 @@ const getEntryTypeLabel = (type) => {
 
 const LEVEL_COLORS = ['#716DF2', '#10B981', '#F59E0B', '#3B82F6', '#EC4899', '#06B6D4'];
 
+function computeDashboardTickerState({ teacherSchedule, classes, todayEntries, schoolHolidays, weeklyDigest }) {
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const toLocalYMD = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const todayDate = new Date();
+  const todayYMD = toLocalYMD(todayDate);
+  const todayDayName = WEEKDAYS[todayDate.getDay()];
+
+  const findHolidayForYMD = (ymd) =>
+    (Array.isArray(schoolHolidays) ? schoolHolidays : []).find(
+      (h) => h?.startDate && h?.endDate && ymd >= String(h.startDate).slice(0, 10) && ymd <= String(h.endDate).slice(0, 10)
+    ) || null;
+
+  const getChapterHintForClass = (clsObj) => {
+    if (!clsObj?.level) return '';
+    const match = (weeklyDigest?.items || []).find((it) => it.trackId === clsObj.level);
+    return match?.primaryLessonFr || '';
+  };
+
+  const buildMergedItemsForDay = (dayName, loggedList = []) => {
+    const scheduled = getMergedDaySessions(dayName, teacherSchedule || {}, classes || []);
+    const items = [];
+    const usedLoggedIds = new Set();
+
+    scheduled.forEach((sess, idx) => {
+      const matchedLogged = loggedList.find((e) => {
+        const sameCls = e.classId === sess.class?.id || e.classId === sess.className;
+        return sameCls && !usedLoggedIds.has(e.id || idx);
+      });
+      if (matchedLogged) usedLoggedIds.add(matchedLogged.id || idx);
+      const typeMeta = matchedLogged
+        ? getEntryTypeLabel(matchedLogged.type || matchedLogged.component?.toLowerCase())
+        : { label: sess.isDoubleHour ? 'Séance 2h' : 'Séance 1h', color: '#4f46e5' };
+      const chapterHint = getChapterHintForClass(sess.class);
+      items.push({
+        key: `sched-${sess.id}-${idx}`,
+        className: sess.className || 'Classe',
+        tagLabel: typeMeta.label,
+        tagColor: typeMeta.color,
+        title: matchedLogged?.title || matchedLogged?.lessonTitle || chapterHint || 'Séance programmée',
+        time: sess.displayTime || sess.time || '',
+        room: sess.room && sess.room !== '—' ? sess.room : '',
+        isLogged: Boolean(matchedLogged),
+      });
+    });
+
+    loggedList.forEach((entry, idx) => {
+      if (usedLoggedIds.has(entry.id || idx)) return;
+      const cls = classes.find((c) => c.id === entry.classId || c.name === entry.classId);
+      const typeMeta = getEntryTypeLabel(entry.type);
+      items.push({
+        key: `log-${entry.id || idx}`,
+        className: cls?.name || 'Classe',
+        tagLabel: typeMeta.label,
+        tagColor: typeMeta.color,
+        title: entry.title || entry.lessonTitle || 'Séance de cours',
+        time: entry.time || '',
+        room: '',
+        isLogged: true,
+      });
+    });
+
+    return items;
+  };
+
+  const todayHoliday = findHolidayForYMD(todayYMD);
+  const todayItems = todayHoliday ? [] : buildMergedItemsForDay(todayDayName, todayEntries);
+
+  if (todayItems.length > 0) {
+    return {
+      badgeLabel: 'Séances du jour',
+      badgeBg: undefined,
+      items: todayItems,
+      emptyText: '',
+    };
+  }
+
+  const hasAnySchedule = teacherSchedule && Object.values(teacherSchedule).some((v) => v && v.classId);
+  if (hasAnySchedule) {
+    for (let offset = 1; offset <= 14; offset += 1) {
+      const probe = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() + offset);
+      if (probe.getDay() === 0) continue;
+      const probeYMD = toLocalYMD(probe);
+      if (findHolidayForYMD(probeYMD)) continue;
+      const probeDayName = WEEKDAYS[probe.getDay()];
+      const nextItems = buildMergedItemsForDay(probeDayName, []);
+      if (nextItems.length > 0) {
+        const dayShort = offset === 1 ? `Demain (${probeDayName})` : `${probeDayName} ${probe.getDate()} ${MONTHS[probe.getMonth()].slice(0, 4)}.`;
+        const prefixItems = todayHoliday
+          ? [{
+              key: 'today-hol',
+              className: 'Vacances',
+              tagLabel: 'Repos',
+              tagColor: '#d97706',
+              title: todayHoliday.labelFr || todayHoliday.label || 'Vacances scolaires',
+              time: '',
+              room: '',
+            }, ...nextItems]
+          : nextItems;
+        return {
+          badgeLabel: `Prochaines · ${dayShort}`,
+          badgeBg: 'linear-gradient(135deg, #4338ca, #6366f1)',
+          items: prefixItems,
+          emptyText: '',
+        };
+      }
+    }
+  }
+
+  if (todayHoliday) {
+    return {
+      badgeLabel: 'Vacances',
+      badgeBg: 'linear-gradient(135deg, #b45309, #d97706)',
+      items: [{
+        key: 'only-hol',
+        className: 'Congé officiel',
+        tagLabel: 'Vacances',
+        tagColor: '#d97706',
+        title: todayHoliday.labelFr || todayHoliday.label || 'Vacances scolaires',
+        time: '',
+        room: '',
+      }],
+      emptyText: '',
+    };
+  }
+
+  return {
+    badgeLabel: 'Séances du jour',
+    badgeBg: undefined,
+    items: [],
+    emptyText: hasAnySchedule
+      ? `Repos (${todayDayName}) — Cliquez pour ouvrir le cahier de textes`
+      : 'Configurez votre emploi du temps dans Cahier de textes →',
+  };
+}
+
 // ─── STAT CARD (uses useCountUp inside) ────────────────────────────────────────
 
 function StatCard({ label, value, sub, Icon, accentColor, accentBg, glowColor, onClick, loading, delay = 0 }) {
@@ -118,6 +254,7 @@ export default function AdminOverview() {
   const [logbookEntries, setLogbookEntries] = useState([]);
   const [schoolHolidays, setSchoolHolidays] = useState([]);
   const [planningConfig, setPlanningConfig] = useState({});
+  const [teacherSchedule, setTeacherSchedule] = useState({});
   const [loading, setLoading] = useState(true);
 
   // Fetch all data on mount
@@ -125,19 +262,21 @@ export default function AdminOverview() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [cls, les, entries, _users, hols, planCfg] = await Promise.all([
+        const [cls, les, entries, _users, hols, planCfg, sched] = await Promise.all([
           getAllClasses().catch(() => []),
           getAllLessons().catch(() => []),
           getLogbookEntries().catch(() => []),
           getAllUsers().catch(() => []),
           getSchoolHolidaysConfig().catch(() => []),
-          getAnnualPlanningConfig().catch(() => ({}))
+          getAnnualPlanningConfig().catch(() => ({})),
+          getTeacherScheduleConfig().catch(() => ({}))
         ]);
         setClasses(cls || []);
         setLessons(les || []);
         setLogbookEntries(entries || []);
         setSchoolHolidays(Array.isArray(hols) ? hols : []);
         setPlanningConfig(planCfg && typeof planCfg === 'object' ? planCfg : {});
+        setTeacherSchedule(sched && typeof sched === 'object' ? sched : {});
       } catch (err) {
         console.warn('[AdminOverview] Failed to load data:', err);
       } finally {
@@ -224,6 +363,12 @@ export default function AdminOverview() {
     });
   }, [classes, schoolHolidays, planningConfig]);
 
+  // Smart "Séances du jour" Ticker powered by Emploi du temps + Logbook + Holidays + Next teaching day fallback
+  const tickerState = useMemo(
+    () => computeDashboardTickerState({ teacherSchedule, classes, todayEntries, schoolHolidays, weeklyDigest }),
+    [teacherSchedule, classes, todayEntries, schoolHolidays, weeklyDigest]
+  );
+
   return (
     <div className="dash-2026">
 
@@ -288,9 +433,9 @@ export default function AdminOverview() {
 
           {/* Integrated Séances du Jour Ticker inside Hero Header */}
           <div 
-            className={`dash-ticker${todayEntries.length === 0 ? ' dash-ticker--empty' : ''}`}
+            className={`dash-ticker${tickerState.items.length === 0 ? ' dash-ticker--empty' : ''}`}
             onClick={() => navigate('/admin/logbook')} 
-            title="Cliquez pour ouvrir le cahier de textes"
+            title="Cliquez pour ouvrir le cahier de textes & emploi du temps"
             style={{ 
               marginTop: '1.25rem', 
               marginBottom: 0,
@@ -300,31 +445,41 @@ export default function AdminOverview() {
               boxShadow: 'none',
             }}
           >
-            <div className="dash-ticker__badge">
+            <div className="dash-ticker__badge" style={tickerState.badgeBg ? { background: tickerState.badgeBg } : undefined}>
               <div className="dash-ticker__dot" />
-              <span>Séances du jour</span>
+              <span>{tickerState.badgeLabel}</span>
             </div>
             <div className="dash-ticker__track">
               <div className="dash-ticker__content">
-                {todayEntries.length === 0 ? (
+                {tickerState.items.length === 0 ? (
                   <div className="dash-ticker__item">
-                    <span>Aucune séance aujourd'hui</span>
+                    <span>{tickerState.emptyText}</span>
                   </div>
                 ) : (
-                  [...todayEntries, ...todayEntries, ...todayEntries].map((entry, idx) => {
-                    const cls = classes.find(c => c.id === entry.classId);
-                    const typeLabel = getEntryTypeLabel(entry.type);
-                    return (
-                      <div key={idx} className="dash-ticker__item">
-                        <span className="dash-ticker__item-tag" style={{ background: typeLabel.color + '25', color: typeLabel.color, border: `1px solid ${typeLabel.color}40`, fontWeight: 800 }}>
-                          {cls?.name || 'Classe'} • {typeLabel.label}
+                  [...tickerState.items, ...tickerState.items, ...tickerState.items].map((item, idx) => (
+                    <div key={`${item.key}-${idx}`} className="dash-ticker__item">
+                      <span
+                        className="dash-ticker__item-tag"
+                        style={{
+                          background: item.tagColor + '20',
+                          color: item.tagColor,
+                          border: `1px solid ${item.tagColor}38`,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {item.className} · {item.tagLabel}
+                      </span>
+                      {item.time && (
+                        <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                          {item.time}
                         </span>
-                        <span style={{ fontWeight: 700 }}>{entry.title || 'Séance de cours'}</span>
-                        {entry.time && <span style={{ opacity: 0.85, fontWeight: 600 }}>({entry.time})</span>}
-                        <span className="dash-ticker__separator">•</span>
-                      </div>
-                    );
-                  })
+                      )}
+                      <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>
+                        — {item.title}{item.room ? ` (${item.room})` : ''}
+                      </span>
+                      <span className="dash-ticker__separator">•</span>
+                    </div>
+                  ))
                 )}
               </div>
             </div>
