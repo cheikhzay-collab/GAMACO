@@ -56,109 +56,166 @@ export function prepareUploadedImageFile(file, maxEdge = 2000) {
 }
 
 /**
- * Supprime automatiquement les marges blanches excessives autour d'une figure scannée.
+ * Safely loads any image source (data:, /api/assets?..., blob:, http(s):) into an HTMLImageElement
+ * without canvas CORS tainting by converting URL sources via same-origin fetch -> objectURL when possible.
  */
-export function autoTrimWhiteMargins(imageSrc, padding = 20, whiteThreshold = 242) {
+async function loadSafeImageElement(imageSrc) {
+  let objectUrlToRevoke = null;
+  let loadSrc = imageSrc;
+
+  if (
+    typeof imageSrc === 'string' &&
+    (imageSrc.startsWith('/') || /^https?:\/\//i.test(imageSrc))
+  ) {
+    try {
+      const res = await fetch(imageSrc, { credentials: 'same-origin' });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob && blob.size > 0) {
+          objectUrlToRevoke = URL.createObjectURL(blob);
+          loadSrc = objectUrlToRevoke;
+        }
+      }
+    } catch {
+      // Fall back to direct Image load with crossOrigin
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      try {
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-
-        const { data } = ctx.getImageData(0, 0, w, h);
-        let minX = w;
-        let minY = h;
-        let maxX = 0;
-        let maxY = 0;
-
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const idx = (y * w + x) * 4;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-            if (r < whiteThreshold || g < whiteThreshold || b < whiteThreshold) {
-              if (x < minX) minX = x;
-              if (y < minY) minY = y;
-              if (x > maxX) maxX = x;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-
-        if (maxX <= minX || maxY <= minY) {
-          resolve({ dataUrl: imageSrc, width: w, height: h });
-          return;
-        }
-
-        const cropX = Math.max(0, minX - padding);
-        const cropY = Math.max(0, minY - padding);
-        const cropW = Math.min(w - cropX, (maxX - minX + 1) + padding * 2);
-        const cropH = Math.min(h - cropY, (maxY - minY + 1) + padding * 2);
-
-        const outCanvas = document.createElement('canvas');
-        outCanvas.width = cropW;
-        outCanvas.height = cropH;
-        const outCtx = outCanvas.getContext('2d');
-        outCtx.fillStyle = '#ffffff';
-        outCtx.fillRect(0, 0, cropW, cropH);
-        outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-        resolve({
-          dataUrl: outCanvas.toDataURL('image/png', 0.96),
-          width: cropW,
-          height: cropH
-        });
-      } catch (err) {
-        reject(err);
+      if (objectUrlToRevoke) {
+        try { URL.revokeObjectURL(objectUrlToRevoke); } catch { /* ignore */ }
       }
+      resolve(img);
     };
-    img.onerror = () => reject(new Error("Impossible de charger l'image pour le recadrage automatique."));
-    img.src = imageSrc;
+    img.onerror = () => {
+      if (objectUrlToRevoke) {
+        try { URL.revokeObjectURL(objectUrlToRevoke); } catch { /* ignore */ }
+      }
+      reject(new Error("Impossible de charger l'image source."));
+    };
+    img.src = loadSrc;
   });
+}
+
+/**
+ * Recadre manuellement une zone rectangulaire normalisée (0..1) d'une image sur fond blanc haute netteté.
+ */
+export async function cropImageRegion(imageSrc, rect = { x: 0, y: 0, w: 1, h: 1 }) {
+  const img = await loadSafeImageElement(imageSrc);
+  const natW = img.naturalWidth || img.width || 1;
+  const natH = img.naturalHeight || img.height || 1;
+
+  const rx = Math.max(0, Math.min(0.98, Number(rect.x) || 0));
+  const ry = Math.max(0, Math.min(0.98, Number(rect.y) || 0));
+  const rw = Math.max(0.02, Math.min(1 - rx, Number(rect.w) || 1));
+  const rh = Math.max(0.02, Math.min(1 - ry, Number(rect.h) || 1));
+
+  const sx = Math.round(rx * natW);
+  const sy = Math.round(ry * natH);
+  const sw = Math.max(4, Math.round(rw * natW));
+  const sh = Math.max(4, Math.round(rh * natH));
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = sw;
+  outCanvas.height = sh;
+  const ctx = outCanvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, sw, sh);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  return {
+    dataUrl: outCanvas.toDataURL('image/png', 0.96),
+    width: sw,
+    height: sh
+  };
+}
+
+/**
+ * Supprime automatiquement les marges blanches excessives autour d'une figure scannée.
+ */
+export async function autoTrimWhiteMargins(imageSrc, padding = 20, whiteThreshold = 242) {
+  const img = await loadSafeImageElement(imageSrc);
+  const w = img.naturalWidth || img.width || 1;
+  const h = img.naturalHeight || img.height || 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const { data } = ctx.getImageData(0, 0, w, h);
+  let minX = w;
+  let minY = h;
+  let maxX = 0;
+  let maxY = 0;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      if (r < whiteThreshold || g < whiteThreshold || b < whiteThreshold) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX <= minX || maxY <= minY) {
+    return { dataUrl: canvas.toDataURL('image/png', 0.96), width: w, height: h };
+  }
+
+  const cropX = Math.max(0, minX - padding);
+  const cropY = Math.max(0, minY - padding);
+  const cropW = Math.min(w - cropX, (maxX - minX + 1) + padding * 2);
+  const cropH = Math.min(h - cropY, (maxY - minY + 1) + padding * 2);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = cropW;
+  outCanvas.height = cropH;
+  const outCtx = outCanvas.getContext('2d');
+  outCtx.fillStyle = '#ffffff';
+  outCtx.fillRect(0, 0, cropW, cropH);
+  outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+  return {
+    dataUrl: outCanvas.toDataURL('image/png', 0.96),
+    width: cropW,
+    height: cropH
+  };
 }
 
 /**
  * Pivote une image de 90° (pratique pour les photos prises au téléphone).
  */
-export function rotateImage90(imageSrc, clockwise = true) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        const canvas = document.createElement('canvas');
-        canvas.width = h;
-        canvas.height = w;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate((clockwise ? 90 : -90) * (Math.PI / 180));
-        ctx.drawImage(img, -w / 2, -h / 2);
-        resolve({
-          dataUrl: canvas.toDataURL('image/png', 0.96),
-          width: canvas.width,
-          height: canvas.height
-        });
-      } catch (err) {
-        reject(err);
-      }
-    };
-    img.onerror = () => reject(new Error("Impossible de faire pivoter l'image."));
-    img.src = imageSrc;
-  });
+export async function rotateImage90(imageSrc, clockwise = true) {
+  const img = await loadSafeImageElement(imageSrc);
+  const w = img.naturalWidth || img.width || 1;
+  const h = img.naturalHeight || img.height || 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = h;
+  canvas.height = w;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((clockwise ? 90 : -90) * (Math.PI / 180));
+  ctx.drawImage(img, -w / 2, -h / 2);
+  return {
+    dataUrl: canvas.toDataURL('image/png', 0.96),
+    width: canvas.width,
+    height: canvas.height
+  };
 }
 
 /**
@@ -587,7 +644,7 @@ export async function extractMathGraphSpecWithAI(imageSrc, options = {}) {
     apiKey = '',
     customInstructions = '',
     caption = '',
-    onStatusUpdate = () => {}
+    onStatusUpdate = () => { }
   } = options;
 
   onStatusUpdate('Analyse mathématique précise du repère, des courbes et des zones hachurées...');
@@ -668,7 +725,7 @@ export async function regenerateMathFigureWithAI(imageBase64OrDataUrl, options =
     apiKey = '',
     customInstructions = '',
     caption = '',
-    onStatusUpdate = () => {}
+    onStatusUpdate = () => { }
   } = options;
 
   onStatusUpdate('Analyse géométrique et vectorielle haute définition par IA...');

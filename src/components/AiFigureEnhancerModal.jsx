@@ -17,6 +17,7 @@ import {
   regenerateMathFigureWithAI,
   enhanceMathLineArt,
   prepareUploadedImageFile,
+  cropImageRegion,
   autoTrimWhiteMargins,
   rotateImage90
 } from '../utils/aiFigureEnhancer';
@@ -47,11 +48,18 @@ export default function AiFigureEnhancerModal({
   const isMobile = useIsMobile();
   const fileInputRef = useRef(null);
   const curtainRef = useRef(null);
+  const cropStageRef = useRef(null);
+  const cropDragRef = useRef(null);
 
-  // Image source active (modifiable via upload / drop / paste / trim / rotate)
+  // Image source active (modifiable via upload / drop / paste / crop / trim / rotate)
   const [workingImageSrc, setWorkingImageSrc] = useState(imageSrc || '');
   const [sourceName, setSourceName] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
+
+  // Interactive visual crop state
+  const [isCropping, setIsCropping] = useState(false);
+  const [cropBox, setCropBox] = useState({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+  const [cropImgNatural, setCropImgNatural] = useState({ w: 0, h: 0 });
 
   // Modes & affichage
   const [activeTab, setActiveTab] = useState('plotter'); // 'plotter' | 'vector' | 'enhance'
@@ -116,6 +124,8 @@ export default function AiFigureEnhancerModal({
     setSuccessApplied(false);
     setZoomPct(100);
     setCurtainPct(50);
+    setIsCropping(false);
+    setCropBox({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
     setViewMode(imageSrc ? 'curtain' : 'enhanced');
     setMobilePane(imageSrc ? 'preview' : 'controls');
 
@@ -194,7 +204,113 @@ export default function AiFigureEnhancerModal({
     };
   }, [isDraggingCurtain, updateCurtainFromClientX]);
 
+  // Pointer drag/resize/draw handlers for interactive visual cropping
+  const startCropDrag = useCallback((e, action) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const stageEl = cropStageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const startRelX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const startRelY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    cropDragRef.current = {
+      action,
+      startRelX,
+      startRelY,
+      orig: { ...cropBox }
+    };
+
+    const onPointerMove = (ev) => {
+      const drag = cropDragRef.current;
+      const el = cropStageRef.current;
+      if (!drag || !el) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const curX = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const curY = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+      const dx = curX - drag.startRelX;
+      const dy = curY - drag.startRelY;
+      const o = drag.orig;
+      const MIN = 0.05;
+
+      if (drag.action === 'draw') {
+        const x1 = Math.min(drag.startRelX, curX);
+        const y1 = Math.min(drag.startRelY, curY);
+        const w = Math.max(MIN, Math.abs(curX - drag.startRelX));
+        const h = Math.max(MIN, Math.abs(curY - drag.startRelY));
+        setCropBox({
+          x: Math.min(x1, 1 - MIN),
+          y: Math.min(y1, 1 - MIN),
+          w: Math.min(w, 1 - Math.min(x1, 1 - MIN)),
+          h: Math.min(h, 1 - Math.min(y1, 1 - MIN))
+        });
+        return;
+      }
+
+      if (drag.action === 'move') {
+        const nx = Math.max(0, Math.min(1 - o.w, o.x + dx));
+        const ny = Math.max(0, Math.min(1 - o.h, o.y + dy));
+        setCropBox({ x: nx, y: ny, w: o.w, h: o.h });
+        return;
+      }
+
+      let left = o.x;
+      let top = o.y;
+      let right = o.x + o.w;
+      let bottom = o.y + o.h;
+
+      if (drag.action.includes('w')) left = Math.max(0, Math.min(right - MIN, o.x + dx));
+      if (drag.action.includes('e')) right = Math.min(1, Math.max(left + MIN, o.x + o.w + dx));
+      if (drag.action.includes('n')) top = Math.max(0, Math.min(bottom - MIN, o.y + dy));
+      if (drag.action.includes('s')) bottom = Math.min(1, Math.max(top + MIN, o.y + o.h + dy));
+
+      setCropBox({ x: left, y: top, w: right - left, h: bottom - top });
+    };
+
+    const onPointerUp = () => {
+      cropDragRef.current = null;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  }, [cropBox]);
+
   // Outils rapides sur l'image source
+  const handleToggleCropMode = () => {
+    if (!workingImageSrc || loading) return;
+    if (isCropping) {
+      setIsCropping(false);
+      return;
+    }
+    setErrorMsg('');
+    setCropBox({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
+    setIsCropping(true);
+    if (isMobile) setMobilePane('preview');
+  };
+
+  const handleApplyManualCrop = async () => {
+    if (!workingImageSrc || loading) return;
+    setLoading(true);
+    setErrorMsg('');
+    setStatusMsg('Application du rognage...');
+    try {
+      const cropped = await cropImageRegion(workingImageSrc, cropBox);
+      setWorkingImageSrc(cropped.dataUrl);
+      setIsCropping(false);
+      await runInstantHdPreview(cropped.dataUrl);
+      pushHistory({ mode: 'enhance', label: `Rogné (${cropped.width}×${cropped.height})`, pngDataUrl: cropped.dataUrl });
+    } catch (err) {
+      setErrorMsg(err.message || "Erreur lors du rognage de l'image.");
+    } finally {
+      setLoading(false);
+      setStatusMsg('');
+    }
+  };
+
   const handleAutoTrimSource = async () => {
     if (!workingImageSrc || loading) return;
     setLoading(true);
@@ -203,7 +319,9 @@ export default function AiFigureEnhancerModal({
     try {
       const trimmed = await autoTrimWhiteMargins(workingImageSrc, 18);
       setWorkingImageSrc(trimmed.dataUrl);
+      setIsCropping(false);
       await runInstantHdPreview(trimmed.dataUrl);
+      pushHistory({ mode: 'enhance', label: 'Marges rognées', pngDataUrl: trimmed.dataUrl });
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -632,8 +750,26 @@ export default function AiFigureEnhancerModal({
                         <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-outline" style={{ padding: '0.24rem 0.5rem', borderRadius: 7, fontSize: '0.69rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                           <Upload size={11} /> Changer
                         </button>
-                        <button type="button" onClick={handleAutoTrimSource} disabled={loading} className="btn-outline" title="Supprimer les marges blanches" style={{ padding: '0.24rem 0.5rem', borderRadius: 7, fontSize: '0.69rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                          <Crop size={11} /> Rogner
+                        <button
+                          type="button"
+                          onClick={handleToggleCropMode}
+                          disabled={loading}
+                          className="btn-outline"
+                          title="Rogner manuellement ou supprimer les marges"
+                          style={{
+                            padding: '0.24rem 0.5rem',
+                            borderRadius: 7,
+                            fontSize: '0.69rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            background: isCropping ? 'var(--violet)' : undefined,
+                            color: isCropping ? '#fff' : undefined,
+                            borderColor: isCropping ? 'var(--violet)' : undefined
+                          }}
+                        >
+                          <Crop size={11} /> {isCropping ? 'Rognage actif' : 'Rogner'}
                         </button>
                         <button type="button" onClick={handleRotateSource} disabled={loading} className="btn-outline" title="Pivoter de 90°" style={{ padding: '0.24rem 0.5rem', borderRadius: 7, fontSize: '0.69rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                           <RotateCw size={11} /> 90°
@@ -1003,57 +1139,116 @@ export default function AiFigureEnhancerModal({
           {(!isMobile || mobilePane === 'preview') && (
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg-main)', overflow: 'hidden' }}>
 
-              {/* Preview Toolbar */}
-              <div style={{
-                padding: '0.5rem 0.9rem', borderBottom: '1px solid var(--border)',
-                background: 'var(--surface-1)',
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                  {[
-                    { id: 'curtain', label: 'Avant / Après', icon: SplitSquareHorizontal, disabled: !workingImageSrc || !enhancedUrl },
-                    { id: 'split', label: 'Côte à côte', icon: Columns2, disabled: !workingImageSrc },
-                    { id: 'enhanced', label: 'Résultat', icon: Sparkles, disabled: false },
-                    { id: 'original', label: 'Source', icon: ImageIcon, disabled: !workingImageSrc }
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    const active = viewMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        disabled={m.disabled}
-                        onClick={() => setViewMode(m.id)}
-                        style={{
-                          padding: '0.3rem 0.6rem', borderRadius: 8, fontSize: '0.72rem', fontWeight: 750,
-                          border: active ? '1px solid var(--violet)' : '1px solid var(--border)',
-                          background: active ? 'var(--violet-soft)' : 'var(--bg-card)',
-                          color: active ? 'var(--violet)' : 'var(--text-muted)',
-                          opacity: m.disabled ? 0.45 : 1,
-                          cursor: m.disabled ? 'not-allowed' : 'pointer',
-                          display: 'inline-flex', alignItems: 'center', gap: 4
-                        }}
-                      >
-                        <Icon size={13} />
-                        <span>{m.label}</span>
-                      </button>
-                    );
-                  })}
+              {/* Preview Toolbar (switches to dedicated Crop Toolbar while cropping) */}
+              {isCropping && workingImageSrc ? (
+                <div style={{
+                  padding: '0.5rem 0.9rem', borderBottom: '1px solid rgba(99,102,241,0.3)',
+                  background: 'var(--violet-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', fontWeight: 800, color: 'var(--violet)' }}>
+                      <Crop size={14} /> Mode Rognage interactif
+                    </span>
+                    {cropImgNatural.w > 0 && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 7px', borderRadius: 6, background: 'var(--bg-card)', color: 'var(--text-main)', border: '1px solid var(--border)' }}>
+                        {Math.round(cropBox.w * cropImgNatural.w)} × {Math.round(cropBox.h * cropImgNatural.h)} px
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={handleAutoTrimSource}
+                      disabled={loading}
+                      className="btn-outline"
+                      style={{ padding: '0.3rem 0.6rem', borderRadius: 8, fontSize: '0.72rem', fontWeight: 700, background: 'var(--bg-card)' }}
+                      title="Supprimer automatiquement les marges blanches"
+                    >
+                      Auto-marges
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCropBox({ x: 0, y: 0, w: 1, h: 1 })}
+                      className="btn-outline"
+                      style={{ padding: '0.3rem 0.55rem', borderRadius: 8, fontSize: '0.72rem', fontWeight: 700, background: 'var(--bg-card)' }}
+                    >
+                      Tout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsCropping(false)}
+                      className="btn-outline"
+                      style={{ padding: '0.3rem 0.6rem', borderRadius: 8, fontSize: '0.72rem', fontWeight: 700, background: 'var(--bg-card)' }}
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyManualCrop}
+                      disabled={loading}
+                      style={{
+                        padding: '0.34rem 0.85rem', borderRadius: 8, border: 'none',
+                        background: '#059669', color: '#fff', fontSize: '0.74rem', fontWeight: 800,
+                        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5
+                      }}
+                    >
+                      <CheckCircle size={13} /> Appliquer le rognage
+                    </button>
+                  </div>
                 </div>
+              ) : (
+                <div style={{
+                  padding: '0.5rem 0.9rem', borderBottom: '1px solid var(--border)',
+                  background: 'var(--surface-1)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    {[
+                      { id: 'curtain', label: 'Avant / Après', icon: SplitSquareHorizontal, disabled: !workingImageSrc || !enhancedUrl },
+                      { id: 'split', label: 'Côte à côte', icon: Columns2, disabled: !workingImageSrc },
+                      { id: 'enhanced', label: 'Résultat', icon: Sparkles, disabled: false },
+                      { id: 'original', label: 'Source', icon: ImageIcon, disabled: !workingImageSrc }
+                    ].map((m) => {
+                      const Icon = m.icon;
+                      const active = viewMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={m.disabled}
+                          onClick={() => setViewMode(m.id)}
+                          style={{
+                            padding: '0.3rem 0.6rem', borderRadius: 8, fontSize: '0.72rem', fontWeight: 750,
+                            border: active ? '1px solid var(--violet)' : '1px solid var(--border)',
+                            background: active ? 'var(--violet-soft)' : 'var(--bg-card)',
+                            color: active ? 'var(--violet)' : 'var(--text-muted)',
+                            opacity: m.disabled ? 0.45 : 1,
+                            cursor: m.disabled ? 'not-allowed' : 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: 4
+                          }}
+                        >
+                          <Icon size={13} />
+                          <span>{m.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                {/* Zoom Controls */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <button type="button" onClick={() => setZoomPct((z) => Math.max(50, z - 25))} className="btn-outline" style={{ padding: '0.26rem 0.45rem', borderRadius: 7 }} title="Dézoomer">
-                    <ZoomOut size={13} />
-                  </button>
-                  <button type="button" onClick={() => setZoomPct(100)} className="btn-outline" style={{ padding: '0.24rem 0.5rem', borderRadius: 7, fontSize: '0.7rem', fontWeight: 800 }}>
-                    {zoomPct}%
-                  </button>
-                  <button type="button" onClick={() => setZoomPct((z) => Math.min(250, z + 25))} className="btn-outline" style={{ padding: '0.26rem 0.45rem', borderRadius: 7 }} title="Zoomer">
-                    <ZoomIn size={13} />
-                  </button>
+                  {/* Zoom Controls */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <button type="button" onClick={() => setZoomPct((z) => Math.max(50, z - 25))} className="btn-outline" style={{ padding: '0.26rem 0.45rem', borderRadius: 7 }} title="Dézoomer">
+                      <ZoomOut size={13} />
+                    </button>
+                    <button type="button" onClick={() => setZoomPct(100)} className="btn-outline" style={{ padding: '0.24rem 0.5rem', borderRadius: 7, fontSize: '0.7rem', fontWeight: 800 }}>
+                      {zoomPct}%
+                    </button>
+                    <button type="button" onClick={() => setZoomPct((z) => Math.min(250, z + 25))} className="btn-outline" style={{ padding: '0.26rem 0.45rem', borderRadius: 7 }} title="Zoomer">
+                      <ZoomIn size={13} />
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Canvas Area */}
               <div style={{
@@ -1063,8 +1258,107 @@ export default function AiFigureEnhancerModal({
                 backgroundSize: '18px 18px'
               }}>
 
-                {/* Empty State (No image yet) */}
-                {!workingImageSrc && !enhancedUrl ? (
+                {/* INTERACTIVE VISUAL CROP STAGE */}
+                {isCropping && workingImageSrc ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem', maxWidth: '100%' }}>
+                    <div
+                      ref={cropStageRef}
+                      onPointerDown={(e) => startCropDrag(e, 'draw')}
+                      style={{
+                        position: 'relative',
+                        display: 'inline-block',
+                        background: '#ffffff',
+                        borderRadius: 12,
+                        border: '2px solid var(--violet)',
+                        boxShadow: '0 14px 36px rgba(15, 23, 42, 0.16)',
+                        overflow: 'hidden',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        cursor: 'crosshair',
+                        lineHeight: 0
+                      }}
+                    >
+                      <img
+                        src={workingImageSrc}
+                        alt="Zone à rogner"
+                        draggable={false}
+                        onLoad={(e) => {
+                          setCropImgNatural({
+                            w: e.currentTarget.naturalWidth || e.currentTarget.width,
+                            h: e.currentTarget.naturalHeight || e.currentTarget.height
+                          });
+                        }}
+                        style={{
+                          display: 'block',
+                          maxWidth: isMobile ? '86vw' : '720px',
+                          maxHeight: isMobile ? '52vh' : '60vh',
+                          width: 'auto',
+                          height: 'auto',
+                          pointerEvents: 'none'
+                        }}
+                      />
+
+                      {/* 4 Darkened Mask Bands around the Crop Selection */}
+                      <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: `${cropBox.y * 100}%`, background: 'rgba(15, 23, 42, 0.52)', pointerEvents: 'none' }} />
+                      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.max(0, (1 - cropBox.y - cropBox.h) * 100)}%`, background: 'rgba(15, 23, 42, 0.52)', pointerEvents: 'none' }} />
+                      <div style={{ position: 'absolute', left: 0, top: `${cropBox.y * 100}%`, height: `${cropBox.h * 100}%`, width: `${cropBox.x * 100}%`, background: 'rgba(15, 23, 42, 0.52)', pointerEvents: 'none' }} />
+                      <div style={{ position: 'absolute', right: 0, top: `${cropBox.y * 100}%`, height: `${cropBox.h * 100}%`, width: `${Math.max(0, (1 - cropBox.x - cropBox.w) * 100)}%`, background: 'rgba(15, 23, 42, 0.52)', pointerEvents: 'none' }} />
+
+                      {/* Draggable & Resizable Crop Rectangle */}
+                      <div
+                        onPointerDown={(e) => startCropDrag(e, 'move')}
+                        style={{
+                          position: 'absolute',
+                          left: `${cropBox.x * 100}%`,
+                          top: `${cropBox.y * 100}%`,
+                          width: `${cropBox.w * 100}%`,
+                          height: `${cropBox.h * 100}%`,
+                          border: '2px solid #ffffff',
+                          boxShadow: '0 0 0 1px rgba(79, 70, 229, 0.9), inset 0 0 0 1px rgba(79, 70, 229, 0.6)',
+                          cursor: 'move',
+                          touchAction: 'none'
+                        }}
+                      >
+                        {/* Rule-of-thirds guides */}
+                        <div style={{ position: 'absolute', left: '33.33%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
+                        <div style={{ position: 'absolute', left: '66.66%', top: 0, bottom: 0, width: 1, background: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
+                        <div style={{ position: 'absolute', top: '33.33%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
+                        <div style={{ position: 'absolute', top: '66.66%', left: 0, right: 0, height: 1, background: 'rgba(255,255,255,0.45)', pointerEvents: 'none' }} />
+
+                        {/* 8 Resize Handles */}
+                        {[
+                          { id: 'nw', style: { top: -6, left: -6, cursor: 'nwse-resize' } },
+                          { id: 'n',  style: { top: -6, left: '50%', transform: 'translateX(-50%)', cursor: 'ns-resize' } },
+                          { id: 'ne', style: { top: -6, right: -6, cursor: 'nesw-resize' } },
+                          { id: 'e',  style: { top: '50%', right: -6, transform: 'translateY(-50%)', cursor: 'ew-resize' } },
+                          { id: 'se', style: { bottom: -6, right: -6, cursor: 'nwse-resize' } },
+                          { id: 's',  style: { bottom: -6, left: '50%', transform: 'translateX(-50%)', cursor: 'ns-resize' } },
+                          { id: 'sw', style: { bottom: -6, left: -6, cursor: 'nesw-resize' } },
+                          { id: 'w',  style: { top: '50%', left: -6, transform: 'translateY(-50%)', cursor: 'ew-resize' } }
+                        ].map((h) => (
+                          <div
+                            key={h.id}
+                            onPointerDown={(e) => startCropDrag(e, h.id)}
+                            style={{
+                              position: 'absolute',
+                              width: 12,
+                              height: 12,
+                              borderRadius: 3,
+                              background: '#ffffff',
+                              border: '2px solid var(--violet)',
+                              boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
+                              touchAction: 'none',
+                              ...h.style
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textAlign: 'center' }}>
+                      Glissez les poignées ou tracez un cadre sur la zone à conserver, puis cliquez sur <strong>Appliquer le rognage</strong>.
+                    </div>
+                  </div>
+                ) : !workingImageSrc && !enhancedUrl ? (
                   <div style={{
                     maxWidth: 420, textAlign: 'center', padding: '2rem 1.5rem', borderRadius: 20,
                     background: 'var(--bg-card)', border: '1.5px dashed var(--border)',
