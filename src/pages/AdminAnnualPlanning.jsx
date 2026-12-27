@@ -27,6 +27,7 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  Briefcase,
 } from 'lucide-react';
 import {
   MEMO_142_TRACKS,
@@ -45,6 +46,7 @@ import {
   formatFullDate,
 } from '../utils/annualPlanningEngine';
 import { openAnnualPlanningPrintWindow } from '../utils/generateAnnualPlanningPDF';
+import ProfessorDossierModal from '../components/ProfessorDossierModal';
 import {
   getSchoolHolidaysConfig,
   saveSchoolHolidaysConfig,
@@ -145,6 +147,7 @@ export default function AdminAnnualPlanning() {
   const [printOrientation, setPrintOrientation] = useState('portrait');
   const [mobileDatesOpen, setMobileDatesOpen] = useState(false);
   const [mobileAddHolOpen, setMobileAddHolOpen] = useState(false);
+  const [dossierModalOpen, setDossierModalOpen] = useState(() => Boolean(location.state?.openDossierModal));
 
   // ── Stored Overrides & Holidays ──
   const [allPlanningOverrides, setAllPlanningOverrides] = useState({});
@@ -682,7 +685,7 @@ export default function AdminAnnualPlanning() {
           <div
             style={
               isMobile
-                ? { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', width: '100%' }
+                ? { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.45rem', width: '100%' }
                 : { display: 'flex', flexWrap: 'wrap', gap: '0.48rem' }
             }
           >
@@ -692,23 +695,23 @@ export default function AdminAnnualPlanning() {
               onClick={() => handlePrint('annual')}
               style={{
                 display: 'inline-flex',
-                flexDirection: isMobile ? 'column' : 'row',
+                flexDirection: isMobile ? 'row' : 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: isMobile ? '0.25rem' : '0.42rem',
-                padding: isMobile ? '0.52rem 0.4rem' : '0.46rem 0.88rem',
+                gap: '0.4rem',
+                padding: isMobile ? '0.52rem 0.55rem' : '0.46rem 0.88rem',
                 borderRadius: '9px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontSize: isMobile ? '0.72rem' : '0.79rem',
+                fontSize: isMobile ? '0.74rem' : '0.79rem',
                 fontWeight: 600,
                 cursor: 'pointer',
                 textAlign: 'center',
               }}
             >
-              <CalendarDays size={14} style={{ color: '#4f46e5' }} />
-              <span>{isAr ? (isMobile ? 'التوزيع' : 'التوزيع السنوي') : (isMobile ? 'Répartition' : 'Répartition Annuelle')}</span>
+              <CalendarDays size={14} style={{ color: '#4f46e5', flexShrink: 0 }} />
+              <span>{isAr ? (isMobile ? 'التوزيع السنوي' : 'التوزيع السنوي') : (isMobile ? 'Répartition' : 'Répartition Annuelle')}</span>
             </button>
             <button
               type="button"
@@ -716,40 +719,61 @@ export default function AdminAnnualPlanning() {
               onClick={() => handlePrint('exams')}
               style={{
                 display: 'inline-flex',
-                flexDirection: isMobile ? 'column' : 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: isMobile ? '0.25rem' : '0.42rem',
-                padding: isMobile ? '0.52rem 0.4rem' : '0.46rem 0.88rem',
+                gap: '0.4rem',
+                padding: isMobile ? '0.52rem 0.55rem' : '0.46rem 0.88rem',
                 borderRadius: '9px',
                 border: '1px solid var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-main)',
-                fontSize: isMobile ? '0.72rem' : '0.79rem',
+                fontSize: isMobile ? '0.74rem' : '0.79rem',
                 fontWeight: 600,
                 cursor: 'pointer',
                 textAlign: 'center',
               }}
             >
-              <ClipboardCheck size={14} style={{ color: '#be123c' }} />
+              <ClipboardCheck size={14} style={{ color: '#be123c', flexShrink: 0 }} />
               <span>{isAr ? (isMobile ? 'الفروض /20' : 'مخطط الفروض (/20)') : (isMobile ? 'Devoirs /20' : 'Plan Devoirs (/20)')}</span>
             </button>
             <button
               type="button"
-              className="ap-btn-primary"
+              className="ap-btn-subtle"
               onClick={() => handlePrint('full')}
               style={{
                 display: 'inline-flex',
-                flexDirection: isMobile ? 'column' : 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: isMobile ? '0.25rem' : '0.44rem',
-                padding: isMobile ? '0.52rem 0.4rem' : '0.46rem 1.02rem',
+                gap: '0.4rem',
+                padding: isMobile ? '0.52rem 0.55rem' : '0.46rem 0.92rem',
+                borderRadius: '9px',
+                border: '1px solid rgba(49, 46, 129, 0.28)',
+                background: 'rgba(79, 70, 229, 0.07)',
+                color: '#312e81',
+                fontSize: isMobile ? '0.74rem' : '0.79rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              <FileText size={14} style={{ flexShrink: 0 }} />
+              <span>{isAr ? (isMobile ? 'ملف المسلك' : 'ملف المسلك (PDF)') : (isMobile ? 'Filière PDF' : 'Dossier Filière (PDF)')}</span>
+            </button>
+            <button
+              type="button"
+              className="ap-btn-primary"
+              onClick={() => setDossierModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.44rem',
+                padding: isMobile ? '0.52rem 0.55rem' : '0.46rem 1.05rem',
                 borderRadius: '9px',
                 border: 'none',
                 background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
                 color: '#fff',
-                fontSize: isMobile ? '0.72rem' : '0.79rem',
+                fontSize: isMobile ? '0.74rem' : '0.79rem',
                 fontWeight: 600,
                 letterSpacing: '0.005em',
                 cursor: 'pointer',
@@ -757,8 +781,8 @@ export default function AdminAnnualPlanning() {
                 textAlign: 'center',
               }}
             >
-              <FileText size={14} />
-              <span>{isAr ? (isMobile ? 'الشامل PDF' : 'الملف التربوي الشامل') : (isMobile ? 'Dossier PDF' : 'Dossier Complet (PDF)')}</span>
+              <Briefcase size={14} style={{ flexShrink: 0 }} />
+              <span>{isAr ? (isMobile ? 'ملف الأستاذ الشامل' : 'ملف الأستاذ الشامل (متعدد المستويات)') : (isMobile ? 'Dossier Prof.' : 'Dossier Professeur (Multi-Niveaux)')}</span>
             </button>
           </div>
         </div>
@@ -2783,6 +2807,15 @@ export default function AdminAnnualPlanning() {
           </div>
         </div>
       )}
+
+      <ProfessorDossierModal
+        isOpen={dossierModalOpen}
+        onClose={() => setDossierModalOpen(false)}
+        academicYear={academicYear}
+        defaultLang={lang}
+        activeHolidays={activeHolidays}
+        planningOverrides={allPlanningOverrides}
+      />
     </div>
   );
 }

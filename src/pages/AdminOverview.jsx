@@ -3,7 +3,7 @@ import {
   FolderOpen, BookOpen, ClipboardList, Camera, Sparkles,
   ChevronRight, Calendar, CalendarDays, Clock, Award, TrendingUp, Plus,
   FileText, ArrowLeft, Layers, Users, GraduationCap,
-  Activity, BarChart3, ArrowUpRight, Zap, Target, BookMarked, BellRing
+  Activity, BarChart3, ArrowUpRight, Zap, Target, BookMarked, BellRing, Briefcase
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -609,16 +609,36 @@ export default function AdminOverview() {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="dash-card__action"
-              onClick={() => navigate('/admin/annual-planning')}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.77rem' }}
-            >
-              <CalendarDays size={13} />
-              <span>Planification & Devoirs</span>
-              <ChevronRight size={12} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="dash-card__action"
+                onClick={() => navigate('/admin/annual-planning', { state: { openDossierModal: true } })}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.76rem',
+                  background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
+                  color: '#fff',
+                  borderColor: 'transparent',
+                }}
+                title="Générer le Dossier Pédagogique Complet du Professeur (PDF multi-niveaux)"
+              >
+                <Briefcase size={13} />
+                <span>Dossier Prof. PDF</span>
+              </button>
+              <button
+                type="button"
+                className="dash-card__action"
+                onClick={() => navigate('/admin/annual-planning')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.77rem' }}
+              >
+                <CalendarDays size={13} />
+                <span>Planification & Devoirs</span>
+                <ChevronRight size={12} />
+              </button>
+            </div>
           </div>
 
           <div
