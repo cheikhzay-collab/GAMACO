@@ -468,24 +468,28 @@ ${sectionsContentText}
     return () => unsubscribe();
   }, []);
 
-  // Close overflow action menu on outside click, Escape, or scroll
+  // Close overflow action menu on outside click, Escape, or scroll (desktop popover only)
   useEffect(() => {
     if (!openMenuState) return undefined;
     const close = () => setOpenMenuState(null);
     const onKey = (e) => {
       if (e.key === 'Escape') close();
     };
-    window.addEventListener('click', close);
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
+    if (!isMobile) {
+      window.addEventListener('click', close);
+      window.addEventListener('scroll', close, true);
+      window.addEventListener('resize', close);
+    }
     return () => {
-      window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
+      if (!isMobile) {
+        window.removeEventListener('click', close);
+        window.removeEventListener('scroll', close, true);
+        window.removeEventListener('resize', close);
+      }
     };
-  }, [openMenuState]);
+  }, [openMenuState, isMobile]);
 
   const handleOpenRowMenu = (e, lesson) => {
     e.stopPropagation();
@@ -1220,15 +1224,23 @@ ${sectionsContentText}
             </button>
           )}
 
-          {formatDate(l.createdAt) && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.7rem', color: 'var(--text-subtle)' }}>
-              <Calendar size={10} />
-              {formatDate(l.createdAt)}
-            </span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap', fontSize: '0.7rem', color: 'var(--text-subtle)' }}>
+            {isMobile && l.teacher && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <User size={10} style={{ flexShrink: 0 }} />
+                {l.teacher}
+              </span>
+            )}
+            {formatDate(l.createdAt) && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.26rem' }}>
+                <Calendar size={10} />
+                {formatDate(l.createdAt)}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Footer: Teacher + 3 Primary Actions + Overflow Menu */}
+        {/* Footer: Desktop (Teacher + Actions) | Mobile (Full-width touch action bar) */}
         <div
           style={{
             marginTop: 'auto',
@@ -1240,22 +1252,32 @@ ${sectionsContentText}
             gap: '0.45rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.72rem', color: 'var(--text-subtle)', minWidth: 0 }}>
-            <User size={11} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {l.teacher || 'Professeur'}
-            </span>
-          </div>
+          {!isMobile && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.72rem', color: 'var(--text-subtle)', minWidth: 0 }}>
+              <User size={11} style={{ flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {l.teacher || 'Professeur'}
+              </span>
+            </div>
+          )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+          <div
+            style={
+              isMobile
+                ? { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 40px', gap: '0.38rem', width: '100%' }
+                : { display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }
+            }
+          >
             <Link
               to={`/admin/lessons/${l.id}`}
               target={isMobile ? undefined : '_blank'}
               rel={isMobile ? undefined : 'noopener noreferrer'}
               className="al-act-btn"
               title="Consulter"
+              style={isMobile ? { height: '38px', fontSize: '0.75rem', fontWeight: 600 } : undefined}
             >
               <Eye size={14} />
+              {isMobile && <span>Voir</span>}
             </Link>
             <Link
               to={`/admin/lessons/${l.id}/edit`}
@@ -1263,8 +1285,10 @@ ${sectionsContentText}
               rel={isMobile ? undefined : 'noopener noreferrer'}
               className="al-act-btn al-act-btn--edit"
               title="Modifier"
+              style={isMobile ? { height: '38px', fontSize: '0.75rem', fontWeight: 600 } : undefined}
             >
               <Edit size={14} />
+              {isMobile && <span>Éditer</span>}
             </Link>
             <button
               type="button"
@@ -1272,8 +1296,10 @@ ${sectionsContentText}
               disabled={isPrinting}
               className="al-act-btn al-act-btn--pdf"
               title="Imprimer / PDF direct"
+              style={isMobile ? { height: '38px', fontSize: '0.75rem', fontWeight: 700 } : undefined}
             >
               {isPrinting ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}
+              <span style={{ fontSize: isMobile ? '0.75rem' : '0.71rem', fontWeight: 700 }}>PDF</span>
             </button>
             <button
               type="button"
@@ -1282,8 +1308,9 @@ ${sectionsContentText}
               className="al-act-btn"
               title="Plus d'actions"
               aria-label="Plus d'actions"
+              style={isMobile ? { height: '38px', padding: 0 } : undefined}
             >
-              {isDuplicating ? <Loader2 size={14} className="spin" /> : <MoreVertical size={14} />}
+              {isDuplicating ? <Loader2 size={14} className="spin" /> : <MoreVertical size={15} />}
             </button>
           </div>
         </div>
@@ -1573,7 +1600,15 @@ ${sectionsContentText}
   };
 
   return (
-    <div className="animate-fade-in" style={{ maxWidth: '1240px', margin: '0 auto', position: 'relative' }}>
+    <div
+      className="animate-fade-in"
+      style={{
+        maxWidth: '1240px',
+        margin: '0 auto',
+        position: 'relative',
+        paddingBottom: isMobile ? (selectedLessonIds.length > 0 ? '8.5rem' : '4.5rem') : '2rem',
+      }}
+    >
       <div style={{ position: 'relative', zIndex: 1 }}>
         <style>{`
           .al-stat-pill {
@@ -1754,12 +1789,32 @@ ${sectionsContentText}
           }
           @media (max-width: 768px) {
             .al-dock {
-              padding: 0.75rem !important;
+              padding: 0.72rem !important;
               border-radius: 14px !important;
             }
+            .al-search-input {
+              font-size: 16px !important;
+              padding-top: 0.62rem !important;
+              padding-bottom: 0.62rem !important;
+            }
+            .al-filter-chip {
+              min-height: 34px;
+              padding: 0.34rem 0.72rem;
+              font-size: 0.76rem;
+            }
+            .al-stat-pill {
+              min-height: 36px;
+              flex-shrink: 0;
+            }
             .al-act-btn {
-              height: 35px;
-              min-width: 35px;
+              height: 36px;
+              min-width: 36px;
+            }
+            .al-menu-item {
+              padding: 0.78rem 0.95rem;
+              font-size: 0.9rem;
+              font-weight: 600;
+              border-radius: 11px;
             }
           }
         `}</style>
@@ -1848,126 +1903,257 @@ ${sectionsContentText}
             </div>
           </div>
 
-          {/* Right Action Controls */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                fetchLessonsList(true);
-                fetchVitrineStatus();
-              }}
-              disabled={isRefreshing}
-              title="Synchroniser immédiatement avec la base de données"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.52rem 0.85rem',
-                borderRadius: '10px',
-                background: 'var(--bg-card)',
-                color: 'var(--text-main)',
-                border: '1px solid var(--border)',
-                fontWeight: 600,
-                fontSize: '0.8rem',
-                cursor: isRefreshing ? 'wait' : 'pointer',
-              }}
-            >
-              <RotateCcw
-                size={14}
-                style={{
-                  color: 'var(--violet)',
-                  animation: isRefreshing ? 'spin 1s linear infinite' : 'none',
-                }}
-              />
-              <span>{isRefreshing ? 'Sync...' : 'Actualiser'}</span>
-            </button>
+          {/* Right Action Controls (Desktop inline | Mobile clean 2-row grid) */}
+          <div
+            style={
+              isMobile
+                ? { display: 'flex', flexDirection: 'column', gap: '0.45rem', width: '100%' }
+                : { display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0, flexWrap: 'wrap' }
+            }
+          >
+            {isMobile ? (
+              <>
+                <div style={{ display: 'flex', gap: '0.45rem', width: '100%' }}>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/ai-lessons')}
+                    className="btn"
+                    style={{
+                      flex: 1,
+                      background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
+                      border: 'none',
+                      color: '#fff',
+                      fontWeight: 600,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      padding: '0.64rem 0.95rem',
+                      fontSize: '0.84rem',
+                      borderRadius: '11px',
+                      boxShadow: '0 4px 12px rgba(15, 23, 42, 0.16)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <PlusCircle size={16} />
+                    <span>Générer une fiche (IA)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchLessonsList(true);
+                      fetchVitrineStatus();
+                    }}
+                    disabled={isRefreshing}
+                    aria-label="Actualiser la base de données"
+                    title="Actualiser"
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '11px',
+                      background: 'var(--bg-card)',
+                      color: 'var(--violet)',
+                      border: '1px solid var(--border)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: isRefreshing ? 'wait' : 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <RotateCcw
+                      size={16}
+                      style={{ animation: isRefreshing ? 'spin 1s linear infinite' : 'none' }}
+                    />
+                  </button>
+                </div>
 
-            {/* Group by level toggle */}
-            <button
-              type="button"
-              onClick={() => {
-                setGroupByLevel((prev) => !prev);
-                setCurrentPage(1);
-              }}
-              title="Grouper les fiches par niveau scolaire"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.38rem',
-                padding: '0.52rem 0.82rem',
-                borderRadius: '10px',
-                border: groupByLevel ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                background: groupByLevel ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-card)',
-                color: groupByLevel ? 'var(--violet)' : 'var(--text-main)',
-                fontWeight: 600,
-                fontSize: '0.8rem',
-                cursor: 'pointer',
-              }}
-            >
-              <Layers size={14} />
-              <span>Grouper</span>
-            </button>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.45rem', width: '100%' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupByLevel((prev) => !prev);
+                      setCurrentPage(1);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.4rem',
+                      padding: '0.52rem 0.75rem',
+                      borderRadius: '10px',
+                      border: groupByLevel ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: groupByLevel ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-card)',
+                      color: groupByLevel ? 'var(--violet)' : 'var(--text-main)',
+                      fontWeight: 600,
+                      fontSize: '0.8rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Layers size={14} />
+                    <span>{groupByLevel ? 'Groupé par niveau ✓' : 'Grouper par niveau'}</span>
+                  </button>
 
-            {/* View mode toggle */}
-            <div style={{ display: 'flex', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                title="Vue tableau"
-                style={{
-                  padding: '0.38rem 0.55rem',
-                  borderRadius: '7px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: viewMode === 'table' ? 'var(--violet)' : 'transparent',
-                  color: viewMode === 'table' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <List size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                title="Vue cartes"
-                style={{
-                  padding: '0.38rem 0.55rem',
-                  borderRadius: '7px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
-                  color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <LayoutGrid size={15} />
-              </button>
-            </div>
+                  <div style={{ display: 'flex', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('cards')}
+                      title="Vue cartes"
+                      style={{
+                        padding: '0.38rem 0.65rem',
+                        borderRadius: '7px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                        color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <LayoutGrid size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('table')}
+                      title="Vue tableau"
+                      style={{
+                        padding: '0.38rem 0.65rem',
+                        borderRadius: '7px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: viewMode === 'table' ? 'var(--violet)' : 'transparent',
+                        color: viewMode === 'table' ? '#fff' : 'var(--text-muted)',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <List size={15} />
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    fetchLessonsList(true);
+                    fetchVitrineStatus();
+                  }}
+                  disabled={isRefreshing}
+                  title="Synchroniser immédiatement avec la base de données"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.52rem 0.85rem',
+                    borderRadius: '10px',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    border: '1px solid var(--border)',
+                    fontWeight: 600,
+                    fontSize: '0.8rem',
+                    cursor: isRefreshing ? 'wait' : 'pointer',
+                  }}
+                >
+                  <RotateCcw
+                    size={14}
+                    style={{
+                      color: 'var(--violet)',
+                      animation: isRefreshing ? 'spin 1s linear infinite' : 'none',
+                    }}
+                  />
+                  <span>{isRefreshing ? 'Sync...' : 'Actualiser'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => navigate('/admin/ai-lessons')}
-              className="btn"
-              style={{
-                background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
-                border: 'none',
-                color: '#fff',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.42rem',
-                padding: '0.56rem 1.05rem',
-                fontSize: '0.82rem',
-                borderRadius: '10px',
-                boxShadow: '0 4px 14px rgba(15, 23, 42, 0.18)',
-                cursor: 'pointer',
-              }}
-            >
-              <PlusCircle size={15} />
-              <span>Générer (IA)</span>
-            </button>
+                {/* Group by level toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupByLevel((prev) => !prev);
+                    setCurrentPage(1);
+                  }}
+                  title="Grouper les fiches par niveau scolaire"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.38rem',
+                    padding: '0.52rem 0.82rem',
+                    borderRadius: '10px',
+                    border: groupByLevel ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                    background: groupByLevel ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-card)',
+                    color: groupByLevel ? 'var(--violet)' : 'var(--text-main)',
+                    fontWeight: 600,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Layers size={14} />
+                  <span>Grouper</span>
+                </button>
+
+                {/* View mode toggle */}
+                <div style={{ display: 'flex', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('table')}
+                    title="Vue tableau"
+                    style={{
+                      padding: '0.38rem 0.55rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: viewMode === 'table' ? 'var(--violet)' : 'transparent',
+                      color: viewMode === 'table' ? '#fff' : 'var(--text-muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <List size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('cards')}
+                    title="Vue cartes"
+                    style={{
+                      padding: '0.38rem 0.55rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
+                      color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <LayoutGrid size={15} />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/ai-lessons')}
+                  className="btn"
+                  style={{
+                    background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
+                    border: 'none',
+                    color: '#fff',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.42rem',
+                    padding: '0.56rem 1.05rem',
+                    fontSize: '0.82rem',
+                    borderRadius: '10px',
+                    boxShadow: '0 4px 14px rgba(15, 23, 42, 0.18)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <PlusCircle size={15} />
+                  <span>Générer (IA)</span>
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -1996,11 +2182,13 @@ ${sectionsContentText}
             marginBottom: '0.9rem',
           }}
         >
-          {/* Active Library vs Archives Switcher */}
+          {/* Active Library vs Archives Switcher (Full-width 50/50 on mobile) */}
           <div
             className="admin-archive-switcher"
             style={{
-              display: 'inline-flex',
+              display: isMobile ? 'grid' : 'inline-flex',
+              gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
+              width: isMobile ? '100%' : 'auto',
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               borderRadius: '12px',
@@ -2017,19 +2205,20 @@ ${sectionsContentText}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.44rem 0.85rem',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                padding: isMobile ? '0.52rem 0.6rem' : '0.44rem 0.85rem',
                 borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
                 fontWeight: 600,
-                fontSize: '0.8rem',
+                fontSize: isMobile ? '0.78rem' : '0.8rem',
                 background: archiveView === 'active_lib' ? 'var(--violet)' : 'transparent',
                 color: archiveView === 'active_lib' ? '#ffffff' : 'var(--text-muted)',
               }}
             >
               <Library size={14} />
-              <span>Bibliothèque active</span>
+              <span>{isMobile ? 'Active' : 'Bibliothèque active'}</span>
               <span
                 style={{
                   padding: '0.08rem 0.44rem',
@@ -2054,13 +2243,14 @@ ${sectionsContentText}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.44rem 0.85rem',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                padding: isMobile ? '0.52rem 0.6rem' : '0.44rem 0.85rem',
                 borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
                 fontWeight: 600,
-                fontSize: '0.8rem',
+                fontSize: isMobile ? '0.78rem' : '0.8rem',
                 background: archiveView === 'archived' ? '#d97706' : 'transparent',
                 color: archiveView === 'archived' ? '#ffffff' : 'var(--text-muted)',
               }}
@@ -2083,9 +2273,9 @@ ${sectionsContentText}
             </button>
           </div>
 
-          {/* Clickable Compact Status & Vitrine KPI Pills */}
+          {/* Clickable Compact Status & Vitrine KPI Pills (Single swipeable rail on mobile) */}
           {archiveView === 'active_lib' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <div className={isMobile ? 'al-pill-rail' : undefined} style={isMobile ? undefined : { display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="al-stat-pill"
@@ -2194,8 +2384,8 @@ ${sectionsContentText}
         {/* ── Command Filter Dock + Quick Filter Pills ── */}
         <div className="al-dock">
           {/* Top Row: Search + Clean Sort + Reset */}
-          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: '2 1 260px', minWidth: '210px' }}>
+          <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '2 1 260px', minWidth: isMobile ? '100%' : '210px' }}>
               <Search size={15} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
               <input
                 type="text"
@@ -2219,8 +2409,8 @@ ${sectionsContentText}
               )}
             </div>
 
-            {/* Clean Sort Selector (Fixed width, no emoji, never clips) */}
-            <div style={{ position: 'relative', minWidth: '205px', flex: '0 1 220px' }}>
+            {/* Clean Sort Selector (Fixed width on desktop, flexible on mobile) */}
+            <div style={{ position: 'relative', minWidth: isMobile ? '160px' : '205px', flex: isMobile ? '1 1 160px' : '0 1 220px' }}>
               <div
                 style={{
                   position: 'absolute',
@@ -2570,18 +2760,19 @@ ${sectionsContentText}
           <div
             style={{
               marginTop: '0.9rem',
-              padding: '0.68rem 1rem',
+              padding: isMobile ? '0.78rem 0.85rem' : '0.68rem 1rem',
               background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               borderRadius: '13px',
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: isMobile ? 'column' : 'row',
+              alignItems: isMobile ? 'stretch' : 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: '0.7rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'space-between' : 'flex-start', gap: '0.65rem', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
                 Affichage{' '}
                 <strong style={{ color: 'var(--text-main)' }}>
@@ -2616,7 +2807,7 @@ ${sectionsContentText}
             </div>
 
             {totalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'center' : 'flex-end', gap: '0.32rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   disabled={safePage <= 1}
@@ -2678,99 +2869,235 @@ ${sectionsContentText}
 
       </div>
 
-      {/* ── Unclippable Fixed Overflow Action Menu (⋮) ── */}
+      {/* ── Overflow Action Menu: Native Bottom Sheet on Mobile | Unclippable Popover on Desktop ── */}
       {openMenuState?.lesson && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: 'fixed',
-            top: `${openMenuState.top}px`,
-            left: `${openMenuState.left}px`,
-            width: '216px',
-            zIndex: 10050,
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px',
-            padding: '0.38rem',
-            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.22)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '2px',
-          }}
-        >
-          <button
-            type="button"
-            className="al-menu-item"
-            onClick={() => handleDuplicateLesson(openMenuState.lesson)}
-          >
-            <Copy size={14} style={{ color: '#0f766e' }} />
-            <span>Dupliquer la fiche</span>
-          </button>
-
-          <button
-            type="button"
-            className="al-menu-item"
-            onClick={() => {
-              const target = openMenuState.lesson;
-              setOpenMenuState(null);
-              setShowTranslateModal(target);
+        isMobile ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setOpenMenuState(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10050,
+              background: 'rgba(15, 23, 42, 0.52)',
+              backdropFilter: 'blur(4px)',
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'center',
             }}
           >
-            <Languages size={14} style={{ color: '#2563eb' }} />
-            <span>Traduire (IA Ar / Fr)</span>
-          </button>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '520px',
+                background: 'var(--bg-card)',
+                borderTop: '1px solid var(--border)',
+                borderRadius: '20px 20px 0 0',
+                padding: '0.65rem 0.9rem calc(1.1rem + env(safe-area-inset-bottom, 0px))',
+                boxShadow: '0 -12px 40px rgba(15, 23, 42, 0.28)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.28rem',
+              }}
+            >
+              <div style={{ width: '38px', height: '4px', borderRadius: '999px', background: 'var(--border)', margin: '0 auto 0.55rem' }} />
+              <div style={{ padding: '0.15rem 0.45rem 0.65rem', borderBottom: '1px solid var(--border)', marginBottom: '0.25rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                  {openMenuState.lesson.title}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.18rem' }}>
+                  {getLevelShortLabel(openMenuState.lesson.level)} · {getLessonDocMeta(openMenuState.lesson).label}
+                </div>
+              </div>
 
-          <button
-            type="button"
-            className="al-menu-item"
-            onClick={() => {
-              const target = openMenuState.lesson;
-              setOpenMenuState(null);
-              handleGenerateQcmFromLesson(target);
+              <button
+                type="button"
+                className="al-menu-item"
+                onClick={() => handleDuplicateLesson(openMenuState.lesson)}
+              >
+                <Copy size={17} style={{ color: '#0f766e' }} />
+                <span>Dupliquer la fiche</span>
+              </button>
+
+              <button
+                type="button"
+                className="al-menu-item"
+                onClick={() => {
+                  const target = openMenuState.lesson;
+                  setOpenMenuState(null);
+                  setShowTranslateModal(target);
+                }}
+              >
+                <Languages size={17} style={{ color: '#2563eb' }} />
+                <span>Traduire (IA Ar / Fr)</span>
+              </button>
+
+              <button
+                type="button"
+                className="al-menu-item"
+                onClick={() => {
+                  const target = openMenuState.lesson;
+                  setOpenMenuState(null);
+                  handleGenerateQcmFromLesson(target);
+                }}
+              >
+                <HelpCircle size={17} style={{ color: '#d97706' }} />
+                <span>Générer QCM (IA)</span>
+              </button>
+
+              <button
+                type="button"
+                className="al-menu-item"
+                disabled={archivingLessonId === openMenuState.lesson.id}
+                onClick={() => {
+                  const target = openMenuState.lesson;
+                  setOpenMenuState(null);
+                  handleToggleArchive(target.id, !isLessonArchived(target));
+                }}
+              >
+                {isLessonArchived(openMenuState.lesson) ? (
+                  <>
+                    <ArchiveRestore size={17} style={{ color: 'var(--emerald)' }} />
+                    <span>Restaurer la fiche</span>
+                  </>
+                ) : (
+                  <>
+                    <Archive size={17} style={{ color: '#d97706' }} />
+                    <span>Archiver la fiche</span>
+                  </>
+                )}
+              </button>
+
+              <div style={{ height: '1px', background: 'var(--border)', margin: '0.25rem 0.2rem' }} />
+
+              <button
+                type="button"
+                className="al-menu-item al-menu-item--danger"
+                onClick={() => {
+                  const targetId = openMenuState.lesson.id;
+                  setOpenMenuState(null);
+                  setShowConfirmDelete(targetId);
+                }}
+              >
+                <Trash2 size={17} />
+                <span>Supprimer définitivement</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOpenMenuState(null)}
+                style={{
+                  marginTop: '0.45rem',
+                  width: '100%',
+                  padding: '0.7rem',
+                  borderRadius: '11px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-glass)',
+                  color: 'var(--text-main)',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: `${openMenuState.top}px`,
+              left: `${openMenuState.left}px`,
+              width: '216px',
+              zIndex: 10050,
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: '12px',
+              padding: '0.38rem',
+              boxShadow: '0 14px 36px rgba(15, 23, 42, 0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
             }}
           >
-            <HelpCircle size={14} style={{ color: '#d97706' }} />
-            <span>Générer QCM (IA)</span>
-          </button>
+            <button
+              type="button"
+              className="al-menu-item"
+              onClick={() => handleDuplicateLesson(openMenuState.lesson)}
+            >
+              <Copy size={14} style={{ color: '#0f766e' }} />
+              <span>Dupliquer la fiche</span>
+            </button>
 
-          <button
-            type="button"
-            className="al-menu-item"
-            disabled={archivingLessonId === openMenuState.lesson.id}
-            onClick={() => {
-              const target = openMenuState.lesson;
-              setOpenMenuState(null);
-              handleToggleArchive(target.id, !isLessonArchived(target));
-            }}
-          >
-            {isLessonArchived(openMenuState.lesson) ? (
-              <>
-                <ArchiveRestore size={14} style={{ color: 'var(--emerald)' }} />
-                <span>Restaurer la fiche</span>
-              </>
-            ) : (
-              <>
-                <Archive size={14} style={{ color: '#d97706' }} />
-                <span>Archiver la fiche</span>
-              </>
-            )}
-          </button>
+            <button
+              type="button"
+              className="al-menu-item"
+              onClick={() => {
+                const target = openMenuState.lesson;
+                setOpenMenuState(null);
+                setShowTranslateModal(target);
+              }}
+            >
+              <Languages size={14} style={{ color: '#2563eb' }} />
+              <span>Traduire (IA Ar / Fr)</span>
+            </button>
 
-          <div style={{ height: '1px', background: 'var(--border)', margin: '0.22rem 0.35rem' }} />
+            <button
+              type="button"
+              className="al-menu-item"
+              onClick={() => {
+                const target = openMenuState.lesson;
+                setOpenMenuState(null);
+                handleGenerateQcmFromLesson(target);
+              }}
+            >
+              <HelpCircle size={14} style={{ color: '#d97706' }} />
+              <span>Générer QCM (IA)</span>
+            </button>
 
-          <button
-            type="button"
-            className="al-menu-item al-menu-item--danger"
-            onClick={() => {
-              const targetId = openMenuState.lesson.id;
-              setOpenMenuState(null);
-              setShowConfirmDelete(targetId);
-            }}
-          >
-            <Trash2 size={14} />
-            <span>Supprimer définitivement</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              className="al-menu-item"
+              disabled={archivingLessonId === openMenuState.lesson.id}
+              onClick={() => {
+                const target = openMenuState.lesson;
+                setOpenMenuState(null);
+                handleToggleArchive(target.id, !isLessonArchived(target));
+              }}
+            >
+              {isLessonArchived(openMenuState.lesson) ? (
+                <>
+                  <ArchiveRestore size={14} style={{ color: 'var(--emerald)' }} />
+                  <span>Restaurer la fiche</span>
+                </>
+              ) : (
+                <>
+                  <Archive size={14} style={{ color: '#d97706' }} />
+                  <span>Archiver la fiche</span>
+                </>
+              )}
+            </button>
+
+            <div style={{ height: '1px', background: 'var(--border)', margin: '0.22rem 0.35rem' }} />
+
+            <button
+              type="button"
+              className="al-menu-item al-menu-item--danger"
+              onClick={() => {
+                const targetId = openMenuState.lesson.id;
+                setOpenMenuState(null);
+                setShowConfirmDelete(targetId);
+              }}
+            >
+              <Trash2 size={14} />
+              <span>Supprimer définitivement</span>
+            </button>
+          </div>
+        )
       )}
 
       {/* ── FLOATING BULK ACTION BAR ── */}
@@ -3056,7 +3383,7 @@ ${sectionsContentText}
             </div>
 
             {/* Download Options Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.85rem', marginBottom: '1.25rem' }}>
               {/* Option 1: JSON */}
               <div style={{
                 background: 'rgba(15, 23, 42, 0.6)',
