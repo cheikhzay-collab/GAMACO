@@ -13,6 +13,7 @@ import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
 import { exportToMassarExcel, parseMassarRosterFile, computeMassarRosterSync, normalizeUniqueStudentNumbers } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import ClassDossierModal from '../components/ClassDossierModal';
+import ClassProgramStudio from '../components/ClassProgramStudio';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
 import { openClassAccessCardsPrintWindow } from '../utils/generateClassDossierPDF';
@@ -492,7 +493,7 @@ export default function AdminClassDetail() {
           });
         } else {
           // Student was deleted from cls.students earlier: clear stale classId in users DB
-          updateUserDoc(u.id, { classId: null, class_id: null }).catch(() => {});
+          updateUserDoc(u.id, { classId: null, class_id: null }).catch(() => { });
         }
       });
 
@@ -550,7 +551,7 @@ export default function AdminClassDetail() {
             .filter(Boolean);
           setPeerSameLevelNames(peers);
         })
-        .catch(() => {});
+        .catch(() => { });
     } catch (err) {
       console.error(err);
       setError('Erreur lors du chargement des détails de la classe.');
@@ -902,7 +903,7 @@ export default function AdminClassDetail() {
       const chosenNum = parseInt(String(newStudent.studentNumber || '').trim(), 10);
       const finalNum = Number.isInteger(chosenNum) && chosenNum > 0 ? chosenNum : maxExistingNum + 1;
 
-      await createUserDoc(newStudent.massarCode, { ...studentData, studentNumber: finalNum }).catch(() => {});
+      await createUserDoc(newStudent.massarCode, { ...studentData, studentNumber: finalNum }).catch(() => { });
 
       const studentObj = {
         id: newStudent.massarCode,
@@ -1018,7 +1019,7 @@ export default function AdminClassDetail() {
 
     try {
       await updateClass(id, { students: updatedStudents, studentCount: updatedStudents.length });
-      updateUserDoc(studentKey, { studentNumber: parsedNum }).catch(() => {});
+      updateUserDoc(studentKey, { studentNumber: parsedNum }).catch(() => { });
       setSuccess(`Numéro mis à jour : N° ${parsedNum}`);
       setTimeout(() => setSuccess(''), 2500);
     } catch (err) {
@@ -1114,9 +1115,9 @@ export default function AdminClassDetail() {
             className: classObj?.name || id,
             massarCode: code,
             hasCustomPassword: false,
-          }).catch(() => {});
+          }).catch(() => { });
         })
-      ).catch(() => {});
+      ).catch(() => { });
 
       // Unlink removed students from tbl_users / users cache when removeMissing is enabled
       if (massarSyncData.removeMissing && missing.length > 0) {
@@ -1389,19 +1390,49 @@ export default function AdminClassDetail() {
     setDocsMenuPos({ top: Math.max(12, top), left });
   };
 
+  const handleSaveProgramFromStudio = async (nextProgram, successMessage = '') => {
+    const previousProgram = classObj?.program || [];
+    setClassObj(prev => ({ ...prev, program: nextProgram }));
+    try {
+      await saveClassLevelProgram(classObj, nextProgram);
+      if (successMessage) {
+        setSuccess(successMessage);
+        setTimeout(() => setSuccess(''), 4000);
+      }
+    } catch (saveErr) {
+      setClassObj(prev => ({ ...prev, program: previousProgram }));
+      setError(saveErr?.message || "Erreur lors de la sauvegarde du programme dans la base de données.");
+      setTimeout(() => setError(''), 5000);
+      throw saveErr;
+    }
+  };
+
+  const handleSaveProgramCompletion = async (nextCompletionMap) => {
+    const previousMap = classObj?.programCompletion || {};
+    setClassObj(prev => ({ ...prev, programCompletion: nextCompletionMap }));
+    try {
+      await updateClass(id, { programCompletion: nextCompletionMap });
+    } catch (saveErr) {
+      setClassObj(prev => ({ ...prev, programCompletion: previousMap }));
+      setError(saveErr?.message || "Erreur lors de la mise à jour de l'avancement.");
+      setTimeout(() => setError(''), 4500);
+    }
+  };
+
   const dossierProgramItems = (Array.isArray(classObj?.program) ? classObj.program : []).map((item) => {
     const st = computeProgramItemStatus(item, {
       lessons,
       entries: logbookEntries,
       classId: id,
       isArMode: false,
+      completionMap: classObj?.programCompletion || null,
     });
     const badge = getProgramItemBadge(item, lessons);
     return {
       title: item?.title || item?.lessonTitle || 'Chapitre',
       kindLabel: badge?.label || 'Cours',
       statusKey: st?.isDone ? 'completed' : st?.isInProgress ? 'in_progress' : 'planned',
-      sessionsCount: st?.matchedEntries?.length || st?.sessionsCount || 0,
+      sessionsCount: st?.sessionsCount || 0,
     };
   });
 
@@ -2022,7 +2053,7 @@ export default function AdminClassDetail() {
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => {});
+                        navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => { });
                         setSuccess(`Identifiants copiés pour ${s.name}`);
                         setTimeout(() => setSuccess(''), 2500);
                       }}
@@ -2036,204 +2067,204 @@ export default function AdminClassDetail() {
             })}
           </div>
         ) : (
-        <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
-          <div style={{ overflowX: 'auto', width: '100%' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
-                  <th style={{ padding: '1rem 1rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '110px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <span>N°</span>
-                      {sortedStudents.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleRenumberSequential}
-                          title="Renuméroter séquentiellement (1..N)"
-                          style={{
-                            background: 'rgba(99,102,241,0.12)', color: 'var(--violet)', border: '1px solid rgba(99,102,241,0.28)',
-                            borderRadius: '6px', padding: '1px 6px', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer',
-                            display: 'inline-flex', alignItems: 'center', gap: '2px'
-                          }}
-                        >
-                          <RefreshCw size={10} /> 1..N
-                        </button>
-                      )}
-                    </div>
-                  </th>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Élève</th>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Code Massar</th>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Date Naissance</th>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Identifiants par défaut</th>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      <Users size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
-                      <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
-                    </td>
-                  </tr>
-                ) : filteredStudents.map((s, idx) => {
-                  const defaultPass = getDefaultStudentPassword(s);
-                  const plainPass = s.hasCustomPassword ? 'Personnalisé' : defaultPass;
-                  const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
-                  const isEditingThisNum = editingStudentNum?.id === s.id;
-                  return (
-                    <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '0.85rem 1rem' }}>
-                        {isEditingThisNum ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <input
-                              type="number"
-                              min="1"
-                              max="9999"
-                              autoFocus
-                              value={editingStudentNum.value}
-                              onChange={(e) => setEditingStudentNum({ id: s.id, value: e.target.value })}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSaveStudentNumber(s.id, editingStudentNum.value);
-                                else if (e.key === 'Escape') setEditingStudentNum(null);
-                              }}
-                              style={{
-                                width: '54px', padding: '0.25rem 0.4rem', borderRadius: '6px',
-                                border: '1.5px solid var(--violet)', background: 'var(--bg-glass)',
-                                color: 'var(--text-main)', fontWeight: 800, fontSize: '0.85rem', textAlign: 'center'
-                              }}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveStudentNumber(s.id, editingStudentNum.value)}
-                              title="Enregistrer"
-                              style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
-                            >
-                              <Check size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingStudentNum(null)}
-                              title="Annuler"
-                              style={{ background: 'rgba(100,116,139,0.2)', color: 'var(--text-muted)', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
-                        ) : (
+          <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
+            <div style={{ overflowX: 'auto', width: '100%' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
+                    <th style={{ padding: '1rem 1rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', width: '110px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span>N°</span>
+                        {sortedStudents.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setEditingStudentNum({ id: s.id, value: String(studentNum) })}
-                            title="Cliquer pour modifier le numéro de l'élève"
+                            onClick={handleRenumberSequential}
+                            title="Renuméroter séquentiellement (1..N)"
                             style={{
-                              display: 'inline-flex', alignItems: 'center', gap: '5px',
-                              padding: '0.28rem 0.65rem', borderRadius: '8px',
-                              background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)',
-                              color: 'var(--violet)', fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer'
+                              background: 'rgba(99,102,241,0.12)', color: 'var(--violet)', border: '1px solid rgba(99,102,241,0.28)',
+                              borderRadius: '6px', padding: '1px 6px', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer',
+                              display: 'inline-flex', alignItems: 'center', gap: '2px'
                             }}
                           >
-                            <span>{String(studentNum).padStart(2, '0')}</span>
-                            <Edit3 size={11} style={{ opacity: 0.7 }} />
+                            <RefreshCw size={10} /> 1..N
                           </button>
                         )}
-                      </td>
-                      <td style={{ padding: '1rem 1.25rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                          <div style={{
-                            width: '32px', height: '32px', borderRadius: '50%',
-                            background: 'linear-gradient(45deg, var(--violet), var(--emerald))',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, color: 'white', fontSize: '0.82rem'
-                          }}>
-                            {s.name?.charAt(0) || '?'}
-                          </div>
-                          <div>
-                            <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>{s.name}</div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>{s.email}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '1rem 1.25rem', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.85rem' }}>
-                        {s.massarCode || s.id}
-                      </td>
-                      <td style={{ padding: '1rem 1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        {s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
-                      </td>
-                      <td style={{ padding: '1rem 1.25rem', fontSize: '0.75rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                            <div>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></div>
-                            <div>Pass: <code style={{ color: 'var(--violet)', fontWeight: 700 }}>{plainPass}</code></div>
-                          </div>
-                          <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => {});
-                                setSuccess(`Identifiants copiés pour ${s.name}`);
-                                setTimeout(() => setSuccess(''), 2500);
-                              }}
-                              title="Copier les identifiants"
-                              style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--text-muted)', display: 'inline-flex' }}
-                            >
-                              <Copy size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  const code = s.massarCode || s.id;
-                                  const uid = s.id || code;
-                                  await localDb.post('/admin/reset-student-password', {
-                                    id: uid,
-                                    email: s.email || `${String(code).toLowerCase()}@lconq.ma`,
-                                    password: defaultPass,
-                                    isCustom: false,
-                                    profile: {
-                                      name: s.name || 'Élève',
-                                      level: classObj?.level || '',
-                                      classId: id,
-                                      className: classObj?.name || id,
-                                      massarCode: code,
-                                      dob: s.dob || '01/01/2009',
-                                      studentNumber: studentNum,
-                                    },
-                                  });
-                                  setStudents((prev) => prev.map((st) => st.id === s.id ? { ...st, hasCustomPassword: false } : st));
-                                  setSuccess(`Mot de passe réinitialisé pour ${s.name} : ${defaultPass}`);
-                                  setTimeout(() => setSuccess(''), 3000);
-                                } catch (err) {
-                                  setError(err?.message || 'Erreur lors de la réinitialisation.');
-                                }
-                              }}
-                              title={`Activer / Réinitialiser le mot de passe par défaut (${defaultPass})`}
-                              style={{ background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--violet)', display: 'inline-flex' }}
-                            >
-                              <Key size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveStudent(s.id, s.name)}
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
-                            background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.28)',
-                            color: '#ef4444', cursor: 'pointer', padding: '0.35rem 0.65rem',
-                            borderRadius: '8px', fontSize: '0.76rem', fontWeight: 700
-                          }}
-                          title="Supprimer cet élève de la classe"
-                        >
-                          <Trash2 size={14} /> Supprimer
-                        </button>
+                      </div>
+                    </th>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Élève</th>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Code Massar</th>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Date Naissance</th>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Identifiants par défaut</th>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                        <Users size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
+                        <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  ) : filteredStudents.map((s, idx) => {
+                    const defaultPass = getDefaultStudentPassword(s);
+                    const plainPass = s.hasCustomPassword ? 'Personnalisé' : defaultPass;
+                    const studentNum = s.studentNumber ?? s.numero ?? (idx + 1);
+                    const isEditingThisNum = editingStudentNum?.id === s.id;
+                    return (
+                      <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td style={{ padding: '0.85rem 1rem' }}>
+                          {isEditingThisNum ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <input
+                                type="number"
+                                min="1"
+                                max="9999"
+                                autoFocus
+                                value={editingStudentNum.value}
+                                onChange={(e) => setEditingStudentNum({ id: s.id, value: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleSaveStudentNumber(s.id, editingStudentNum.value);
+                                  else if (e.key === 'Escape') setEditingStudentNum(null);
+                                }}
+                                style={{
+                                  width: '54px', padding: '0.25rem 0.4rem', borderRadius: '6px',
+                                  border: '1.5px solid var(--violet)', background: 'var(--bg-glass)',
+                                  color: 'var(--text-main)', fontWeight: 800, fontSize: '0.85rem', textAlign: 'center'
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveStudentNumber(s.id, editingStudentNum.value)}
+                                title="Enregistrer"
+                                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
+                              >
+                                <Check size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingStudentNum(null)}
+                                title="Annuler"
+                                style={{ background: 'rgba(100,116,139,0.2)', color: 'var(--text-muted)', border: 'none', borderRadius: '5px', padding: '4px', cursor: 'pointer', display: 'inline-flex' }}
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setEditingStudentNum({ id: s.id, value: String(studentNum) })}
+                              title="Cliquer pour modifier le numéro de l'élève"
+                              style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                padding: '0.28rem 0.65rem', borderRadius: '8px',
+                                background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)',
+                                color: 'var(--violet)', fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer'
+                              }}
+                            >
+                              <span>{String(studentNum).padStart(2, '0')}</span>
+                              <Edit3 size={11} style={{ opacity: 0.7 }} />
+                            </button>
+                          )}
+                        </td>
+                        <td style={{ padding: '1rem 1.25rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <div style={{
+                              width: '32px', height: '32px', borderRadius: '50%',
+                              background: 'linear-gradient(45deg, var(--violet), var(--emerald))',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, color: 'white', fontSize: '0.82rem'
+                            }}>
+                              {s.name?.charAt(0) || '?'}
+                            </div>
+                            <div>
+                              <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>{s.name}</div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>{s.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ padding: '1rem 1.25rem', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.85rem' }}>
+                          {s.massarCode || s.id}
+                        </td>
+                        <td style={{ padding: '1rem 1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                          {s.dob || s.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009'}
+                        </td>
+                        <td style={{ padding: '1rem 1.25rem', fontSize: '0.75rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                              <div>Email: <code style={{ color: 'var(--emerald)' }}>{s.email}</code></div>
+                              <div>Pass: <code style={{ color: 'var(--violet)', fontWeight: 700 }}>{plainPass}</code></div>
+                            </div>
+                            <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(`Email: ${s.email}\nMot de passe: ${plainPass}`).catch(() => { });
+                                  setSuccess(`Identifiants copiés pour ${s.name}`);
+                                  setTimeout(() => setSuccess(''), 2500);
+                                }}
+                                title="Copier les identifiants"
+                                style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--text-muted)', display: 'inline-flex' }}
+                              >
+                                <Copy size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const code = s.massarCode || s.id;
+                                    const uid = s.id || code;
+                                    await localDb.post('/admin/reset-student-password', {
+                                      id: uid,
+                                      email: s.email || `${String(code).toLowerCase()}@lconq.ma`,
+                                      password: defaultPass,
+                                      isCustom: false,
+                                      profile: {
+                                        name: s.name || 'Élève',
+                                        level: classObj?.level || '',
+                                        classId: id,
+                                        className: classObj?.name || id,
+                                        massarCode: code,
+                                        dob: s.dob || '01/01/2009',
+                                        studentNumber: studentNum,
+                                      },
+                                    });
+                                    setStudents((prev) => prev.map((st) => st.id === s.id ? { ...st, hasCustomPassword: false } : st));
+                                    setSuccess(`Mot de passe réinitialisé pour ${s.name} : ${defaultPass}`);
+                                    setTimeout(() => setSuccess(''), 3000);
+                                  } catch (err) {
+                                    setError(err?.message || 'Erreur lors de la réinitialisation.');
+                                  }
+                                }}
+                                title={`Activer / Réinitialiser le mot de passe par défaut (${defaultPass})`}
+                                style={{ background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: '6px', padding: '0.25rem', cursor: 'pointer', color: 'var(--violet)', display: 'inline-flex' }}
+                              >
+                                <Key size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                        <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStudent(s.id, s.name)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                              background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.28)',
+                              color: '#ef4444', cursor: 'pointer', padding: '0.35rem 0.65rem',
+                              borderRadius: '8px', fontSize: '0.76rem', fontWeight: 700
+                            }}
+                            title="Supprimer cet élève de la classe"
+                          >
+                            <Trash2 size={14} /> Supprimer
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         )
       )}
 
@@ -2387,451 +2418,167 @@ export default function AdminClassDetail() {
             })}
           </div>
         ) : (
-        <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
-          <div style={{ overflowX: 'auto', width: '100%' }}>
-            <table style={{ borderCollapse: 'collapse', textAlign: 'left', minWidth: '100%' }}>
-              <thead>
-                <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
-                  <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', minWidth: '220px' }}>Élève</th>
-                  {(classObj.controls || []).map((col, idx) => (
-                    <th key={idx} style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center', minWidth: '150px' }}>
-                      {col}
-                    </th>
+          <div className="glass-panel" style={{ overflow: 'hidden', padding: 0 }}>
+            <div style={{ overflowX: 'auto', width: '100%' }}>
+              <table style={{ borderCollapse: 'collapse', textAlign: 'left', minWidth: '100%' }}>
+                <thead>
+                  <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
+                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', minWidth: '220px' }}>Élève</th>
+                    {(classObj.controls || []).map((col, idx) => (
+                      <th key={idx} style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center', minWidth: '150px' }}>
+                        {col}
+                      </th>
+                    ))}
+                    {(classObj.controls || []).length === 0 && (
+                      <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Aucun contrôle enregistré</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan={(classObj.controls || []).length + 1} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                        <FileSpreadsheet size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
+                        <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
+                      </td>
+                    </tr>
+                  ) : filteredStudents.map(s => (
+                    <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td style={{ padding: '1rem 1.25rem', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>
+                        {s.name}
+                      </td>
+                      {(classObj.controls || []).map((col, idx) => {
+                        // Fetch grades by s.id, uppercase ID, or email prefix
+                        const studentKey = s.id?.toUpperCase();
+                        const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
+                        const studentGrades = classObj.grades?.[s.id] ||
+                          (s.massarCode && classObj.grades?.[s.massarCode]) ||
+                          classObj.grades?.[studentKey] ||
+                          classObj.grades?.[emailPrefix] ||
+                          {};
+                        const grade = studentGrades[col];
+
+                        const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
+
+                        return (
+                          <td
+                            key={idx}
+                            style={{ padding: '0.8rem 1rem', textAlign: 'center' }}
+                          >
+                            {isEditing ? (
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
+                                <input
+                                  type="text"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleSaveGrade();
+                                    if (e.key === 'Escape') setEditingCell(null);
+                                  }}
+                                  style={{
+                                    width: '55px', padding: '0.3rem', background: 'var(--bg-glass)',
+                                    border: '1px solid var(--violet)', borderRadius: '6px', color: 'var(--text-main)',
+                                    textAlign: 'center', fontSize: '0.82rem', outline: 'none'
+                                  }}
+                                  autoFocus
+                                />
+                                <button onClick={handleSaveGrade} style={{ background: 'var(--violet)', border: 'none', color: 'white', padding: '0.25rem', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><Check size={12} /></button>
+                                <button onClick={() => setEditingCell(null)} style={{ background: 'var(--border)', border: 'none', color: 'var(--text-muted)', padding: '0.25rem', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><X size={12} /></button>
+                              </div>
+                            ) : (
+                              <div
+                                onClick={() => startEditCell(s.id, col, grade)}
+                                style={{
+                                  display: 'inline-block',
+                                  padding: '0.4rem 0.8rem',
+                                  borderRadius: '8px',
+                                  background: grade === null || grade === undefined ? 'rgba(255,255,255,0.03)' : grade >= 10 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
+                                  color: grade === null || grade === undefined ? 'var(--text-subtle)' : grade >= 10 ? 'var(--emerald)' : 'var(--danger)',
+                                  fontWeight: 700,
+                                  minWidth: '45px',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.2s',
+                                  border: '1px solid transparent'
+                                }}
+                                onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--violet)'}
+                                onMouseLeave={e => e.currentTarget.style.borderColor = 'transparent'}
+                                title="Double-cliquez pour modifier"
+                              >
+                                {grade !== null && grade !== undefined ? grade : '-'}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
                   ))}
                   {(classObj.controls || []).length === 0 && (
-                    <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Aucun contrôle enregistré</th>
+                    <tr>
+                      <td colSpan={2} style={{ padding: '1.5rem', color: 'var(--text-subtle)', fontStyle: 'italic', fontSize: '0.85rem', textAlign: 'center' }}>
+                        Cliquez sur "Ajouter un contrôle" en haut à droite pour commencer à saisir les notes.
+                      </td>
+                    </tr>
                   )}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={(classObj.controls || []).length + 1} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      <FileSpreadsheet size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
-                      <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
-                    </td>
-                  </tr>
-                ) : filteredStudents.map(s => (
-                  <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td style={{ padding: '1rem 1.25rem', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>
-                      {s.name}
-                    </td>
-                    {(classObj.controls || []).map((col, idx) => {
-                      // Fetch grades by s.id, uppercase ID, or email prefix
-                      const studentKey = s.id?.toUpperCase();
-                      const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
-                      const studentGrades = classObj.grades?.[s.id] ||
-                        (s.massarCode && classObj.grades?.[s.massarCode]) ||
-                        classObj.grades?.[studentKey] ||
-                        classObj.grades?.[emailPrefix] ||
-                        {};
-                      const grade = studentGrades[col];
 
-                      const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
+                  {/* Stats Row 1: Average */}
+                  {students.length > 0 && (classObj.controls || []).length > 0 && (
+                    <tr style={{ background: 'rgba(99, 102, 241, 0.03)', borderTop: '2px solid var(--border)' }}>
+                      <td style={{ padding: '1rem 1.25rem', fontWeight: 800, color: 'var(--violet)' }}>
+                        Moyenne de Classe
+                      </td>
+                      {(classObj.controls || []).map((col, idx) => {
+                        const stat = controlStats[col];
+                        return (
+                          <td key={idx} style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: 800, color: 'var(--violet)' }}>
+                            {stat?.avg !== '-' ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                <TrendingUp size={14} /> {stat?.avg} / 20
+                              </span>
+                            ) : '-'}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  )}
 
-                      return (
-                        <td
-                          key={idx}
-                          style={{ padding: '0.8rem 1rem', textAlign: 'center' }}
-                        >
-                          {isEditing ? (
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                              <input
-                                type="text"
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleSaveGrade();
-                                  if (e.key === 'Escape') setEditingCell(null);
-                                }}
-                                style={{
-                                  width: '55px', padding: '0.3rem', background: 'var(--bg-glass)',
-                                  border: '1px solid var(--violet)', borderRadius: '6px', color: 'var(--text-main)',
-                                  textAlign: 'center', fontSize: '0.82rem', outline: 'none'
-                                }}
-                                autoFocus
-                              />
-                              <button onClick={handleSaveGrade} style={{ background: 'var(--violet)', border: 'none', color: 'white', padding: '0.25rem', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><Check size={12} /></button>
-                              <button onClick={() => setEditingCell(null)} style={{ background: 'var(--border)', border: 'none', color: 'var(--text-muted)', padding: '0.25rem', borderRadius: '4px', cursor: 'pointer', display: 'flex' }}><X size={12} /></button>
-                            </div>
-                          ) : (
-                            <div
-                              onClick={() => startEditCell(s.id, col, grade)}
-                              style={{
-                                display: 'inline-block',
-                                padding: '0.4rem 0.8rem',
-                                borderRadius: '8px',
-                                background: grade === null || grade === undefined ? 'rgba(255,255,255,0.03)' : grade >= 10 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-                                color: grade === null || grade === undefined ? 'var(--text-subtle)' : grade >= 10 ? 'var(--emerald)' : 'var(--danger)',
-                                fontWeight: 700,
-                                minWidth: '45px',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s',
-                                border: '1px solid transparent'
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--violet)'}
-                              onMouseLeave={e => e.currentTarget.style.borderColor = 'transparent'}
-                              title="Double-cliquez pour modifier"
-                            >
-                              {grade !== null && grade !== undefined ? grade : '-'}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-                {(classObj.controls || []).length === 0 && (
-                  <tr>
-                    <td colSpan={2} style={{ padding: '1.5rem', color: 'var(--text-subtle)', fontStyle: 'italic', fontSize: '0.85rem', textAlign: 'center' }}>
-                      Cliquez sur "Ajouter un contrôle" en haut à droite pour commencer à saisir les notes.
-                    </td>
-                  </tr>
-                )}
-
-                {/* Stats Row 1: Average */}
-                {students.length > 0 && (classObj.controls || []).length > 0 && (
-                  <tr style={{ background: 'rgba(99, 102, 241, 0.03)', borderTop: '2px solid var(--border)' }}>
-                    <td style={{ padding: '1rem 1.25rem', fontWeight: 800, color: 'var(--violet)' }}>
-                      Moyenne de Classe
-                    </td>
-                    {(classObj.controls || []).map((col, idx) => {
-                      const stat = controlStats[col];
-                      return (
-                        <td key={idx} style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: 800, color: 'var(--violet)' }}>
-                          {stat?.avg !== '-' ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                              <TrendingUp size={14} /> {stat?.avg} / 20
-                            </span>
-                          ) : '-'}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                )}
-
-                {/* Stats Row 2: Min / Max */}
-                {students.length > 0 && (classObj.controls || []).length > 0 && (
-                  <tr style={{ background: 'rgba(255,255,255,0.01)', borderBottom: '1px solid var(--border)' }}>
-                    <td style={{ padding: '0.8rem 1.25rem', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                      Notes Min / Max
-                    </td>
-                    {(classObj.controls || []).map((col, idx) => {
-                      const stat = controlStats[col];
-                      return (
-                        <td key={idx} style={{ padding: '0.8rem 1.25rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
-                          {stat?.min !== '-' ? `${stat?.min} / ${stat?.max}` : '-'}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  {/* Stats Row 2: Min / Max */}
+                  {students.length > 0 && (classObj.controls || []).length > 0 && (
+                    <tr style={{ background: 'rgba(255,255,255,0.01)', borderBottom: '1px solid var(--border)' }}>
+                      <td style={{ padding: '0.8rem 1.25rem', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                        Notes Min / Max
+                      </td>
+                      {(classObj.controls || []).map((col, idx) => {
+                        const stat = controlStats[col];
+                        return (
+                          <td key={idx} style={{ padding: '0.8rem 1.25rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+                            {stat?.min !== '-' ? `${stat?.min} / ${stat?.max}` : '-'}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         )
       )}
 
-      {/* Tab 4: Programme */}
+      {/* Tab 4: Interactive Programme Studio (Periodic Distribution 142-08, Drag&Drop, Inline Insert, Doc Linker & Manual Completion) */}
       {activeTab === 'program' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-
-          {/* Level-Linked Programme Info Banner */}
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem',
-            padding: '0.9rem 1.2rem', borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(16, 185, 129, 0.08) 100%)',
-            border: '1px solid rgba(99, 102, 241, 0.25)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0, flex: 1 }}>
-              <ShieldCheck size={20} style={{ color: 'var(--emerald)', flexShrink: 0 }} />
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.45 }}>
-                <strong>Programme lié au niveau ({getLevelDisplayName(classObj.level, false)} • {classObj.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}) :</strong>{' '}
-                <span style={{ color: 'var(--text-muted)' }}>
-                  partagé automatiquement avec toutes les sections de ce niveau et synchronisé avec le Cahier de Textes (le suivi de progression reste propre à <strong>{classObj.name}</strong>, indépendamment des modifications d&apos;élèves ou de notes).
-                </span>
-              </div>
-            </div>
-            {peerSameLevelNames.length > 0 && (
-              <span style={{
-                fontSize: '0.74rem', fontWeight: 800, padding: '0.3rem 0.7rem', borderRadius: '999px',
-                background: 'rgba(16, 185, 129, 0.14)', color: 'var(--emerald)', border: '1px solid rgba(16, 185, 129, 0.25)',
-                whiteSpace: 'nowrap'
-              }}>
-                Sections liées : {peerSameLevelNames.join(' • ')}
-              </span>
-            )}
-          </div>
-
-          {/* Progress Header Panel */}
-          {(() => {
-            const programItems = classObj.program || [];
-            const completedCount = programItems.filter(item => {
-              const status = getProgramItemStatus(item);
-              return status.isDone;
-            }).length;
-            const progressPct = programItems.length > 0 ? Math.round((completedCount / programItems.length) * 100) : 0;
-
-            return (
-              <div className="glass-panel" style={{ padding: isMobile ? '1.25rem' : '2rem', display: 'flex', alignItems: 'center', gap: isMobile ? '1rem' : '2.5rem', border: '1px solid var(--border)', flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: isMobile ? '100%' : '220px' }}>
-                  <h3 style={{ margin: '0 0 0.5rem 0', fontSize: isMobile ? '1.1rem' : '1.25rem', fontWeight: 800, color: 'var(--text-main)' }}>Progression Globale du Programme</h3>
-                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-                    Vous avez complété <strong>{completedCount}</strong> sur <strong>{programItems.length}</strong> éléments planifiés pour cette classe.
-                  </p>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
-                  <div style={{ width: isMobile ? '80px' : '100px', height: isMobile ? '80px' : '100px', borderRadius: '50%', background: 'rgba(124, 58, 237, 0.05)', border: '4px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', position: 'relative' }}>
-                    <span style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 900, color: progressPct === 100 ? 'var(--emerald)' : 'var(--violet)' }}>{progressPct}%</span>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginTop: '0.1rem' }}>Complété</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* List and Plan Section Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 340px', gap: isMobile ? '1.25rem' : '2rem', alignItems: 'flex-start' }}>
-
-            {/* 1. Ordered Program Timeline */}
-            <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.5rem', border: '1px solid var(--border)', margin: 0 }}>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 1.5rem 0' }}>Liste Ordonnée des Activités</h3>
-
-              {(!classObj.program || classObj.program.length === 0) ? (
-                <div style={{ padding: '3.5rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <FileSpreadsheet size={40} style={{ margin: '0 auto 1rem', opacity: 0.3, display: 'block' }} />
-                  <p style={{ fontWeight: 700, margin: 0 }}>Aucune activité planifiée.</p>
-                  <p style={{ fontSize: '0.82rem', marginTop: '0.25rem' }}>Utilisez le panneau de droite pour planifier vos premiers cours et contrôles.</p>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  {classObj.program.map((item, idx) => {
-                    const status = getProgramItemStatus(item);
-                    return (
-                      <div
-                        key={item.id}
-                        style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)',
-                          borderRadius: '12px', padding: isMobile ? '0.75rem 0.85rem' : '0.85rem 1.25rem', gap: isMobile ? '0.65rem' : '1rem',
-                          flexWrap: isMobile ? 'wrap' : 'nowrap',
-                          transition: 'all 0.2s'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.6rem' : '1rem', flex: 1, minWidth: 0 }}>
-                          {/* Ordering Number */}
-                          <div style={{
-                            width: '28px', height: '28px', borderRadius: '50%',
-                            background: 'var(--bg-glass)', border: '1.5px solid var(--border)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-muted)', flexShrink: 0
-                          }}>
-                            {idx + 1}
-                          </div>
-
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 }}>
-                            <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {formatPlainSelectTitle(item.title)}
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              {/* Type Badge */}
-                              {(() => {
-                                const linkedLesson = item.lessonId ? lessons.find(l => l.id === item.lessonId) : null;
-                                const badge = getProgramItemBadge(item, linkedLesson, false);
-                                return (
-                                  <span style={{
-                                    fontSize: '0.68rem', fontWeight: 800,
-                                    background: badge.bg,
-                                    color: badge.color,
-                                    padding: '0.15rem 0.45rem', borderRadius: '4px', textTransform: 'uppercase'
-                                  }}>
-                                    {badge.label}
-                                  </span>
-                                );
-                              })()}
-
-                              {/* Status Badge */}
-                              <span style={{
-                                fontSize: '0.68rem', fontWeight: 800,
-                                color: status.color, background: status.bg,
-                                padding: '0.15rem 0.45rem', borderRadius: '4px'
-                              }}>
-                                {status.label}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Actions (Reordering & Deleting) */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: isMobile ? 'auto' : 0 }}>
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveProgramItem(idx, 'up')}
-                            style={{
-                              background: 'none', border: '1px solid var(--border)', borderRadius: '6px',
-                              width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              cursor: idx === 0 ? 'not-allowed' : 'pointer', color: idx === 0 ? 'rgba(255,255,255,0.05)' : 'var(--text-muted)',
-                              transition: 'all 0.2s'
-                            }}
-                          >
-                            ▲
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === classObj.program.length - 1}
-                            onClick={() => handleMoveProgramItem(idx, 'down')}
-                            style={{
-                              background: 'none', border: '1px solid var(--border)', borderRadius: '6px',
-                              width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              cursor: idx === classObj.program.length - 1 ? 'not-allowed' : 'pointer', color: idx === classObj.program.length - 1 ? 'rgba(255,255,255,0.05)' : 'var(--text-muted)',
-                              transition: 'all 0.2s'
-                            }}
-                          >
-                            ▼
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveProgramItem(idx)}
-                            style={{
-                              background: 'rgba(239, 68, 68, 0.03)', border: '1px solid var(--border)', borderRadius: '6px',
-                              width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              cursor: 'pointer', color: 'var(--danger)', transition: 'all 0.2s', marginLeft: '0.25rem'
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* 2. Planning Form */}
-            <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid var(--border)', margin: 0 }}>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 1.25rem 0' }}>Planifier une Activité</h3>
-
-              <form onSubmit={handleAddProgramItem} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                <div className="input-group">
-                  <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>Sélectionner une fiche de cours</label>
-                  <select
-                    className="input-control"
-                    value={selectedProgramLessonId}
-                    onChange={e => {
-                      setSelectedProgramLessonId(e.target.value);
-                      if (e.target.value) setCustomProgramTitle('');
-                    }}
-                    style={{ width: '100%', fontSize: '0.85rem' }}
-                  >
-                    <option value="">-- Choisir un document (Cours, Série ou Devoir) --</option>
-                    {(() => {
-                      const levelMatchedDocs = lessons.filter(l => matchesClassLevel(l, classObj));
-                      const plannedLessonIds = new Set((classObj?.program || []).map(p => p.lessonId).filter(Boolean).map(String));
-
-                      const devoirPrimes = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'devoir_prime');
-                      const courses = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'course');
-                      const summaries = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'summary');
-                      const series = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'exercises');
-                      const homeworks = levelMatchedDocs.filter(l => ['homework', 'national', 'concours'].includes(classifyDocumentKind(l)));
-                      const ebooks = levelMatchedDocs.filter(l => classifyDocumentKind(l) === 'ebook');
-
-                      const renderOption = (l, icon) => {
-                        const alreadyAdded = plannedLessonIds.has(String(l.id));
-                        const cleanTitle = formatPlainSelectTitle(l.title);
-                        return (
-                          <option key={l.id} value={l.id} disabled={alreadyAdded}>
-                            {icon} {cleanTitle}{l.subject ? ` (${l.subject})` : ''}{alreadyAdded ? ' ✓ (Déjà ajouté)' : ''}
-                          </option>
-                        );
-                      };
-
-                      if (levelMatchedDocs.length === 0) {
-                        const lvlLabel = SYSTEM_LEVELS.find(lvl => lvl.id === normalizeLevel(classObj?.level))?.label || classObj?.level || '';
-                        return (
-                          <option value="" disabled>
-                            Aucun document assigné au niveau {lvlLabel}
-                          </option>
-                        );
-                      }
-
-                      return (
-                        <>
-                          {devoirPrimes.length > 0 && (
-                            <optgroup label="⭐ DEVOIR PRIME (Devoirs corrigés & modèles)">
-                              {devoirPrimes.map(l => renderOption(l, '⭐'))}
-                            </optgroup>
-                          )}
-                          {courses.length > 0 && (
-                            <optgroup label="📖 Cours & Chapitres du programme">
-                              {courses.map(l => renderOption(l, '📖'))}
-                            </optgroup>
-                          )}
-                          {summaries.length > 0 && (
-                            <optgroup label="📋 Résumés de cours">
-                              {summaries.map(l => renderOption(l, '📋'))}
-                            </optgroup>
-                          )}
-                          {series.length > 0 && (
-                            <optgroup label="📝 Séries d'exercices & Fiches TD">
-                              {series.map(l => renderOption(l, '📝'))}
-                            </optgroup>
-                          )}
-                          {homeworks.length > 0 && (
-                            <optgroup label="📑 Devoirs surveillés, Nationaux & Concours">
-                              {homeworks.map(l => renderOption(l, '📑'))}
-                            </optgroup>
-                          )}
-                          {ebooks.length > 0 && (
-                            <optgroup label="📚 E-Books">
-                              {ebooks.map(l => renderOption(l, '📚'))}
-                            </optgroup>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </select>
-                </div>
-
-                <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-subtle)', fontWeight: 700, margin: '0.2rem 0' }}>— OU —</div>
-
-                <div className="input-group">
-                  <label style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', display: 'block', marginBottom: '0.4rem', fontWeight: 600 }}>Titre personnalisé</label>
-                  <input
-                    type="text"
-                    className="input-control"
-                    placeholder="Ex: Contrôle N°1 ou Séance de soutien"
-                    value={customProgramTitle}
-                    onChange={e => {
-                      setCustomProgramTitle(e.target.value);
-                      if (e.target.value) setSelectedProgramLessonId('');
-                    }}
-                    style={{ width: '100%', fontSize: '0.85rem' }}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn"
-                  style={{
-                    width: '100%', padding: '0.65rem', borderRadius: '10px',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
-                    background: 'linear-gradient(135deg, var(--violet), var(--emerald))', border: 'none',
-                    fontWeight: 800, fontSize: '0.85rem', marginTop: '0.5rem'
-                  }}
-                >
-                  <Plus size={16} /> Ajouter au programme
-                </button>
-              </form>
-
-            </div>
-
-          </div>
-
-        </div>
+        <ClassProgramStudio
+          classObj={classObj}
+          lessons={lessons}
+          logbookEntries={logbookEntries}
+          peerSameLevelNames={peerSameLevelNames}
+          isMobile={isMobile}
+          academicYear={getInstitutionProfile({ teacher: user?.name || '' }).academicYear}
+          onSaveProgram={handleSaveProgramFromStudio}
+          onSaveCompletion={handleSaveProgramCompletion}
+          onOpenLesson={(lesson) => {
+            if (lesson?.id) navigate(`/lesson/${lesson.id}`);
+          }}
+        />
       )}
 
       {/* Tab 5: Competitions & Exams Dedicated Gradebook */}
@@ -4312,31 +4059,31 @@ export default function AdminClassDetail() {
               style={
                 docsMenuPos.mobile
                   ? {
-                      width: '100%',
-                      background: 'var(--bg-card)',
-                      borderTop: '1px solid var(--border)',
-                      borderRadius: '20px 20px 0 0',
-                      padding: '0.75rem 0.9rem calc(1.1rem + env(safe-area-inset-bottom, 0px))',
-                      boxShadow: '0 -12px 40px rgba(15, 23, 42, 0.32)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '3px',
-                    }
+                    width: '100%',
+                    background: 'var(--bg-card)',
+                    borderTop: '1px solid var(--border)',
+                    borderRadius: '20px 20px 0 0',
+                    padding: '0.75rem 0.9rem calc(1.1rem + env(safe-area-inset-bottom, 0px))',
+                    boxShadow: '0 -12px 40px rgba(15, 23, 42, 0.32)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px',
+                  }
                   : {
-                      position: 'fixed',
-                      top: docsMenuPos.top,
-                      left: docsMenuPos.left,
-                      width: 285,
-                      background: 'var(--bg-card)',
-                      backdropFilter: 'blur(16px)',
-                      borderRadius: 14,
-                      border: '1px solid var(--border)',
-                      boxShadow: '0 18px 42px -6px rgba(15, 23, 42, 0.32)',
-                      padding: '0.45rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '2px',
-                    }
+                    position: 'fixed',
+                    top: docsMenuPos.top,
+                    left: docsMenuPos.left,
+                    width: 285,
+                    background: 'var(--bg-card)',
+                    backdropFilter: 'blur(16px)',
+                    borderRadius: 14,
+                    border: '1px solid var(--border)',
+                    boxShadow: '0 18px 42px -6px rgba(15, 23, 42, 0.32)',
+                    padding: '0.45rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                  }
               }
             >
               {docsMenuPos.mobile && (
