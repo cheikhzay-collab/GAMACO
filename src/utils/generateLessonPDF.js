@@ -11,6 +11,7 @@ import {
 } from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
+import { normalizeSectionLayout, renderSmartLayoutHtml } from './sectionLayoutHelpers.js';
 import {
   getSectionImageEntries,
   getSectionImageMap,
@@ -959,11 +960,15 @@ const parseExerciseTitle = (title, fallbackIdx, isArabicMode = false, sectionNum
   return { number: sectionNumber || String(fallbackIdx + 1), label: clean };
 };
 
-/* ── Render math text with inline [[FIG:N]] figure shortcode resolution ── */
-const renderMathWithFigures = (text, imageMap = null, renderFigureFn = null) => {
+/* ── Render math text with inline [[FIG:N]] figure shortcode resolution + smart columns/cards ── */
+const renderMathWithFigures = (text, imageMap = null, renderFigureFn = null, layoutMode = '1col') => {
   if (text === null || text === undefined) return '';
+  const normLayout = normalizeSectionLayout(layoutMode);
+  const renderChunk = (chunk) =>
+    normLayout !== '1col' ? renderSmartLayoutHtml(chunk, normLayout, renderMath, _rtlMode) : renderMath(chunk);
+
   if (!imageMap || !renderFigureFn || !hasFigureToken(text)) {
-    return renderMath(text);
+    return renderChunk(text);
   }
   const part = partitionTextAndFiguresByPosition(String(text), imageMap);
   const topHtml = part.topFigs.map(f => renderFigureFn(f)).join('');
@@ -977,7 +982,7 @@ const renderMathWithFigures = (text, imageMap = null, renderFigureFn = null) => 
       }
       return '';
     }
-    return seg.value.trim() ? renderMath(seg.value) : '';
+    return seg.value.trim() ? renderChunk(seg.value) : '';
   }).join('');
 
   if (!topHtml && !sideHtml) return bodyHtml;
@@ -1682,7 +1687,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         });
       }
       if (!itemsHtml && sec.content) {
-        itemsHtml = renderMathWithFigures(sec.content, secImageMap, renderItemHtml);
+        itemsHtml = renderMathWithFigures(sec.content, secImageMap, renderItemHtml, normalizeSectionLayout(sec));
       }
 
       const type = sec.type || 'content';
@@ -1850,7 +1855,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         if (liftedTopHtml) exBodyContentHtml += liftedTopHtml;
         if (combinedSideHtml) exBodyContentHtml += combinedSideHtml;
         if (showExContent && sec.content) {
-          exBodyContentHtml += renderMathWithFigures(contentPart ? contentPart.cleanedText : sec.content, secImageMap, renderItemHtml);
+          exBodyContentHtml += renderMathWithFigures(contentPart ? contentPart.cleanedText : sec.content, secImageMap, renderItemHtml, normalizeSectionLayout(sec));
         }
         if (showExItems && Array.isArray(sec.items)) {
           exBodyContentHtml += sec.items

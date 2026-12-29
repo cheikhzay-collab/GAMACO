@@ -18,6 +18,13 @@ import {
   repairSectionLatex,
   aiRepairLatexSection,
 } from '../../utils/latexRepairEngine';
+import {
+  SECTION_LAYOUT_OPTIONS,
+  normalizeSectionLayout,
+  detectCompactableLines,
+  partitionSmartLayoutBlocks,
+  convertLinesToTable,
+} from '../../utils/sectionLayoutHelpers';
 import { validateExercisePoints } from '../../utils/scoreBalancingValidator';
 import {
   getSectionImageEntries,
@@ -175,13 +182,14 @@ function renderPreviewFigureCard(imgItem, key) {
   );
 }
 
-function renderPreviewParagraphs(rawText, isAr, imageMap = null, extraSideFigs = []) {
+function renderPreviewParagraphs(rawText, isAr, imageMap = null, extraSideFigs = [], layoutMode = '1col') {
   const hasRaw = Boolean(rawText && String(rawText).trim());
   const hasExtras = Array.isArray(extraSideFigs) && extraSideFigs.length > 0;
   if (!hasRaw && !hasExtras) return null;
 
   const part = partitionTextAndFiguresByPosition(String(rawText || ''), imageMap, extraSideFigs);
   const out = [];
+  const normLayout = normalizeSectionLayout(layoutMode);
 
   part.topFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `top-fig-${idx}`)));
   part.sideRightFigs.forEach((f, idx) => out.push(renderPreviewFigureCard(f, `sr-fig-${idx}`)));
@@ -217,6 +225,71 @@ function renderPreviewParagraphs(rawText, isAr, imageMap = null, extraSideFigs =
     }
 
     const safe = ensureMathDelimiters(seg.value);
+    if (normLayout !== '1col') {
+      const blocks = partitionSmartLayoutBlocks(safe, normLayout);
+      blocks.forEach((blk, bIdx) => {
+        if (blk.kind === 'full') {
+          out.push(
+            <div
+              key={`blk-f-${segIdx}-${bIdx}`}
+              style={{
+                marginBottom: '0.35rem',
+                lineHeight: 1.7,
+                direction: isAr ? 'rtl' : 'ltr',
+                textAlign: isAr ? 'right' : 'left',
+                wordBreak: 'break-word',
+              }}
+            >
+              {renderWithMath(blk.line)}
+            </div>
+          );
+          return;
+        }
+        const colCount = blk.layout === '3col' ? 3 : 2;
+        const isCards = blk.layout === 'cards2';
+        out.push(
+          <div
+            key={`blk-g-${segIdx}-${bIdx}`}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+              gap: isCards ? '0.48rem 0.55rem' : '0.32rem 0.9rem',
+              margin: '0.3rem 0 0.45rem',
+              direction: isAr ? 'rtl' : 'ltr',
+              alignItems: 'center',
+            }}
+          >
+            {blk.lines.map((ln, lIdx) => (
+              <div
+                key={`cell-${lIdx}`}
+                style={
+                  isCards
+                    ? {
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '0.42rem 0.6rem',
+                        textAlign: 'center',
+                        lineHeight: 1.55,
+                        wordBreak: 'break-word',
+                      }
+                    : {
+                        padding: '0.14rem 0.2rem',
+                        lineHeight: 1.65,
+                        textAlign: isAr ? 'right' : 'left',
+                        wordBreak: 'break-word',
+                      }
+                }
+              >
+                {renderWithMath(ln)}
+              </div>
+            ))}
+          </div>
+        );
+      });
+      return;
+    }
+
     const lines = safe.split(/\n/);
     lines.forEach((line, i) => {
       const trimmed = line.trim();
@@ -284,23 +357,45 @@ export default function LessonSectionSplitEditor({
   const [copiedToken, setCopiedToken] = useState('');
   const [repairReport, setRepairReport] = useState(null); // { status: 'fixed' | 'clean' | 'errors' | 'ai_error', message, summaryItems, remainingErrors, undoSnapshot }
   const [aiRepairing, setAiRepairing] = useState(false);
+  const [tableMenuOpen, setTableMenuOpen] = useState(false);
+  const [dismissedLayoutHint, setDismissedLayoutHint] = useState(false);
 
   const menuRef = useRef(null);
+  const tableMenuRef = useRef(null);
   const contentRef = useRef(null);
   const solutionRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Live KaTeX diagnostic health for the current section
+  // Live KaTeX diagnostic health & smart space-waste detection for the current section
   const latexHealth = useMemo(() => inspectSectionLatex(section), [section]);
+  const contentLayout = normalizeSectionLayout(section);
+  const layoutSuggestion = useMemo(
+    () => (contentLayout === '1col' ? detectCompactableLines(section.content || '') : { shouldSuggest: false }),
+    [contentLayout, section.content]
+  );
 
   // Sync expanded states if user switches section in Focus Mode
   useEffect(() => {
     setShowHeaderField(Boolean(section.section_header));
     setSolutionExpanded(Boolean(section.solution && String(section.solution).trim()));
     setMenuOpen(false);
+    setTableMenuOpen(false);
+    setDismissedLayoutHint(false);
     setMobileTab('content');
     setRepairReport(null);
   }, [section.id, secIdx]);
+
+  // Close table conversion dropdown on outside click
+  useEffect(() => {
+    if (!tableMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (tableMenuRef.current && !tableMenuRef.current.contains(e.target)) {
+        setTableMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [tableMenuOpen]);
 
   // Close overflow menu on outside click
   useEffect(() => {
@@ -552,6 +647,56 @@ export default function LessonSectionSplitEditor({
     }
   };
 
+  const handleConvertListToTable = (mode) => {
+    const rawContent = String(section.content || '');
+    const ta = contentRef.current;
+    let sourceText = rawContent;
+    let nextContent = '';
+    let usedSelection = false;
+
+    if (ta && typeof ta.selectionStart === 'number' && typeof ta.selectionEnd === 'number' && ta.selectionEnd > ta.selectionStart) {
+      const selected = rawContent.slice(ta.selectionStart, ta.selectionEnd);
+      if (selected.trim()) {
+        sourceText = selected;
+        usedSelection = true;
+        const before = rawContent.slice(0, ta.selectionStart).replace(/\s+$/, '');
+        const after = rawContent.slice(ta.selectionEnd).replace(/^\s+/, '');
+        nextContent = [before, after].filter(Boolean).join('\n');
+      }
+    }
+
+    const converted = convertLinesToTable(sourceText, mode, {
+      isArabic: secIsAr,
+      sectionTitle: section.title || '',
+    });
+
+    if (!converted) {
+      setTableMenuOpen(false);
+      return;
+    }
+
+    const finalContent = usedSelection
+      ? [nextContent, converted.remainingText].filter(Boolean).join('\n')
+      : converted.remainingText;
+
+    onAddTableItem?.(secIdx, converted.tableData, converted.title, finalContent);
+    setTableMenuOpen(false);
+    setRepairReport({
+      status: 'fixed',
+      totalFixes: converted.convertedCount,
+      summaryItems: [
+        `${converted.convertedCount} ligne${converted.convertedCount > 1 ? 's' : ''} convertie${converted.convertedCount > 1 ? 's' : ''} en tableau (${mode === 'split' ? '2 col. Expression | Résultat' : mode === 'grid3' ? 'Grille 3 colonnes' : 'Grille 2 colonnes'})`,
+      ],
+      remainingErrors: [],
+      undoSnapshot: null,
+      message: 'Liste convertie en tableau éditable ✓ (Ctrl+Z pour annuler)',
+    });
+  };
+
+  const handleSetContentLayout = (nextLayout) => {
+    onUpdateSection(secIdx, 'content_layout', nextLayout);
+  };
+
   const handleChipClick = (latex, preferredField = null) => {
     const activeEl = document.activeElement;
     const isContentFocused = activeEl === contentRef.current;
@@ -665,6 +810,86 @@ export default function LessonSectionSplitEditor({
             <Sigma size={13} /> Symboles +
           </button>
 
+          {/* Smart List -> Table Converter Dropdown (beside Corriger LaTeX) */}
+          {targetField === 'content' && (section.content || '').trim().length > 0 && (
+            <div ref={tableMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                type="button"
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => setTableMenuOpen(o => !o)}
+                style={{
+                  padding: isMobile ? '0.34rem 0.68rem' : '0.2rem 0.52rem',
+                  borderRadius: isMobile ? '8px' : '6px',
+                  border: tableMenuOpen ? '1px solid var(--violet)' : '1px solid rgba(14, 165, 233, 0.38)',
+                  background: tableMenuOpen ? 'rgba(99, 102, 241, 0.14)' : 'rgba(14, 165, 233, 0.1)',
+                  color: tableMenuOpen ? 'var(--violet)' : '#0369a1',
+                  fontSize: isMobile ? '0.76rem' : '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  minHeight: isMobile ? '34px' : 'auto',
+                }}
+                title="Convertir la liste (ou la sélection) en tableau organisé"
+              >
+                <TableIcon size={12} />
+                <span>→ Tableau</span>
+              </button>
+
+              {tableMenuOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 6px)',
+                    right: 0,
+                    width: '235px',
+                    zIndex: 60,
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '11px',
+                    boxShadow: '0 12px 30px rgba(15, 23, 42, 0.22)',
+                    padding: '0.4rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.22rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--text-muted)', padding: '0.22rem 0.45rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Convertir en tableau
+                  </div>
+                  {[
+                    { id: 'grid2', label: 'Grille 2 colonnes (2×N)', desc: 'Répartit les formules sur 2 colonnes' },
+                    { id: 'grid3', label: 'Grille 3 colonnes (3×N)', desc: 'Idéal pour 6+ formules courtes' },
+                    { id: 'split', label: '2 col. (Condition | Résultat)', desc: 'Sépare automatiquement à = ou ⇔' },
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleConvertListToTable(opt.id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '0.42rem 0.55rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '1px',
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.background = 'var(--surface-2, rgba(99,102,241,0.08))'; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                    >
+                      <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-main)' }}>{opt.label}</span>
+                      <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onMouseDown={e => e.preventDefault()}
@@ -738,6 +963,80 @@ export default function LessonSectionSplitEditor({
             )}
           </button>
         </div>
+
+        {/* Smart Auto-Detect Space-Optimization Hint */}
+        {targetField === 'content' && !dismissedLayoutHint && layoutSuggestion.shouldSuggest && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.4rem',
+              padding: '0.42rem 0.65rem',
+              borderRadius: '9px',
+              background: 'rgba(99, 102, 241, 0.08)',
+              border: '1px solid rgba(99, 102, 241, 0.25)',
+              color: 'var(--violet)',
+              fontSize: '0.72rem',
+              fontWeight: 750,
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={13} />
+              <span>{layoutSuggestion.shortLineCount} lignes courtes détectées — optimiser l&apos;espace ?</span>
+            </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap' }}>
+              {[
+                { id: '2col', label: '2 Col' },
+                { id: '3col', label: '3 Col' },
+                { id: 'cards2', label: 'Cartes' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSetContentLayout(opt.id)}
+                  style={{
+                    padding: '0.18rem 0.52rem',
+                    borderRadius: '6px',
+                    border: opt.id === layoutSuggestion.suggestedLayout ? 'none' : '1px solid rgba(99, 102, 241, 0.35)',
+                    background: opt.id === layoutSuggestion.suggestedLayout ? 'var(--violet)' : 'var(--bg-card)',
+                    color: opt.id === layoutSuggestion.suggestedLayout ? '#fff' : 'var(--violet)',
+                    fontSize: '0.69rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => handleConvertListToTable('grid2')}
+                style={{
+                  padding: '0.18rem 0.52rem',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(14, 165, 233, 0.4)',
+                  background: 'rgba(14, 165, 233, 0.1)',
+                  color: '#0369a1',
+                  fontSize: '0.69rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                → Tableau
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedLayoutHint(true)}
+                aria-label="Ignorer la suggestion"
+                style={{ background: 'transparent', border: 'none', color: 'inherit', opacity: 0.7, cursor: 'pointer', padding: '2px', display: 'inline-flex' }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Detailed Live Diagnostic & Repair Report Bar (with 1-Click Undo & AI Escalation) */}
         {repairReport && (
@@ -2030,16 +2329,58 @@ export default function LessonSectionSplitEditor({
                 lineHeight: section.lineHeight || 1.65,
               }}
             >
-              {/* Preview label */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem' }}>
+              {/* Preview label + Live Multi-Column / Cards Layout Switcher */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.5rem' }}>
                 <span style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#94a3b8' }}>
                   Aperçu en direct (KaTeX)
                 </span>
-                {section.points && section.type === 'exercise' && (
-                  <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#0369a1', background: '#e0f2fe', padding: '0.1rem 0.5rem', borderRadius: '99px' }}>
-                    {section.points} pts
-                  </span>
-                )}
+
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  {/* 1 Col | 2 Col | 3 Col | Cartes instant switcher */}
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      padding: '2px',
+                      borderRadius: '8px',
+                      background: '#f1f5f9',
+                      border: '1px solid #e2e8f0',
+                    }}
+                    title="Disposition des lignes courtes (appliquée dans l'aperçu, l'espace élève et le PDF)"
+                  >
+                    {SECTION_LAYOUT_OPTIONS.map((opt) => {
+                      const active = contentLayout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSetContentLayout(opt.id)}
+                          title={opt.title}
+                          style={{
+                            padding: '0.16rem 0.45rem',
+                            borderRadius: '6px',
+                            border: 'none',
+                            background: active ? '#4f46e5' : 'transparent',
+                            color: active ? '#ffffff' : '#475569',
+                            fontSize: '0.67rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {section.points && section.type === 'exercise' && (
+                    <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#0369a1', background: '#e0f2fe', padding: '0.1rem 0.5rem', borderRadius: '99px' }}>
+                      {section.points} pts
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Grand Header */}
@@ -2084,7 +2425,7 @@ export default function LessonSectionSplitEditor({
               {/* Main Rendered Math Content (also wraps unplaced side images cleanly beside text) */}
               {(section.content && String(section.content).trim()) || unplacedSideImages.length > 0 ? (
                 <div style={{ color: '#0f172a', display: 'block' }}>
-                  {renderPreviewParagraphs(section.content || '', secIsAr, imageMap, unplacedSideImages)}
+                  {renderPreviewParagraphs(section.content || '', secIsAr, imageMap, unplacedSideImages, contentLayout)}
                 </div>
               ) : (
                 <div style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.84rem', padding: '0.6rem 0' }}>

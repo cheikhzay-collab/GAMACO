@@ -724,24 +724,30 @@ export default function AdminLessonEdit() {
     }));
   };
 
-  const handleAddTableItem = (secIdx) => {
+  const handleAddTableItem = (secIdx, customTableData = null, customTitle = null, nextContent = undefined) => {
     pushUndoSnapshot(sections);
     setSections(prev => prev.map((sec, i) => {
       if (i !== secIdx) return sec;
       const items = Array.isArray(sec.items) ? [...sec.items] : [];
-      const defaultTable = {
-        headers: ['x', '0', '1', '+\\infty'],
-        rows: [['f(x)', '||', '-', '0', '+'].slice(0, 4)],
-        alignment: ['center', 'center', 'center', 'center'],
-      };
+      const tablePayload = customTableData && Array.isArray(customTableData.headers) && Array.isArray(customTableData.rows)
+        ? customTableData
+        : {
+            headers: ['x', '0', '1', '+\\infty'],
+            rows: [['f(x)', '||', '-', '0', '+'].slice(0, 4)],
+            alignment: ['center', 'center', 'center', 'center'],
+          };
       items.push({
         type: 'table',
-        title: 'Tableau de variation / signes',
-        table_data: defaultTable,
-        headers: defaultTable.headers,
-        rows: defaultTable.rows,
+        title: customTitle || 'Tableau de variation / signes',
+        table_data: tablePayload,
+        headers: tablePayload.headers,
+        rows: tablePayload.rows,
       });
-      return { ...sec, items };
+      const updated = { ...sec, items };
+      if (nextContent !== undefined) {
+        updated.content = nextContent;
+      }
+      return updated;
     }));
   };
 

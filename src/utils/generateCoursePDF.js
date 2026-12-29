@@ -14,6 +14,7 @@ import {
   normalizeCourseSections,
   buildCourseOutline,
 } from './courseHelpers';
+import { normalizeSectionLayout, renderSmartLayoutHtml } from './sectionLayoutHelpers';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 
@@ -158,15 +159,23 @@ function renderSectionBlockHtml(sec, isArabic, counters) {
   const fullLabel = numTag ? `${kindLabel} ${numTag}` : kindLabel;
   const isKeyRevisionItem = meta.isKeyBox || kind === 'content';
 
-  const bodyHtml = bodyBlocks.map(blk => {
-    if (blk.type === 'bullet') {
-      return `<div class="course-bullet-row"><span class="course-bullet-dot" style="color:${meta.accent};">•</span><div class="course-bullet-text">${renderCourseHtmlText(blk.text)}</div></div>`;
-    }
-    if (blk.type === 'highlight_box') {
-      return `<div class="course-inline-highlight">${renderCourseHtmlText(blk.text)}</div>`;
-    }
-    return `<p class="course-para">${renderCourseHtmlText(blk.text)}</p>`;
-  }).join('');
+  const secLayout = normalizeSectionLayout(sec);
+  const bodyHtml = secLayout !== '1col'
+    ? renderSmartLayoutHtml(
+        bodyBlocks.map(b => b.text).filter(Boolean).join('\n'),
+        secLayout,
+        (ln) => renderCourseHtmlText(ln),
+        isArabic
+      )
+    : bodyBlocks.map(blk => {
+        if (blk.type === 'bullet') {
+          return `<div class="course-bullet-row"><span class="course-bullet-dot" style="color:${meta.accent};">•</span><div class="course-bullet-text">${renderCourseHtmlText(blk.text)}</div></div>`;
+        }
+        if (blk.type === 'highlight_box') {
+          return `<div class="course-inline-highlight">${renderCourseHtmlText(blk.text)}</div>`;
+        }
+        return `<p class="course-para">${renderCourseHtmlText(blk.text)}</p>`;
+      }).join('');
 
   const beforeHtml = beforeItems.map(it => renderRichItemHtml(it, isArabic)).join('');
   const afterHtml = afterItems.map(it => renderRichItemHtml(it, isArabic)).join('');

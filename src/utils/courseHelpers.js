@@ -5,6 +5,7 @@
 import { autoRepairMathText } from './mathRenderer';
 import { ensureMathDelimiters } from './devoirPrimeHelpers';
 import { getLevelDisplayName } from './levelHelpers';
+import { normalizeSectionLayout } from './sectionLayoutHelpers';
 
 export const COURSE_BLOCK_META = {
   definition: {
@@ -463,6 +464,7 @@ export function normalizeCourseSections(rawSections = [], isArabic = false) {
       bgColor: sec.bgColor || sec.bg_color || '',
       fontSize: sec.fontSize || sec.font_size || '',
       lineHeight: sec.lineHeight || sec.line_height || '',
+      contentLayout: normalizeSectionLayout(sec),
       isArabic: sec.language === 'ar' || isArabic,
     });
   });

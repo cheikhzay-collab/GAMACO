@@ -15,6 +15,10 @@ import {
   normalizeCourseSections,
   buildCourseOutline,
 } from '../utils/courseHelpers';
+import {
+  normalizeSectionLayout,
+  partitionSmartLayoutBlocks,
+} from '../utils/sectionLayoutHelpers';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
 
 function CourseParagraph({ text, isArabic }) {
@@ -31,6 +35,89 @@ function CourseParagraph({ text, isArabic }) {
     >
       {renderWithMath(text)}
     </div>
+  );
+}
+
+function CourseSmartBody({ bodyBlocks, contentLayout = '1col', isArabic = false, accent = '#1d4ed8' }) {
+  const mode = normalizeSectionLayout(contentLayout);
+  if (!Array.isArray(bodyBlocks) || bodyBlocks.length === 0) return null;
+
+  if (mode !== '1col') {
+    const joined = bodyBlocks.map((b) => b.text).filter(Boolean).join('\n');
+    const blocks = partitionSmartLayoutBlocks(joined, mode);
+    return (
+      <>
+        {blocks.map((blk, bIdx) => {
+          if (blk.kind === 'full') {
+            return <CourseParagraph key={`f-${bIdx}`} text={blk.line} isArabic={isArabic} />;
+          }
+          const colCount = blk.layout === '3col' ? 3 : 2;
+          const isCards = blk.layout === 'cards2';
+          return (
+            <div
+              key={`g-${bIdx}`}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(auto-fit, minmax(${colCount === 3 ? '170px' : '220px'}, 1fr))`,
+                gap: isCards ? '0.5rem 0.65rem' : '0.35rem 1.15rem',
+                margin: '0.35rem 0 0.5rem',
+                direction: isArabic ? 'rtl' : 'ltr',
+                alignItems: 'center',
+              }}
+            >
+              {blk.lines.map((ln, lIdx) => (
+                <div
+                  key={lIdx}
+                  style={
+                    isCards
+                      ? {
+                          background: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          padding: '0.45rem 0.65rem',
+                          textAlign: 'center',
+                          lineHeight: 1.6,
+                          wordBreak: 'break-word',
+                        }
+                      : {
+                          padding: '0.15rem 0.25rem',
+                          lineHeight: 1.68,
+                          textAlign: isArabic ? 'right' : 'left',
+                          wordBreak: 'break-word',
+                        }
+                  }
+                >
+                  {renderWithMath(ln)}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {bodyBlocks.map((blk, i) => {
+        if (blk.type === 'bullet') {
+          return (
+            <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', marginBottom: '0.3rem' }}>
+              <span style={{ color: accent, fontWeight: 900 }}>•</span>
+              <div style={{ flex: 1 }}><CourseParagraph text={blk.text} isArabic={isArabic} /></div>
+            </div>
+          );
+        }
+        if (blk.type === 'highlight_box') {
+          return (
+            <div key={i} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.55rem 0.8rem', margin: '0.45rem 0' }}>
+              <CourseParagraph text={blk.text} isArabic={isArabic} />
+            </div>
+          );
+        }
+        return <CourseParagraph key={i} text={blk.text} isArabic={isArabic} />;
+      })}
+    </>
   );
 }
 
@@ -696,7 +783,7 @@ export default function CourseMasterTemplate({
                         {sec.title ? <span> — {renderWithMath(sec.title)}</span> : null}
                       </div>
                       {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
-                      {sec.bodyBlocks.map((blk, i) => <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />)}
+                      <CourseSmartBody bodyBlocks={sec.bodyBlocks} contentLayout={sec.contentLayout} isArabic={sec.isArabic} accent="#475569" />
                       {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
                       <div style={{ textAlign: 'end', color: '#334155', fontSize: '1.05rem', lineHeight: 1 }}>□</div>
                     </section>
@@ -714,16 +801,7 @@ export default function CourseMasterTemplate({
                         </div>
                       )}
                       {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
-                      {sec.bodyBlocks.map((blk, i) =>
-                        blk.type === 'bullet' ? (
-                          <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', marginBottom: '0.3rem' }}>
-                            <span style={{ color: '#1d4ed8', fontWeight: 900 }}>•</span>
-                            <div style={{ flex: 1 }}><CourseParagraph text={blk.text} isArabic={sec.isArabic} /></div>
-                          </div>
-                        ) : (
-                          <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />
-                        )
-                      )}
+                      <CourseSmartBody bodyBlocks={sec.bodyBlocks} contentLayout={sec.contentLayout} isArabic={sec.isArabic} accent="#1d4ed8" />
                       {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
                     </section>
                   ) : (
@@ -826,24 +904,7 @@ export default function CourseMasterTemplate({
 
                         {sec.beforeItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
 
-                        {sec.bodyBlocks.map((blk, i) => {
-                          if (blk.type === 'bullet') {
-                            return (
-                              <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', marginBottom: '0.3rem' }}>
-                                <span style={{ color: bMeta.accent, fontWeight: 900 }}>•</span>
-                                <div style={{ flex: 1 }}><CourseParagraph text={blk.text} isArabic={sec.isArabic} /></div>
-                              </div>
-                            );
-                          }
-                          if (blk.type === 'highlight_box') {
-                            return (
-                              <div key={i} style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.55rem 0.8rem', margin: '0.45rem 0' }}>
-                                <CourseParagraph text={blk.text} isArabic={sec.isArabic} />
-                              </div>
-                            );
-                          }
-                          return <CourseParagraph key={i} text={blk.text} isArabic={sec.isArabic} />;
-                        })}
+                        <CourseSmartBody bodyBlocks={sec.bodyBlocks} contentLayout={sec.contentLayout} isArabic={sec.isArabic} accent={bMeta.accent} />
 
                         {sec.afterItems.map((it, i) => <CourseRichItem key={i} item={it} isArabic={sec.isArabic} />)}
 

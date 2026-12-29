@@ -15,6 +15,7 @@ import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService'
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
+import { normalizeSectionLayout, partitionSmartLayoutBlocks } from '../utils/sectionLayoutHelpers';
 import {
   resolveSectionContentVsItems,
   buildUnifiedSectionText,
@@ -405,13 +406,64 @@ const renderInlineFigureNode = (imgItem, key, asRowSide = false) => {
 
 const renderMathWithSectionFigures = (text, section) => {
   if (text === null || text === undefined) return null;
+  const layoutMode = normalizeSectionLayout(section);
+  const renderSmartText = (val) => {
+    if (layoutMode === '1col') return renderWithMath(val);
+    const blocks = partitionSmartLayoutBlocks(val, layoutMode);
+    const isArSec = section?.language === 'ar' || /[\u0600-\u06FF]/.test(String(val || ''));
+    return (
+      <>
+        {blocks.map((blk, bIdx) => {
+          if (blk.kind === 'full') {
+            return <div key={`sf-${bIdx}`} style={{ marginBottom: '0.3rem' }}>{renderWithMath(blk.line)}</div>;
+          }
+          const colCount = blk.layout === '3col' ? 3 : 2;
+          const isCards = blk.layout === 'cards2';
+          return (
+            <div
+              key={`sg-${bIdx}`}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(auto-fit, minmax(${colCount === 3 ? '160px' : '210px'}, 1fr))`,
+                gap: isCards ? '0.45rem 0.6rem' : '0.3rem 1rem',
+                margin: '0.3rem 0 0.45rem',
+                direction: isArSec ? 'rtl' : 'ltr',
+                alignItems: 'center',
+              }}
+            >
+              {blk.lines.map((ln, lIdx) => (
+                <div
+                  key={lIdx}
+                  style={
+                    isCards
+                      ? {
+                          background: 'var(--surface-2, #f8fafc)',
+                          border: '1px solid var(--border, #cbd5e1)',
+                          borderRadius: '8px',
+                          padding: '0.4rem 0.6rem',
+                          textAlign: 'center',
+                          lineHeight: 1.6,
+                        }
+                      : { padding: '0.12rem 0.2rem', lineHeight: 1.65 }
+                  }
+                >
+                  {renderWithMath(ln)}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </>
+    );
+  };
+
   if (!hasFigureToken(text)) {
-    return renderWithMath(text);
+    return renderSmartText(text);
   }
   const imageMap = section ? getSectionImageMap(section) : new Map();
   if (imageMap.size === 0) {
     const cleaned = stripFigureTokens(String(text));
-    return cleaned ? renderWithMath(cleaned) : null;
+    return cleaned ? renderSmartText(cleaned) : null;
   }
   const part = partitionTextAndFiguresByPosition(String(text), imageMap);
   const hasTop = part.topFigs.length > 0;
@@ -424,7 +476,7 @@ const renderMathWithSectionFigures = (text, section) => {
           const resolved = resolveFigureItem(imageMap, seg);
           return resolved ? renderInlineFigureNode(resolved, `inline-fig-${idx}-${seg.figId}`) : null;
         }
-        return seg.value.trim() ? <span key={`inline-txt-${idx}`}>{renderWithMath(seg.value)}</span> : null;
+        return seg.value.trim() ? <span key={`inline-txt-${idx}`}>{renderSmartText(seg.value)}</span> : null;
       })}
     </>
   );
