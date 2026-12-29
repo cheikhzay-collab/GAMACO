@@ -1044,48 +1044,61 @@ export default function ClassProgramStudio({
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
                             {linkedLesson ? (
                               <>
-                                <span
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenLesson?.(linkedLesson, { newTab: false })}
+                                  title={`Ouvrir la fiche : ${formatPlainSelectTitle(linkedLesson.title)}`}
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 5,
                                     fontSize: '0.71rem',
                                     fontWeight: 700,
-                                    padding: '0.18rem 0.55rem',
+                                    padding: '0.2rem 0.58rem',
                                     borderRadius: 7,
-                                    background: 'rgba(16, 185, 129, 0.09)',
-                                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                                    background: 'rgba(16, 185, 129, 0.1)',
+                                    border: '1px solid rgba(16, 185, 129, 0.3)',
                                     color: '#047857',
                                     maxWidth: '100%',
+                                    cursor: 'pointer',
+                                    transition: 'background 0.15s ease, border-color 0.15s ease',
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.18)';
+                                    e.currentTarget.style.borderColor = '#10b981';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)';
+                                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.3)';
                                   }}
                                 >
-                                  <FileText size={11} />
+                                  <FileText size={11} style={{ flexShrink: 0 }} />
                                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>
                                     {formatPlainSelectTitle(linkedLesson.title)}
                                   </span>
-                                </span>
-                                {onOpenLesson && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenLesson(linkedLesson)}
-                                    title="Ouvrir la fiche liée"
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 3,
-                                      fontSize: '0.69rem',
-                                      fontWeight: 700,
-                                      padding: '0.18rem 0.45rem',
-                                      borderRadius: 6,
-                                      border: '1px solid var(--border)',
-                                      background: 'var(--bg-base)',
-                                      color: 'var(--text-muted)',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    <ExternalLink size={11} /> Ouvrir
-                                  </button>
-                                )}
+                                </button>
+                                <a
+                                  href={`/admin/lessons/${encodeURIComponent(linkedLesson.id)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Ouvrir la fiche dans un nouvel onglet"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    fontSize: '0.69rem',
+                                    fontWeight: 700,
+                                    padding: '0.2rem 0.5rem',
+                                    borderRadius: 6,
+                                    border: '1px solid var(--border)',
+                                    background: 'var(--bg-base)',
+                                    color: 'var(--text-main)',
+                                    textDecoration: 'none',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  <ExternalLink size={11} /> Ouvrir
+                                </a>
                                 <button
                                   type="button"
                                   onClick={() => {

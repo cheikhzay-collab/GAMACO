@@ -2576,7 +2576,11 @@ export default function AdminClassDetail() {
           onSaveProgram={handleSaveProgramFromStudio}
           onSaveCompletion={handleSaveProgramCompletion}
           onOpenLesson={(lesson) => {
-            if (lesson?.id) navigate(`/lesson/${lesson.id}`);
+            if (lesson?.id) {
+              navigate(`/admin/lessons/${encodeURIComponent(lesson.id)}`, {
+                state: { from: `/admin/classes/${id}?tab=program` },
+              });
+            }
           }}
         />
       )}
