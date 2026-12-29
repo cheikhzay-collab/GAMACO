@@ -861,6 +861,9 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_logbook MODIFY COLUMN id VARCHAR(128) NOT NULL",
       "ALTER TABLE tbl_logbook MODIFY COLUMN class_id VARCHAR(128)",
       "ALTER TABLE tbl_logbook MODIFY COLUMN data LONGTEXT NOT NULL",
+      "ALTER TABLE tbl_exams ADD COLUMN title TEXT",
+      "ALTER TABLE tbl_exams ADD COLUMN level VARCHAR(100)",
+      "ALTER TABLE tbl_exams MODIFY COLUMN name TEXT NULL",
       "ALTER TABLE tbl_exams MODIFY COLUMN title TEXT",
       "ALTER TABLE tbl_exams MODIFY COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_exams MODIFY COLUMN data LONGTEXT NOT NULL",
@@ -4044,10 +4047,23 @@ export const handleApiRequest = async (req, res, next) => {
         const level = String(exam.level || '').trim().slice(0, 100);
 
         if (isMySqlActive) {
-          await dbPool.query(
-            'INSERT INTO tbl_exams (id, title, level, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), data = VALUES(data), updated_at = NOW()',
-            [exam.id, title, level, JSON.stringify(exam)]
-          );
+          const examJson = JSON.stringify(exam);
+          const upsertSql =
+            'INSERT INTO tbl_exams (id, title, level, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), data = VALUES(data), updated_at = NOW()';
+          try {
+            await dbPool.query(upsertSql, [exam.id, title, level, examJson]);
+          } catch (sqlErr) {
+            const msg = String(sqlErr?.message || '');
+            if (sqlErr?.code === 'ER_BAD_FIELD_ERROR' || /Unknown column|doesn't have a default value/i.test(msg)) {
+              console.warn('[Server] Self-healing tbl_exams schema after error:', msg);
+              await dbPool.query('ALTER TABLE tbl_exams ADD COLUMN title TEXT').catch(() => { });
+              await dbPool.query('ALTER TABLE tbl_exams ADD COLUMN level VARCHAR(100)').catch(() => { });
+              await dbPool.query('ALTER TABLE tbl_exams MODIFY COLUMN name TEXT NULL').catch(() => { });
+              await dbPool.query(upsertSql, [exam.id, title, level, examJson]);
+            } else {
+              throw sqlErr;
+            }
+          }
           invalidateApiCache('exams');
         }
         const existingFileExams = readDataFile('exams.json', []);
