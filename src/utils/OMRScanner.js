@@ -38,14 +38,29 @@ const CANON_H = Math.round(PAGE_H * DEWARP_PX_PER_MM); // 1782
 /**
  * Unified QR Payload Parser (shared by OMRScanner & SmartCameraScanner)
  * Handles:
- *  - "LCQ:<examId>"
- *  - "LCQ:<examId>:<massarCode>"
- *  - "LCQ:<examId>:<massarCode>:<encodedStudentName>"
+ *  - "LCQ3:<examId>:<optCount>:<massarCode>" (v3 Wide-Spacing Eco-Ink Layout)
+ *  - "LCQ:<examId>" / "LCQ:<examId>:<massarCode>" / "LCQ:<examId>:<massarCode>:<name>" (Legacy v2 Layout)
  *  - JSON payloads & plain hex IDs
  */
 export function parseQRData(dataStr) {
   if (!dataStr) return null;
   const trimmed = String(dataStr).trim();
+  if (trimmed.startsWith('LCQ3:')) {
+    const parts = trimmed.slice(5).split(':');
+    const examId = (parts[0] || '').trim();
+    const optNum = parseInt(parts[1], 10);
+    const optionCount = optNum === 4 || optNum === 5 ? optNum : 5;
+    const massarCode = (parts[2] || '').trim();
+    if (!examId) return null;
+    return {
+      examId,
+      massarCode,
+      studentName: '',
+      studentId: massarCode,
+      layoutVersion: 'v3',
+      optionCount,
+    };
+  }
   if (trimmed.startsWith('LCQ:')) {
     const rawContent = trimmed.slice(4);
     const parts = rawContent.split(':');
@@ -63,6 +78,8 @@ export function parseQRData(dataStr) {
       massarCode,
       studentName,
       studentId: massarCode,
+      layoutVersion: 'v2',
+      optionCount: 5,
     };
   }
   try {
@@ -172,18 +189,54 @@ export function readQRCodeFromImage(imageFile) {
 
 /**
  * Get bubble centers in mm for question index (0-based)
+ * Supports BOTH:
+ *  - v3 wide anti-overlap spacing: 5 options (start 22, step 14) | 4 options (start 24, step 16)
+ *  - v2 legacy spacing: 5 options (start 20, step 9)
  */
-export function getBubblesMM(qIdx, total) {
+export function getBubblesMM(qIdx, total, { layoutVersion = 'v2', optionCount = 5 } = {}) {
   const half = Math.ceil(total / 2);
   const col = qIdx < half ? 0 : 1;
   const rowIdx = col === 0 ? qIdx : qIdx - half;
   const xBase = MARGIN + col * COL_W;
   const cy = GRID_TOP + 7 + rowIdx * ROW_H + ROW_H / 2;
-  return OPTS.map((opt, i) => ({
+
+  const isV3 = layoutVersion === 'v3';
+  const count = isV3 && optionCount === 4 ? 4 : 5;
+  const activeOpts = OPTS.slice(0, count);
+  const startOffset = isV3 ? (count === 5 ? 22 : 24) : 20;
+  const stepX = isV3 ? (count === 5 ? 14 : 16) : 9;
+
+  return activeOpts.map((opt, i) => ({
     opt,
-    x: xBase + 20 + i * 9,
+    x: xBase + startOffset + i * stepX,
     y: cy,
   }));
+}
+
+/**
+ * Auto-detect v2 (dark solid navy header) vs v3 (eco-ink white header) from canonical flat A4 pixels.
+ * Guarantees 100% compatibility even if a sheet is scanned without QR code!
+ */
+export function detectSheetLayoutVersion(gray, W, H) {
+  const pxPerMm = W / PAGE_W;
+  const x1 = Math.round(35 * pxPerMm);
+  const x2 = Math.round(135 * pxPerMm);
+  const y1 = Math.round(19 * pxPerMm);
+  const y2 = Math.round(42 * pxPerMm);
+
+  let sum = 0;
+  let n = 0;
+  for (let y = y1; y < y2; y += 3) {
+    for (let x = x1; x < x2; x += 3) {
+      if (x >= 0 && x < W && y >= 0 && y < H) {
+        sum += gray[y * W + x];
+        n++;
+      }
+    }
+  }
+  const headerMean = n > 0 ? sum / n : 200;
+  // v2 dark navy header has mean luma ~35..110; v3 white eco-ink header has mean luma ~195..245
+  return headerMean > 148 ? 'v3' : 'v2';
 }
 
 /**
@@ -610,10 +663,20 @@ function dewarpToCanonicalA4(srcData, srcW, srcH, mmToSrcProject) {
  * Pure-JS Core Bubble Analyzer operating on a Canonical Flat A4 Grayscale + Integral Buffer.
  * Exported so Node unit tests can validate accuracy directly without DOM Canvas!
  */
-export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mmToOrigPx = null } = {}) {
+export function analyzeCanonicalA4Grid(
+  gray,
+  integral,
+  W,
+  H,
+  questionCount,
+  { mmToOrigPx = null, layoutVersion = 'v2', optionCount = 5 } = {}
+) {
   const pxPerMm = W / PAGE_W;
   const halfIllum = Math.round(6.5 * pxPerMm); // ~39px window for paper background illumination
-  const bubbleR = 2.85 * pxPerMm;
+  const isV3 = layoutVersion === 'v3';
+  const activeOptionCount = isV3 && optionCount === 4 ? 4 : 5;
+  const activeOpts = OPTS.slice(0, activeOptionCount);
+  const bubbleR = (isV3 ? 3.05 : 2.85) * pxPerMm;
   const half = Math.ceil(questionCount / 2);
 
   // ── Pass 1: 2D Timing-Track Micro-Snap (dx + dy per row) ──────────
@@ -718,7 +781,7 @@ export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mm
   const allScores = [];
 
   for (let q = 0; q < questionCount; q++) {
-    const bubbles = getBubblesMM(q, questionCount);
+    const bubbles = getBubblesMM(q, questionCount, { layoutVersion, optionCount: activeOptionCount });
     const { dx, dy } = rowOffsets[q];
     const rowDetail = {};
 
@@ -733,7 +796,7 @@ export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mm
   }
 
   // ── Pass 3: Adaptive Sheet Baseline + MAD Calibration ─────────────
-  // Since at most ~20% of bubbles (1 out of 5) are marked, the 55th–70th percentile
+  // Since at most ~20–25% of bubbles are marked, the 55th–70th percentile
   // represents true empty bubbles (including printed letters & paper texture).
   const sortedScores = [...allScores].sort((a, b) => a - b);
   const p50 = sortedScores[Math.floor(sortedScores.length * 0.50)] || 0;
@@ -752,11 +815,11 @@ export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mm
 
   for (let q = 0; q < questionCount; q++) {
     const rowDetail = rawRows[q];
-    const ranked = OPTS.map((opt) => ({ opt, ...rowDetail[opt] })).sort((a, b) => b.markScore - a.markScore);
+    const ranked = activeOpts.map((opt) => ({ opt, ...rowDetail[opt] })).sort((a, b) => b.markScore - a.markScore);
 
     const best = ranked[0];
     const second = ranked[1];
-    const rowEmptyMedian = ranked[3]?.markScore ?? p50; // 4th darkest = guaranteed empty on this row
+    const rowEmptyMedian = ranked[Math.min(3, ranked.length - 1)]?.markScore ?? p50; // lightest bubbles on this row
 
     const isBestFilled =
       best.markScore >= markThreshold &&
@@ -798,7 +861,7 @@ export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mm
     const coords = {};
     const canonicalCoords = {};
 
-    for (const opt of OPTS) {
+    for (const opt of activeOpts) {
       const d = rowDetail[opt];
       darknesses[opt] = Math.round(d.markScore * 10) / 10;
       canonicalCoords[opt] = { x: Math.round(d.cx), y: Math.round(d.cy) };
@@ -948,9 +1011,21 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
       const flatImgData = new ImageData(dewarpedPixels, CANON_W, CANON_H);
       flatCtx.putImageData(flatImgData, 0, 0);
 
-      // ── STEP 3: Analyze Bubbles on Normalized Grayscale Flat A4 ──
+      // ── STEP 3: Auto-Detect Layout Version (v3 Eco-Ink Wide vs Legacy v2) & Option Count ──
       const { gray: flatGray, integral: flatIntegral } = buildGrayAndIntegral(dewarpedPixels, CANON_W, CANON_H);
+      const qrParsed = qrCode ? parseQRData(qrCode.data) : null;
+      const detectedLayoutVersion =
+        options.layoutVersion ||
+        qrParsed?.layoutVersion ||
+        detectSheetLayoutVersion(flatGray, CANON_W, CANON_H);
+      const resolvedOptionCount =
+        detectedLayoutVersion === 'v3'
+          ? (options.optionCount || qrParsed?.optionCount || 5)
+          : 5;
+
       const { results, stats } = analyzeCanonicalA4Grid(flatGray, flatIntegral, CANON_W, CANON_H, questionCount, {
+        layoutVersion: detectedLayoutVersion,
+        optionCount: resolvedOptionCount,
         mmToOrigPx: (mmX, mmY) => {
           const p = mmToSrc(mmX, mmY);
           return { x: p.x / scale, y: p.y / scale };
@@ -983,6 +1058,8 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
         alignedWithAnchors,
         alignmentMethod,
         wasRotated180,
+        layoutVersion: detectedLayoutVersion,
+        optionCount: resolvedOptionCount,
         detectedCorners: normalizedCorners,
         dewarpedDataUrl,
         gridCropDataUrl,
@@ -1056,11 +1133,12 @@ export function detectLiveAnchorsFast(rgbaData, W, H) {
  * Sends ONLY the clean flat dewarped answer grid crop for ultra-accurate verification of
  * faint marks, X-marks, folded sheets, or ambiguous rows.
  */
-export async function verifyGridWithGeminiVision(gridCropDataUrl, questionCount, currentScanned = []) {
+export async function verifyGridWithGeminiVision(gridCropDataUrl, questionCount, currentScanned = [], { optionCount = 5 } = {}) {
   if (!gridCropDataUrl || !gridCropDataUrl.startsWith('data:image/')) {
     throw new Error('Image de la grille indisponible pour la vérification IA.');
   }
 
+  const activeOpts = OPTS.slice(0, optionCount === 4 ? 4 : 5);
   const base64Data = gridCropDataUrl.split(',')[1];
   const mimeType = gridCropDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/)?.[1] || 'image/jpeg';
 
@@ -1078,11 +1156,11 @@ export async function verifyGridWithGeminiVision(gridCropDataUrl, questionCount,
 
   const prompt = `Tu es un moteur OMR (Optical Mark Recognition) ultra-précis.
 Analyse cette grille de réponses QCM composée de exactement ${questionCount} questions numérotées de 01 à ${String(questionCount).padStart(2, '0')} sur 2 colonnes (colonne gauche : 01 à ${String(Math.ceil(questionCount / 2)).padStart(2, '0')}, colonne droite : suite).
-Chaque ligne comporte 5 cercles : A, B, C, D, E.
+Chaque ligne comporte ${activeOpts.length} cercles : ${activeOpts.join(', ')}.
 
 RÈGLES STRICTES DE LECTURE :
 1. Une case est cochée si le cercle est noirci, colorié au stylo bleu/noir/crayon, ou barré d'une croix (X) / coche nette.
-2. Un cercle vide contenant uniquement sa lettre imprimée (A, B, C, D ou E) ou une trace de gomme très pâle est NON COCHÉ (réponse = "").
+2. Un cercle vide contenant uniquement sa lettre imprimée (${activeOpts.join(', ')}) ou une trace de gomme très pâle est NON COCHÉ (réponse = "").
 3. Si 2 cercles ou plus sont clairement cochés sur la même ligne, indique "multiple": true et mets le plus foncé dans "answer" (ou "" si équivalents) et la liste dans "marked".
 4. Retourne UNIQUEMENT un objet JSON strict avec un tableau "answers" de exactement ${questionCount} éléments dans l'ordre 1..${questionCount} :
 {

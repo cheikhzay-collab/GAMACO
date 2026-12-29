@@ -12,6 +12,7 @@ import {
   verifyGridWithGeminiVision,
   OMR_GEOMETRY,
 } from '../utils/OMRScanner';
+import { detectExamOptionCount } from '../utils/generateAnswerSheet';
 import DiagnosticReport from '../components/DiagnosticReport';
 import { renderWithMath } from '../utils/mathRenderer';
 import SmartCameraScanner from '../components/SmartCameraScanner';
@@ -66,7 +67,7 @@ function ConfidenceDot({ confidence, isMultiple, verifiedByAI }) {
 }
 
 /* ── Interactive Clickable Dewarped A4 Verification Overlay ───────── */
-function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, onToggleBubble }) {
+function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, onToggleBubble, choices = CHOICES }) {
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
 
@@ -82,14 +83,14 @@ function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, 
 
     const sx = canvas.width / (canonicalW || 1260);
     const sy = canvas.height / (canonicalH || 1782);
-    const r = (3.1 / OMR_GEOMETRY.PAGE_W) * canvas.width;
+    const r = (3.3 / OMR_GEOMETRY.PAGE_W) * canvas.width;
 
     scanned.forEach((row) => {
       const coords = row.canonicalCoords || row.coords;
       if (!coords) return;
 
-      // Subtle guide ring on all 5 bubbles so teacher sees exact alignment
-      CHOICES.forEach((opt) => {
+      // Subtle guide ring on active bubbles so teacher sees exact alignment
+      choices.forEach((opt) => {
         const pt = coords[opt];
         if (!pt) return;
         const cx = pt.x * sx;
@@ -122,7 +123,7 @@ function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, 
         }
       });
     });
-  }, [scanned, canonicalW, canonicalH]);
+  }, [scanned, canonicalW, canonicalH, choices]);
 
   useEffect(() => {
     redraw();
@@ -150,7 +151,7 @@ function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, 
       const row = scanned[idx];
       const coords = row.canonicalCoords || row.coords;
       if (!coords) continue;
-      for (const opt of CHOICES) {
+      for (const opt of choices) {
         const pt = coords[opt];
         if (!pt) continue;
         const dx = mx - pt.x * sx;
@@ -201,7 +202,7 @@ function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, 
 }
 
 /* ── Verification Row List ───────────────────────────────────────── */
-function VerifyGrid({ scanned, questions, onChange, isMobile, onlyFlagged = false }) {
+function VerifyGrid({ scanned, questions, onChange, isMobile, onlyFlagged = false, choices = CHOICES }) {
   const rowsToRender = scanned
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) => !onlyFlagged || row.confidence < 0.55 || row.isMultiple);
@@ -266,7 +267,7 @@ function VerifyGrid({ scanned, questions, onChange, isMobile, onlyFlagged = fals
             )}
 
             <div style={{ display: 'flex', gap: isMobile ? '0.4rem' : '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              {CHOICES.map((opt) => (
+              {choices.map((opt) => (
                 <button
                   key={opt}
                   type="button"
@@ -834,8 +835,12 @@ export default function OMRScannerPage() {
       const updatedExam = { ...foundExam, questions: loadedQuestions };
       setActiveExam(updatedExam);
 
-      // 3. Run OMR Engine v3 (4-corner homography dewarp + normalized grayscale ink sampling)
-      const results = await scanAnswerSheet(file, loadedQuestions?.length || 0);
+      // 3. Run OMR Engine v3 (auto v2/v3 layout + 4/5 options + 4-corner homography dewarp)
+      const inferredOptCount = qrPayload?.optionCount || detectExamOptionCount(updatedExam);
+      const results = await scanAnswerSheet(file, loadedQuestions?.length || 0, {
+        layoutVersion: qrPayload?.layoutVersion,
+        optionCount: inferredOptCount,
+      });
       setScanStep(3);
       setScanned(results);
       setScanMeta(results.meta || null);
@@ -854,6 +859,8 @@ export default function OMRScannerPage() {
     try {
       const results = await scanAnswerSheet(lastImageFile, activeExam.questions?.length || 0, {
         customCorners,
+        layoutVersion: scanMeta?.layoutVersion,
+        optionCount: scanMeta?.optionCount,
       });
       setScanned(results);
       setScanMeta(results.meta || null);
@@ -875,7 +882,8 @@ export default function OMRScannerPage() {
       const { merged, updatedCount } = await verifyGridWithGeminiVision(
         scanMeta.gridCropDataUrl,
         activeExam.questions?.length || scanned.length,
-        scanned
+        scanned,
+        { optionCount: scanMeta?.optionCount || 5 }
       );
       setScanned(merged);
       setScanMeta(merged.meta || scanMeta);
@@ -1558,6 +1566,9 @@ export default function OMRScannerPage() {
                                   : 'Standard'}
                         </span>
                         {scanMeta?.wasRotated180 && <span>· Pivoté 180° auto ✓</span>}
+                        {scanMeta?.layoutVersion && (
+                          <span>· Grille {scanMeta.layoutVersion.toUpperCase()} ({scanMeta.optionCount || 5} choix)</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1707,6 +1718,7 @@ export default function OMRScannerPage() {
                     canonicalW={scanMeta.canonicalWidth}
                     canonicalH={scanMeta.canonicalHeight}
                     onToggleBubble={handleVerifyChange}
+                    choices={CHOICES.slice(0, scanMeta?.optionCount === 4 ? 4 : 5)}
                   />
                 )}
 
@@ -1717,6 +1729,7 @@ export default function OMRScannerPage() {
                     onChange={handleVerifyChange}
                     isMobile={isMobile}
                     onlyFlagged={onlyFlagged}
+                    choices={CHOICES.slice(0, scanMeta?.optionCount === 4 ? 4 : 5)}
                   />
                 )}
               </div>
