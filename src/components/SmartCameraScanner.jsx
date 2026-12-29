@@ -62,6 +62,12 @@ export default function SmartCameraScanner({
   activeExam,
   sessionCount = 0,
   autoScanNext = false,
+  expressMode = false,
+  onToggleExpressMode = null,
+  expressStatus = null,
+  onInspectLastExpress = null,
+  onUndoLastExpress = null,
+  resumeToken = 0,
 }) {
   const [hasPermission, setHasPermission] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -112,6 +118,11 @@ export default function SmartCameraScanner({
   const activeExamRef = useRef(activeExam);
   const autoCaptureRef = useRef(autoCapture);
   const onCaptureRef = useRef(onCapture);
+  const expressProcessingRef = useRef(false);
+
+  useEffect(() => {
+    expressProcessingRef.current = expressStatus?.state === 'processing';
+  }, [expressStatus?.state]);
 
   useEffect(() => {
     activeExamRef.current = activeExam;
@@ -260,7 +271,7 @@ export default function SmartCameraScanner({
     };
 
     const scanFrame = () => {
-      if (video.readyState >= video.HAVE_ENOUGH_DATA && !isCapturingRef.current) {
+      if (video.readyState >= video.HAVE_ENOUGH_DATA && !isCapturingRef.current && !expressProcessingRef.current) {
         frameCounterRef.current += 1;
         const vw = video.videoWidth || 1080;
         const vh = video.videoHeight || 1920;
@@ -545,6 +556,25 @@ export default function SmartCameraScanner({
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
     };
   }, [initCamera]);
+
+  // Seamless in-camera resume for OMR Express Batch Mode (zero camera restart!)
+  useEffect(() => {
+    if (!resumeToken) return undefined;
+    isCapturingRef.current = false;
+    stabilityCountRef.current = 0;
+    smoothedQuadRef.current = null;
+    prevRawQuadRef.current = null;
+    const t = setTimeout(() => {
+      setStabilityProgress(0);
+      setLiveQuadScreen(null);
+      setScannerStatus('scanning');
+      setCoachHint('Prêt — présentez la copie suivante');
+      if (videoRef.current && videoRef.current.readyState >= videoRef.current.HAVE_ENOUGH_DATA) {
+        startAnalysis();
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [resumeToken, startAnalysis]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks?.()?.[0];
@@ -1004,7 +1034,7 @@ export default function SmartCameraScanner({
             >
               {isSharp ? 'Net ✓' : 'Flou'}
             </span>
-            {(sessionCount > 0 || autoScanNext) && (
+            {(sessionCount > 0 || autoScanNext || expressMode) && (
               <span
                 style={{
                   fontSize: '0.66rem',
@@ -1017,6 +1047,28 @@ export default function SmartCameraScanner({
               >
                 {sessionCount} copie{sessionCount > 1 ? 's' : ''}
               </span>
+            )}
+            {typeof onToggleExpressMode === 'function' && (
+              <button
+                type="button"
+                onClick={onToggleExpressMode}
+                style={{
+                  fontSize: '0.66rem',
+                  fontWeight: 800,
+                  padding: '2px 9px',
+                  borderRadius: 99,
+                  border: `1px solid ${expressMode ? 'rgba(16, 185, 129, 0.8)' : 'rgba(255,255,255,0.22)'}`,
+                  background: expressMode ? 'rgba(16, 185, 129, 0.9)' : 'rgba(15, 23, 42, 0.65)',
+                  color: '#fff',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                }}
+              >
+                <Zap size={10} />
+                <span>{expressMode ? 'Express ON' : 'Express'}</span>
+              </button>
             )}
           </div>
 
@@ -1043,6 +1095,107 @@ export default function SmartCameraScanner({
             gap: '0.55rem',
           }}
         >
+          {/* Express Batch Live Result Toast inside Camera */}
+          {expressStatus && (
+            <div
+              style={{
+                width: '100%',
+                maxWidth: 380,
+                padding: '0.62rem 0.85rem',
+                borderRadius: 16,
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                background:
+                  expressStatus.state === 'saved'
+                    ? 'rgba(6, 78, 59, 0.92)'
+                    : expressStatus.state === 'duplicate'
+                      ? 'rgba(120, 53, 15, 0.92)'
+                      : expressStatus.state === 'error'
+                        ? 'rgba(127, 29, 29, 0.92)'
+                        : 'rgba(15, 23, 42, 0.92)',
+                border: `1px solid ${
+                  expressStatus.state === 'saved'
+                    ? 'rgba(52, 211, 153, 0.55)'
+                    : expressStatus.state === 'duplicate'
+                      ? 'rgba(251, 191, 36, 0.55)'
+                      : expressStatus.state === 'error'
+                        ? 'rgba(248, 113, 113, 0.55)'
+                        : 'rgba(129, 140, 248, 0.5)'
+                }`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.65rem',
+                boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: 1 }}>
+                {expressStatus.state === 'processing' ? (
+                  <Loader2 size={18} color="#a5b4fc" className="spin" style={{ flexShrink: 0 }} />
+                ) : expressStatus.state === 'saved' ? (
+                  <CheckCircle2 size={19} color="#34d399" style={{ flexShrink: 0 }} />
+                ) : (
+                  <AlertCircle size={18} color={expressStatus.state === 'duplicate' ? '#fbbf24' : '#f87171'} style={{ flexShrink: 0 }} />
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {expressStatus.title}
+                    {typeof expressStatus.note20 === 'number' && (
+                      <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 99, background: 'rgba(16,185,129,0.28)', color: '#6ee7b7', fontSize: '0.75rem' }}>
+                        {expressStatus.note20.toFixed(2)}/20
+                      </span>
+                    )}
+                  </div>
+                  {expressStatus.subtitle && (
+                    <div style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.82)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1 }}>
+                      {expressStatus.subtitle}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {expressStatus.state === 'saved' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                  {onInspectLastExpress && (
+                    <button
+                      type="button"
+                      onClick={onInspectLastExpress}
+                      style={{
+                        padding: '0.32rem 0.6rem',
+                        borderRadius: 8,
+                        border: '1px solid rgba(255,255,255,0.25)',
+                        background: 'rgba(255,255,255,0.12)',
+                        color: '#fff',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Voir
+                    </button>
+                  )}
+                  {onUndoLastExpress && (
+                    <button
+                      type="button"
+                      onClick={onUndoLastExpress}
+                      style={{
+                        padding: '0.32rem 0.55rem',
+                        borderRadius: 8,
+                        border: '1px solid rgba(248,113,113,0.45)',
+                        background: 'rgba(239,68,68,0.22)',
+                        color: '#fecaca',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {/* Optional Hardware Zoom Pills (1x / 1.5x / 2x) */}
           {zoomCaps && (
             <div style={{ display: 'inline-flex', gap: 4, padding: 3, borderRadius: 99, background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(255,255,255,0.14)' }}>
@@ -1296,6 +1449,28 @@ export default function SmartCameraScanner({
           </div>
 
           <div style={{ display: 'flex', gap: 6 }}>
+            {typeof onToggleExpressMode === 'function' && (
+              <button
+                type="button"
+                onClick={onToggleExpressMode}
+                style={{
+                  padding: '0.34rem 0.7rem',
+                  borderRadius: 99,
+                  border: `1px solid ${expressMode ? 'rgba(16,185,129,0.7)' : 'rgba(255,255,255,0.22)'}`,
+                  background: expressMode ? 'rgba(16,185,129,0.85)' : 'rgba(15,23,42,0.78)',
+                  color: '#fff',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <Zap size={12} />
+                {expressMode ? 'Express ON' : 'Express'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAutoCapture((v) => !v)}
@@ -1337,21 +1512,68 @@ export default function SmartCameraScanner({
           </div>
         </div>
 
-        {/* Desktop Bottom Capture Button */}
+        {/* Desktop Bottom Capture Button & Express Status */}
         <div
           onClick={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
             bottom: 16,
-            left: 0,
-            right: 0,
+            left: 12,
+            right: 12,
             zIndex: 10,
             display: 'flex',
+            flexDirection: 'column',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: 14,
+            gap: 10,
           }}
         >
+          {expressStatus && (
+            <div
+              style={{
+                width: '100%',
+                maxWidth: 440,
+                padding: '0.58rem 0.85rem',
+                borderRadius: 14,
+                background:
+                  expressStatus.state === 'saved'
+                    ? 'rgba(6, 78, 59, 0.94)'
+                    : expressStatus.state === 'duplicate'
+                      ? 'rgba(120, 53, 15, 0.94)'
+                      : expressStatus.state === 'error'
+                        ? 'rgba(127, 29, 29, 0.94)'
+                        : 'rgba(15, 23, 42, 0.92)',
+                border: '1px solid rgba(255,255,255,0.2)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                fontSize: '0.78rem',
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {expressStatus.title}
+                {typeof expressStatus.note20 === 'number' ? ` — ${expressStatus.note20.toFixed(2)}/20` : ''}
+                {expressStatus.subtitle ? ` · ${expressStatus.subtitle}` : ''}
+              </span>
+              {expressStatus.state === 'saved' && (
+                <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  {onInspectLastExpress && (
+                    <button type="button" onClick={onInspectLastExpress} style={{ padding: '0.24rem 0.55rem', borderRadius: 7, border: '1px solid rgba(255,255,255,0.28)', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}>
+                      Voir
+                    </button>
+                  )}
+                  {onUndoLastExpress && (
+                    <button type="button" onClick={onUndoLastExpress} style={{ padding: '0.24rem 0.55rem', borderRadius: 7, border: '1px solid rgba(248,113,113,0.45)', background: 'rgba(239,68,68,0.22)', color: '#fecaca', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer' }}>
+                      Annuler
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={captureHighRes}

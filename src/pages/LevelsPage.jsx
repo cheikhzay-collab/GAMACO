@@ -4,12 +4,13 @@ import { useAuth } from '../context/AuthContext';
 import { getActiveLessons } from '../services/lessonService';
 import {
   GraduationCap, Search, ArrowLeft, BookOpen, CheckCircle2,
-  User, ChevronRight, Sparkles, BookOpenCheck,
+  User, ChevronRight, Sparkles, BookOpenCheck, QrCode,
   FileDown, Play, Clock, BrainCircuit, Calendar, Award, X, Layers, ListOrdered
 } from 'lucide-react';
 import { getStudentSyllabus } from '../services/homeShowcaseService';
 import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
 import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
+import StudentQrScannerModal from '../components/StudentQrScannerModal';
 import useIsMobile from '../hooks/useIsMobile';
 import { renderWithMath } from '../utils/mathRenderer';
 import { mapLegacySchoolToLevel, normalizeLevel, getLevelCycleId } from '../utils/levelHelpers';
@@ -197,6 +198,7 @@ export default function LevelsPage() {
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'todo', 'done'
   const sortBy = 'recent';
   const [lessonViewMode, setLessonViewMode] = useState('syllabus'); // 'syllabus' | 'cards' | 'list'
+  const [showQrScanner, setShowQrScanner] = useState(false);
 
   const studentStats = useMemo(() => (typeof getStudentStats === 'function' ? getStudentStats() : {}), [getStudentStats]);
 
@@ -898,7 +900,7 @@ export default function LevelsPage() {
             }
           `}</style>
 
-  // Branch Progress & Quick Study Bar (unified assigned-first header)
+          {/* Branch Progress & Quick Study Bar (unified assigned-first header) */}
           <div className="lv-progress-banner">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: '1 1 220px', minWidth: 0 }}>
               <div style={{
@@ -938,6 +940,18 @@ export default function LevelsPage() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowQrScanner(true)}
+                className="btn-outline"
+                style={{
+                  padding: '0.45rem 0.85rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800,
+                  display: 'inline-flex', alignItems: 'center', gap: '0.38rem',
+                  color: 'var(--emerald)', borderColor: 'rgba(16, 185, 129, 0.35)', background: 'rgba(16, 185, 129, 0.1)'
+                }}
+              >
+                <QrCode size={14} /> Scanner QR
+              </button>
               <button
                 type="button"
                 onClick={() => navigate('/study')}
@@ -1045,6 +1059,7 @@ export default function LevelsPage() {
                     onClick={() => setOnlyWithContent(true)}
                     style={{
                       padding: '0.3rem 0.72rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                      whiteSpace: 'nowrap', flexShrink: 0,
                       border: onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                       background: onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
                       color: onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
@@ -1057,6 +1072,7 @@ export default function LevelsPage() {
                     onClick={() => setOnlyWithContent(false)}
                     style={{
                       padding: '0.3rem 0.72rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                      whiteSpace: 'nowrap', flexShrink: 0,
                       border: !onlyWithContent ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                       background: !onlyWithContent ? 'var(--violet-soft)' : 'var(--surface-2)',
                       color: !onlyWithContent ? 'var(--violet)' : 'var(--text-muted)',
@@ -1065,7 +1081,7 @@ export default function LevelsPage() {
                     Tout le programme ({assignedBranchMeta.chaptersTotal})
                   </button>
 
-                  <span style={{ width: '1px', height: '16px', background: 'var(--border)', margin: '0 0.15rem' }} />
+                  <span style={{ width: '1px', height: '16px', background: 'var(--border)', margin: '0 0.15rem', flexShrink: 0 }} />
 
                   {[
                     { id: 'all', label: 'S1 + S2' },
@@ -1078,6 +1094,7 @@ export default function LevelsPage() {
                       onClick={() => setSemesterFilter(sem.id)}
                       style={{
                         padding: '0.3rem 0.68rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                        whiteSpace: 'nowrap', flexShrink: 0,
                         border: semesterFilter === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
                         background: semesterFilter === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
                         color: semesterFilter === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
@@ -1088,7 +1105,7 @@ export default function LevelsPage() {
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none' }}>
                   {[
                     { id: 'all', label: 'Tout', count: assignedBranchMeta.docs.length },
                     { id: 'course', label: 'Cours', count: assignedBranchMeta.course },
@@ -1101,6 +1118,7 @@ export default function LevelsPage() {
                       onClick={() => setSyllabusCatFilter(cat.id)}
                       style={{
                         padding: '0.3rem 0.68rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
+                        whiteSpace: 'nowrap', flexShrink: 0,
                         border: syllabusCatFilter === cat.id ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                         background: syllabusCatFilter === cat.id ? 'var(--violet-soft)' : 'var(--surface-2)',
                         color: syllabusCatFilter === cat.id ? 'var(--violet)' : 'var(--text-muted)',
@@ -1163,6 +1181,24 @@ export default function LevelsPage() {
               onPracticeWeakChapter={() => navigate('/study')}
             />
           ) : filteredLessons.length === 0 ? (
+            <div className="glass-panel" style={{ padding: '2.5rem 1.25rem', textAlign: 'center', borderRadius: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+              <Award size={32} color="var(--text-subtle)" />
+              <div style={{ fontWeight: 800, fontSize: '0.98rem', color: 'var(--text-main)' }}>
+                Aucune ressource trouvée pour ces filtres
+              </div>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)', maxWidth: 400 }}>
+                Essayez d’effacer votre recherche ou de réinitialiser le statut pour afficher tous les concours et fiches disponibles.
+              </p>
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => { setSearchTerm(''); setStatusFilter('all'); setSelectedSubject('Tous'); }}
+                style={{ padding: '0.5rem 1rem', borderRadius: 10, fontSize: '0.8rem', fontWeight: 750 }}
+              >
+                Réinitialiser les filtres
+              </button>
+            </div>
+          ) : activeTab === 'concours' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
               {filteredLessons.map((exam, idx) => {
                 const qCount = exam.questions?.length || 0;
@@ -1614,6 +1650,7 @@ export default function LevelsPage() {
         </div>
       )}
 
+      <StudentQrScannerModal isOpen={showQrScanner} onClose={() => setShowQrScanner(false)} />
     </div>
   );
 }

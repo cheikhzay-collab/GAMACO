@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Trophy, Flame, Target, BrainCircuit,
-  Zap, Camera, CheckCircle2,
+  Zap, Camera, CheckCircle2, QrCode,
   FileText, Play, ArrowRight, ArrowLeft,
   BookOpen, Award, Sparkles, UserCog, GraduationCap, X, KeyRound
 } from 'lucide-react';
@@ -25,6 +25,7 @@ import WeeklyActivityChart from '../components/dashboard/WeeklyActivityChart';
 import MockExamHistoryList from '../components/dashboard/MockExamHistoryList';
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton';
 import ModernExamRunner from '../components/ModernExamRunner';
+import StudentQrScannerModal from '../components/StudentQrScannerModal';
 
 export default function StudentDashboard() {
   const { 
@@ -62,6 +63,7 @@ export default function StudentDashboard() {
   const [classRecord, setClassRecord] = useState(null);
   const [classGradesList, setClassGradesList] = useState([]);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showQrScanner, setShowQrScanner] = useState(false);
   const [profileForm, setProfileForm] = useState({
     level: user?.level || '2bac_pc_svt',
     school: user?.school || '',
@@ -425,6 +427,26 @@ export default function StudentDashboard() {
     userXp >= 3000 ? 'Excellence Nationale' :
     userXp >= 1500 ? 'Prépa Avancé' :
     userXp >= 500  ? 'Progression Active' : 'Nouveau Parcours';
+  const nextTierTarget =
+    userXp >= 3000 ? 5000 :
+    userXp >= 1500 ? 3000 :
+    userXp >= 500  ? 1500 : 500;
+  const nextTierName =
+    userXp >= 3000 ? 'Légende Bac' :
+    userXp >= 1500 ? 'Excellence Nationale' :
+    userXp >= 500  ? 'Prépa Avancé' : 'Progression Active';
+  const xpTierPct = Math.min(100, Math.round((userXp / nextTierTarget) * 100));
+  const branchAssignedDocs = syllabusItems.filter(
+    (it) => it.chapterKey && (!it.normalizedLevel || it.normalizedLevel === studentBranchId)
+  );
+  const branchCompletedCount = branchAssignedDocs.filter((d) => completedLessonIds.includes(String(d.id))).length;
+  const branchCompletionPct =
+    branchAssignedDocs.length > 0 ? Math.round((branchCompletedCount / branchAssignedDocs.length) * 100) : 0;
+  const nextRecommendedDoc =
+    branchAssignedDocs.find((d) => d.chapterKey === currentClassChapterKey && !completedLessonIds.includes(String(d.id))) ||
+    branchAssignedDocs.find((d) => !completedLessonIds.includes(String(d.id))) ||
+    branchAssignedDocs[0] ||
+    null;
   const topPercentile = Math.max(1, Math.min(100, Math.round((stats.rank / Math.max(1, stats.totalStudents)) * 100)));
 
   return (
@@ -735,6 +757,21 @@ export default function StudentDashboard() {
 
           <button
             type="button"
+            onClick={() => setShowQrScanner(true)}
+            className="student-cta-btn"
+            style={{
+              background: 'rgba(139, 92, 246, 0.12)',
+              borderColor: 'rgba(139, 92, 246, 0.35)',
+              color: 'var(--violet)',
+            }}
+            title="Scanner le QR code d’une fiche de cours ou d’exercices"
+          >
+            <QrCode size={15} />
+            <span>Scanner QR Fiche</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => navigate('/scanner')}
             className="student-cta-btn"
             title="Scanner une feuille de réponses OMR"
@@ -742,6 +779,125 @@ export default function StudentDashboard() {
             <Camera size={15} />
             <span>Scanner OMR</span>
           </button>
+        </div>
+      </section>
+
+      {/* ── 1.5. GAMIFICATION & CONTINUITY STRIP (XP Tier + Programme Progress + Class Notes) ── */}
+      <section
+        aria-label="Progression du parcours"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: isMobile ? '1fr' : '1.15fr 1fr',
+          gap: '0.85rem',
+        }}
+      >
+        {/* Next Step & Official Syllabus Progress */}
+        <div
+          className="glass-panel"
+          style={{
+            padding: isMobile ? '0.95rem 1rem' : '1.05rem 1.25rem',
+            borderRadius: '18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.6rem',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 850, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              <BookOpen size={15} color="var(--violet)" />
+              Avancement du Programme ({branchCompletedCount}/{branchAssignedDocs.length || 0})
+            </span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>
+              {branchCompletionPct}%
+            </span>
+          </div>
+          <div style={{ width: '100%', height: 7, borderRadius: 99, background: 'var(--bg-glass)', overflow: 'hidden' }}>
+            <div style={{ width: `${branchCompletionPct}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg, var(--violet), var(--emerald))', transition: 'width 0.45s ease' }} />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 160px' }}>
+              {nextRecommendedDoc ? `À suivre : ${nextRecommendedDoc.title}` : 'Parcourez vos chapitres officiels ci-dessous'}
+            </span>
+            {nextRecommendedDoc && (
+              <button
+                type="button"
+                onClick={() => navigate(`/lessons/${nextRecommendedDoc.id}`)}
+                style={{
+                  padding: '0.35rem 0.78rem',
+                  borderRadius: 99,
+                  border: 'none',
+                  background: 'var(--violet)',
+                  color: '#fff',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  flexShrink: 0,
+                }}
+              >
+                <span>Continuer</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* XP Level Progress + Recent Class Grades */}
+        <div
+          className="glass-panel"
+          style={{
+            padding: isMobile ? '0.95rem 1rem' : '1.05rem 1.25rem',
+            borderRadius: '18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.6rem',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 850, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Trophy size={15} color="#d97706" />
+              Palier : {xpTier}
+            </span>
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--violet)', fontVariantNumeric: 'tabular-nums' }}>
+              {userXp} / {nextTierTarget} XP → {nextTierName}
+            </span>
+          </div>
+          <div style={{ width: '100%', height: 7, borderRadius: 99, background: 'var(--bg-glass)', overflow: 'hidden' }}>
+            <div style={{ width: `${xpTierPct}%`, height: '100%', borderRadius: 99, background: 'linear-gradient(90deg, #f59e0b, #6366f1)', transition: 'width 0.45s ease' }} />
+          </div>
+          {classGradesList.length > 0 ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none' }}>
+              {classGradesList.slice(0, 3).map(({ examLabel, scoreVal }) => (
+                <span
+                  key={examLabel}
+                  onClick={() => { setProfileError(''); setShowProfileModal(true); }}
+                  style={{
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: 99,
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    color: 'var(--emerald)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {examLabel}: {scoreVal}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <span>Gagnez de l’XP via les révisions SRS &amp; QCM</span>
+              <span style={{ color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>🔥 {stats.streak}j</span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -973,6 +1129,8 @@ export default function StudentDashboard() {
                 style={{
                   padding: '0.28rem 0.68rem',
                   borderRadius: '99px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   border: syllabusSemester === sem.id ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
                   background: syllabusSemester === sem.id ? 'var(--emerald-soft)' : 'var(--surface-2)',
                   color: syllabusSemester === sem.id ? 'var(--emerald)' : 'var(--text-muted)',
@@ -997,6 +1155,8 @@ export default function StudentDashboard() {
                 style={{
                   padding: '0.28rem 0.68rem',
                   borderRadius: '99px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   border: syllabusCategory === cat.id ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                   background: syllabusCategory === cat.id ? 'var(--violet-soft)' : 'var(--surface-2)',
                   color: syllabusCategory === cat.id ? 'var(--violet)' : 'var(--text-muted)',
@@ -1376,6 +1536,9 @@ export default function StudentDashboard() {
           </div>
         </div>
       )}
+
+      {/* ── Quick QR Scanner Modal for Printed Sheets & Lessons ── */}
+      <StudentQrScannerModal isOpen={showQrScanner} onClose={() => setShowQrScanner(false)} />
 
       {/* ── Toast Feedback Notification ── */}
       {toastMessage && (
