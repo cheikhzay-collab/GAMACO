@@ -1,18 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
-  getAllLessons, getLessonById, toggleLessonStatus, deleteLesson, updateLesson, archiveLesson
+  getAllLessons, getLessonById, addLesson, toggleLessonStatus, deleteLesson, updateLesson, archiveLesson
 } from '../services/lessonService';
+import { getPublicHomeData } from '../services/homeShowcaseService';
 import { queryCache } from '../services/queryCache';
 import { getAllClasses } from '../services/classService';
 import {
-  BookOpen, Sparkles, Search, Trash2, Eye, Edit, FileText,
+  BookOpen, Search, Trash2, Eye, Edit,
   CheckCircle, XCircle, Library, PlusCircle, AlertCircle, Languages,
-  Edit3, CheckSquare, Square, MinusSquare, X, Check, Filter, Layers,
-  CheckCheck, HelpCircle, Loader2, Calendar, ArrowUpDown,
-  LayoutGrid, List, User, ChevronRight, RotateCcw,
-  Download, FileCode, Printer, Archive, ArchiveRestore
+  Edit3, X, Layers,
+  HelpCircle, Loader2, Calendar, ArrowUpDown,
+  LayoutGrid, List, User, ChevronRight, ChevronDown, ChevronLeft, RotateCcw,
+  Download, FileCode, Printer, Archive, ArchiveRestore,
+  MoreVertical, Copy, Globe
 } from 'lucide-react';
 import TranslateModal from '../components/TranslateModal';
 import LessonBulkEditModal from '../components/LessonBulkEditModal';
@@ -49,23 +51,82 @@ const getLevelLabel = (rawLevel) => {
   }
 };
 
+const LEVEL_ORDER = [
+  'common_core_sci',
+  'common_core_arts',
+  '1bac_sci',
+  '1bac_sm',
+  '1bac_arts',
+  '2bac_pc_svt',
+  '2bac_sm',
+  '2bac_arts',
+];
+
+const getLevelShortLabel = (rawLevel) => {
+  const level = normalizeLevel(rawLevel);
+  switch (level) {
+    case 'common_core_sci': return 'TC Scientifique';
+    case 'common_core_arts': return 'TC Lettres';
+    case '1bac_sci': return '1ère Bac Sci.';
+    case '1bac_sm': return '1ère Bac SM';
+    case '1bac_arts': return '1ère Bac Lettres';
+    case '2bac_pc_svt': return '2ème Bac PC/SVT';
+    case '2bac_sm': return '2ème Bac SM';
+    case '2bac_arts': return '2ème Bac Lettres';
+    default: return level || 'Autre';
+  }
+};
+
+const DOC_TYPE_PILLS = [
+  { id: 'course', label: 'Cours', color: '#4f46e5' },
+  { id: 'exercises', label: 'Séries', color: '#d97706' },
+  { id: 'homework', label: 'Devoirs', color: '#dc2626' },
+  { id: 'devoir_prime', label: 'Devoir Prime', color: '#b45309' },
+  { id: 'exercice_synthese', label: 'Synthèse', color: '#1d4ed8' },
+  { id: 'olympiades', label: 'Olympiades', color: '#92660a' },
+  { id: 'summary', label: 'Résumés', color: '#059669' },
+  { id: 'national', label: 'National', color: '#7c3aed' },
+  { id: 'concours', label: 'Concours', color: '#0f766e' },
+  { id: 'ebook', label: 'E-Book', color: '#0284c7' },
+];
+
+const getCanonicalDocType = (l) => {
+  const raw = String(l?.docType || l?.doc_type || l?.content?.doc_type || 'course').toLowerCase().trim();
+  if (raw === 'summary' || l?.content?.is_summary) return 'summary';
+  return raw || 'course';
+};
+
 const LESSON_DOC_META = {
-  devoir_prime:       { label: '⭐ DEVOIR PRIME', color: '#d97706', bg: 'rgba(245,158,11,0.14)', accent: '#f59e0b' },
+  devoir_prime:       { label: 'DEVOIR PRIME', color: '#b45309', bg: 'rgba(245,158,11,0.14)', accent: '#f59e0b' },
   homework:           { label: 'Devoir surveillé', color: 'var(--danger)', bg: 'rgba(239,68,68,0.1)', accent: '#ef4444' },
-  exercice_synthese:  { label: '✍️ SYNTHÈSE', color: '#1d4ed8', bg: 'rgba(37,99,235,0.12)', accent: '#2563eb' },
-  olympiades:         { label: '🏆 OLYMPIADES', color: '#92660a', bg: 'rgba(212,175,55,0.18)', accent: '#c9a227' },
+  exercice_synthese:  { label: 'Synthèse', color: '#1d4ed8', bg: 'rgba(37,99,235,0.12)', accent: '#2563eb' },
+  olympiades:         { label: 'Olympiades', color: '#92660a', bg: 'rgba(212,175,55,0.18)', accent: '#c9a227' },
   exercises:          { label: "Série d'exercices", color: '#d97706', bg: 'rgba(245,158,11,0.1)', accent: '#f59e0b' },
   summary: { label: 'Résumé', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.12)', accent: '#10b981' },
   concours: { label: 'Concours', color: 'var(--emerald)', bg: 'rgba(16,185,129,0.1)', accent: '#10b981' },
-  national: { label: 'Examen National', color: '#9333ea', bg: 'rgba(168,85,247,0.1)', accent: '#a855f7' },
+  national: { label: 'Examen National', color: '#7c3aed', bg: 'rgba(168,85,247,0.1)', accent: '#a855f7' },
   ebook: { label: 'E-Book', color: '#0284c7', bg: 'rgba(2,132,199,0.12)', accent: '#0ea5e9' },
   course: { label: 'Cours', color: '#4f46e5', bg: 'rgba(59,130,246,0.1)', accent: '#6366f1' },
 };
 
 const getLessonDocMeta = (l) => {
-  const raw = String(l?.docType || l?.doc_type || '').toLowerCase().trim();
-  if (raw === 'summary' || l?.content?.is_summary) return LESSON_DOC_META.summary;
-  return LESSON_DOC_META[raw] || LESSON_DOC_META.course;
+  const canonical = getCanonicalDocType(l);
+  return LESSON_DOC_META[canonical] || LESSON_DOC_META.course;
+};
+
+const printSingleLessonDocument = (item) => {
+  const dt = getCanonicalDocType(item);
+  if (dt === 'devoir_prime' || dt === 'national') {
+    openDevoirPrimePrintWindow(item, { showSolutions: true });
+  } else if (dt === 'exercice_synthese') {
+    openExerciceSynthesePrintWindow(item, { showSolutions: true });
+  } else if (dt === 'olympiades') {
+    openOlympiadesPrintWindow(item, { includeSolutions: true });
+  } else if (dt === 'ebook') {
+    openEbookTemplatePrintWindow(item, { columnsCount: 3, showSolutions: true });
+  } else {
+    openLessonPrintWindow(item, { layoutMode: 'standard', forceStandard: true });
+  }
 };
 
 export default function AdminLessons() {
@@ -124,11 +185,19 @@ export default function AdminLessons() {
   const [showBulkDownloadModal, setShowBulkDownloadModal] = useState(false);
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
   const [isBulkDownloading, setIsBulkDownloading] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'vitrine'
   const [archiveView, setArchiveView] = useState('active_lib'); // 'active_lib' | 'archived'
   const [archivingLessonId, setArchivingLessonId] = useState(null);
-  const [sortOrder, setSortOrder] = useState('newest'); // 'newest' | 'oldest'
+  const [sortOrder, setSortOrder] = useState('newest'); // 'newest' | 'oldest' | 'title_asc' | 'level_asc'
   const [viewMode, setViewMode] = useState(() => (typeof window !== 'undefined' && window.innerWidth <= 768 ? 'cards' : 'table')); // 'table' | 'cards'
+  const [groupByLevel, setGroupByLevel] = useState(false);
+  const [collapsedLevels, setCollapsedLevels] = useState({});
+  const [pageSize, setPageSize] = useState(25);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [vitrineIds, setVitrineIds] = useState(() => new Set());
+  const [printingLessonId, setPrintingLessonId] = useState(null);
+  const [duplicatingLessonId, setDuplicatingLessonId] = useState(null);
+  const [openMenuState, setOpenMenuState] = useState(null); // { lesson, top, left }
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState('');
 
@@ -371,9 +440,24 @@ ${sectionsContentText}
     }
   };
 
+  const fetchVitrineStatus = async () => {
+    try {
+      const data = await getPublicHomeData();
+      const ids = new Set(
+        (data?.items || [])
+          .map((it) => it?.lessonId || it?.id)
+          .filter(Boolean)
+      );
+      setVitrineIds(ids);
+    } catch {
+      // non-blocking showcase badge lookup
+    }
+  };
+
   useEffect(() => {
     fetchLessonsList(false);
     fetchClassesList();
+    fetchVitrineStatus();
 
     const unsubscribe = queryCache.subscribe('lessons_all', (updated) => {
       if (Array.isArray(updated) && updated.length > 0) {
@@ -383,6 +467,114 @@ ${sectionsContentText}
 
     return () => unsubscribe();
   }, []);
+
+  // Close overflow action menu on outside click, Escape, or scroll
+  useEffect(() => {
+    if (!openMenuState) return undefined;
+    const close = () => setOpenMenuState(null);
+    const onKey = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [openMenuState]);
+
+  const handleOpenRowMenu = (e, lesson) => {
+    e.stopPropagation();
+    if (openMenuState?.lesson?.id === lesson.id) {
+      setOpenMenuState(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 216;
+    const menuHeight = 230;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < menuHeight + 16 && rect.top > menuHeight;
+    const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, rect.right - menuWidth));
+    const top = openUp ? Math.max(10, rect.top - menuHeight - 6) : Math.min(window.innerHeight - menuHeight - 10, rect.bottom + 6);
+    setOpenMenuState({ lesson, top, left });
+  };
+
+  // Direct 1-click PDF Print
+  const handleQuickPrintLesson = async (lesson) => {
+    if (!lesson?.id) return;
+    setPrintingLessonId(lesson.id);
+    setError('');
+    try {
+      let fullLesson = lesson;
+      const hasBody =
+        (Array.isArray(fullLesson?.content?.sections) && fullLesson.content.sections.length > 0) ||
+        (Array.isArray(fullLesson?.content?.devoir_prime_exercises) && fullLesson.content.devoir_prime_exercises.length > 0);
+      if (!hasBody) {
+        const loaded = await getLessonById(lesson.id);
+        if (loaded) fullLesson = loaded;
+      }
+      printSingleLessonDocument(fullLesson);
+    } catch (err) {
+      console.error('Quick print error:', err);
+      setError('Impossible de préparer l’impression PDF pour cette fiche.');
+      setTimeout(() => setError(''), 4000);
+    } finally {
+      setPrintingLessonId(null);
+    }
+  };
+
+  // Duplicate Lesson cleanly into MySQL + local cache
+  const handleDuplicateLesson = async (lesson) => {
+    if (!lesson?.id) return;
+    setOpenMenuState(null);
+    setDuplicatingLessonId(lesson.id);
+    setError('');
+    try {
+      let source = lesson;
+      const hasBody =
+        (Array.isArray(source?.content?.sections) && source.content.sections.length > 0) ||
+        (Array.isArray(source?.content?.devoir_prime_exercises) && source.content.devoir_prime_exercises.length > 0);
+      if (!hasBody) {
+        const loaded = await getLessonById(lesson.id);
+        if (loaded) source = loaded;
+      }
+      const clonedContent = source.content ? JSON.parse(JSON.stringify(source.content)) : {};
+      const newTitle = `${source.title || 'Fiche sans titre'} (Copie)`;
+      if (clonedContent.header) {
+        clonedContent.header = { ...clonedContent.header, fiche_title: newTitle };
+      }
+      const docType = getCanonicalDocType(source);
+      await addLesson({
+        title: newTitle,
+        subject: source.subject || 'Mathématiques',
+        chapterNumber: source.chapterNumber || source.chapter_number || '',
+        teacher: source.teacher || profName || '',
+        phone: source.phone || profPhone || '',
+        schools: Array.isArray(source.schools) ? [...source.schools] : [],
+        level: normalizeLevel(source.level || source.content?.level) || source.level,
+        docType,
+        isActive: true,
+        content: {
+          ...clonedContent,
+          level: normalizeLevel(source.level || source.content?.level) || source.level,
+          doc_type: docType,
+        },
+      });
+      await fetchLessonsList(true);
+      setSuccess(`Fiche dupliquée avec succès : « ${newTitle} »`);
+      setTimeout(() => setSuccess(''), 4000);
+    } catch (err) {
+      console.error('Duplicate error:', err);
+      setError(err?.message || 'Impossible de dupliquer cette fiche.');
+      setTimeout(() => setError(''), 4500);
+    } finally {
+      setDuplicatingLessonId(null);
+    }
+  };
 
   // Handle Toggle Active/Inactive Status
   const handleToggleStatus = async (lessonId, currentStatus) => {
@@ -506,49 +698,192 @@ ${sectionsContentText}
     } catch { return null; }
   };
 
-  // Filtering Logic (All lessons are Mathematics)
-  const filteredLessons = lessons
-    .filter(l => {
-      const archived = isLessonArchived(l);
-      const matchesArchive = archiveView === 'archived' ? archived : !archived;
-      if (!matchesArchive) return false;
+  // Base pool separated between active library and archives
+  const nonArchivedLessons = useMemo(
+    () => lessons.filter((l) => !(l?.isArchived || l?.is_archived)),
+    [lessons]
+  );
+  const archivedLessons = useMemo(
+    () => lessons.filter((l) => Boolean(l?.isArchived || l?.is_archived)),
+    [lessons]
+  );
+  const currentPool = archiveView === 'archived' ? archivedLessons : nonArchivedLessons;
 
-      const matchesSearch = l.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        l.teacher?.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesLevel = selectedLevelFilter === 'Tous' || normalizeLevel(l.level) === selectedLevelFilter;
-      const docTypeVal = l.docType || l.doc_type || 'course';
-      const matchesDocType = selectedDocTypeFilter === 'Tous' ||
-        docTypeVal === selectedDocTypeFilter ||
-        (selectedDocTypeFilter === 'course' && (docTypeVal === 'summary' || !docTypeVal));
-      const isActiveVal = l.isActive !== undefined ? Boolean(l.isActive) : (l.is_active !== undefined ? Boolean(l.is_active) : true);
-      const matchesStatus = archiveView === 'archived' ||
-        statusFilter === 'all' ||
-        (statusFilter === 'active' && isActiveVal) ||
-        (statusFilter === 'inactive' && !isActiveVal);
-      return matchesSearch && matchesLevel && matchesDocType && matchesStatus;
-    })
-    .sort((a, b) => {
-      const timeA = archiveView === 'archived'
-        ? (a.archivedAt || a.archived_at || a.updatedAt || a.updated_at || a.createdAt || a.created_at)
-        : (a.updatedAt || a.updated_at || a.createdAt || a.created_at);
-      const timeB = archiveView === 'archived'
-        ? (b.archivedAt || b.archived_at || b.updatedAt || b.updated_at || b.createdAt || b.created_at)
-        : (b.updatedAt || b.updated_at || b.createdAt || b.created_at);
-      const dateA = timeA ? new Date(timeA).getTime() : 0;
-      const dateB = timeB ? new Date(timeB).getTime() : 0;
-      return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+  // Live counts for status, vitrine, levels, and docTypes
+  const {
+    totalCount,
+    activeCount,
+    inactiveCount,
+    archivedCount,
+    vitrineCount,
+    levelCounts,
+    docTypeCounts,
+    presentLevels,
+  } = useMemo(() => {
+    const active = nonArchivedLessons.filter((l) => l.isActive !== false && l.is_active !== false).length;
+    const vitCount = nonArchivedLessons.filter((l) => vitrineIds.has(l.id)).length;
+    const lvlMap = {};
+    const dtMap = {};
+
+    currentPool.forEach((l) => {
+      const nl = normalizeLevel(l.level) || 'other';
+      lvlMap[nl] = (lvlMap[nl] || 0) + 1;
+      const dt = getCanonicalDocType(l);
+      dtMap[dt] = (dtMap[dt] || 0) + 1;
     });
 
+    const orderedLvls = [
+      ...LEVEL_ORDER.filter((id) => lvlMap[id] > 0),
+      ...Object.keys(lvlMap).filter((id) => !LEVEL_ORDER.includes(id) && lvlMap[id] > 0),
+    ];
+
+    return {
+      totalCount: nonArchivedLessons.length,
+      activeCount: active,
+      inactiveCount: nonArchivedLessons.length - active,
+      archivedCount: archivedLessons.length,
+      vitrineCount: vitCount,
+      levelCounts: lvlMap,
+      docTypeCounts: dtMap,
+      presentLevels: orderedLvls,
+    };
+  }, [nonArchivedLessons, archivedLessons, currentPool, vitrineIds]);
+
+  // Filtering & Sorting Logic (All lessons are Mathematics)
+  const filteredLessons = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return currentPool
+      .filter((l) => {
+        const matchesSearch =
+          !q ||
+          l.title?.toLowerCase().includes(q) ||
+          l.teacher?.toLowerCase().includes(q) ||
+          getLevelLabel(l.level).toLowerCase().includes(q);
+        const matchesLevel =
+          selectedLevelFilter === 'Tous' || normalizeLevel(l.level) === selectedLevelFilter;
+        const canonicalDt = getCanonicalDocType(l);
+        const matchesDocType =
+          selectedDocTypeFilter === 'Tous' || canonicalDt === selectedDocTypeFilter;
+        const isActiveVal =
+          l.isActive !== undefined
+            ? Boolean(l.isActive)
+            : l.is_active !== undefined
+              ? Boolean(l.is_active)
+              : true;
+        const matchesStatus =
+          archiveView === 'archived' ||
+          statusFilter === 'all' ||
+          (statusFilter === 'active' && isActiveVal) ||
+          (statusFilter === 'inactive' && !isActiveVal) ||
+          (statusFilter === 'vitrine' && vitrineIds.has(l.id));
+        return matchesSearch && matchesLevel && matchesDocType && matchesStatus;
+      })
+      .sort((a, b) => {
+        if (sortOrder === 'title_asc') {
+          return String(a.title || '').localeCompare(String(b.title || ''), 'fr', { numeric: true, sensitivity: 'base' });
+        }
+        if (sortOrder === 'level_asc') {
+          const idxA = LEVEL_ORDER.indexOf(normalizeLevel(a.level));
+          const idxB = LEVEL_ORDER.indexOf(normalizeLevel(b.level));
+          const ordA = idxA === -1 ? 99 : idxA;
+          const ordB = idxB === -1 ? 99 : idxB;
+          if (ordA !== ordB) return ordA - ordB;
+          return String(a.title || '').localeCompare(String(b.title || ''), 'fr', { numeric: true, sensitivity: 'base' });
+        }
+        const timeA =
+          archiveView === 'archived'
+            ? a.archivedAt || a.archived_at || a.updatedAt || a.updated_at || a.createdAt || a.created_at
+            : a.updatedAt || a.updated_at || a.createdAt || a.created_at;
+        const timeB =
+          archiveView === 'archived'
+            ? b.archivedAt || b.archived_at || b.updatedAt || b.updated_at || b.createdAt || b.created_at
+            : b.updatedAt || b.updated_at || b.createdAt || b.created_at;
+        const dateA = timeA ? new Date(timeA).getTime() : 0;
+        const dateB = timeB ? new Date(timeB).getTime() : 0;
+        return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+      });
+  }, [
+    currentPool,
+    searchTerm,
+    selectedLevelFilter,
+    selectedDocTypeFilter,
+    archiveView,
+    statusFilter,
+    vitrineIds,
+    sortOrder,
+  ]);
+
+  // Pagination (used when not grouped by level)
+  const effectivePageSize = pageSize === 'all' ? Math.max(1, filteredLessons.length) : Number(pageSize) || 25;
+  const totalPages = Math.max(1, Math.ceil(filteredLessons.length / effectivePageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIdx = (safePage - 1) * effectivePageSize;
+  const paginatedLessons = useMemo(
+    () => (groupByLevel ? filteredLessons : filteredLessons.slice(pageStartIdx, pageStartIdx + effectivePageSize)),
+    [filteredLessons, groupByLevel, pageStartIdx, effectivePageSize]
+  );
+
+  // Grouped view (official Moroccan cycle order)
+  const groupedLessons = useMemo(() => {
+    if (!groupByLevel) return [];
+    const map = new Map();
+    filteredLessons.forEach((l) => {
+      const key = normalizeLevel(l.level) || 'other';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(l);
+    });
+    const keys = [
+      ...LEVEL_ORDER.filter((k) => map.has(k)),
+      ...Array.from(map.keys()).filter((k) => !LEVEL_ORDER.includes(k)),
+    ];
+    return keys.map((key) => ({
+      levelKey: key,
+      label: getLevelLabel(key),
+      shortLabel: getLevelShortLabel(key),
+      items: map.get(key),
+    }));
+  }, [filteredLessons, groupByLevel]);
+
+  const hasActiveFilters =
+    Boolean(searchTerm.trim()) ||
+    selectedLevelFilter !== 'Tous' ||
+    selectedDocTypeFilter !== 'Tous' ||
+    statusFilter !== 'all';
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setSelectedLevelFilter('Tous');
+    setSelectedDocTypeFilter('Tous');
+    setStatusFilter('all');
+    setCurrentPage(1);
+  };
+
+  const toggleGroupCollapse = (levelKey) => {
+    setCollapsedLevels((prev) => ({ ...prev, [levelKey]: !prev[levelKey] }));
+  };
+
+  const handleToggleSelectGroup = (groupItems) => {
+    const ids = groupItems.map((it) => it.id);
+    const allInGroupSelected = ids.length > 0 && ids.every((id) => selectedLessonIds.includes(id));
+    if (allInGroupSelected) {
+      const idSet = new Set(ids);
+      setSelectedLessonIds((prev) => prev.filter((id) => !idSet.has(id)));
+    } else {
+      setSelectedLessonIds((prev) => Array.from(new Set([...prev, ...ids])));
+    }
+  };
+
   // Selection state helpers
-  const isAllSelected = filteredLessons.length > 0 && filteredLessons.every(l => selectedLessonIds.includes(l.id));
-  const isSomeSelected = filteredLessons.some(l => selectedLessonIds.includes(l.id)) && !isAllSelected;
+  const visibleSelectionPool = groupByLevel ? filteredLessons : paginatedLessons;
+  const isAllSelected = visibleSelectionPool.length > 0 && visibleSelectionPool.every(l => selectedLessonIds.includes(l.id));
+  const isSomeSelected = visibleSelectionPool.some(l => selectedLessonIds.includes(l.id)) && !isAllSelected;
 
   const handleToggleSelectAll = () => {
     if (isAllSelected) {
-      const filteredIds = new Set(filteredLessons.map(l => l.id));
-      setSelectedLessonIds(prev => prev.filter(id => !filteredIds.has(id)));
+      const poolIds = new Set(visibleSelectionPool.map(l => l.id));
+      setSelectedLessonIds(prev => prev.filter(id => !poolIds.has(id)));
     } else {
-      const newIds = new Set([...selectedLessonIds, ...filteredLessons.map(l => l.id)]);
+      const newIds = new Set([...selectedLessonIds, ...visibleSelectionPool.map(l => l.id)]);
       setSelectedLessonIds(Array.from(newIds));
     }
   };
@@ -711,22 +1046,8 @@ ${sectionsContentText}
 
     setShowBulkDownloadModal(false);
 
-    const printItem = (item) => {
-      if (item?.docType === 'devoir_prime' || item?.content?.doc_type === 'devoir_prime' || item?.docType === 'national' || item?.content?.doc_type === 'national') {
-        openDevoirPrimePrintWindow(item, { showSolutions: true });
-      } else if (item?.docType === 'exercice_synthese' || item?.content?.doc_type === 'exercice_synthese') {
-        openExerciceSynthesePrintWindow(item, { showSolutions: true });
-      } else if (item?.docType === 'olympiades' || item?.content?.doc_type === 'olympiades') {
-        openOlympiadesPrintWindow(item, { includeSolutions: true });
-      } else if (item?.docType === 'ebook' || item?.content?.doc_type === 'ebook') {
-        openEbookTemplatePrintWindow(item, { columnsCount: 3, showSolutions: true });
-      } else {
-        openLessonPrintWindow(item, { layoutMode: 'standard', forceStandard: true });
-      }
-    };
-
     if (items.length === 1) {
-      printItem(items[0]);
+      printSingleLessonDocument(items[0]);
       return;
     }
 
@@ -735,94 +1056,693 @@ ${sectionsContentText}
 
     items.forEach((item, index) => {
       setTimeout(() => {
-        printItem(item);
+        printSingleLessonDocument(item);
       }, index * 750);
     });
   };
-
-  // Stats (separated cleanly between active library and archives)
-  const nonArchivedLessons = lessons.filter(l => !isLessonArchived(l));
-  const archivedLessons = lessons.filter(l => isLessonArchived(l));
-  const totalCount = nonArchivedLessons.length;
-  const activeCount = nonArchivedLessons.filter(l => l.isActive).length;
-  const inactiveCount = totalCount - activeCount;
-  const archivedCount = archivedLessons.length;
-  const uniqueLevelsCount = new Set(nonArchivedLessons.map(l => normalizeLevel(l.level)).filter(Boolean)).size;
 
   // Role Guard (Must run after all hooks)
   if (!loading && user?.role !== 'admin') {
     return <Navigate to="/dashboard" replace />;
   }
 
+  // Reusable Card Renderer (used in standard + grouped card views)
+  const renderLessonCard = (l) => {
+    const isSelected = selectedLessonIds.includes(l.id);
+    const docMeta = getLessonDocMeta(l);
+    const isInVitrine = vitrineIds.has(l.id);
+    const isPrinting = printingLessonId === l.id;
+    const isDuplicating = duplicatingLessonId === l.id;
+
+    return (
+      <div
+        key={l.id}
+        className="al-bento-card"
+        style={{
+          border: isSelected ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+          background: isSelected ? 'rgba(99,102,241,0.06)' : 'var(--bg-card)',
+          cursor: 'default',
+        }}
+      >
+        <div className="al-bento-card__strip" style={{ background: docMeta.accent }} />
+
+        {/* Checkbox top-right */}
+        <input
+          type="checkbox"
+          checked={isSelected}
+          onChange={() => handleToggleSelectLesson(l.id)}
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            top: '0.95rem',
+            right: '0.85rem',
+            width: '15px',
+            height: '15px',
+            accentColor: 'var(--violet)',
+            cursor: 'pointer',
+          }}
+        />
+
+        {/* Badges row */}
+        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', paddingRight: '1.6rem', paddingTop: '0.1rem' }}>
+          <span
+            style={{
+              background: docMeta.bg,
+              color: docMeta.color,
+              padding: '0.2rem 0.56rem',
+              borderRadius: '6px',
+              fontSize: '0.7rem',
+              fontWeight: 700,
+            }}
+          >
+            {docMeta.label}
+          </span>
+          <span
+            style={{
+              background: 'var(--bg-glass)',
+              border: '1px solid var(--border)',
+              color: 'var(--text-main)',
+              padding: '0.18rem 0.52rem',
+              borderRadius: '6px',
+              fontSize: '0.69rem',
+              fontWeight: 600,
+            }}
+          >
+            {getLevelShortLabel(l.level)}
+          </span>
+          {isInVitrine && !isLessonArchived(l) && (
+            <span
+              title="Publiée sur la page d'accueil / Espace Élève"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.24rem',
+                padding: '0.18rem 0.5rem',
+                borderRadius: '6px',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                background: 'rgba(13, 148, 136, 0.1)',
+                color: '#0f766e',
+                border: '1px solid rgba(13, 148, 136, 0.24)',
+              }}
+            >
+              <Globe size={10} />
+              Vitrine
+            </span>
+          )}
+        </div>
+
+        {/* Title */}
+        <Link
+          to={`/admin/lessons/${l.id}`}
+          target={isMobile ? undefined : '_blank'}
+          rel={isMobile ? undefined : 'noopener noreferrer'}
+          style={{ textDecoration: 'none' }}
+        >
+          <h3
+            style={{
+              fontSize: '0.94rem',
+              fontWeight: 600,
+              margin: 0,
+              color: 'var(--text-main)',
+              lineHeight: 1.42,
+              letterSpacing: '-0.01em',
+              transition: 'color 0.15s',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--violet)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-main)'; }}
+          >
+            {renderWithMath(l.title)}
+          </h3>
+        </Link>
+
+        {/* Status + Meta */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', flexWrap: 'wrap' }}>
+          {isLessonArchived(l) ? (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.28rem',
+                padding: '0.2rem 0.58rem',
+                borderRadius: '999px',
+                fontSize: '0.69rem',
+                fontWeight: 600,
+                border: '1px solid rgba(245,158,11,0.32)',
+                background: 'rgba(245,158,11,0.1)',
+                color: '#d97706',
+              }}
+            >
+              <Archive size={10} />
+              Archivée
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleToggleStatus(l.id, l.isActive)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.26rem',
+                padding: '0.2rem 0.58rem',
+                borderRadius: '999px',
+                fontSize: '0.69rem',
+                fontWeight: 600,
+                border: l.isActive ? '1px solid rgba(16,185,129,0.25)' : '1px solid rgba(239,68,68,0.25)',
+                cursor: 'pointer',
+                background: l.isActive ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.09)',
+                color: l.isActive ? 'var(--emerald)' : 'var(--danger)',
+              }}
+              title="Basculer le statut Actif / Masqué"
+            >
+              {l.isActive ? <CheckCircle size={10} /> : <XCircle size={10} />}
+              {l.isActive ? 'Actif' : 'Masqué'}
+            </button>
+          )}
+
+          {formatDate(l.createdAt) && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.7rem', color: 'var(--text-subtle)' }}>
+              <Calendar size={10} />
+              {formatDate(l.createdAt)}
+            </span>
+          )}
+        </div>
+
+        {/* Footer: Teacher + 3 Primary Actions + Overflow Menu */}
+        <div
+          style={{
+            marginTop: 'auto',
+            paddingTop: '0.72rem',
+            borderTop: '1px solid var(--border)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.45rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', fontSize: '0.72rem', color: 'var(--text-subtle)', minWidth: 0 }}>
+            <User size={11} style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {l.teacher || 'Professeur'}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexShrink: 0 }}>
+            <Link
+              to={`/admin/lessons/${l.id}`}
+              target={isMobile ? undefined : '_blank'}
+              rel={isMobile ? undefined : 'noopener noreferrer'}
+              className="al-act-btn"
+              title="Consulter"
+            >
+              <Eye size={14} />
+            </Link>
+            <Link
+              to={`/admin/lessons/${l.id}/edit`}
+              target={isMobile ? undefined : '_blank'}
+              rel={isMobile ? undefined : 'noopener noreferrer'}
+              className="al-act-btn al-act-btn--edit"
+              title="Modifier"
+            >
+              <Edit size={14} />
+            </Link>
+            <button
+              type="button"
+              onClick={() => handleQuickPrintLesson(l)}
+              disabled={isPrinting}
+              className="al-act-btn al-act-btn--pdf"
+              title="Imprimer / PDF direct"
+            >
+              {isPrinting ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleOpenRowMenu(e, l)}
+              disabled={isDuplicating}
+              className="al-act-btn"
+              title="Plus d'actions"
+              aria-label="Plus d'actions"
+            >
+              {isDuplicating ? <Loader2 size={14} className="spin" /> : <MoreVertical size={14} />}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Reusable Table Row Renderer (used in standard + grouped table views)
+  const renderLessonRow = (l) => {
+    const isSelected = selectedLessonIds.includes(l.id);
+    const dtMeta = getLessonDocMeta(l);
+    const isInVitrine = vitrineIds.has(l.id);
+    const isPrinting = printingLessonId === l.id;
+    const isDuplicating = duplicatingLessonId === l.id;
+
+    return (
+      <tr
+        key={l.id}
+        style={{
+          borderBottom: '1px solid var(--border)',
+          background: isSelected ? 'rgba(99, 102, 241, 0.06)' : undefined,
+          transition: 'background 0.16s ease',
+        }}
+        className="table-row-hover"
+      >
+        {/* Checkbox */}
+        <td style={{ width: '44px', padding: '0.78rem 0.75rem', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={() => handleToggleSelectLesson(l.id)}
+            style={{ width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer' }}
+          />
+        </td>
+
+        {/* Fiche details */}
+        <td style={{ padding: '0.78rem 0.9rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '9px',
+                flexShrink: 0,
+                background: dtMeta.bg,
+                color: dtMeta.color,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: `1px solid ${dtMeta.accent}28`,
+              }}
+            >
+              <BookOpen size={14} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <Link
+                  to={`/admin/lessons/${l.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    fontWeight: 600,
+                    fontSize: '0.86rem',
+                    lineHeight: 1.35,
+                    letterSpacing: '-0.01em',
+                    color: 'var(--text-main)',
+                    textDecoration: 'none',
+                    transition: 'color 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--violet)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-main)'; }}
+                  title="Consulter la fiche"
+                >
+                  {renderWithMath(l.title)}
+                </Link>
+                {isInVitrine && !isLessonArchived(l) && (
+                  <span
+                    title="Publiée sur la page d'accueil visiteurs / espace élève"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.22rem',
+                      padding: '0.1rem 0.45rem',
+                      borderRadius: '999px',
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      background: 'rgba(13, 148, 136, 0.1)',
+                      color: '#0f766e',
+                      border: '1px solid rgba(13, 148, 136, 0.24)',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <Globe size={9} />
+                    Vitrine
+                  </span>
+                )}
+              </div>
+              {(l.teacher || l.chapterNumber) && (
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', marginTop: '0.2rem', display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {l.chapterNumber && (
+                    <span style={{ color: 'var(--violet)', fontWeight: 600, fontSize: '0.69rem' }}>Ch.{l.chapterNumber}</span>
+                  )}
+                  {l.teacher && (
+                    <span style={{ fontWeight: 500 }}>{l.chapterNumber ? '· ' : ''}{l.teacher}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </td>
+
+        {/* Niveau / Classe */}
+        <td style={{ padding: '0.78rem 0.85rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', alignItems: 'flex-start' }}>
+            <span
+              style={{
+                background: 'var(--bg-glass)',
+                color: 'var(--text-main)',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '6px',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                border: '1px solid var(--border)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {getLevelShortLabel(l.level)}
+            </span>
+            {Array.isArray(l.schools) && l.schools.length > 0 && (
+              <div style={{ display: 'flex', gap: '0.2rem', flexWrap: 'wrap' }}>
+                {l.schools.map((sc, scIdx) => (
+                  <span
+                    key={scIdx}
+                    style={{
+                      fontSize: '0.65rem',
+                      color: 'var(--violet)',
+                      background: 'rgba(99, 102, 241, 0.09)',
+                      padding: '0.06rem 0.4rem',
+                      borderRadius: '4px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {sc}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </td>
+
+        {/* Type */}
+        <td style={{ padding: '0.78rem 0.85rem' }}>
+          <span
+            style={{
+              background: dtMeta.bg,
+              color: dtMeta.color,
+              padding: '0.24rem 0.65rem',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              display: 'inline-block',
+            }}
+          >
+            {dtMeta.label}
+          </span>
+        </td>
+
+        {/* Date Ajout */}
+        <td style={{ padding: '0.78rem 0.85rem' }}>
+          {formatDate(l.createdAt) ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.14rem' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                {formatDate(l.createdAt)}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: 'var(--text-subtle)', fontWeight: 500 }}>
+                {(() => {
+                  try {
+                    const diff = Math.floor((Date.now() - new Date(l.createdAt).getTime()) / 86400000);
+                    if (diff <= 0) return "Aujourd'hui";
+                    if (diff === 1) return 'Hier';
+                    if (diff < 7) return `Il y a ${diff}j`;
+                    if (diff < 30) return `Il y a ${Math.floor(diff / 7)} sem.`;
+                    if (diff < 365) return `Il y a ${Math.floor(diff / 30)} mois`;
+                    return `Il y a ${Math.floor(diff / 365)} an(s)`;
+                  } catch { return ''; }
+                })()}
+              </span>
+            </div>
+          ) : (
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-subtle)' }}>—</span>
+          )}
+        </td>
+
+        {/* Statut */}
+        <td style={{ padding: '0.78rem 0.85rem' }}>
+          {isLessonArchived(l) ? (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.26rem 0.65rem',
+                borderRadius: '999px',
+                fontSize: '0.71rem',
+                fontWeight: 600,
+                border: '1px solid rgba(245,158,11,0.3)',
+                background: 'rgba(245,158,11,0.1)',
+                color: '#d97706',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Archive size={11} />
+              Archivée
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleToggleStatus(l.id, l.isActive)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.26rem 0.68rem',
+                borderRadius: '999px',
+                fontSize: '0.71rem',
+                fontWeight: 600,
+                border: l.isActive ? '1px solid rgba(16,185,129,0.24)' : '1px solid rgba(239,68,68,0.24)',
+                cursor: 'pointer',
+                background: l.isActive ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.09)',
+                color: l.isActive ? 'var(--emerald)' : 'var(--danger)',
+                whiteSpace: 'nowrap',
+              }}
+              title="Cliquer pour basculer le statut"
+            >
+              {l.isActive ? <CheckCircle size={11} /> : <XCircle size={11} />}
+              {l.isActive ? 'Actif' : 'Masqué'}
+            </button>
+          )}
+        </td>
+
+        {/* Actions: 3 Clear Primary + Overflow Menu */}
+        <td style={{ padding: '0.78rem 0.9rem', textAlign: 'right' }}>
+          <div style={{ display: 'inline-flex', gap: '0.3rem', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <Link
+              to={`/admin/lessons/${l.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="al-act-btn"
+              title="Aperçu de la fiche"
+            >
+              <Eye size={14} />
+            </Link>
+            <Link
+              to={`/admin/lessons/${l.id}/edit`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="al-act-btn al-act-btn--edit"
+              title="Modifier la fiche"
+            >
+              <Edit size={14} />
+            </Link>
+            <button
+              type="button"
+              onClick={() => handleQuickPrintLesson(l)}
+              disabled={isPrinting}
+              className="al-act-btn al-act-btn--pdf"
+              title="Imprimer / Exporter en PDF (1 clic)"
+            >
+              {isPrinting ? <Loader2 size={14} className="spin" /> : <Printer size={14} />}
+              <span style={{ fontSize: '0.71rem', fontWeight: 700 }}>PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleOpenRowMenu(e, l)}
+              disabled={isDuplicating}
+              className={`al-act-btn${openMenuState?.lesson?.id === l.id ? ' al-act-btn--active' : ''}`}
+              title="Dupliquer, Traduire, QCM, Archiver, Supprimer"
+              aria-label="Plus d'actions"
+            >
+              {isDuplicating ? <Loader2 size={14} className="spin" /> : <MoreVertical size={14} />}
+            </button>
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
   return (
-    <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
-
-      {/* Background glow blobs */}
-      <div style={{
-        position: 'absolute', top: '-10%', left: '-5%', width: '350px', height: '350px', borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(113, 109, 242, 0.05) 0%, transparent 70%)',
-        filter: 'blur(70px)', zIndex: 0, pointerEvents: 'none'
-      }}></div>
-
+    <div className="animate-fade-in" style={{ maxWidth: '1240px', margin: '0 auto', position: 'relative' }}>
       <div style={{ position: 'relative', zIndex: 1 }}>
         <style>{`
-          .al-kpi-card {
-            background: var(--bg-card);
-            border-radius: 18px;
-            padding: 1.05rem 1.2rem;
-            display: flex;
+          .al-stat-pill {
+            display: inline-flex;
             align-items: center;
-            gap: 0.95rem;
+            gap: 0.42rem;
+            padding: 0.42rem 0.78rem;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-size: 0.78rem;
+            font-weight: 600;
             cursor: pointer;
-            box-shadow: var(--shadow-card);
-            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+            transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+            white-space: nowrap;
           }
-          .al-kpi-card:hover {
-            transform: translateY(-2px);
+          .al-stat-pill:hover {
+            border-color: rgba(99, 102, 241, 0.35);
+            transform: translateY(-1px);
           }
           .al-dock {
             background: var(--bg-card);
             border: 1px solid var(--border);
-            border-radius: 18px;
-            padding: 0.95rem 1.1rem;
+            border-radius: 16px;
+            padding: 0.85rem 1rem;
             box-shadow: var(--shadow-card);
-            margin-bottom: 1.35rem;
+            margin-bottom: 1.05rem;
             display: flex;
-            gap: 0.7rem;
-            flex-wrap: wrap;
-            align-items: center;
+            flex-direction: column;
+            gap: 0.68rem;
           }
           .al-search-input {
             width: 100%;
             box-sizing: border-box;
-            padding: 0.65rem 2.25rem 0.65rem 2.65rem;
+            padding: 0.58rem 2.1rem 0.58rem 2.5rem;
             background: var(--bg-glass);
             border: 1px solid var(--border);
-            border-radius: 12px;
+            border-radius: 10px;
             color: var(--text-main);
             outline: none;
-            font-size: 0.86rem;
-            font-weight: 600;
+            font-size: 0.84rem;
+            font-weight: 500;
             transition: border-color 0.18s ease, box-shadow 0.18s ease;
           }
           .al-search-input:focus {
             border-color: var(--violet);
             box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
           }
+          .al-pill-rail {
+            display: flex;
+            align-items: center;
+            gap: 0.38rem;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            width: 100%;
+            padding: 1px 0;
+          }
+          .al-pill-rail::-webkit-scrollbar {
+            display: none;
+          }
+          .al-filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.3rem 0.68rem;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-glass);
+            color: var(--text-muted);
+            font-size: 0.74rem;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+          }
+          .al-filter-chip:hover {
+            border-color: rgba(99, 102, 241, 0.38);
+            color: var(--text-main);
+          }
+          .al-filter-chip--active {
+            border-color: var(--violet);
+            background: rgba(99, 102, 241, 0.1);
+            color: var(--violet);
+            font-weight: 700;
+          }
+          .al-act-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.28rem;
+            height: 31px;
+            min-width: 31px;
+            padding: 0 0.48rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg-surface, var(--bg-card));
+            color: var(--text-main);
+            text-decoration: none;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+          }
+          .al-act-btn:hover {
+            border-color: rgba(99, 102, 241, 0.4);
+            transform: translateY(-1px);
+          }
+          .al-act-btn--edit {
+            border-color: rgba(99, 102, 241, 0.28);
+            color: var(--violet);
+            background: rgba(99, 102, 241, 0.06);
+          }
+          .al-act-btn--pdf {
+            border-color: rgba(15, 23, 42, 0.2);
+            color: var(--text-main);
+            background: rgba(15, 118, 110, 0.08);
+            border-color: rgba(15, 118, 110, 0.28);
+            color: #0f766e;
+            padding: 0 0.58rem;
+          }
+          .al-act-btn--pdf:hover {
+            background: rgba(15, 118, 110, 0.15);
+            border-color: #0f766e;
+          }
+          .al-act-btn--active {
+            border-color: var(--violet);
+            background: rgba(99, 102, 241, 0.12);
+            color: var(--violet);
+          }
+          .al-menu-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            padding: 0.52rem 0.72rem;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 500;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.14s ease;
+          }
+          .al-menu-item:hover {
+            background: var(--bg-glass);
+          }
+          .al-menu-item--danger {
+            color: var(--danger);
+          }
+          .al-menu-item--danger:hover {
+            background: rgba(239, 68, 68, 0.09);
+          }
           .al-bento-card {
             background: var(--bg-card);
-            border-radius: 18px;
-            padding: 1.2rem 1.25rem 1.05rem;
+            border-radius: 16px;
+            padding: 1.05rem 1.1rem 0.92rem;
             display: flex;
             flex-direction: column;
-            gap: 0.8rem;
+            gap: 0.65rem;
             position: relative;
             overflow: hidden;
             box-shadow: var(--shadow-card);
             transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
           }
           .al-bento-card:hover {
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             box-shadow: var(--shadow-lg);
           }
           .al-bento-card__strip {
@@ -830,1048 +1750,1028 @@ ${sectionsContentText}
             top: 0;
             left: 0;
             right: 0;
-            height: 3.5px;
-          }
-          .al-pill-rail {
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
-            width: 100%;
-            padding: 2px 0;
-          }
-          .al-pill-rail::-webkit-scrollbar {
-            display: none;
+            height: 3px;
           }
           @media (max-width: 768px) {
-            .admin-kpi-grid {
-              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-              gap: 0.65rem !important;
-            }
-            .al-kpi-card {
-              padding: 0.78rem 0.85rem !important;
-              border-radius: 14px !important;
-              gap: 0.65rem !important;
-            }
             .al-dock {
-              padding: 0.78rem !important;
-              border-radius: 16px !important;
-              gap: 0.6rem !important;
+              padding: 0.75rem !important;
+              border-radius: 14px !important;
             }
-            .al-bento-card {
-              padding: 1rem 1rem 0.9rem !important;
-              border-radius: 16px !important;
+            .al-act-btn {
+              height: 35px;
+              min-width: 35px;
             }
           }
         `}</style>
 
-        {/* ── Page Header ── */}
-        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1.65rem', flexWrap: 'wrap', gap: '1.25rem' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
-              <div style={{ width: 44, height: 44, borderRadius: '14px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 20px rgba(113, 109, 242, 0.15)' }}>
-                <Library size={22} color="#fff" />
-              </div>
-              <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0, color: 'var(--text-main)' }}>
-                Bibliothèque de Fiches de Cours
-              </h1>
-              <span
-                title="Base de données Cloud Supabase & Mémorisation locale synchronisée"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '0.2rem 0.65rem',
-                  borderRadius: '999px',
-                  background: 'rgba(16, 185, 129, 0.08)',
-                  border: '1px solid rgba(16, 185, 129, 0.25)',
-                  color: '#059669',
-                  fontSize: '0.72rem',
-                  fontWeight: 700
-                }}>
-                <span style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  background: '#10B981',
-                  boxShadow: '0 0 6px #10B981',
-                  display: 'inline-block'
-                }} />
-                Base de données connectée ({totalCount} Fiches)
-              </span>
-              {syncSuccessMsg && (
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '0.2rem 0.6rem',
-                  borderRadius: '999px',
-                  background: 'rgba(113, 109, 242, 0.1)',
-                  border: '1px solid rgba(113, 109, 242, 0.25)',
-                  color: 'var(--violet)',
-                  fontSize: '0.72rem',
-                  fontWeight: 700
-                }}>
-                  <CheckCircle size={12} /> {syncSuccessMsg}
-                </span>
-              )}
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', margin: 0 }}>
-              Gérez les fiches de cours dynamiques générées par IA avec mise en page LaTeX et impression PDF.
-            </p>
-          </div>
-
-          {/* Header right actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexShrink: 0, flexWrap: 'wrap' }}>
-
-            <button
-              onClick={() => fetchLessonsList(true)}
-              disabled={isRefreshing}
-              title="Synchroniser immédiatement avec la base de données Supabase"
+        {/* ── Single-Row Executive Header ── */}
+        <header
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '1rem',
+            flexWrap: 'wrap',
+            gap: '0.85rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.78rem', minWidth: 0 }}>
+            <div
               style={{
+                width: 42,
+                height: 42,
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #312e81, var(--violet))',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 7,
-                padding: '0.65rem 1.05rem',
-                borderRadius: 11,
+                boxShadow: '0 6px 16px rgba(79, 70, 229, 0.2)',
+                flexShrink: 0,
+              }}
+            >
+              <Library size={20} color="#fff" />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <h1
+                  style={{
+                    fontSize: isMobile ? '1.3rem' : '1.48rem',
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                    margin: 0,
+                    color: 'var(--text-main)',
+                  }}
+                >
+                  Bibliothèque de Fiches
+                </h1>
+                <span
+                  title="Base de données MySQL synchronisée"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '0.16rem 0.58rem',
+                    borderRadius: '999px',
+                    background: 'rgba(16, 185, 129, 0.09)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    color: '#059669',
+                    fontSize: '0.71rem',
+                    fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
+                  {totalCount} actives
+                </span>
+                {syncSuccessMsg && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '0.16rem 0.55rem',
+                      borderRadius: '999px',
+                      background: 'rgba(99, 102, 241, 0.1)',
+                      border: '1px solid rgba(99, 102, 241, 0.25)',
+                      color: 'var(--violet)',
+                      fontSize: '0.71rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <CheckCircle size={11} /> {syncSuccessMsg}
+                  </span>
+                )}
+              </div>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '0.14rem 0 0' }}>
+                Cours, séries, devoirs et olympiades LaTeX prêts pour l&apos;impression PDF.
+              </p>
+            </div>
+          </div>
+
+          {/* Right Action Controls */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                fetchLessonsList(true);
+                fetchVitrineStatus();
+              }}
+              disabled={isRefreshing}
+              title="Synchroniser immédiatement avec la base de données"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.52rem 0.85rem',
+                borderRadius: '10px',
                 background: 'var(--bg-card)',
                 color: 'var(--text-main)',
                 border: '1px solid var(--border)',
-                fontWeight: 700,
-                fontSize: '0.84rem',
+                fontWeight: 600,
+                fontSize: '0.8rem',
                 cursor: isRefreshing ? 'wait' : 'pointer',
-                boxShadow: 'var(--shadow-card)',
-                transition: 'all 0.15s ease'
               }}
             >
               <RotateCcw
-                size={15}
+                size={14}
                 style={{
                   color: 'var(--violet)',
-                  animation: isRefreshing ? 'spin 1s linear infinite' : 'none'
+                  animation: isRefreshing ? 'spin 1s linear infinite' : 'none',
                 }}
               />
-              <span>{isRefreshing ? 'Synchronisation...' : 'Actualiser DB'}</span>
+              <span>{isRefreshing ? 'Sync...' : 'Actualiser'}</span>
             </button>
 
+            {/* Group by level toggle */}
             <button
-              onClick={() => navigate('/admin/ai-lessons')}
-              className="btn"
+              type="button"
+              onClick={() => {
+                setGroupByLevel((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              title="Grouper les fiches par niveau scolaire"
               style={{
-                background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
-                border: 'none', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem',
-                padding: '0.7rem 1.3rem', fontSize: '0.85rem', borderRadius: '12px',
-                boxShadow: '0 8px 20px rgba(124, 58, 237, 0.2)'
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.38rem',
+                padding: '0.52rem 0.82rem',
+                borderRadius: '10px',
+                border: groupByLevel ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                background: groupByLevel ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-card)',
+                color: groupByLevel ? 'var(--violet)' : 'var(--text-main)',
+                fontWeight: 600,
+                fontSize: '0.8rem',
+                cursor: 'pointer',
               }}
             >
-              <PlusCircle size={16} /> Générer une fiche (IA)
+              <Layers size={14} />
+              <span>Grouper</span>
             </button>
 
             {/* View mode toggle */}
-            <div style={{ display: 'flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
+            <div style={{ display: 'flex', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '10px', padding: '3px', gap: '2px' }}>
               <button
+                type="button"
                 onClick={() => setViewMode('table')}
                 title="Vue tableau"
                 style={{
-                  padding: '0.42rem 0.6rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                  padding: '0.38rem 0.55rem',
+                  borderRadius: '7px',
+                  border: 'none',
+                  cursor: 'pointer',
                   background: viewMode === 'table' ? 'var(--violet)' : 'transparent',
                   color: viewMode === 'table' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                  display: 'flex',
+                  alignItems: 'center',
                 }}
               >
-                <List size={16} />
+                <List size={15} />
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('cards')}
                 title="Vue cartes"
                 style={{
-                  padding: '0.42rem 0.6rem', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                  padding: '0.38rem 0.55rem',
+                  borderRadius: '7px',
+                  border: 'none',
+                  cursor: 'pointer',
                   background: viewMode === 'cards' ? 'var(--violet)' : 'transparent',
                   color: viewMode === 'cards' ? '#fff' : 'var(--text-muted)',
-                  display: 'flex', alignItems: 'center', transition: 'all 0.18s ease'
+                  display: 'flex',
+                  alignItems: 'center',
                 }}
               >
-                <LayoutGrid size={16} />
+                <LayoutGrid size={15} />
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => navigate('/admin/ai-lessons')}
+              className="btn"
+              style={{
+                background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
+                border: 'none',
+                color: '#fff',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.42rem',
+                padding: '0.56rem 1.05rem',
+                fontSize: '0.82rem',
+                borderRadius: '10px',
+                boxShadow: '0 4px 14px rgba(15, 23, 42, 0.18)',
+                cursor: 'pointer',
+              }}
+            >
+              <PlusCircle size={15} />
+              <span>Générer (IA)</span>
+            </button>
           </div>
         </header>
 
         {/* ── Status Notifications ── */}
         {error && (
-          <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid var(--danger)', borderRadius: '12px', padding: '1rem', color: 'var(--danger)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <AlertCircle size={20} />
-            <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{error}</p>
+          <div style={{ background: 'rgba(239,68,68,0.09)', border: '1px solid var(--danger)', borderRadius: '11px', padding: '0.78rem 1rem', color: 'var(--danger)', marginBottom: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <AlertCircle size={17} />
+            <p style={{ margin: 0, fontWeight: 600, fontSize: '0.84rem' }}>{error}</p>
           </div>
         )}
         {success && (
-          <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid var(--emerald)', borderRadius: '12px', padding: '1rem', color: 'var(--emerald)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <CheckCircle size={20} />
-            <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{success}</p>
+          <div style={{ background: 'rgba(16,185,129,0.09)', border: '1px solid var(--emerald)', borderRadius: '11px', padding: '0.78rem 1rem', color: 'var(--emerald)', marginBottom: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <CheckCircle size={17} />
+            <p style={{ margin: 0, fontWeight: 600, fontSize: '0.84rem' }}>{success}</p>
           </div>
         )}
 
-        {/* ── Library vs Archive Mode Switcher ── */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-          marginBottom: '1.25rem'
-        }}>
-          <div className="admin-archive-switcher" style={{
-            display: 'inline-flex',
-            background: 'var(--bg-glass)',
-            border: '1px solid var(--border)',
-            borderRadius: '14px',
-            padding: '4px',
-            gap: '4px'
-          }}>
+        {/* ── Compact Unified Mode & Status KPI Strip ── */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.65rem',
+            marginBottom: '0.9rem',
+          }}
+        >
+          {/* Active Library vs Archives Switcher */}
+          <div
+            className="admin-archive-switcher"
+            style={{
+              display: 'inline-flex',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: '12px',
+              padding: '3px',
+              gap: '3px',
+            }}
+          >
             <button
               type="button"
-              onClick={() => handleSwitchArchiveView('active_lib')}
+              onClick={() => {
+                handleSwitchArchiveView('active_lib');
+                setCurrentPage(1);
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.55rem 1rem',
-                borderRadius: '10px',
+                gap: '0.45rem',
+                padding: '0.44rem 0.85rem',
+                borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                background: archiveView === 'active_lib' ? 'linear-gradient(135deg, var(--violet), #6366f1)' : 'transparent',
+                fontWeight: 600,
+                fontSize: '0.8rem',
+                background: archiveView === 'active_lib' ? 'var(--violet)' : 'transparent',
                 color: archiveView === 'active_lib' ? '#ffffff' : 'var(--text-muted)',
-                boxShadow: archiveView === 'active_lib' ? '0 4px 12px rgba(99, 102, 241, 0.28)' : 'none',
-                transition: 'all 0.18s ease'
               }}
             >
-              <Library size={15} />
+              <Library size={14} />
               <span>Bibliothèque active</span>
-              <span style={{
-                padding: '0.1rem 0.48rem',
-                borderRadius: '999px',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                background: archiveView === 'active_lib' ? 'rgba(255,255,255,0.22)' : 'rgba(99,102,241,0.1)',
-                color: archiveView === 'active_lib' ? '#ffffff' : 'var(--violet)'
-              }}>
+              <span
+                style={{
+                  padding: '0.08rem 0.44rem',
+                  borderRadius: '999px',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  background: archiveView === 'active_lib' ? 'rgba(255,255,255,0.22)' : 'rgba(99,102,241,0.1)',
+                  color: archiveView === 'active_lib' ? '#ffffff' : 'var(--violet)',
+                }}
+              >
                 {totalCount}
               </span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleSwitchArchiveView('archived')}
+              onClick={() => {
+                handleSwitchArchiveView('archived');
+                setCurrentPage(1);
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.55rem 1rem',
-                borderRadius: '10px',
+                gap: '0.45rem',
+                padding: '0.44rem 0.85rem',
+                borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                background: archiveView === 'archived' ? 'linear-gradient(135deg, #d97706, #f59e0b)' : 'transparent',
+                fontWeight: 600,
+                fontSize: '0.8rem',
+                background: archiveView === 'archived' ? '#d97706' : 'transparent',
                 color: archiveView === 'archived' ? '#ffffff' : 'var(--text-muted)',
-                boxShadow: archiveView === 'archived' ? '0 4px 12px rgba(245, 158, 11, 0.28)' : 'none',
-                transition: 'all 0.18s ease'
               }}
             >
-              <Archive size={15} />
+              <Archive size={14} />
               <span>Archives</span>
-              <span style={{
-                padding: '0.1rem 0.48rem',
-                borderRadius: '999px',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                background: archiveView === 'archived' ? 'rgba(255,255,255,0.25)' : 'rgba(245,158,11,0.14)',
-                color: archiveView === 'archived' ? '#ffffff' : '#d97706'
-              }}>
+              <span
+                style={{
+                  padding: '0.08rem 0.44rem',
+                  borderRadius: '999px',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                  background: archiveView === 'archived' ? 'rgba(255,255,255,0.25)' : 'rgba(245,158,11,0.14)',
+                  color: archiveView === 'archived' ? '#ffffff' : '#d97706',
+                }}
+              >
                 {archivedCount}
               </span>
             </button>
           </div>
 
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-            {uniqueLevelsCount} niveau{uniqueLevelsCount > 1 ? 'x' : ''} géré{uniqueLevelsCount > 1 ? 's' : ''} · {lessons.length} fiche{lessons.length > 1 ? 's' : ''} au total
-          </div>
+          {/* Clickable Compact Status & Vitrine KPI Pills */}
+          {archiveView === 'active_lib' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="al-stat-pill"
+                onClick={() => { setStatusFilter('all'); setCurrentPage(1); }}
+                style={
+                  statusFilter === 'all'
+                    ? { borderColor: 'var(--violet)', background: 'rgba(99,102,241,0.08)', color: 'var(--violet)' }
+                    : undefined
+                }
+              >
+                <BookOpen size={13} />
+                <span>Toutes</span>
+                <strong style={{ fontVariantNumeric: 'tabular-nums' }}>{totalCount}</strong>
+              </button>
+
+              <button
+                type="button"
+                className="al-stat-pill"
+                onClick={() => { setStatusFilter((s) => (s === 'active' ? 'all' : 'active')); setCurrentPage(1); }}
+                style={
+                  statusFilter === 'active'
+                    ? { borderColor: 'var(--emerald)', background: 'rgba(16,185,129,0.1)', color: 'var(--emerald)' }
+                    : undefined
+                }
+              >
+                <CheckCircle size={13} style={{ color: 'var(--emerald)' }} />
+                <span>Actives</span>
+                <strong style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--emerald)' }}>{activeCount}</strong>
+              </button>
+
+              <button
+                type="button"
+                className="al-stat-pill"
+                onClick={() => { setStatusFilter((s) => (s === 'inactive' ? 'all' : 'inactive')); setCurrentPage(1); }}
+                style={
+                  statusFilter === 'inactive'
+                    ? { borderColor: 'var(--danger)', background: 'rgba(239,68,68,0.09)', color: 'var(--danger)' }
+                    : undefined
+                }
+              >
+                <XCircle size={13} style={{ color: inactiveCount > 0 ? 'var(--danger)' : 'var(--text-subtle)' }} />
+                <span>Masquées</span>
+                <strong style={{ fontVariantNumeric: 'tabular-nums', color: inactiveCount > 0 ? 'var(--danger)' : 'var(--text-subtle)' }}>{inactiveCount}</strong>
+              </button>
+
+              <button
+                type="button"
+                className="al-stat-pill"
+                onClick={() => { setStatusFilter((s) => (s === 'vitrine' ? 'all' : 'vitrine')); setCurrentPage(1); }}
+                style={
+                  statusFilter === 'vitrine'
+                    ? { borderColor: '#0f766e', background: 'rgba(13,148,136,0.1)', color: '#0f766e' }
+                    : undefined
+                }
+                title="Filtrer uniquement les fiches publiées sur l'accueil public et l'espace élève"
+              >
+                <Globe size={13} style={{ color: '#0f766e' }} />
+                <span>Vitrine</span>
+                <strong style={{ fontVariantNumeric: 'tabular-nums', color: '#0f766e' }}>{vitrineCount}</strong>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ── Archive Mode Banner ── */}
         {archiveView === 'archived' && (
-          <div style={{
-            background: 'rgba(245, 158, 11, 0.08)',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            borderRadius: '14px',
-            padding: '0.9rem 1.15rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.75rem'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', color: '#b45309' }}>
-              <Archive size={19} style={{ flexShrink: 0, color: '#d97706' }} />
-              <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                <strong>Espace Archives</strong> — Les fiches archivées sont conservées en sécurité dans la base de données, masquées pour les élèves, et restaurables en un clic.
-              </div>
+          <div
+            style={{
+              background: 'rgba(245, 158, 11, 0.08)',
+              border: '1px solid rgba(245, 158, 11, 0.28)',
+              borderRadius: '12px',
+              padding: '0.75rem 1rem',
+              marginBottom: '0.95rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.65rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.82rem', color: 'var(--text-main)' }}>
+              <Archive size={16} style={{ flexShrink: 0, color: '#d97706' }} />
+              <span>
+                <strong>Espace Archives</strong> — Fiches conservées en sécurité, masquées pour les élèves et restaurables en un clic.
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => handleSwitchArchiveView('active_lib')}
+              onClick={() => { handleSwitchArchiveView('active_lib'); setCurrentPage(1); }}
               style={{
-                padding: '0.45rem 0.85rem',
-                borderRadius: '9px',
+                padding: '0.38rem 0.78rem',
+                borderRadius: '8px',
                 border: '1px solid rgba(245, 158, 11, 0.35)',
                 background: 'var(--bg-card)',
                 color: 'var(--text-main)',
-                fontWeight: 700,
-                fontSize: '0.8rem',
-                cursor: 'pointer'
+                fontWeight: 600,
+                fontSize: '0.77rem',
+                cursor: 'pointer',
               }}
             >
-              ← Retour à la bibliothèque
+              ← Bibliothèque active
             </button>
           </div>
         )}
 
-        {/* ── Stats Indicators (Clickable Filters) ── */}
-        <div className="admin-kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem', marginBottom: '1.35rem' }}>
-          {/* Total Fiches */}
-          <div
-            onClick={() => { handleSwitchArchiveView('active_lib'); setStatusFilter('all'); }}
-            className="al-kpi-card"
-            style={{
-              border: archiveView === 'active_lib' && statusFilter === 'all' ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'all' ? 'rgba(99, 102, 241, 0.05)' : 'var(--bg-card)',
-            }}
-            title="Afficher toutes les fiches de la bibliothèque active"
-          >
-            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'var(--violet-soft)', color: 'var(--violet)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <BookOpen size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Total Fiches</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>{totalCount}</div>
-            </div>
-          </div>
-
-          {/* Fiches Actives */}
-          <div
-            onClick={() => {
-              if (archiveView !== 'active_lib') {
-                handleSwitchArchiveView('active_lib');
-                setStatusFilter('active');
-              } else {
-                setStatusFilter(prev => prev === 'active' ? 'all' : 'active');
-              }
-            }}
-            className="al-kpi-card"
-            style={{
-              border: archiveView === 'active_lib' && statusFilter === 'active' ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'active' ? 'rgba(16, 185, 129, 0.06)' : 'var(--bg-card)',
-            }}
-            title="Filtrer uniquement les fiches actives (publiées)"
-          >
-            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.12)', color: 'var(--emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <CheckCircle size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Actives</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--emerald)', fontVariantNumeric: 'tabular-nums' }}>{activeCount}</div>
-            </div>
-          </div>
-
-          {/* Fiches Inactives */}
-          <div
-            onClick={() => {
-              if (archiveView !== 'active_lib') {
-                handleSwitchArchiveView('active_lib');
-                setStatusFilter('inactive');
-              } else {
-                setStatusFilter(prev => prev === 'inactive' ? 'all' : 'inactive');
-              }
-            }}
-            className="al-kpi-card"
-            style={{
-              border: archiveView === 'active_lib' && statusFilter === 'inactive' ? '1.5px solid var(--danger)' : '1px solid var(--border)',
-              background: archiveView === 'active_lib' && statusFilter === 'inactive' ? 'rgba(239, 68, 68, 0.06)' : 'var(--bg-card)',
-            }}
-            title="Filtrer uniquement les fiches inactives (masquées)"
-          >
-            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(239, 68, 68, 0.1)', color: 'var(--danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <XCircle size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Inactives</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--danger)', fontVariantNumeric: 'tabular-nums' }}>{inactiveCount}</div>
-            </div>
-          </div>
-
-          {/* Fiches Archivées (Clickable) */}
-          <div
-            onClick={() => handleSwitchArchiveView(archiveView === 'archived' ? 'active_lib' : 'archived')}
-            className="al-kpi-card"
-            style={{
-              border: archiveView === 'archived' ? '1.5px solid #d97706' : '1px solid var(--border)',
-              background: archiveView === 'archived' ? 'rgba(245, 158, 11, 0.08)' : 'var(--bg-card)',
-            }}
-            title={archiveView === 'archived' ? 'Revenir à la bibliothèque active' : 'Consulter les fiches archivées'}
-          >
-            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Archive size={20} />
-            </div>
-            <div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 700 }}>Fiches Archivées</div>
-              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#d97706', fontVariantNumeric: 'tabular-nums' }}>{archivedCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Frosted Command Filter Dock ── */}
+        {/* ── Command Filter Dock + Quick Filter Pills ── */}
         <div className="al-dock">
+          {/* Top Row: Search + Clean Sort + Reset */}
+          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: '2 1 260px', minWidth: '210px' }}>
+              <Search size={15} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                className="al-search-input"
+                placeholder="Rechercher par titre, enseignant ou niveau..."
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchTerm(''); setCurrentPage(1); }}
+                  aria-label="Effacer"
+                  style={{ position: 'absolute', right: '0.55rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'inline-flex', padding: '0.2rem' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
 
-          {/* Search */}
-          <div style={{ position: 'relative', flex: '2 1 250px', minWidth: '220px' }}>
-            <Search size={16} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
-            <input
-              type="text"
-              className="al-search-input"
-              placeholder="Rechercher une fiche ou enseignant..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                aria-label="Effacer"
-                style={{ position: 'absolute', right: '0.6rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'inline-flex', padding: '0.2rem' }}
+            {/* Clean Sort Selector (Fixed width, no emoji, never clips) */}
+            <div style={{ position: 'relative', minWidth: '205px', flex: '0 1 220px' }}>
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '0.78rem',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--violet)',
+                  pointerEvents: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
               >
-                <X size={14} />
-              </button>
-            )}
+                <ArrowUpDown size={14} />
+              </div>
+              <select
+                value={sortOrder}
+                onChange={(e) => {
+                  setSortOrder(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="input-control"
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  width: '100%',
+                  padding: '0.54rem 0.75rem 0.54rem 2.15rem',
+                  borderRadius: '10px',
+                  border: sortOrder !== 'newest' ? '1px solid rgba(99, 102, 241, 0.45)' : '1px solid var(--border)',
+                  background: sortOrder !== 'newest' ? 'rgba(99, 102, 241, 0.06)' : 'var(--bg-glass)',
+                }}
+              >
+                <option value="newest">Tri : Récents d&apos;abord</option>
+                <option value="oldest">Tri : Anciens d&apos;abord</option>
+                <option value="title_asc">Tri : Titre (A → Z)</option>
+                <option value="level_asc">Tri : Par niveau</option>
+              </select>
+            </div>
+
+            {/* Result Counter + Reset Button */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginLeft: isMobile ? 0 : 'auto' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                {filteredLessons.length} résultat{filteredLessons.length > 1 ? 's' : ''}
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                    padding: '0.36rem 0.65rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(239, 68, 68, 0.28)',
+                    background: 'rgba(239, 68, 68, 0.07)',
+                    color: 'var(--danger)',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <X size={12} />
+                  <span>Réinitialiser</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Level Filter Dropdown */}
-          <select
-            value={selectedLevelFilter}
-            onChange={(e) => setSelectedLevelFilter(e.target.value)}
-            className="input-control"
-            style={{ fontSize: '0.85rem', minWidth: '165px', flex: '1' }}
-          >
-            <option value="Tous">Tous les niveaux</option>
-            <option value="common_core_sci">TC Scientifique</option>
-            <option value="common_core_arts">TC Lettres</option>
-            <option value="1bac_sci">1ère Bac Sciences</option>
-            <option value="1bac_sm">1ère Bac SM</option>
-            <option value="1bac_arts">1ère Bac Lettres</option>
-            <option value="2bac_sm">2ème Bac SM</option>
-            <option value="2bac_pc_svt">2ème Bac PC/SVT</option>
-            <option value="2bac_arts">2ème Bac Lettres</option>
-          </select>
-
-          {/* DocType Filter Dropdown */}
-          <select
-            value={selectedDocTypeFilter}
-            onChange={(e) => setSelectedDocTypeFilter(e.target.value)}
-            className="input-control"
-            style={{ fontSize: '0.85rem', minWidth: '150px', flex: '1' }}
-          >
-            <option value="Tous">Tous les types</option>
-            <option value="course">Cours</option>
-            <option value="summary">Résumé de cours</option>
-            <option value="ebook">E-Book</option>
-            <option value="exercises">Série d&apos;exercices</option>
-            <option value="exercice_synthese">Exercice de Synthèse ✍️</option>
-            <option value="olympiades">🏆 Olympiades (Excellence)</option>
-            <option value="homework">Devoirs surveillés</option>
-            <option value="devoir_prime">DEVOIR PRIME ⭐</option>
-            <option value="national">Examen National</option>
-            <option value="concours">Concours</option>
-          </select>
-
-          {/* Date Sort Dropdown */}
-          <div style={{ position: 'relative', flex: '1', minWidth: '170px' }}>
-            <div style={{
-              position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)',
-              color: 'var(--violet)', pointerEvents: 'none', display: 'flex', alignItems: 'center'
-            }}>
-              <ArrowUpDown size={15} />
-            </div>
-            <select
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              className="input-control"
-              style={{
-                fontSize: '0.85rem', width: '100%', paddingLeft: '2.25rem',
-                border: sortOrder !== 'newest' ? '1px solid rgba(113, 109, 242, 0.5)' : '1px solid var(--border)',
-                background: sortOrder !== 'newest' ? 'rgba(113, 109, 242, 0.07)' : 'var(--bg-glass)',
-              }}
+          {/* Quick Level Filter Pills (Live Counts) */}
+          <div className="al-pill-rail">
+            <button
+              type="button"
+              className={`al-filter-chip${selectedLevelFilter === 'Tous' ? ' al-filter-chip--active' : ''}`}
+              onClick={() => { setSelectedLevelFilter('Tous'); setCurrentPage(1); }}
             >
-              <option value="newest">🆕 Ajout : Récent → Ancien</option>
-              <option value="oldest">📅 Ajout : Ancien → Récent</option>
-            </select>
+              <span>Tous les niveaux</span>
+              <span style={{ opacity: 0.78, fontVariantNumeric: 'tabular-nums' }}>({currentPool.length})</span>
+            </button>
+            {presentLevels.map((lvlId) => {
+              const active = selectedLevelFilter === lvlId;
+              return (
+                <button
+                  key={lvlId}
+                  type="button"
+                  className={`al-filter-chip${active ? ' al-filter-chip--active' : ''}`}
+                  onClick={() => { setSelectedLevelFilter(active ? 'Tous' : lvlId); setCurrentPage(1); }}
+                >
+                  <span>{getLevelShortLabel(lvlId)}</span>
+                  <span style={{ opacity: 0.78, fontVariantNumeric: 'tabular-nums' }}>({levelCounts[lvlId] || 0})</span>
+                </button>
+              );
+            })}
           </div>
 
-          {isMobile && (
-            <div className="al-pill-rail">
-              {[
-                { id: 'Tous', label: 'Tous types' },
-                { id: 'course', label: 'Cours' },
-                { id: 'summary', label: 'Résumé' },
-                { id: 'exercises', label: 'Exercices' },
-                { id: 'exercice_synthese', label: '✍️ Synthèse' },
-                { id: 'olympiades', label: '🏆 Olympiades' },
-                { id: 'devoir_prime', label: '⭐ PRIME' },
-                { id: 'homework', label: 'Devoir' },
-                { id: 'national', label: 'National' },
-                { id: 'ebook', label: 'E-Book' },
-              ].map(chip => {
-                const active = selectedDocTypeFilter === chip.id;
-                return (
-                  <button
-                    key={chip.id}
-                    type="button"
-                    onClick={() => setSelectedDocTypeFilter(chip.id)}
-                    style={{
-                      padding: '0.35rem 0.72rem',
-                      borderRadius: '99px',
-                      border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                      background: active ? 'var(--violet-soft)' : 'var(--surface-2, var(--bg-glass))',
-                      color: active ? 'var(--violet)' : 'var(--text-muted)',
-                      fontSize: '0.75rem',
-                      fontWeight: active ? 800 : 600,
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      minHeight: '34px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
+          {/* Quick DocType Filter Pills (Live Counts with Color Dots) */}
+          <div className="al-pill-rail">
+            <button
+              type="button"
+              className={`al-filter-chip${selectedDocTypeFilter === 'Tous' ? ' al-filter-chip--active' : ''}`}
+              onClick={() => { setSelectedDocTypeFilter('Tous'); setCurrentPage(1); }}
+            >
+              <span>Tous les types</span>
+            </button>
+            {DOC_TYPE_PILLS.filter((p) => (docTypeCounts[p.id] || 0) > 0 || selectedDocTypeFilter === p.id).map((pill) => {
+              const active = selectedDocTypeFilter === pill.id;
+              const cnt = docTypeCounts[pill.id] || 0;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  className={`al-filter-chip${active ? ' al-filter-chip--active' : ''}`}
+                  onClick={() => { setSelectedDocTypeFilter(active ? 'Tous' : pill.id); setCurrentPage(1); }}
+                  style={
+                    active
+                      ? { borderColor: pill.color, background: `${pill.color}16`, color: pill.color }
+                      : undefined
+                  }
+                >
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: pill.color, flexShrink: 0 }} />
+                  <span>{pill.label}</span>
+                  <span style={{ opacity: 0.78, fontVariantNumeric: 'tabular-nums' }}>({cnt})</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* ── Lessons List ── */}
-        <div className={viewMode === 'cards' ? '' : 'glass-panel'} style={viewMode === 'cards' ? {} : { overflow: 'hidden', padding: 0 }}>
+        {/* ── Lessons List (Grouped by Level OR Paginated Table/Cards) ── */}
+        <div className={viewMode === 'cards' || groupByLevel ? '' : 'glass-panel'} style={viewMode === 'cards' || groupByLevel ? {} : { overflow: 'hidden', padding: 0 }}>
           {loadingLessons ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
-              <div style={{ width: 40, height: 40, borderRadius: '50%', border: '3px solid rgba(99,102,241,0.1)', borderTop: '3px solid var(--violet)', animation: 'spinList 1s linear infinite', marginBottom: '1rem' }} />
-              <p>Chargement des fiches de cours...</p>
+              <div style={{ width: 38, height: 38, borderRadius: '50%', border: '3px solid rgba(99,102,241,0.12)', borderTop: '3px solid var(--violet)', animation: 'spinList 1s linear infinite', marginBottom: '0.9rem' }} />
+              <p style={{ margin: 0, fontSize: '0.86rem' }}>Chargement des fiches de cours...</p>
               <style>{`@keyframes spinList { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
             </div>
           ) : filteredLessons.length === 0 ? (
-            <div style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <div className="glass-panel" style={{ padding: '3.5rem 1.8rem', textAlign: 'center', color: 'var(--text-muted)' }}>
               {archiveView === 'archived' ? (
                 <>
-                  <Archive size={44} style={{ margin: '0 auto 1rem', opacity: 0.35, display: 'block', color: '#d97706' }} />
-                  <p style={{ fontWeight: 700, margin: 0 }}>Aucune fiche archivée pour le moment.</p>
-                  <p style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
-                    {searchTerm
-                      ? 'Aucun résultat dans les archives pour cette recherche.'
-                      : 'Cliquez sur le bouton d\'archivage d\'une fiche pour la ranger ici sans la supprimer.'}
+                  <Archive size={40} style={{ margin: '0 auto 0.85rem', opacity: 0.35, display: 'block', color: '#d97706' }} />
+                  <p style={{ fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>Aucune fiche archivée pour le moment.</p>
+                  <p style={{ fontSize: '0.83rem', marginTop: '0.28rem' }}>
+                    {hasActiveFilters
+                      ? 'Aucun résultat dans les archives pour ces filtres.'
+                      : 'Utilisez le menu ⋮ d’une fiche pour l’archiver sans la supprimer.'}
                   </p>
                 </>
               ) : (
                 <>
-                  <BookOpen size={44} style={{ margin: '0 auto 1rem', opacity: 0.3, display: 'block' }} />
-                  <p style={{ fontWeight: 700, margin: 0 }}>Aucune fiche de cours trouvée.</p>
-                  <p style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
-                    {searchTerm ? 'Essayez de réinitialiser vos critères de recherche.' : 'Générez votre première fiche de cours à l\'aide de l\'IA.'}
+                  <BookOpen size={40} style={{ margin: '0 auto 0.85rem', opacity: 0.3, display: 'block' }} />
+                  <p style={{ fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>Aucune fiche trouvée.</p>
+                  <p style={{ fontSize: '0.83rem', marginTop: '0.28rem' }}>
+                    {hasActiveFilters
+                      ? 'Essayez de réinitialiser vos filtres de recherche.'
+                      : 'Générez votre première fiche de cours à l’aide de l’IA.'}
                   </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      style={{
+                        marginTop: '0.75rem',
+                        padding: '0.45rem 0.9rem',
+                        borderRadius: '9px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-card)',
+                        color: 'var(--violet)',
+                        fontWeight: 600,
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Réinitialiser les filtres
+                    </button>
+                  )}
                 </>
               )}
             </div>
-          ) : viewMode === 'cards' ? (
-            /* ────────────── CARD GRID VIEW ────────────── */
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
-              gap: '1.25rem'
-            }}>
-              {filteredLessons.map((l) => {
-                const isSelected = selectedLessonIds.includes(l.id);
-                const docMeta = getLessonDocMeta(l);
+          ) : groupByLevel ? (
+            /* ────────────── GROUPED BY LEVEL VIEW (Accordion Table or Cards) ────────────── */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {groupedLessons.map((grp) => {
+                const isCollapsed = Boolean(collapsedLevels[grp.levelKey]);
+                const grpIds = grp.items.map((it) => it.id);
+                const allGrpSelected = grpIds.length > 0 && grpIds.every((id) => selectedLessonIds.includes(id));
+                const someGrpSelected = grpIds.some((id) => selectedLessonIds.includes(id)) && !allGrpSelected;
+
                 return (
                   <div
-                    key={l.id}
-                    className="al-bento-card"
+                    key={grp.levelKey}
                     style={{
-                      border: isSelected ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                      background: isSelected ? 'rgba(113,109,242,0.06)' : 'var(--bg-card)',
-                      cursor: 'default'
+                      background: 'var(--bg-card)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '15px',
+                      overflow: 'hidden',
+                      boxShadow: 'var(--shadow-card)',
                     }}
                   >
-                    <div className="al-bento-card__strip" style={{ background: docMeta.accent }} />
-                    {/* Checkbox top-right */}
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => handleToggleSelectLesson(l.id)}
-                      onClick={e => e.stopPropagation()}
+                    <div
+                      onClick={() => toggleGroupCollapse(grp.levelKey)}
                       style={{
-                        position: 'absolute', top: '1rem', right: '0.9rem',
-                        width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer'
+                        padding: '0.72rem 1rem',
+                        background: 'var(--bg-surface, var(--bg-glass))',
+                        borderBottom: isCollapsed ? 'none' : '1px solid var(--border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.6rem',
+                        cursor: 'pointer',
+                        userSelect: 'none',
                       }}
-                    />
-
-                    {/* Badges row */}
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', paddingRight: '1.5rem', paddingTop: '0.15rem' }}>
-                      <span style={{
-                        background: 'rgba(113,109,242,0.1)', color: 'var(--violet)',
-                        padding: '0.22rem 0.6rem', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 700
-                      }}>
-                        {l.subject || 'Mathématiques'}
-                      </span>
-                      <span style={{
-                        background: docMeta.bg, color: docMeta.color,
-                        padding: '0.22rem 0.6rem', borderRadius: '6px', fontSize: '0.71rem', fontWeight: 800
-                      }}>
-                        {docMeta.label}
-                      </span>
-                    </div>
-
-                    {/* Title */}
-                    <Link
-                      to={`/admin/lessons/${l.id}`}
-                      target={isMobile ? undefined : '_blank'}
-                      rel={isMobile ? undefined : 'noopener noreferrer'}
-                      style={{ textDecoration: 'none' }}
                     >
-                      <h3 style={{
-                        fontSize: '0.97rem', fontWeight: 700, margin: 0,
-                        color: 'var(--text-main)', lineHeight: 1.45,
-                        letterSpacing: '-0.01em', transition: 'color 0.15s'
-                      }}
-                        onMouseEnter={e => e.currentTarget.style.color = 'var(--violet)'}
-                        onMouseLeave={e => e.currentTarget.style.color = 'var(--text-main)'}
-                      >
-                        {renderWithMath(l.title)}
-                      </h3>
-                    </Link>
-
-                    {/* Statut badge */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      {isLessonArchived(l) ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={allGrpSelected}
+                          ref={(el) => { if (el) el.indeterminate = someGrpSelected; }}
+                          onChange={() => handleToggleSelectGroup(grp.items)}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer' }}
+                          title="Sélectionner toutes les fiches de ce niveau"
+                        />
+                        {isCollapsed ? <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={16} style={{ color: 'var(--violet)' }} />}
+                        <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                          {grp.label}
+                        </span>
                         <span
                           style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '0.28rem',
-                            padding: '0.22rem 0.65rem', borderRadius: '20px',
-                            fontSize: '0.7rem', fontWeight: 700,
-                            border: '1px solid rgba(245,158,11,0.32)',
-                            background: 'rgba(245,158,11,0.1)',
-                            color: '#d97706'
+                            padding: '0.12rem 0.55rem',
+                            borderRadius: '999px',
+                            background: 'rgba(99, 102, 241, 0.1)',
+                            color: 'var(--violet)',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            fontVariantNumeric: 'tabular-nums',
                           }}
                         >
-                          <Archive size={10} />
-                          Archivée{formatDate(l.archivedAt || l.archived_at) ? ` · ${formatDate(l.archivedAt || l.archived_at)}` : ''}
+                          {grp.items.length} fiche{grp.items.length > 1 ? 's' : ''}
                         </span>
+                      </div>
+                      <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                        {isCollapsed ? 'Déplier' : 'Replier'}
+                      </span>
+                    </div>
+
+                    {!isCollapsed && (
+                      viewMode === 'cards' ? (
+                        <div
+                          style={{
+                            padding: '0.9rem',
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 275px), 1fr))',
+                            gap: '0.9rem',
+                          }}
+                        >
+                          {grp.items.map(renderLessonCard)}
+                        </div>
                       ) : (
-                        <button
-                          onClick={() => handleToggleStatus(l.id, l.isActive)}
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '0.28rem',
-                            padding: '0.22rem 0.65rem', borderRadius: '20px',
-                            fontSize: '0.7rem', fontWeight: 700,
-                            border: l.isActive ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(239,68,68,0.2)',
-                            cursor: 'pointer',
-                            background: l.isActive ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
-                            color: l.isActive ? 'var(--emerald)' : 'var(--danger)',
-                            transition: 'all 0.18s'
-                          }}
-                          title="Basculer le statut"
-                        >
-                          {l.isActive ? <CheckCircle size={10} /> : <XCircle size={10} />}
-                          {l.isActive ? 'Actif' : 'Masqué'}
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Footer: teacher + date + actions */}
-                    <div style={{
-                      marginTop: 'auto', paddingTop: '0.85rem',
-                      borderTop: '1px solid var(--border)',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem'
-                    }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minWidth: 0 }}>
-                        {l.teacher && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', color: 'var(--text-subtle)', overflow: 'hidden' }}>
-                            <User size={11} style={{ flexShrink: 0 }} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.teacher}</span>
-                          </div>
-                        )}
-                        {formatDate(l.createdAt) && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.68rem', color: 'var(--text-subtle)' }}>
-                            <Calendar size={10} style={{ flexShrink: 0, color: 'var(--violet)', opacity: 0.7 }} />
-                            <span>{formatDate(l.createdAt)}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Action buttons */}
-                      <div style={{ display: 'flex', gap: isMobile ? '0.32rem' : '0.22rem', flexShrink: 0 }}>
-                        <Link
-                          to={`/admin/lessons/${l.id}`}
-                          target={isMobile ? undefined : '_blank'}
-                          rel={isMobile ? undefined : 'noopener noreferrer'}
-                          className="btn-outline"
-                          title="Consulter"
-                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', color: 'inherit', textDecoration: 'none' }}
-                        >
-                          <Eye size={isMobile ? 15 : 13} />
-                        </Link>
-                        <Link
-                          to={`/admin/lessons/${l.id}/edit`}
-                          target={isMobile ? undefined : '_blank'}
-                          rel={isMobile ? undefined : 'noopener noreferrer'}
-                          className="btn-outline"
-                          title="Modifier"
-                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(113,109,242,0.3)', color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
-                        >
-                          <Edit size={isMobile ? 15 : 13} />
-                        </Link>
-                        <button
-                          onClick={() => setShowTranslateModal(l)}
-                          className="btn-outline" title="Traduire"
-                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(110, 176, 236, 0.35)', color: 'var(--sky, #4285F4)' }}
-                        >
-                          <Languages size={isMobile ? 15 : 13} />
-                        </button>
-                        <button
-                          onClick={() => handleToggleArchive(l.id, !isLessonArchived(l))}
-                          disabled={archivingLessonId === l.id}
-                          className="btn-outline"
-                          title={isLessonArchived(l) ? 'Restaurer dans la bibliothèque' : 'Archiver la fiche'}
-                          style={{
-                            padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px',
-                            border: isLessonArchived(l) ? '1px solid rgba(82, 193, 158, 0.35)' : '1px solid rgba(223, 170, 86, 0.35)',
-                            color: isLessonArchived(l) ? 'var(--emerald)' : 'var(--warning, #d97706)',
-                            opacity: archivingLessonId === l.id ? 0.5 : 1
-                          }}
-                        >
-                          {isLessonArchived(l) ? <ArchiveRestore size={isMobile ? 15 : 13} /> : <Archive size={isMobile ? 15 : 13} />}
-                        </button>
-                        <button
-                          onClick={() => setShowConfirmDelete(l.id)}
-                          className="btn-outline" title="Supprimer"
-                          style={{ padding: isMobile ? '0.45rem' : '0.38rem', minWidth: isMobile ? '36px' : 'auto', minHeight: isMobile ? '36px' : 'auto', justifyContent: 'center', borderRadius: '8px', border: '1px solid rgba(223, 113, 122, 0.35)', color: 'var(--danger)' }}
-                        >
-                          <Trash2 size={isMobile ? 15 : 13} />
-                        </button>
-                      </div>
-                    </div>
+                        <div style={{ overflowX: 'auto' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '820px', fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}>
+                            <thead>
+                              <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
+                                <th style={{ width: '44px', padding: '0.68rem 0.75rem' }} />
+                                <th style={{ padding: '0.68rem 0.9rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Fiche de Cours</th>
+                                <th style={{ padding: '0.68rem 0.85rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Niveau</th>
+                                <th style={{ padding: '0.68rem 0.85rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Type</th>
+                                <th style={{ padding: '0.68rem 0.85rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Date</th>
+                                <th style={{ padding: '0.68rem 0.85rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Statut</th>
+                                <th style={{ padding: '0.68rem 0.9rem', fontWeight: 600, fontSize: '0.7rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right' }}>Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>{grp.items.map(renderLessonRow)}</tbody>
+                          </table>
+                        </div>
+                      )
+                    )}
                   </div>
                 );
               })}
             </div>
+          ) : viewMode === 'cards' ? (
+            /* ────────────── PAGINATED CARD GRID VIEW ────────────── */
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
+                gap: '1rem',
+              }}
+            >
+              {paginatedLessons.map(renderLessonCard)}
+            </div>
           ) : (
+            /* ────────────── PAGINATED TABLE VIEW ────────────── */
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '860px', fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '840px', fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}>
                 <thead>
                   <tr style={{ background: 'rgba(255,255,255,0.025)', borderBottom: '1px solid var(--border)' }}>
-                    {/* Checkbox column */}
-                    <th style={{ width: '48px', padding: '0.9rem 0.85rem', textAlign: 'center' }}>
+                    <th style={{ width: '44px', padding: '0.8rem 0.75rem', textAlign: 'center' }}>
                       <input
                         type="checkbox"
                         checked={isAllSelected}
-                        ref={el => { if (el) el.indeterminate = isSomeSelected; }}
+                        ref={(el) => { if (el) el.indeterminate = isSomeSelected; }}
                         onChange={handleToggleSelectAll}
                         style={{ width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer' }}
-                        title={isAllSelected ? "Tout désélectionner" : "Tout sélectionner"}
+                        title={isAllSelected ? 'Tout désélectionner sur cette page' : 'Tout sélectionner sur cette page'}
                       />
                     </th>
-                    <th style={{ padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Fiche de Cours</th>
-                    <th style={{ padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Niveau / Classe</th>
-                    <th style={{ padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Type</th>
+                    <th style={{ padding: '0.8rem 0.9rem', fontWeight: 600, fontSize: '0.71rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Fiche de Cours</th>
+                    <th style={{ padding: '0.8rem 0.85rem', fontWeight: 600, fontSize: '0.71rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Niveau / Classe</th>
+                    <th style={{ padding: '0.8rem 0.85rem', fontWeight: 600, fontSize: '0.71rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Type</th>
                     <th
-                      onClick={() => setSortOrder(s => s === 'newest' ? 'oldest' : 'newest')}
+                      onClick={() => { setSortOrder((s) => (s === 'newest' ? 'oldest' : 'newest')); setCurrentPage(1); }}
                       style={{
-                        padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem',
-                        color: 'var(--violet)', textTransform: 'uppercase', letterSpacing: '0.08em',
-                        cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap'
+                        padding: '0.8rem 0.85rem',
+                        fontWeight: 600,
+                        fontSize: '0.71rem',
+                        color: sortOrder === 'newest' || sortOrder === 'oldest' ? 'var(--violet)' : 'var(--text-subtle)',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        whiteSpace: 'nowrap',
                       }}
                       title="Cliquer pour inverser le tri par date"
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                         <Calendar size={12} />
                         Date ajout
-                        <span style={{ fontSize: '0.65rem', opacity: 0.8, fontWeight: 900 }}>{sortOrder === 'newest' ? '▼' : '▲'}</span>
+                        {(sortOrder === 'newest' || sortOrder === 'oldest') && (
+                          <span style={{ fontSize: '0.64rem', fontWeight: 800 }}>{sortOrder === 'newest' ? '▼' : '▲'}</span>
+                        )}
                       </span>
                     </th>
-                    <th style={{ padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Statut</th>
-                    <th style={{ padding: '0.9rem 1rem', fontWeight: 700, fontSize: '0.72rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.08em', textAlign: 'right' }}>Actions</th>
+                    <th style={{ padding: '0.8rem 0.85rem', fontWeight: 600, fontSize: '0.71rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Statut</th>
+                    <th style={{ padding: '0.8rem 0.9rem', fontWeight: 600, fontSize: '0.71rem', color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredLessons.map(l => {
-                    const isSelected = selectedLessonIds.includes(l.id);
-                    return (
-                      <tr
-                        key={l.id}
-                        style={{
-                          borderBottom: '1px solid var(--border)',
-                          background: isSelected ? 'rgba(99, 102, 241, 0.06)' : undefined,
-                          transition: 'background 0.18s ease'
-                        }}
-                        className="table-row-hover"
-                      >
-                        {/* Checkbox */}
-                        <td style={{ width: '48px', padding: '1rem 0.85rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelectLesson(l.id)}
-                            style={{ width: '15px', height: '15px', accentColor: 'var(--violet)', cursor: 'pointer' }}
-                          />
-                        </td>
-
-                        {/* Fiche details */}
-                        <td style={{ padding: '1rem 1rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <div style={{
-                              width: '36px', height: '36px', borderRadius: '9px', flexShrink: 0,
-                              background: l.isActive ? 'rgba(113, 109, 242, 0.1)' : 'rgba(255,255,255,0.04)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              color: l.isActive ? 'var(--violet)' : 'var(--text-subtle)',
-                              border: l.isActive ? '1px solid rgba(113,109,242,0.15)' : '1px solid rgba(255,255,255,0.06)'
-                            }}>
-                              <BookOpen size={15} />
-                            </div>
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 600, fontSize: '0.88rem', lineHeight: 1.35, letterSpacing: '-0.01em' }}>
-                                <Link
-                                  to={`/admin/lessons/${l.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{ color: 'var(--text-main)', textDecoration: 'none', transition: 'color 0.15s ease' }}
-                                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--violet)'}
-                                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-main)'}
-                                  title="Consulter la fiche (Ouvrir dans une nouvelle page)"
-                                >
-                                  {renderWithMath(l.title)}
-                                </Link>
-                              </div>
-                              {(l.teacher || l.chapterNumber) && (
-                                <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', marginTop: '0.28rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center', lineHeight: 1.2 }}>
-                                  {l.chapterNumber && (
-                                    <span style={{ color: 'var(--violet)', fontWeight: 700, fontSize: '0.7rem' }}>Ch.{l.chapterNumber}</span>
-                                  )}
-                                  {l.teacher && (
-                                    <span style={{ color: 'var(--text-subtle)', fontWeight: 500 }}>{l.chapterNumber ? '· ' : ''}{l.teacher}</span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Niveau / Classe */}
-                        <td style={{ padding: '1rem 1rem' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
-                            <span style={{
-                              background: 'rgba(255,255,255,0.04)',
-                              color: 'var(--text-main)',
-                              padding: '0.22rem 0.6rem', borderRadius: '6px',
-                              fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.01em',
-                              border: '1px solid rgba(255,255,255,0.08)', lineHeight: 1.4
-                            }}>
-                              {getLevelLabel(l.level)}
-                            </span>
-                            {Array.isArray(l.schools) && l.schools.length > 0 && (
-                              <div style={{ display: 'flex', gap: '0.2rem', flexWrap: 'wrap' }}>
-                                {l.schools.map((sc, scIdx) => (
-                                  <span key={scIdx} style={{ fontSize: '0.67rem', color: 'var(--violet)', background: 'rgba(113, 109, 242, 0.1)', padding: '0.08rem 0.45rem', borderRadius: '4px', fontWeight: 700, letterSpacing: '0.02em' }}>
-                                    {sc}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Type */}
-                        <td style={{ padding: '1rem 1rem' }}>
-                          {(() => {
-                            const dtMeta = getLessonDocMeta(l);
-                            return (
-                              <span style={{
-                                background: dtMeta.bg,
-                                color: dtMeta.color,
-                                padding: '0.28rem 0.7rem', borderRadius: '20px', fontSize: '0.73rem', fontWeight: 700,
-                                letterSpacing: '0.01em', whiteSpace: 'nowrap', lineHeight: 1.4
-                              }}>
-                                {dtMeta.label}
-                              </span>
-                            );
-                          })()}
-                        </td>
-
-                        {/* Date Ajout */}
-                        <td style={{ padding: '1rem 1rem' }}>
-                          {formatDate(l.createdAt) ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.18rem' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem' }}>
-                                <Calendar size={11} style={{ color: 'var(--violet)', flexShrink: 0, opacity: 0.85 }} />
-                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', letterSpacing: '-0.01em' }}>
-                                  {formatDate(l.createdAt)}
-                                </span>
-                              </div>
-                              <span style={{ fontSize: '0.69rem', color: 'var(--text-subtle)', paddingLeft: '1.05rem', fontWeight: 500 }}>
-                                {(() => {
-                                  try {
-                                    const diff = Math.floor((Date.now() - new Date(l.createdAt).getTime()) / 86400000);
-                                    if (diff === 0) return "Aujourd'hui";
-                                    if (diff === 1) return 'Hier';
-                                    if (diff < 7) return `Il y a ${diff}j`;
-                                    if (diff < 30) return `Il y a ${Math.floor(diff / 7)} sem.`;
-                                    if (diff < 365) return `Il y a ${Math.floor(diff / 30)} mois`;
-                                    return `Il y a ${Math.floor(diff / 365)} an(s)`;
-                                  } catch { return ''; }
-                                })()}
-                              </span>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* Statut */}
-                        <td style={{ padding: '1rem 1rem' }}>
-                          {isLessonArchived(l) ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.2rem' }}>
-                              <span
-                                style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: '0.32rem',
-                                  padding: '0.3rem 0.72rem', borderRadius: '20px',
-                                  fontSize: '0.73rem', fontWeight: 700, letterSpacing: '0.01em',
-                                  border: '1px solid rgba(245,158,11,0.3)',
-                                  background: 'rgba(245,158,11,0.1)',
-                                  color: '#d97706',
-                                  lineHeight: 1
-                                }}
-                              >
-                                <Archive size={11} />
-                                Archivée
-                              </span>
-                              {formatDate(l.archivedAt || l.archived_at) && (
-                                <span style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', paddingLeft: '0.25rem' }}>
-                                  le {formatDate(l.archivedAt || l.archived_at)}
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => handleToggleStatus(l.id, l.isActive)}
-                              style={{
-                                display: 'inline-flex', alignItems: 'center', gap: '0.32rem',
-                                padding: '0.3rem 0.75rem', borderRadius: '20px',
-                                fontSize: '0.73rem', fontWeight: 700, letterSpacing: '0.01em',
-                                border: l.isActive ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(239,68,68,0.2)',
-                                cursor: 'pointer',
-                                background: l.isActive ? 'rgba(16,185,129,0.09)' : 'rgba(239,68,68,0.09)',
-                                color: l.isActive ? 'var(--emerald)' : 'var(--danger)',
-                                transition: 'all 0.18s ease', lineHeight: 1
-                              }}
-                              title="Cliquer pour basculer le statut"
-                            >
-                              {l.isActive ? <CheckCircle size={11} /> : <XCircle size={11} />}
-                              {l.isActive ? 'Actif' : 'Masqué'}
-                            </button>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td style={{ padding: '1rem 1rem', textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: '0.28rem', alignItems: 'center', justifyContent: 'flex-end' }}>
-                            <Link
-                              to={`/admin/lessons/${l.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="btn-outline"
-                              title="Consulter la fiche (Ouvrir dans une nouvelle page)"
-                              style={{ padding: '0.42rem', borderRadius: '7px', border: '1px solid var(--border)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'inherit', textDecoration: 'none' }}
-                            >
-                              <Eye size={15} />
-                            </Link>
-
-                            <Link
-                              to={`/admin/lessons/${l.id}/edit`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="btn-outline"
-                              title="Modifier dans l'éditeur complet (Ouvrir dans une nouvelle page)"
-                              style={{ padding: '0.42rem', borderRadius: '7px', border: '1px solid rgba(99, 102, 241, 0.3)', color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}
-                            >
-                              <Edit size={15} />
-                            </Link>
-
-                            <button
-                              onClick={() => setShowTranslateModal(l)}
-                              className="btn-outline"
-                              title="Traduction IA (Arabe / Français)"
-                              style={{ padding: '0.42rem', borderRadius: '7px', border: '1px solid rgba(66, 133, 244, 0.3)', color: '#4285F4' }}
-                            >
-                              <Languages size={15} />
-                            </button>
-
-                            <button
-                              onClick={() => handleGenerateQcmFromLesson(l)}
-                              className="btn-outline"
-                              title="Générer QCM de révision par IA"
-                              style={{ padding: '0.42rem', borderRadius: '7px', border: '1px solid var(--border)', color: 'var(--warning)' }}
-                            >
-                              <HelpCircle size={15} />
-                            </button>
-
-                            <button
-                              onClick={() => handleToggleArchive(l.id, !isLessonArchived(l))}
-                              disabled={archivingLessonId === l.id}
-                              className="btn-outline"
-                              title={isLessonArchived(l) ? 'Restaurer cette fiche dans la bibliothèque' : 'Archiver cette fiche'}
-                              style={{
-                                padding: '0.42rem',
-                                borderRadius: '7px',
-                                border: isLessonArchived(l) ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
-                                color: isLessonArchived(l) ? 'var(--emerald)' : '#d97706',
-                                opacity: archivingLessonId === l.id ? 0.5 : 1
-                              }}
-                            >
-                              {isLessonArchived(l) ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-                            </button>
-
-                            <button
-                              onClick={() => setShowConfirmDelete(l.id)}
-                              className="btn-outline"
-                              title="Supprimer la fiche"
-                              style={{ padding: '0.42rem', borderRadius: '7px', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--danger)' }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
+                <tbody>{paginatedLessons.map(renderLessonRow)}</tbody>
               </table>
             </div>
           )}
         </div>
 
+        {/* ── Smart Pagination Footer (Standard Ungrouped Mode) ── */}
+        {!loadingLessons && !groupByLevel && filteredLessons.length > 0 && (
+          <div
+            style={{
+              marginTop: '0.9rem',
+              padding: '0.68rem 1rem',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.7rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
+                Affichage{' '}
+                <strong style={{ color: 'var(--text-main)' }}>
+                  {pageStartIdx + 1}–{Math.min(pageStartIdx + effectivePageSize, filteredLessons.length)}
+                </strong>{' '}
+                sur <strong style={{ color: 'var(--text-main)' }}>{filteredLessons.length}</strong> fiches
+              </span>
+
+              <select
+                value={String(pageSize)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPageSize(val === 'all' ? 'all' : Number(val));
+                  setCurrentPage(1);
+                }}
+                className="input-control"
+                style={{
+                  fontSize: '0.76rem',
+                  fontWeight: 600,
+                  padding: '0.28rem 0.55rem',
+                  borderRadius: '8px',
+                  width: 'auto',
+                  minWidth: '108px',
+                }}
+              >
+                <option value="20">20 / page</option>
+                <option value="25">25 / page</option>
+                <option value="50">50 / page</option>
+                <option value="100">100 / page</option>
+                <option value="all">Tout afficher</option>
+              </select>
+            </div>
+
+            {totalPages > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="al-act-btn"
+                  style={{ padding: '0 0.6rem', opacity: safePage <= 1 ? 0.4 : 1, cursor: safePage <= 1 ? 'not-allowed' : 'pointer' }}
+                >
+                  <ChevronLeft size={14} />
+                  {!isMobile && <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Préc.</span>}
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                  .reduce((acc, p, idx, arr) => {
+                    if (idx > 0 && p - arr[idx - 1] > 1) acc.push('ellipsis-' + p);
+                    acc.push(p);
+                    return acc;
+                  }, [])
+                  .map((token) =>
+                    typeof token === 'string' ? (
+                      <span key={token} style={{ padding: '0 0.25rem', color: 'var(--text-subtle)', fontSize: '0.78rem' }}>…</span>
+                    ) : (
+                      <button
+                        key={token}
+                        type="button"
+                        onClick={() => setCurrentPage(token)}
+                        style={{
+                          minWidth: '30px',
+                          height: '30px',
+                          borderRadius: '8px',
+                          border: token === safePage ? '1px solid var(--violet)' : '1px solid var(--border)',
+                          background: token === safePage ? 'var(--violet)' : 'var(--bg-surface, var(--bg-card))',
+                          color: token === safePage ? '#fff' : 'var(--text-main)',
+                          fontSize: '0.76rem',
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {token}
+                      </button>
+                    )
+                  )}
+
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="al-act-btn"
+                  style={{ padding: '0 0.6rem', opacity: safePage >= totalPages ? 0.4 : 1, cursor: safePage >= totalPages ? 'not-allowed' : 'pointer' }}
+                >
+                  {!isMobile && <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Suiv.</span>}
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
+
+      {/* ── Unclippable Fixed Overflow Action Menu (⋮) ── */}
+      {openMenuState?.lesson && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'fixed',
+            top: `${openMenuState.top}px`,
+            left: `${openMenuState.left}px`,
+            width: '216px',
+            zIndex: 10050,
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '0.38rem',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.22)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px',
+          }}
+        >
+          <button
+            type="button"
+            className="al-menu-item"
+            onClick={() => handleDuplicateLesson(openMenuState.lesson)}
+          >
+            <Copy size={14} style={{ color: '#0f766e' }} />
+            <span>Dupliquer la fiche</span>
+          </button>
+
+          <button
+            type="button"
+            className="al-menu-item"
+            onClick={() => {
+              const target = openMenuState.lesson;
+              setOpenMenuState(null);
+              setShowTranslateModal(target);
+            }}
+          >
+            <Languages size={14} style={{ color: '#2563eb' }} />
+            <span>Traduire (IA Ar / Fr)</span>
+          </button>
+
+          <button
+            type="button"
+            className="al-menu-item"
+            onClick={() => {
+              const target = openMenuState.lesson;
+              setOpenMenuState(null);
+              handleGenerateQcmFromLesson(target);
+            }}
+          >
+            <HelpCircle size={14} style={{ color: '#d97706' }} />
+            <span>Générer QCM (IA)</span>
+          </button>
+
+          <button
+            type="button"
+            className="al-menu-item"
+            disabled={archivingLessonId === openMenuState.lesson.id}
+            onClick={() => {
+              const target = openMenuState.lesson;
+              setOpenMenuState(null);
+              handleToggleArchive(target.id, !isLessonArchived(target));
+            }}
+          >
+            {isLessonArchived(openMenuState.lesson) ? (
+              <>
+                <ArchiveRestore size={14} style={{ color: 'var(--emerald)' }} />
+                <span>Restaurer la fiche</span>
+              </>
+            ) : (
+              <>
+                <Archive size={14} style={{ color: '#d97706' }} />
+                <span>Archiver la fiche</span>
+              </>
+            )}
+          </button>
+
+          <div style={{ height: '1px', background: 'var(--border)', margin: '0.22rem 0.35rem' }} />
+
+          <button
+            type="button"
+            className="al-menu-item al-menu-item--danger"
+            onClick={() => {
+              const targetId = openMenuState.lesson.id;
+              setOpenMenuState(null);
+              setShowConfirmDelete(targetId);
+            }}
+          >
+            <Trash2 size={14} />
+            <span>Supprimer définitivement</span>
+          </button>
+        </div>
+      )}
 
       {/* ── FLOATING BULK ACTION BAR ── */}
       {selectedLessonIds.length > 0 && (
@@ -2294,7 +3194,7 @@ ${sectionsContentText}
         <TranslateModal
           lesson={showTranslateModal}
           onClose={() => setShowTranslateModal(null)}
-          onSuccess={({ newId, language }) => {
+          onSuccess={({ language }) => {
             setShowTranslateModal(null);
             fetchLessonsList(); // Refresh the list to show the new translated lesson
             setSuccess(
