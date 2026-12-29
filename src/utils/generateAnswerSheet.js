@@ -141,51 +141,102 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
     color: { dark: '#000000', light: '#FFFFFF' },
   });
 
-  // ── Eco-Ink Executive Header Box (x=19..191 -> 4mm Pure White Gap from Anchors!) ──
+  // ── Prestige Eco-Ink Executive Header (x=19..191 -> 4mm Pure White Quiet-Zone!) ──
   const headerX = 19;
-  const headerY = 14;
+  const headerY = 12.5;
   const headerW = W - headerX * 2; // 172 mm
-  const headerH = 31;
+  const headerH = 33.5;
+  const gold = [184, 134, 45];     // #b8862d Prestige Gold accent
+  const qrDockX = headerX + headerW - 31.5; // 159.5 mm (31.5mm dedicated QR dock)
 
+  // Outer card (white fill + crisp navy border)
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(...navy);
-  doc.setLineWidth(0.55);
-  doc.roundedRect(headerX, headerY, headerW, headerH, 2.5, 2.5, 'FD');
+  doc.setLineWidth(0.5);
+  doc.roundedRect(headerX, headerY, headerW, headerH, 2.8, 2.8, 'FD');
 
-  // Crisp left accent strip (eco-ink, high prestige)
-  doc.setFillColor(...indigo);
-  doc.rect(headerX, headerY, 3, headerH, 'F');
+  // Subtle top institutional ribbon inset cleanly inside top border (no corner poke-out!)
+  doc.setFillColor(...indigoSoft);
+  doc.roundedRect(headerX + 0.4, headerY + 0.4, headerW - 0.8, 6.2, 2.4, 2.4, 'F');
+  doc.rect(headerX + 0.4, headerY + 4.2, headerW - 0.8, 2.4, 'F'); // square bottom edge of top ribbon
 
-  // School / Establishment Name
+  // Gold hairline accent under top institutional ribbon
+  doc.setDrawColor(...gold);
+  doc.setLineWidth(0.45);
+  doc.line(headerX + 0.4, headerY + 6.6, headerX + headerW - 0.4, headerY + 6.6);
+
+  // Top ribbon text (left: Ministerial identity | right: Official OMR badge)
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.1);
+  doc.setTextColor(...navy);
+  doc.text('ROYAUME DU MAROC  ·  MINISTÈRE DE L’ÉDUCATION NATIONALE', headerX + 4.5, headerY + 3.7, { baseline: 'middle' });
+
+  doc.setFontSize(6.1);
+  doc.setTextColor(...indigo);
+  doc.text(
+    options?.withAnswers ? 'CLÉ OFFICIELLE DE CORRECTION · OMR v3' : 'FEUILLE DE RÉPONSES OFFICIELLE · OMR v3',
+    headerX + headerW - 4.5,
+    headerY + 3.7,
+    { align: 'right', baseline: 'middle' }
+  );
+
+  // Subtle vertical divider separating Main Info Zone from Right QR Dock
+  doc.setDrawColor(...borderCol);
+  doc.setLineWidth(0.3);
+  doc.line(qrDockX, headerY + 8.2, qrDockX, headerY + headerH - 2.2);
+
+  // Vector Academic Crest Medallion on left (crisp at infinite DPI, eco-ink!)
+  const crestCx = headerX + 9.2;
+  const crestCy = headerY + 14.8;
+  doc.setFillColor(...indigoSoft);
+  doc.setDrawColor(...indigo);
+  doc.setLineWidth(0.45);
+  doc.circle(crestCx, crestCy, 4.9, 'FD');
+  doc.setDrawColor(...gold);
+  doc.setLineWidth(0.28);
+  doc.circle(crestCx, crestCy, 3.8, 'S');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(...navy);
+  doc.text('QCM', crestCx, crestCy + 0.25, { align: 'center', baseline: 'middle' });
+
+  // Establishment Name + Professor / Subject Metadata
   const profSchool =
     (typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('profSchool') : '') ||
     exam?.profSchool ||
     'ÉTABLISSEMENT SCOLAIRE';
+  const profNameRaw =
+    (typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('profName') : '') || '';
+  const profSubjRaw =
+    (typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('profSubject') : '') ||
+    'Mathématiques';
+
   const cleanSchoolTitle = toLatinOnly(profSchool, 'ÉTABLISSEMENT SCOLAIRE').toUpperCase();
+  const cleanProfName = toLatinOnly(profNameRaw, '');
+  const cleanSubject = toLatinOnly(profSubjRaw, 'Mathématiques');
+
+  const infoX = headerX + 16.5;
+  const infoMaxW = qrDockX - infoX - 3.5;
 
   doc.setTextColor(...navy);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(cleanSchoolTitle.length > 26 ? 12 : cleanSchoolTitle.length > 18 ? 14 : 15.5);
-  doc.text(cleanSchoolTitle, headerX + 7, headerY + 8.5, { maxWidth: 128 });
+  doc.setFontSize(cleanSchoolTitle.length > 26 ? 11.2 : cleanSchoolTitle.length > 18 ? 12.6 : 13.8);
+  doc.text(cleanSchoolTitle, infoX, headerY + 13.4, { maxWidth: infoMaxW });
 
-  // Subtitle
-  doc.setFontSize(8);
+  const metaLine = [
+    cleanProfName ? `Prof. ${cleanProfName}` : null,
+    cleanSubject,
+    `Barème : ${questions.length} Q`,
+  ]
+    .filter(Boolean)
+    .join('   ·   ');
+
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.3);
   doc.setTextColor(...mid);
-  doc.text(
-    options?.withAnswers
-      ? 'Grille de correction officielle · Clé des bonnes réponses (OMR v3)'
-      : 'Feuille de réponses officielle · Correction Automatique OMR v3',
-    headerX + 7,
-    headerY + 14
-  );
+  doc.text(metaLine, infoX, headerY + 18.2, { maxWidth: infoMaxW });
 
-  // Thin divider inside header
-  doc.setDrawColor(...borderCol);
-  doc.setLineWidth(0.25);
-  doc.line(headerX + 7, headerY + 17, headerX + 137, headerY + 17);
-
-  // Exam title cleanly fitted without bottom clipping
+  // Exam Title Highlight Pill at bottom of Main Info Zone
   const rawSchool = exam?.school || 'Lycée';
   const rawName = exam?.name || 'Examen QCM';
   const rawYear = exam?.year || '';
@@ -196,21 +247,79 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
   cleanName = cleanName.replace(/[\s—–\-_:]+$/g, '').trim();
   const cleanYear = toLatinOnly(rawYear) || '';
 
-  const examLabel = `${cleanLevel} — ${cleanName}${cleanYear ? ` (${cleanYear})` : ''}${options?.withAnswers ? ' [CLÉ]' : ''}`
+  const examLabel = `${cleanLevel} — ${cleanName}${cleanYear ? ` (${cleanYear})` : ''}`
     .replace(/\s+—\s+$/, '')
     .trim();
 
-  doc.setFontSize(examLabel.length > 56 ? 8.3 : 9.2);
+  const pillX = headerX + 4.2;
+  const pillY = headerY + 21.8;
+  const pillW = qrDockX - pillX - 3.2;
+  const pillH = 9.2;
+
+  doc.setFillColor(...softRow);
+  doc.setDrawColor(...borderCol);
+  doc.setLineWidth(0.28);
+  doc.roundedRect(pillX, pillY, pillW, pillH, 1.8, 1.8, 'FD');
+
+  // Small pill badge on left of exam bar
+  const tagW = options?.withAnswers ? 12 : 12.5;
+  doc.setFillColor(...(options?.withAnswers ? emerald : indigo));
+  doc.roundedRect(pillX + 1.6, pillY + 1.8, tagW, pillH - 3.6, 1.2, 1.2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.2);
+  doc.setTextColor(255, 255, 255);
+  doc.text(options?.withAnswers ? 'CLÉ' : 'SUJET', pillX + 1.6 + tagW / 2, pillY + pillH / 2 + 0.15, {
+    align: 'center',
+    baseline: 'middle',
+  });
+
+  // Exam title inside pill (auto-sized 1 or 2 crisp lines, zero overlap!)
+  const examTextX = pillX + 3.6 + tagW;
+  const examTextMaxW = pillW - tagW - 5.5;
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...charcoal);
-  const titleLines = doc.splitTextToSize(examLabel, 128).slice(0, 2);
-  doc.text(titleLines, headerX + 7, headerY + 22.2);
+  doc.setFontSize(examLabel.length > 62 ? 7.4 : 8.2);
+  const titleLines = doc.splitTextToSize(examLabel, examTextMaxW).slice(0, 2);
+  if (titleLines.length === 1) {
+    doc.text(titleLines[0], examTextX, pillY + pillH / 2 + 0.2, { baseline: 'middle' });
+  } else {
+    doc.setFontSize(7.3);
+    doc.text(titleLines[0], examTextX, pillY + 3.2, { baseline: 'middle' });
+    doc.text(titleLines[1], examTextX, pillY + 6.4, { baseline: 'middle' });
+  }
 
-  // QR Code cleanly framed inside right side of header (x=162..189, y=16..43)
-  doc.setDrawColor(...borderCol);
-  doc.setLineWidth(0.3);
-  doc.roundedRect(headerX + headerW - 29.5, headerY + 1.8, 27.4, 27.4, 1.5, 1.5, 'S');
-  doc.addImage(qrDataUrl, 'PNG', headerX + headerW - 29, headerY + 2.3, 26.4, 26.4);
+  // Dedicated Right QR Dock with Architectural Corner Viewfinder Ticks
+  const qrSize = 21.2;
+  const qrX = qrDockX + (31.5 - qrSize) / 2;
+  const qrY = headerY + 8.0;
+
+  doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
+
+  // Subtle corner viewfinder brackets around QR
+  const tk = 2.4;
+  const pad = 0.7;
+  doc.setDrawColor(...indigo);
+  doc.setLineWidth(0.38);
+  // TL
+  doc.line(qrX - pad, qrY - pad + tk, qrX - pad, qrY - pad);
+  doc.line(qrX - pad, qrY - pad, qrX - pad + tk, qrY - pad);
+  // TR
+  doc.line(qrX + qrSize + pad - tk, qrY - pad, qrX + qrSize + pad, qrY - pad);
+  doc.line(qrX + qrSize + pad, qrY - pad, qrX + qrSize + pad, qrY - pad + tk);
+  // BL
+  doc.line(qrX - pad, qrY + qrSize + pad - tk, qrX - pad, qrY + qrSize + pad);
+  doc.line(qrX - pad, qrY + qrSize + pad, qrX - pad + tk, qrY + qrSize + pad);
+  // BR
+  doc.line(qrX + qrSize + pad - tk, qrY + qrSize + pad, qrX + qrSize + pad, qrY + qrSize + pad);
+  doc.line(qrX + qrSize + pad, qrY + qrSize + pad - tk, qrX + qrSize + pad, qrY + qrSize + pad);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(5.7);
+  doc.setTextColor(...mid);
+  doc.text(`SCAN OMR · ${examPrefix.toUpperCase()}`, qrDockX + 31.5 / 2, headerY + headerH - 1.9, {
+    align: 'center',
+    baseline: 'middle',
+  });
 
   // ── Student Info Cards (y = 49, h = 14) ──────────────────────────
   const drawCard = (x, y, w, h, title, val, fallbackLine = '______________________') => {
