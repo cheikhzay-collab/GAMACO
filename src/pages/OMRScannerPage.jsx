@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, Camera, CheckCircle2, XCircle, AlertCircle,
   BrainCircuit, Zap, RotateCcw, Loader2, Check, TrendingUp, Printer, Home,
@@ -689,9 +689,11 @@ export default function OMRScannerPage() {
   const hasReachedLimit = !isPremium && omrScansCount >= scanLimit;
 
 
+  const [searchParams] = useSearchParams();
+  const initialExamId = searchParams.get('examId') || '';
   const isDirectCaptureEnabled = localStorage.getItem('scanner_direct_capture_enabled') !== 'false';
   const [activeExam,   setActiveExam]   = useState(null);
-  const [manualExamId, setManualExamId] = useState('');
+  const [manualExamId, setManualExamId] = useState(initialExamId);
   const [phase,        setPhase]        = useState('upload');
   const [scanMethod,   setScanMethod]   = useState(() => localStorage.getItem('scanner_direct_capture_enabled') !== 'false' ? 'camera' : 'file');
   const [imagePreview, setImagePreview] = useState(null);
