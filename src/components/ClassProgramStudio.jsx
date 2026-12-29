@@ -29,6 +29,9 @@ import {
   RotateCcw,
   ExternalLink,
   BookOpen,
+  Minimize2,
+  Maximize2,
+  ChevronRight,
 } from 'lucide-react';
 import {
   matchesClassLevel,
@@ -74,6 +77,36 @@ export default function ClassProgramStudio({
   const [semesterFilter, setSemesterFilter] = useState('ALL'); // 'ALL' | 'S1' | 'S2'
   const [searchQuery, setSearchQuery] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Compact / Collapse-Expand State (Global + Per-Item)
+  const [compactMode, setCompactMode] = useState(() => {
+    try {
+      return localStorage.getItem('lconq_program_compact_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [itemCollapseOverrides, setItemCollapseOverrides] = useState({}); // { [itemId]: true (collapsed) | false (expanded) }
+
+  const isItemCollapsed = (itemId) => {
+    if (itemCollapseOverrides[itemId] !== undefined) return Boolean(itemCollapseOverrides[itemId]);
+    return compactMode;
+  };
+
+  const toggleItemCollapsed = (itemId) => {
+    setItemCollapseOverrides((prev) => ({
+      ...prev,
+      [itemId]: !isItemCollapsed(itemId),
+    }));
+  };
+
+  const handleSetAllCollapsed = (collapseAll) => {
+    setCompactMode(collapseAll);
+    setItemCollapseOverrides({});
+    try {
+      localStorage.setItem('lconq_program_compact_mode', collapseAll ? '1' : '0');
+    } catch {}
+  };
 
   // Import from Periodic Distribution Modal
   const [showImportModal, setShowImportModal] = useState(false);
@@ -138,6 +171,18 @@ export default function ClassProgramStudio({
       return { item, realIdx, linkedLesson, status, badge };
     });
   }, [program, lessonsById, lessons, logbookEntries, classObj?.id, completionMap]);
+
+  const handleCollapseCompletedOnly = () => {
+    const next = {};
+    enrichedProgram.forEach(({ item, status }) => {
+      if (item?.id) next[item.id] = Boolean(status.isDone);
+    });
+    setCompactMode(false);
+    setItemCollapseOverrides(next);
+    try {
+      localStorage.setItem('lconq_program_compact_mode', '0');
+    } catch {}
+  };
 
   // Stats (Overall, S1, S2, Linked Docs)
   const stats = useMemo(() => {
@@ -833,36 +878,93 @@ export default function ClassProgramStudio({
               ))}
             </div>
 
-            <div style={{ position: 'relative', flex: isMobile ? '1 1 100%' : '0 1 220px' }}>
-              <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-subtle)', pointerEvents: 'none' }} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrer un chapitre..."
-                style={{
-                  width: '100%',
-                  height: 33,
-                  paddingLeft: 28,
-                  paddingRight: searchQuery ? 24 : 8,
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-base)',
-                  color: 'var(--text-main)',
-                  fontSize: '0.78rem',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', padding: 2 }}
-                >
-                  <X size={12} />
-                </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flex: isMobile ? '1 1 100%' : 'none' }}>
+              {/* Compact / Expand All + Collapse Completed Controls */}
+              {stats.total > 0 && (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleSetAllCollapsed(!compactMode)}
+                    title={compactMode ? 'Déplier tous les éléments' : 'Réduire tous les éléments (Mode Compact)'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 33,
+                      padding: '0 0.65rem',
+                      borderRadius: 8,
+                      border: `1px solid ${compactMode ? 'var(--violet)' : 'var(--border)'}`,
+                      background: compactMode ? 'rgba(113, 109, 242, 0.1)' : 'var(--bg-base)',
+                      color: compactMode ? 'var(--violet)' : 'var(--text-main)',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {compactMode ? <Maximize2 size={12} /> : <Minimize2 size={12} />}
+                    <span>{compactMode ? 'Tout déplier' : 'Tout réduire'}</span>
+                  </button>
+
+                  {stats.completed > 0 && stats.completed < stats.total && (
+                    <button
+                      type="button"
+                      onClick={handleCollapseCompletedOnly}
+                      title="Réduire uniquement les chapitres déjà terminés"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        height: 33,
+                        padding: '0 0.6rem',
+                        borderRadius: 8,
+                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        background: 'rgba(16, 185, 129, 0.07)',
+                        color: '#047857',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <CheckCircle2 size={12} />
+                      <span>Réduire terminés ({stats.completed})</span>
+                    </button>
+                  )}
+                </div>
               )}
+
+              <div style={{ position: 'relative', flex: isMobile ? '1 1 180px' : '0 1 195px' }}>
+                <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-subtle)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filtrer un chapitre..."
+                  style={{
+                    width: '100%',
+                    height: 33,
+                    paddingLeft: 28,
+                    paddingRight: searchQuery ? 24 : 8,
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-base)',
+                    color: 'var(--text-main)',
+                    fontSize: '0.78rem',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', padding: 2 }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -908,6 +1010,7 @@ export default function ClassProgramStudio({
 
               {visibleItems.map(({ item, realIdx, linkedLesson, status, badge }) => {
                 const isDragging = draggedItemId === item.id;
+                const collapsed = isItemCollapsed(item.id);
                 const dropClass =
                   dragOverInfo?.itemId === item.id
                     ? dragOverInfo.position === 'before'
@@ -927,16 +1030,19 @@ export default function ClassProgramStudio({
                       style={{
                         borderLeft: `3.5px solid ${status.isDone ? 'var(--emerald)' : status.isInProgress ? 'var(--violet)' : 'var(--border)'}`,
                         background: status.isDone ? 'rgba(16, 185, 129, 0.03)' : 'var(--bg-card)',
+                        padding: collapsed ? '0.46rem 0.78rem' : '0.85rem 0.95rem',
+                        alignItems: collapsed ? 'center' : 'flex-start',
+                        borderRadius: collapsed ? 10 : 13,
                       }}
                     >
                       {/* Left: Drag Handle + Order + Completion Checkbox + Content */}
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: collapsed ? 'center' : 'flex-start', gap: '0.55rem', flex: 1, minWidth: 0 }}>
                         {canDragDrop && (
                           <div
                             title="Glisser pour déplacer"
-                            style={{ cursor: 'grab', color: 'var(--text-subtle)', paddingTop: 5, flexShrink: 0 }}
+                            style={{ cursor: 'grab', color: 'var(--text-subtle)', paddingTop: collapsed ? 0 : 5, flexShrink: 0, display: 'flex' }}
                           >
-                            <GripVertical size={16} />
+                            <GripVertical size={15} />
                           </div>
                         )}
 
@@ -946,8 +1052,8 @@ export default function ClassProgramStudio({
                           onClick={() => handleCycleCompletion(item, status)}
                           title={status.isDone ? 'Marqué comme terminé (cliquer pour basculer)' : 'Marquer cet élément comme terminé'}
                           style={{
-                            width: 26,
-                            height: 26,
+                            width: collapsed ? 23 : 26,
+                            height: collapsed ? 23 : 26,
                             borderRadius: '50%',
                             border: `1.5px solid ${status.isDone ? 'var(--emerald)' : 'var(--border)'}`,
                             background: status.isDone ? 'var(--emerald)' : 'var(--bg-base)',
@@ -957,148 +1063,265 @@ export default function ClassProgramStudio({
                             justifyContent: 'center',
                             cursor: 'pointer',
                             flexShrink: 0,
-                            marginTop: 2,
+                            marginTop: collapsed ? 0 : 2,
                             transition: 'all 0.15s ease',
                           }}
                         >
-                          {status.isDone ? <CheckCircle2 size={15} /> : <span style={{ fontSize: '0.7rem', fontWeight: 800 }}>{realIdx + 1}</span>}
+                          {status.isDone ? <CheckCircle2 size={collapsed ? 13 : 15} /> : <span style={{ fontSize: '0.68rem', fontWeight: 800 }}>{realIdx + 1}</span>}
                         </button>
 
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div
-                            style={{
-                              fontWeight: 800,
-                              fontSize: '0.89rem',
-                              color: 'var(--text-main)',
-                              lineHeight: 1.38,
-                              textDecoration: status.isDone ? 'none' : 'none',
-                            }}
-                            dir="auto"
-                          >
-                            {formatPlainSelectTitle(item.title)}
-                          </div>
+                        {collapsed ? (
+                          /* ── Ultra-Compact Single-Line View (~42px tall) ── */
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flex: 1, minWidth: 0, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => toggleItemCollapsed(item.id)}
+                              title="Cliquer pour déplier les détails"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                textAlign: 'left',
+                                fontWeight: 800,
+                                fontSize: '0.84rem',
+                                color: 'var(--text-main)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                flex: 1,
+                                minWidth: 110,
+                                cursor: 'pointer',
+                              }}
+                              dir="auto"
+                            >
+                              {formatPlainSelectTitle(item.title)}
+                            </button>
 
-                          {/* Badges & Metadata Row */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
-                            <span style={{ fontSize: '0.64rem', padding: '0.12rem 0.45rem', borderRadius: 5, background: badge.bg, color: badge.color, fontWeight: 800 }}>
+                            <span style={{ fontSize: '0.61rem', padding: '0.1rem 0.4rem', borderRadius: 5, background: badge.bg, color: badge.color, fontWeight: 800, flexShrink: 0 }}>
                               {badge.label}
                             </span>
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleItemSemester(item.id)}
-                              title="Cliquer pour basculer Semestre 1 ↔ Semestre 2"
-                              style={{
-                                fontSize: '0.64rem',
-                                padding: '0.12rem 0.45rem',
-                                borderRadius: 5,
-                                border: '1px solid var(--border)',
-                                background: item.semester === 'S2' ? 'rgba(14, 165, 233, 0.1)' : 'rgba(99, 102, 241, 0.08)',
-                                color: item.semester === 'S2' ? '#0284c7' : 'var(--violet)',
-                                fontWeight: 800,
-                                cursor: 'pointer',
-                              }}
-                            >
+                            <span style={{ fontSize: '0.61rem', padding: '0.1rem 0.38rem', borderRadius: 5, background: item.semester === 'S2' ? 'rgba(14, 165, 233, 0.1)' : 'rgba(99, 102, 241, 0.08)', color: item.semester === 'S2' ? '#0284c7' : 'var(--violet)', fontWeight: 800, flexShrink: 0 }}>
                               {item.semester || 'S1'}
-                            </button>
-
-                            {(item.plannedHours > 0 || item.weekRange) && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.67rem', color: 'var(--text-subtle)', fontWeight: 600 }}>
-                                <Clock size={11} />
-                                {item.plannedHours ? `${item.plannedHours}h` : ''}
-                                {item.plannedHours && item.weekRange ? ' · ' : ''}
-                                {item.weekRange || ''}
-                              </span>
-                            )}
-
-                            {/* Status Pill + Revert to Auto button */}
-                            <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '0.12rem 0.48rem', borderRadius: 6, background: status.bg, color: status.color }}>
-                              {status.label}
-                              {status.isManualOverride ? ' · Manuel' : ''}
                             </span>
 
-                            {status.isManualOverride && (
-                              <button
-                                type="button"
-                                onClick={() => handleSetExplicitStatus(item.id, 'auto')}
-                                title="Revenir au suivi automatique du Cahier de textes"
+                            <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '0.1rem 0.42rem', borderRadius: 6, background: status.bg, color: status.color, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                              {status.label}
+                            </span>
+
+                            {linkedLesson && (
+                              <a
+                                href={`/admin/lessons/${encodeURIComponent(linkedLesson.id)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Ouvrir : ${formatPlainSelectTitle(linkedLesson.title)}`}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: 3,
-                                  fontSize: '0.65rem',
-                                  padding: '0.1rem 0.4rem',
+                                  padding: '0.14rem 0.42rem',
+                                  borderRadius: 6,
+                                  background: 'rgba(16, 185, 129, 0.1)',
+                                  border: '1px solid rgba(16, 185, 129, 0.28)',
+                                  color: '#047857',
+                                  fontSize: '0.66rem',
+                                  fontWeight: 700,
+                                  textDecoration: 'none',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <FileText size={11} />
+                                <span>Fiche</span>
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          /* ── Full Expanded View ── */
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => toggleItemCollapsed(item.id)}
+                              title="Cliquer pour réduire cet élément"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                width: '100%',
+                                textAlign: 'left',
+                                fontWeight: 800,
+                                fontSize: '0.89rem',
+                                color: 'var(--text-main)',
+                                lineHeight: 1.38,
+                                cursor: 'pointer',
+                              }}
+                              dir="auto"
+                            >
+                              {formatPlainSelectTitle(item.title)}
+                            </button>
+
+                            {/* Badges & Metadata Row */}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.38rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+                              <span style={{ fontSize: '0.64rem', padding: '0.12rem 0.45rem', borderRadius: 5, background: badge.bg, color: badge.color, fontWeight: 800 }}>
+                                {badge.label}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => handleToggleItemSemester(item.id)}
+                                title="Cliquer pour basculer Semestre 1 ↔ Semestre 2"
+                                style={{
+                                  fontSize: '0.64rem',
+                                  padding: '0.12rem 0.45rem',
                                   borderRadius: 5,
                                   border: '1px solid var(--border)',
-                                  background: 'transparent',
-                                  color: 'var(--text-subtle)',
+                                  background: item.semester === 'S2' ? 'rgba(14, 165, 233, 0.1)' : 'rgba(99, 102, 241, 0.08)',
+                                  color: item.semester === 'S2' ? '#0284c7' : 'var(--violet)',
+                                  fontWeight: 800,
                                   cursor: 'pointer',
                                 }}
                               >
-                                <RotateCcw size={10} /> Auto
+                                {item.semester || 'S1'}
                               </button>
-                            )}
-                          </div>
 
-                          {/* Linked Document Row (Assign / Swap / Open / Unlink) */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
-                            {linkedLesson ? (
-                              <>
+                              {(item.plannedHours > 0 || item.weekRange) && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.67rem', color: 'var(--text-subtle)', fontWeight: 600 }}>
+                                  <Clock size={11} />
+                                  {item.plannedHours ? `${item.plannedHours}h` : ''}
+                                  {item.plannedHours && item.weekRange ? ' · ' : ''}
+                                  {item.weekRange || ''}
+                                </span>
+                              )}
+
+                              {/* Status Pill + Revert to Auto button */}
+                              <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '0.12rem 0.48rem', borderRadius: 6, background: status.bg, color: status.color }}>
+                                {status.label}
+                                {status.isManualOverride ? ' · Manuel' : ''}
+                              </span>
+
+                              {status.isManualOverride && (
                                 <button
                                   type="button"
-                                  onClick={() => onOpenLesson?.(linkedLesson, { newTab: false })}
-                                  title={`Ouvrir la fiche : ${formatPlainSelectTitle(linkedLesson.title)}`}
+                                  onClick={() => handleSetExplicitStatus(item.id, 'auto')}
+                                  title="Revenir au suivi automatique du Cahier de textes"
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
-                                    gap: 5,
-                                    fontSize: '0.71rem',
-                                    fontWeight: 700,
-                                    padding: '0.2rem 0.58rem',
-                                    borderRadius: 7,
-                                    background: 'rgba(16, 185, 129, 0.1)',
-                                    border: '1px solid rgba(16, 185, 129, 0.3)',
-                                    color: '#047857',
-                                    maxWidth: '100%',
-                                    cursor: 'pointer',
-                                    transition: 'background 0.15s ease, border-color 0.15s ease',
-                                  }}
-                                  onMouseEnter={(e) => {
-                                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.18)';
-                                    e.currentTarget.style.borderColor = '#10b981';
-                                  }}
-                                  onMouseLeave={(e) => {
-                                    e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)';
-                                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.3)';
-                                  }}
-                                >
-                                  <FileText size={11} style={{ flexShrink: 0 }} />
-                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>
-                                    {formatPlainSelectTitle(linkedLesson.title)}
-                                  </span>
-                                </button>
-                                <a
-                                  href={`/admin/lessons/${encodeURIComponent(linkedLesson.id)}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Ouvrir la fiche dans un nouvel onglet"
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    fontSize: '0.69rem',
-                                    fontWeight: 700,
-                                    padding: '0.2rem 0.5rem',
-                                    borderRadius: 6,
+                                    gap: 3,
+                                    fontSize: '0.65rem',
+                                    padding: '0.1rem 0.4rem',
+                                    borderRadius: 5,
                                     border: '1px solid var(--border)',
-                                    background: 'var(--bg-base)',
-                                    color: 'var(--text-main)',
-                                    textDecoration: 'none',
+                                    background: 'transparent',
+                                    color: 'var(--text-subtle)',
                                     cursor: 'pointer',
                                   }}
                                 >
-                                  <ExternalLink size={11} /> Ouvrir
-                                </a>
+                                  <RotateCcw size={10} /> Auto
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Linked Document Row (Assign / Swap / Open / Unlink) */}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                              {linkedLesson ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenLesson?.(linkedLesson, { newTab: false })}
+                                    title={`Ouvrir la fiche : ${formatPlainSelectTitle(linkedLesson.title)}`}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      fontSize: '0.71rem',
+                                      fontWeight: 700,
+                                      padding: '0.2rem 0.58rem',
+                                      borderRadius: 7,
+                                      background: 'rgba(16, 185, 129, 0.1)',
+                                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                                      color: '#047857',
+                                      maxWidth: '100%',
+                                      cursor: 'pointer',
+                                      transition: 'background 0.15s ease, border-color 0.15s ease',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                      e.currentTarget.style.background = 'rgba(16, 185, 129, 0.18)';
+                                      e.currentTarget.style.borderColor = '#10b981';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      e.currentTarget.style.background = 'rgba(16, 185, 129, 0.1)';
+                                      e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.3)';
+                                    }}
+                                  >
+                                    <FileText size={11} style={{ flexShrink: 0 }} />
+                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>
+                                      {formatPlainSelectTitle(linkedLesson.title)}
+                                    </span>
+                                  </button>
+                                  <a
+                                    href={`/admin/lessons/${encodeURIComponent(linkedLesson.id)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Ouvrir la fiche dans un nouvel onglet"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      fontSize: '0.69rem',
+                                      fontWeight: 700,
+                                      padding: '0.2rem 0.5rem',
+                                      borderRadius: 6,
+                                      border: '1px solid var(--border)',
+                                      background: 'var(--bg-base)',
+                                      color: 'var(--text-main)',
+                                      textDecoration: 'none',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <ExternalLink size={11} /> Ouvrir
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setLinkingItemId(item.id);
+                                      setDocSearch('');
+                                      setDocKindFilter('all');
+                                    }}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                      fontSize: '0.69rem',
+                                      fontWeight: 700,
+                                      padding: '0.18rem 0.48rem',
+                                      borderRadius: 6,
+                                      border: '1px solid var(--border)',
+                                      background: 'var(--bg-base)',
+                                      color: 'var(--violet)',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <Link2 size={11} /> Changer
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAttachDocumentToItem(item.id, null)}
+                                    title="Détacher la fiche"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      padding: '0.18rem 0.38rem',
+                                      borderRadius: 6,
+                                      border: '1px solid var(--border)',
+                                      background: 'transparent',
+                                      color: 'var(--text-subtle)',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <Unlink size={11} />
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1109,109 +1332,89 @@ export default function ClassProgramStudio({
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
-                                    gap: 3,
-                                    fontSize: '0.69rem',
-                                    fontWeight: 700,
-                                    padding: '0.18rem 0.48rem',
-                                    borderRadius: 6,
-                                    border: '1px solid var(--border)',
-                                    background: 'var(--bg-base)',
+                                    gap: 5,
+                                    fontSize: '0.71rem',
+                                    fontWeight: 800,
+                                    padding: '0.2rem 0.58rem',
+                                    borderRadius: 7,
+                                    border: '1px dashed rgba(113, 109, 242, 0.55)',
+                                    background: 'rgba(113, 109, 242, 0.06)',
                                     color: 'var(--violet)',
                                     cursor: 'pointer',
                                   }}
                                 >
-                                  <Link2 size={11} /> Changer
+                                  <Link2 size={12} /> + Associer une fiche
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAttachDocumentToItem(item.id, null)}
-                                  title="Détacher la fiche"
+                              )}
+                            </div>
+
+                            {/* Thin live progress bar when linked lesson has sections */}
+                            {status.total > 1 && (
+                              <div style={{ marginTop: '0.45rem', height: 4, borderRadius: 99, background: 'rgba(148, 163, 184, 0.18)', overflow: 'hidden', maxWidth: 260 }}>
+                                <div
                                   style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    padding: '0.18rem 0.38rem',
-                                    borderRadius: 6,
-                                    border: '1px solid var(--border)',
-                                    background: 'transparent',
-                                    color: 'var(--text-subtle)',
-                                    cursor: 'pointer',
+                                    width: `${status.pct}%`,
+                                    height: '100%',
+                                    background: status.isDone ? 'var(--emerald)' : 'var(--violet)',
+                                    transition: 'width 0.25s ease',
                                   }}
-                                >
-                                  <Unlink size={11} />
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLinkingItemId(item.id);
-                                  setDocSearch('');
-                                  setDocKindFilter('all');
-                                }}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 5,
-                                  fontSize: '0.71rem',
-                                  fontWeight: 800,
-                                  padding: '0.2rem 0.58rem',
-                                  borderRadius: 7,
-                                  border: '1px dashed rgba(113, 109, 242, 0.55)',
-                                  background: 'rgba(113, 109, 242, 0.06)',
-                                  color: 'var(--violet)',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <Link2 size={12} /> + Associer une fiche
-                              </button>
+                                />
+                              </div>
                             )}
                           </div>
-
-                          {/* Thin live progress bar when linked lesson has sections */}
-                          {status.total > 1 && (
-                            <div style={{ marginTop: '0.45rem', height: 4, borderRadius: 99, background: 'rgba(148, 163, 184, 0.18)', overflow: 'hidden', maxWidth: 260 }}>
-                              <div
-                                style={{
-                                  width: `${status.pct}%`,
-                                  height: '100%',
-                                  background: status.isDone ? 'var(--emerald)' : 'var(--violet)',
-                                  transition: 'width 0.25s ease',
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </div>
 
-                      {/* Right: Compact Action Controls */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                      {/* Right: Expand/Collapse Chevron + Compact Action Controls */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.24rem', flexShrink: 0 }}>
                         <button
                           type="button"
-                          onClick={() => openInlineInsert(realIdx + 1, item.semester || 'S1')}
-                          title="Insérer un élément juste après celui-ci"
+                          onClick={() => toggleItemCollapsed(item.id)}
+                          title={collapsed ? 'Déplier cet élément' : 'Réduire cet élément'}
                           style={{
-                            width: 27,
-                            height: 27,
+                            width: 26,
+                            height: 26,
                             borderRadius: 7,
-                            border: '1px solid rgba(113, 109, 242, 0.3)',
-                            background: 'rgba(113, 109, 242, 0.07)',
-                            color: 'var(--violet)',
+                            border: '1px solid var(--border)',
+                            background: 'var(--bg-base)',
+                            color: 'var(--text-muted)',
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             cursor: 'pointer',
                           }}
                         >
-                          <Plus size={13} />
+                          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                         </button>
+                        {!collapsed && (
+                          <button
+                            type="button"
+                            onClick={() => openInlineInsert(realIdx + 1, item.semester || 'S1')}
+                            title="Insérer un élément juste après celui-ci"
+                            style={{
+                              width: 26,
+                              height: 26,
+                              borderRadius: 7,
+                              border: '1px solid rgba(113, 109, 242, 0.3)',
+                              background: 'rgba(113, 109, 242, 0.07)',
+                              color: 'var(--violet)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Plus size={13} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={realIdx === 0}
                           onClick={() => handleMoveByIndex(realIdx, 'up')}
                           title="Monter"
                           style={{
-                            width: 27,
-                            height: 27,
+                            width: 26,
+                            height: 26,
                             borderRadius: 7,
                             border: '1px solid var(--border)',
                             background: 'transparent',
