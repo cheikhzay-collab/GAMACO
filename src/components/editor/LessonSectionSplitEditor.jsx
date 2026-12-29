@@ -3,16 +3,21 @@
 // content textarea, collapsible AI-powered solution editor, clean figure manager)
 // paired with an instant live KaTeX preview pane on the right.
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   ChevronUp, ChevronDown, MoreHorizontal, Copy, Trash2, Plus,
   Sparkles, Wand2, Loader2, CheckCircle2, ChevronRight,
   Image as ImageIcon, Crop, Upload, Sigma, AlertTriangle,
   AlignLeft, AlignCenter, AlignRight, Heading, Table as TableIcon,
-  Eye, FileText
+  Eye, FileText, RotateCcw, X
 } from 'lucide-react';
-import { renderWithMath, autoRepairMathText, repairMathExpression, wrapStandaloneLatexCommands } from '../../utils/mathRenderer';
+import { renderWithMath } from '../../utils/mathRenderer';
 import { ensureMathDelimiters } from '../../utils/devoirPrimeHelpers';
+import {
+  inspectSectionLatex,
+  repairSectionLatex,
+  aiRepairLatexSection,
+} from '../../utils/latexRepairEngine';
 import { validateExercisePoints } from '../../utils/scoreBalancingValidator';
 import {
   getSectionImageEntries,
@@ -277,12 +282,16 @@ export default function LessonSectionSplitEditor({
   const [mobileTab, setMobileTab] = useState('content'); // 'content' | 'solution' | 'media' | 'preview'
   const [uploadingImg, setUploadingImg] = useState(false);
   const [copiedToken, setCopiedToken] = useState('');
-  const [repairFeedback, setRepairFeedback] = useState(null); // null | 'fixed' | 'clean'
+  const [repairReport, setRepairReport] = useState(null); // { status: 'fixed' | 'clean' | 'errors' | 'ai_error', message, summaryItems, remainingErrors, undoSnapshot }
+  const [aiRepairing, setAiRepairing] = useState(false);
 
   const menuRef = useRef(null);
   const contentRef = useRef(null);
   const solutionRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  // Live KaTeX diagnostic health for the current section
+  const latexHealth = useMemo(() => inspectSectionLatex(section), [section]);
 
   // Sync expanded states if user switches section in Focus Mode
   useEffect(() => {
@@ -290,6 +299,7 @@ export default function LessonSectionSplitEditor({
     setSolutionExpanded(Boolean(section.solution && String(section.solution).trim()));
     setMenuOpen(false);
     setMobileTab('content');
+    setRepairReport(null);
   }, [section.id, secIdx]);
 
   // Close overflow menu on outside click
@@ -400,83 +410,145 @@ export default function LessonSectionSplitEditor({
 
   const pointsCheck = section.type === 'exercise' ? validateExercisePoints(section) : null;
 
-  const runFullLatexRepair = (inputText) => {
-    if (!inputText || typeof inputText !== 'string') return '';
-    let s = inputText
-      // Rejoin markdown italic annotations split across lines like `$ *\n(Indication : ...)*`
-      .replace(/\*\s*\r?\n\s*(\([^*\n]+\)\*)/g, '*$1')
-      // Normalize \[...\] and \(...\) delimiters
-      .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-      .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$');
+  const createUndoSnapshot = () => ({
+    title: section.title,
+    section_header: section.section_header,
+    content: section.content,
+    solution: section.solution,
+    items: Array.isArray(section.items)
+      ? section.items.map((it) => (it && typeof it === 'object' ? JSON.parse(JSON.stringify(it)) : it))
+      : section.items,
+  });
 
-    s = autoRepairMathText(s);
-    s = ensureMathDelimiters(s);
-    s = wrapStandaloneLatexCommands(s);
-
-    // Inside existing $...$ blocks, repair missing backslashes & plain expressions (sqrt(...), ^(2), etc.)
-    const parts = s.split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g);
-    s = parts
-      .map((part, idx) => {
-        if (idx % 2 !== 1) return part;
-        const isBlock = part.startsWith('$$') && part.endsWith('$$') && part.length >= 4;
-        const inner = isBlock ? part.slice(2, -2) : part.slice(1, -1);
-        // Skip prose-like math or environments with \begin{array}/\text if complex
-        if (/\\begin\{/.test(inner)) return part;
-        const repairedInner = repairMathExpression(inner);
-        return isBlock ? `$$${repairedInner}$$` : `$${repairedInner}$`;
-      })
-      .join('');
-
-    // Wrap French mathematical intervals left outside $...$ (e.g. ]0, +\infty[ or [a, b])
-    s = s
-      .split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g)
-      .map((part, idx) => {
-        if (idx % 2 === 1) return part;
-        return part.replace(/(?<![$\w\\])([\]\[][^$\n,;]{1,28}[,;]\s*[^$\n,;]{1,28}[\]\[])(?![$\w\\])/g, (m, interval) => {
-          if (/[a-zA-ZÀ-ÿ]{4,}/.test(interval.replace(/infty/g, ''))) return m;
-          return `$${interval.trim()}$`;
-        });
-      })
-      .join('');
-
-    return s;
+  const handleUndoLatexRepair = () => {
+    const snap = repairReport?.undoSnapshot;
+    if (!snap) return;
+    if (snap.title !== section.title) onUpdateSection(secIdx, 'title', snap.title ?? '');
+    if (snap.section_header !== section.section_header) onUpdateSection(secIdx, 'section_header', snap.section_header ?? '');
+    if (snap.content !== section.content) onUpdateSection(secIdx, 'content', snap.content ?? '');
+    if (snap.solution !== section.solution) onUpdateSection(secIdx, 'solution', snap.solution ?? '');
+    if (Array.isArray(snap.items) && onUpdateItem) {
+      snap.items.forEach((it, itemIdx) => {
+        if (!it || typeof it !== 'object') return;
+        if (typeof it.text === 'string') onUpdateItem(secIdx, itemIdx, 'text', it.text);
+        if (it.table_data) commitTableUpdate(itemIdx, it.table_data);
+      });
+    }
+    setRepairReport(null);
   };
 
   const handleRepairLatex = () => {
     try {
-      const origContent = section.content || '';
-      const fixedContent = runFullLatexRepair(origContent);
-      let changed = fixedContent !== origContent;
-      if (fixedContent !== origContent) {
-        onUpdateSection(secIdx, 'content', fixedContent);
-      }
+      const undoSnapshot = createUndoSnapshot();
+      const result = repairSectionLatex(section);
 
-      if (section.solution) {
-        const fixedSol = runFullLatexRepair(section.solution);
-        if (fixedSol !== section.solution) {
-          onUpdateSection(secIdx, 'solution', fixedSol);
-          changed = true;
+      if (result.changed) {
+        Object.entries(result.patches).forEach(([field, val]) => {
+          onUpdateSection(secIdx, field, val);
+        });
+        if (onUpdateItem && result.itemPatches.length > 0) {
+          result.itemPatches.forEach(({ itemIdx, field, value }) => {
+            if (field === 'table_data') {
+              commitTableUpdate(itemIdx, value);
+            } else {
+              onUpdateItem(secIdx, itemIdx, field, value);
+            }
+          });
         }
       }
 
-      if (Array.isArray(section.items) && section.items.length > 0 && onUpdateItem) {
-        section.items.forEach((it, itemIdx) => {
-          if (typeof it === 'object' && it && it.type !== 'image' && it.type !== 'table' && typeof it.text === 'string') {
-            const fixedItem = runFullLatexRepair(it.text);
-            if (fixedItem !== it.text) {
-              onUpdateItem(secIdx, itemIdx, 'text', fixedItem);
-              changed = true;
-            }
-          }
+      if (result.remainingErrors.length > 0) {
+        setRepairReport({
+          status: 'errors',
+          totalFixes: result.totalFixes,
+          summaryItems: result.summaryItems,
+          remainingErrors: result.remainingErrors,
+          undoSnapshot: result.changed ? undoSnapshot : null,
+          message:
+            result.changed
+              ? `${result.totalFixes} correction(s) appliquée(s), mais ${result.remainingErrors.length} erreur(s) KaTeX restante(s).`
+              : `${result.remainingErrors.length} erreur(s) KaTeX détectée(s) nécessitant une réparation IA.`,
+        });
+      } else if (result.changed) {
+        setRepairReport({
+          status: 'fixed',
+          totalFixes: result.totalFixes,
+          summaryItems: result.summaryItems,
+          remainingErrors: [],
+          undoSnapshot,
+          message: `${result.totalFixes} amélioration${result.totalFixes > 1 ? 's' : ''} appliquée${result.totalFixes > 1 ? 's' : ''} · 0 erreur KaTeX`,
+        });
+      } else {
+        setRepairReport({
+          status: 'clean',
+          totalFixes: 0,
+          summaryItems: [],
+          remainingErrors: [],
+          undoSnapshot: null,
+          message: 'Toutes les formules sont déjà 100% conformes KaTeX (0 erreur).',
         });
       }
-
-      setRepairFeedback(changed ? 'fixed' : 'clean');
-      setTimeout(() => setRepairFeedback(prev => (prev ? null : prev)), 2500);
     } catch (err) {
       console.error('[Corriger LaTeX] Error:', err);
-      setRepairFeedback('clean');
-      setTimeout(() => setRepairFeedback(null), 2500);
+      setRepairReport({
+        status: 'ai_error',
+        message: `Erreur lors de l'analyse LaTeX : ${err?.message || 'inconnue'}`,
+        remainingErrors: [],
+        summaryItems: [],
+        undoSnapshot: null,
+      });
+    }
+  };
+
+  const handleAiDeepRepairLatex = async () => {
+    if (aiRepairing) return;
+    setAiRepairing(true);
+    try {
+      const undoSnapshot = repairReport?.undoSnapshot || createUndoSnapshot();
+      const aiRes = await aiRepairLatexSection(section, repairReport?.remainingErrors || latexHealth.errors);
+      if (aiRes.changed) {
+        Object.entries(aiRes.patches).forEach(([field, val]) => {
+          onUpdateSection(secIdx, field, val);
+        });
+      }
+      if (aiRes.remainingErrors.length > 0) {
+        setRepairReport({
+          status: 'errors',
+          totalFixes: Object.keys(aiRes.patches).length,
+          summaryItems: ['Réparation IA appliquée'],
+          remainingErrors: aiRes.remainingErrors,
+          undoSnapshot: aiRes.changed ? undoSnapshot : null,
+          message: `Réparation IA terminée (${aiRes.remainingErrors.length} anomalie(s) restante(s)).`,
+        });
+      } else if (aiRes.changed) {
+        setRepairReport({
+          status: 'fixed',
+          totalFixes: Object.keys(aiRes.patches).length,
+          summaryItems: ['Réparation profonde par IA vérifiée par KaTeX'],
+          remainingErrors: [],
+          undoSnapshot,
+          message: 'LaTeX réparé et validé par KaTeX (0 erreur) ✓',
+        });
+      } else {
+        setRepairReport({
+          status: 'clean',
+          totalFixes: 0,
+          summaryItems: [],
+          remainingErrors: [],
+          undoSnapshot: null,
+          message: 'L’IA confirme que le LaTeX est déjà propre et valide ✓',
+        });
+      }
+    } catch (err) {
+      setRepairReport({
+        status: 'ai_error',
+        message: `Réparation IA indisponible : ${err?.message || 'vérifiez la clé API'}`,
+        remainingErrors: repairReport?.remainingErrors || [],
+        summaryItems: [],
+        undoSnapshot: repairReport?.undoSnapshot || null,
+      });
+    } finally {
+      setAiRepairing(false);
     }
   };
 
@@ -499,138 +571,295 @@ export default function LessonSectionSplitEditor({
     const targetRef = targetField === 'solution' ? solutionRef.current : contentRef.current;
     const btnPad = isMobile ? '0.34rem 0.62rem' : '0.18rem 0.42rem';
     const btnFont = isMobile ? '0.8rem' : '0.74rem';
-    return (
-      <div
-        className={isMobile ? 'mobile-editor-chip-rail' : undefined}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: isMobile ? '0.38rem' : '0.28rem',
-          flexWrap: isMobile ? 'nowrap' : 'wrap',
-          overflowX: isMobile ? 'auto' : 'visible',
-          WebkitOverflowScrolling: 'touch',
-          scrollbarWidth: 'none',
-          padding: isMobile ? '0.42rem 0.5rem' : '0.38rem 0.5rem',
-          borderRadius: '10px',
-          background: 'var(--surface-2, rgba(148, 163, 184, 0.08))',
-          border: '1px solid var(--border)',
-        }}
-      >
-        {isMobile && (
-          <button
-            type="button"
-            title="Encadrer / insérer des délimiteurs $...$"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => handleChipClick('$$', targetField)}
-            style={{
-              padding: btnPad,
-              borderRadius: '8px',
-              border: '1px solid rgba(2, 132, 199, 0.35)',
-              background: 'rgba(14, 165, 233, 0.1)',
-              color: '#0284c7',
-              fontSize: btnFont,
-              fontWeight: 800,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              cursor: 'pointer',
-              flexShrink: 0,
-              minHeight: '34px',
-            }}
-          >
-            $…$
-          </button>
-        )}
+    const totalHealthCount = latexHealth.errorCount + latexHealth.fixableCount;
+    const hasErrors = latexHealth.errorCount > 0;
 
-        {QUICK_CHIPS.map(chip => (
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+        <div
+          className={isMobile ? 'mobile-editor-chip-rail' : undefined}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: isMobile ? '0.38rem' : '0.28rem',
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
+            overflowX: isMobile ? 'auto' : 'visible',
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'none',
+            padding: isMobile ? '0.42rem 0.5rem' : '0.38rem 0.5rem',
+            borderRadius: '10px',
+            background: 'var(--surface-2, rgba(148, 163, 184, 0.08))',
+            border: '1px solid var(--border)',
+          }}
+        >
+          {isMobile && (
+            <button
+              type="button"
+              title="Encadrer / insérer des délimiteurs $...$"
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => handleChipClick('$$', targetField)}
+              style={{
+                padding: btnPad,
+                borderRadius: '8px',
+                border: '1px solid rgba(2, 132, 199, 0.35)',
+                background: 'rgba(14, 165, 233, 0.1)',
+                color: '#0284c7',
+                fontSize: btnFont,
+                fontWeight: 800,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                cursor: 'pointer',
+                flexShrink: 0,
+                minHeight: '34px',
+              }}
+            >
+              $…$
+            </button>
+          )}
+
+          {QUICK_CHIPS.map(chip => (
+            <button
+              key={chip.label}
+              type="button"
+              title={chip.title}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => handleChipClick(chip.latex, targetField)}
+              style={{
+                padding: btnPad,
+                borderRadius: isMobile ? '8px' : '6px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface-1, var(--bg-card))',
+                color: 'var(--text-main)',
+                fontSize: btnFont,
+                fontWeight: 700,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                cursor: 'pointer',
+                flexShrink: 0,
+                minHeight: isMobile ? '34px' : 'auto',
+              }}
+            >
+              {chip.label}
+            </button>
+          ))}
+
           <button
-            key={chip.label}
             type="button"
-            title={chip.title}
             onMouseDown={e => e.preventDefault()}
-            onClick={() => handleChipClick(chip.latex, targetField)}
+            onClick={() => onOpenLatexPalette?.(secIdx, targetField, targetRef)}
             style={{
-              padding: btnPad,
+              padding: isMobile ? '0.34rem 0.7rem' : '0.18rem 0.48rem',
               borderRadius: isMobile ? '8px' : '6px',
-              border: '1px solid var(--border)',
-              background: 'var(--surface-1, var(--bg-card))',
-              color: 'var(--text-main)',
-              fontSize: btnFont,
-              fontWeight: 700,
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              border: '1px solid rgba(99, 102, 241, 0.4)',
+              background: 'rgba(99, 102, 241, 0.14)',
+              color: 'var(--violet)',
+              fontSize: isMobile ? '0.78rem' : '0.73rem',
+              fontWeight: 800,
               cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
               flexShrink: 0,
               minHeight: isMobile ? '34px' : 'auto',
             }}
+            title="Ouvrir la palette complète de symboles mathématiques"
           >
-            {chip.label}
+            <Sigma size={13} /> Symboles +
           </button>
-        ))}
 
-        <button
-          type="button"
-          onMouseDown={e => e.preventDefault()}
-          onClick={() => onOpenLatexPalette?.(secIdx, targetField, targetRef)}
-          style={{
-            padding: isMobile ? '0.34rem 0.7rem' : '0.18rem 0.48rem',
-            borderRadius: isMobile ? '8px' : '6px',
-            border: '1px solid rgba(99, 102, 241, 0.4)',
-            background: 'rgba(99, 102, 241, 0.14)',
-            color: 'var(--violet)',
-            fontSize: isMobile ? '0.78rem' : '0.73rem',
-            fontWeight: 800,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            flexShrink: 0,
-            minHeight: isMobile ? '34px' : 'auto',
-          }}
-          title="Ouvrir la palette complète de symboles mathématiques"
-        >
-          <Sigma size={13} /> Symboles +
-        </button>
+          <button
+            type="button"
+            onMouseDown={e => e.preventDefault()}
+            onClick={handleRepairLatex}
+            disabled={aiRepairing}
+            style={{
+              marginLeft: isMobile ? 0 : 'auto',
+              padding: isMobile ? '0.34rem 0.72rem' : '0.2rem 0.55rem',
+              borderRadius: isMobile ? '8px' : '6px',
+              border: hasErrors
+                ? '1px solid rgba(239, 68, 68, 0.55)'
+                : repairReport?.status === 'fixed'
+                  ? '1px solid #059669'
+                  : repairReport?.status === 'clean'
+                    ? '1px solid #0284c7'
+                    : '1px solid rgba(16, 185, 129, 0.4)',
+              background: hasErrors
+                ? 'rgba(239, 68, 68, 0.12)'
+                : repairReport?.status === 'fixed'
+                  ? '#10b981'
+                  : repairReport?.status === 'clean'
+                    ? 'rgba(14, 165, 233, 0.12)'
+                    : 'rgba(16, 185, 129, 0.12)',
+              color: hasErrors
+                ? '#dc2626'
+                : repairReport?.status === 'fixed'
+                  ? '#ffffff'
+                  : repairReport?.status === 'clean'
+                    ? '#0369a1'
+                    : '#059669',
+              fontSize: isMobile ? '0.76rem' : '0.72rem',
+              fontWeight: 800,
+              cursor: aiRepairing ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              transition: 'all 0.15s ease',
+              flexShrink: 0,
+              minHeight: isMobile ? '34px' : 'auto',
+            }}
+            title={
+              hasErrors
+                ? `${latexHealth.errorCount} erreur(s) KaTeX détectée(s) — cliquez pour réparer automatiquement`
+                : totalHealthCount > 0
+                  ? `${totalHealthCount} amélioration(s) typographique(s) LaTeX disponible(s)`
+                  : 'Vérifier et réparer automatiquement les formules LaTeX (KaTeX + IA)'
+            }
+          >
+            {aiRepairing ? <Loader2 size={12} className="spin" /> : <Wand2 size={12} />}
+            <span>
+              {aiRepairing
+                ? 'Réparation IA...'
+                : repairReport?.status === 'fixed'
+                  ? 'Corrigé ✓'
+                  : 'Corriger LaTeX'}
+            </span>
+            {totalHealthCount > 0 && !aiRepairing && (
+              <span
+                style={{
+                  padding: '0px 5px',
+                  borderRadius: '99px',
+                  fontSize: '0.66rem',
+                  fontWeight: 900,
+                  background: hasErrors ? '#dc2626' : '#059669',
+                  color: '#ffffff',
+                  lineHeight: 1.45,
+                }}
+              >
+                {totalHealthCount}
+              </span>
+            )}
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onMouseDown={e => e.preventDefault()}
-          onClick={handleRepairLatex}
-          style={{
-            marginLeft: isMobile ? 0 : 'auto',
-            padding: isMobile ? '0.34rem 0.72rem' : '0.18rem 0.5rem',
-            borderRadius: isMobile ? '8px' : '6px',
-            border: repairFeedback === 'fixed'
-              ? '1px solid #059669'
-              : repairFeedback === 'clean'
-                ? '1px solid #0284c7'
-                : '1px solid rgba(16, 185, 129, 0.35)',
-            background: repairFeedback === 'fixed'
-              ? '#10b981'
-              : repairFeedback === 'clean'
-                ? '#e0f2fe'
-                : 'rgba(16, 185, 129, 0.1)',
-            color: repairFeedback === 'fixed'
-              ? '#ffffff'
-              : repairFeedback === 'clean'
-                ? '#0369a1'
-                : '#059669',
-            fontSize: isMobile ? '0.76rem' : '0.72rem',
-            fontWeight: 800,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-            transition: 'all 0.15s ease',
-            flexShrink: 0,
-            minHeight: isMobile ? '34px' : 'auto',
-          }}
-          title="Réparation automatique des formules LaTeX, fractions et racines"
-        >
-          <Wand2 size={12} />
-          {repairFeedback === 'fixed'
-            ? 'Corrigé ✓'
-            : repairFeedback === 'clean'
-              ? 'LaTeX conforme ✓'
-              : 'Corriger LaTeX'}
-        </button>
+        {/* Detailed Live Diagnostic & Repair Report Bar (with 1-Click Undo & AI Escalation) */}
+        {repairReport && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.45rem',
+              padding: '0.48rem 0.68rem',
+              borderRadius: '9px',
+              fontSize: '0.73rem',
+              fontWeight: 700,
+              background:
+                repairReport.status === 'fixed'
+                  ? 'rgba(16, 185, 129, 0.1)'
+                  : repairReport.status === 'errors' || repairReport.status === 'ai_error'
+                    ? 'rgba(245, 158, 11, 0.12)'
+                    : 'rgba(14, 165, 233, 0.1)',
+              border: `1px solid ${
+                repairReport.status === 'fixed'
+                  ? 'rgba(16, 185, 129, 0.32)'
+                  : repairReport.status === 'errors' || repairReport.status === 'ai_error'
+                    ? 'rgba(245, 158, 11, 0.4)'
+                    : 'rgba(14, 165, 233, 0.28)'
+              }`,
+              color:
+                repairReport.status === 'fixed'
+                  ? '#047857'
+                  : repairReport.status === 'errors' || repairReport.status === 'ai_error'
+                    ? '#b45309'
+                    : '#0369a1',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: '1 1 200px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {repairReport.status === 'errors' || repairReport.status === 'ai_error' ? (
+                  <AlertTriangle size={13} style={{ flexShrink: 0 }} />
+                ) : (
+                  <CheckCircle2 size={13} style={{ flexShrink: 0 }} />
+                )}
+                <span>{repairReport.message}</span>
+              </div>
+              {repairReport.summaryItems?.length > 0 && (
+                <div style={{ fontSize: '0.68rem', opacity: 0.88, fontWeight: 600 }}>
+                  {repairReport.summaryItems.join(' · ')}
+                </div>
+              )}
+              {repairReport.remainingErrors?.length > 0 && (
+                <div style={{ fontSize: '0.68rem', color: '#b91c1c', fontWeight: 600 }}>
+                  {repairReport.remainingErrors[0].message} ({repairReport.remainingErrors[0].snippet})
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+              {repairReport.undoSnapshot && (
+                <button
+                  type="button"
+                  onClick={handleUndoLatexRepair}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    padding: '0.22rem 0.52rem',
+                    borderRadius: '6px',
+                    border: '1px solid currentColor',
+                    background: 'transparent',
+                    color: 'inherit',
+                    fontSize: '0.69rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <RotateCcw size={11} /> Annuler
+                </button>
+              )}
+
+              {(repairReport.status === 'errors' || repairReport.status === 'clean') && (
+                <button
+                  type="button"
+                  onClick={handleAiDeepRepairLatex}
+                  disabled={aiRepairing}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '0.24rem 0.6rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #4f46e5, #7c3aed)',
+                    color: '#fff',
+                    fontSize: '0.69rem',
+                    fontWeight: 800,
+                    cursor: aiRepairing ? 'wait' : 'pointer',
+                  }}
+                >
+                  {aiRepairing ? <Loader2 size={11} className="spin" /> : <Sparkles size={11} />}
+                  <span>{repairReport.status === 'errors' ? 'Réparer via IA' : 'Optimiser IA'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setRepairReport(null)}
+                aria-label="Fermer le rapport"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  opacity: 0.7,
+                  cursor: 'pointer',
+                  padding: '2px',
+                  display: 'inline-flex',
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
