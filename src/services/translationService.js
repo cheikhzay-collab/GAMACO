@@ -137,7 +137,7 @@ export function restoreMediaAssets(obj, vault) {
 /**
  * Gemini API call (Direct key if available -> automatic server proxy fallback)
  */
-async function callGemini(prompt, geminiKey, model = 'gemini-2.5-flash', { maxOutputTokens = 16384, temperature = 0.1 } = {}) {
+async function callGemini(prompt, geminiKey, model = 'gemini-2.5-flash', { maxOutputTokens = 16384, temperature = 0.1, responseSchema = undefined } = {}) {
   let cleanModel = (model || '').trim();
   if (
     !cleanModel ||
@@ -152,6 +152,7 @@ async function callGemini(prompt, geminiKey, model = 'gemini-2.5-flash', { maxOu
     topP: 0.95,
     maxOutputTokens,
     responseMimeType: 'application/json',
+    ...(responseSchema ? { responseSchema } : {}),
   };
 
   // 1. Direct client call if key is configured
@@ -396,6 +397,7 @@ export async function callAIWithFailover(prompt, options = {}) {
         const text = await callGemini(prompt, key, model, {
           maxOutputTokens: options.maxOutputTokens || 16384,
           temperature: options.temperature ?? 0.1,
+          responseSchema: options.responseSchema,
         });
         return { text, provider: 'gemini' };
       }
@@ -484,11 +486,12 @@ Retourne exactement le même objet JSON traduit :`;
 async function translateJsonChunk(payload, targetLang, kindLabel, options) {
   const prompt = buildChunkTranslationPrompt(payload, targetLang, kindLabel);
   const { text, provider } = await callAIWithFailover(prompt, options);
-  const parsed = parseAiJsonResponse(text);
-  if (!parsed || typeof parsed !== 'object') {
+  const result = parseAiJsonResponse(text);
+  const data = result && typeof result === 'object' && 'parsed' in result ? result.parsed : result;
+  if (!data || typeof data !== 'object') {
     throw new Error(`Réponse JSON invalide reçue de ${provider} pour "${kindLabel}".`);
   }
-  return { data: parsed, provider };
+  return { data, provider };
 }
 
 /**

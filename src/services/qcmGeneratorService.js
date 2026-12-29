@@ -115,11 +115,20 @@ export function extractQcmSourceText(lesson, scope = 'mixed') {
  * Normalize & validate an AI-generated question list into the exact platform Exam schema.
  */
 export function normalizeGeneratedQcmQuestions(rawList, { fallbackSubject = 'Mathématiques', lang = 'fr' } = {}) {
-  const arr = Array.isArray(rawList)
-    ? rawList
-    : Array.isArray(rawList?.questions)
-      ? rawList.questions
-      : [];
+  const unwrapped =
+    rawList && typeof rawList === 'object' && !Array.isArray(rawList) && 'parsed' in rawList
+      ? rawList.parsed
+      : rawList;
+
+  const arr = Array.isArray(unwrapped)
+    ? unwrapped
+    : Array.isArray(unwrapped?.questions)
+      ? unwrapped.questions
+      : Array.isArray(unwrapped?.qcm)
+        ? unwrapped.qcm
+        : Array.isArray(unwrapped?.items)
+          ? unwrapped.items
+          : [];
 
   const lettersLabelAr = ['أ', 'ب', 'ج', 'د'];
 
@@ -303,16 +312,47 @@ RÈGLES STRICTES DE QUALITÉ PÉDAGOGIQUE :
   ]
 }`;
 
+  const qcmResponseSchema = {
+    type: 'OBJECT',
+    properties: {
+      questions: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            question_number: { type: 'INTEGER' },
+            context: { type: 'STRING' },
+            subject: { type: 'STRING' },
+            question: { type: 'STRING' },
+            options: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+            },
+            correct_answer: { type: 'STRING' },
+            astuce: { type: 'STRING' },
+            trick: { type: 'STRING' },
+          },
+          required: ['question_number', 'context', 'subject', 'question', 'options', 'correct_answer', 'astuce', 'trick'],
+        },
+      },
+    },
+    required: ['questions'],
+  };
+
   onProgress(38, `Génération des ${safeCount} questions QCM via l’IA...`);
   const { text, provider: usedProvider } = await callAIWithFailover(prompt, {
     provider,
     temperature: 0.25,
     maxOutputTokens: 16384,
+    responseSchema: qcmResponseSchema,
   });
 
   onProgress(82, 'Validation mathématique, normalisation LaTeX & équilibrage...');
-  const parsed = parseAiJsonResponse(text);
-  const questions = normalizeGeneratedQcmQuestions(parsed, {
+  const parsedWrapper = parseAiJsonResponse(text);
+  const parsedData = parsedWrapper && typeof parsedWrapper === 'object' && 'parsed' in parsedWrapper
+    ? parsedWrapper.parsed
+    : parsedWrapper;
+  const questions = normalizeGeneratedQcmQuestions(parsedData, {
     fallbackSubject: isAr ? 'الرياضيات' : 'Mathématiques',
     lang,
   });
