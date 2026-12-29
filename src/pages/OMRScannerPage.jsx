@@ -2,13 +2,21 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Upload, Camera, CheckCircle2, XCircle, AlertCircle,
-  BrainCircuit, Zap, RotateCcw, Loader2, Check, TrendingUp, Printer, Home
+  BrainCircuit, Zap, RotateCcw, Loader2, Check, TrendingUp, Printer, Home,
+  Sparkles, Crosshair, Filter, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { scanAnswerSheet, readQRCodeFromImage } from '../utils/OMRScanner';
+import {
+  scanAnswerSheet,
+  readQRCodeFromImage,
+  verifyGridWithGeminiVision,
+  OMR_GEOMETRY,
+} from '../utils/OMRScanner';
 import DiagnosticReport from '../components/DiagnosticReport';
 import { renderWithMath } from '../utils/mathRenderer';
 import SmartCameraScanner from '../components/SmartCameraScanner';
+import OMRCornerAdjusterModal from '../components/OMRCornerAdjusterModal';
+import OMRBatchSessionPanel from '../components/OMRBatchSessionPanel';
 import { generateStudentReportHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { getAllClasses, recordStudentExamGrade } from '../services/classService';
 import { getAllUsers } from '../services/userService';
@@ -21,98 +29,279 @@ function renderMathSnippet(text) {
 }
 
 /* ── Confidence Indicator ────────────────────────────────────────── */
-function ConfidenceDot({ confidence }) {
-  const color = confidence > 0.6 ? 'var(--emerald)' : confidence > 0.3 ? 'var(--warning)' : 'var(--danger)';
-  const label = confidence > 0.6 ? 'Clair' : confidence > 0.3 ? 'À vérifier' : 'Ambigu';
+function ConfidenceDot({ confidence, isMultiple, verifiedByAI }) {
+  if (isMultiple) {
+    return (
+      <span
+        title="Double coche détectée sur cette ligne"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.25rem',
+          fontSize: '0.7rem',
+          padding: '2px 7px',
+          borderRadius: '999px',
+          background: 'rgba(220, 38, 38, 0.12)',
+          color: 'var(--danger)',
+          fontWeight: 700,
+        }}
+      >
+        <AlertTriangle size={11} />
+        Double coche
+      </span>
+    );
+  }
+  const color = confidence >= 0.6 ? 'var(--emerald)' : confidence >= 0.35 ? 'var(--warning)' : 'var(--danger)';
   return (
-    <span title={`Confiance : ${Math.round(confidence * 100)}% — ${label}`} style={{
-      display:'inline-flex', alignItems:'center', gap:'0.25rem',
-      fontSize:'0.7rem', color, fontWeight:700,
-    }}>
-      <span style={{ width:7, height:7, borderRadius:'50%', background:color, display:'inline-block' }} />
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.32rem', fontSize: '0.7rem', color, fontWeight: 700 }}>
+      {verifiedByAI && (
+        <span style={{ padding: '1px 5px', borderRadius: '5px', background: 'rgba(79,70,229,0.12)', color: 'var(--violet)', fontSize: '0.64rem', fontWeight: 700 }}>
+          IA ✓
+        </span>
+      )}
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block' }} />
       {Math.round(confidence * 100)}%
     </span>
   );
 }
 
-/* ── Verification Row ───────────────────────────────────────────── */
-function VerifyGrid({ scanned, questions, onChange, isMobile }) {
+/* ── Interactive Clickable Dewarped A4 Verification Overlay ───────── */
+function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, onToggleBubble }) {
+  const imgRef = useRef(null);
+  const canvasRef = useRef(null);
+
+  const redraw = useCallback(() => {
+    const img = imgRef.current;
+    const canvas = canvasRef.current;
+    if (!img || !canvas || !img.complete || img.naturalWidth === 0) return;
+
+    canvas.width = img.clientWidth;
+    canvas.height = img.clientHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const sx = canvas.width / (canonicalW || 1260);
+    const sy = canvas.height / (canonicalH || 1782);
+    const r = (3.1 / OMR_GEOMETRY.PAGE_W) * canvas.width;
+
+    scanned.forEach((row) => {
+      const coords = row.canonicalCoords || row.coords;
+      if (!coords) return;
+
+      // Subtle guide ring on all 5 bubbles so teacher sees exact alignment
+      CHOICES.forEach((opt) => {
+        const pt = coords[opt];
+        if (!pt) return;
+        const cx = pt.x * sx;
+        const cy = pt.y * sy;
+        const isSelected = row.answer === opt;
+        const isMarkedExtra = row.isMultiple && Array.isArray(row.markedOptions) && row.markedOptions.includes(opt);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+
+        if (isSelected) {
+          const col = row.isMultiple ? '#ef4444' : row.confidence < 0.55 ? '#f59e0b' : '#10b981';
+          ctx.fillStyle = row.isMultiple ? 'rgba(239,68,68,0.28)' : row.confidence < 0.55 ? 'rgba(245,158,11,0.28)' : 'rgba(16,185,129,0.28)';
+          ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1.8, canvas.width / 320);
+          ctx.stroke();
+        } else if (isMarkedExtra) {
+          ctx.fillStyle = 'rgba(239,68,68,0.22)';
+          ctx.fill();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = Math.max(1.4, canvas.width / 380);
+          ctx.setLineDash([2, 2]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.strokeStyle = 'rgba(99, 102, 241, 0.25)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      });
+    });
+  }, [scanned, canonicalW, canonicalH]);
+
+  useEffect(() => {
+    redraw();
+  }, [redraw]);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img) return undefined;
+    const ro = new ResizeObserver(() => redraw());
+    ro.observe(img);
+    return () => ro.disconnect();
+  }, [redraw]);
+
+  const handleCanvasClick = (e) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const sx = canvas.width / (canonicalW || 1260);
+    const sy = canvas.height / (canonicalH || 1782);
+    const hitR = Math.max(10, (4.3 / OMR_GEOMETRY.PAGE_W) * canvas.width);
+
+    for (let idx = 0; idx < scanned.length; idx++) {
+      const row = scanned[idx];
+      const coords = row.canonicalCoords || row.coords;
+      if (!coords) continue;
+      for (const opt of CHOICES) {
+        const pt = coords[opt];
+        if (!pt) continue;
+        const dx = mx - pt.x * sx;
+        const dy = my - pt.y * sy;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          onToggleBubble(idx, row.answer === opt ? null : opt);
+          return;
+        }
+      }
+    }
+  };
+
+  if (!dewarpedDataUrl) return null;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', maxHeight: isMobile ? 320 : 420, overflowY: 'auto', paddingRight: '6px' }}>
-      {scanned.map((row, idx) => {
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+      <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+        Feuille redressée (A4) — Cliquez directement sur un cercle pour corriger :
+      </div>
+      <div
+        style={{
+          position: 'relative',
+          borderRadius: '14px',
+          border: '1px solid var(--border)',
+          overflow: 'hidden',
+          background: 'var(--bg-glass)',
+          display: 'flex',
+          justifyContent: 'center',
+        }}
+      >
+        <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%' }}>
+          <img
+            ref={imgRef}
+            src={dewarpedDataUrl}
+            alt="Feuille redressée"
+            onLoad={redraw}
+            style={{ display: 'block', maxWidth: '100%', maxHeight: '540px', height: 'auto' }}
+          />
+          <canvas
+            ref={canvasRef}
+            onClick={handleCanvasClick}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', cursor: 'pointer' }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Verification Row List ───────────────────────────────────────── */
+function VerifyGrid({ scanned, questions, onChange, isMobile, onlyFlagged = false }) {
+  const rowsToRender = scanned
+    .map((row, idx) => ({ row, idx }))
+    .filter(({ row }) => !onlyFlagged || row.confidence < 0.55 || row.isMultiple);
+
+  if (rowsToRender.length === 0) {
+    return (
+      <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--emerald)', background: 'var(--emerald-soft)', borderRadius: '14px', fontSize: '0.84rem', fontWeight: 600 }}>
+        <CheckCircle2 size={24} style={{ display: 'block', margin: '0 auto 0.45rem' }} />
+        Aucune question ambiguë ou double coche ! Toutes les réponses sont nettes.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', maxHeight: isMobile ? 380 : 520, overflowY: 'auto', paddingRight: '4px' }}>
+      {rowsToRender.map(({ row, idx }) => {
         const qTextRaw = questions[idx]?.question || `Question ${row.q}`;
-        const isLowConfidence = row.confidence < 0.35;
+        const isFlagged = row.confidence < 0.55 || row.isMultiple;
         return (
-          <div key={row.q} className="verify-grid-row" style={{
-            display: 'flex', 
-            flexDirection: 'column',
-            gap: '0.6rem',
-            padding: isMobile ? '0.6rem 0.8rem' : '0.75rem 1rem',
-            background: isLowConfidence ? 'rgba(245, 158, 11, 0.05)' : 'rgba(255, 255, 255, 0.02)',
-            borderRadius: '1rem',
-            border: `1.5px solid ${isLowConfidence ? 'rgba(245, 158, 11, 0.25)' : 'var(--border)'}`,
-            transition: 'border-color 0.2s, background-color 0.2s'
-          }}>
+          <div
+            key={row.q}
+            className="verify-grid-row"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+              padding: isMobile ? '0.62rem 0.78rem' : '0.7rem 0.92rem',
+              background: row.isMultiple
+                ? 'rgba(220, 38, 38, 0.05)'
+                : isFlagged
+                  ? 'rgba(245, 158, 11, 0.06)'
+                  : 'var(--bg-glass)',
+              borderRadius: '13px',
+              border: `1.5px solid ${
+                row.isMultiple
+                  ? 'rgba(220, 38, 38, 0.3)'
+                  : isFlagged
+                    ? 'rgba(245, 158, 11, 0.3)'
+                    : 'var(--border)'
+              }`,
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-              <span style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--text-main)' }}>Question {row.q}</span>
-              <ConfidenceDot confidence={row.confidence} />
+              <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                Question {row.q}
+              </span>
+              <ConfidenceDot
+                confidence={row.confidence}
+                isMultiple={row.isMultiple}
+                verifiedByAI={row.verifiedByAI}
+              />
             </div>
-            
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block', width: '100%' }}>
+
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block', width: '100%' }}>
               {renderMathSnippet(qTextRaw)}
             </span>
 
-            {/* Option selection buttons */}
-            <div style={{ display: 'flex', gap: isMobile ? '0.45rem' : '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem', alignItems: 'center' }}>
-              {CHOICES.map(opt => (
-                <button 
-                  key={opt} 
-                  onClick={() => onChange(idx, opt)} 
+            {row.isMultiple && Array.isArray(row.markedOptions) && row.markedOptions.length > 1 && (
+              <div style={{ fontSize: '0.71rem', color: 'var(--danger)', fontWeight: 600 }}>
+                Cases détectées : {row.markedOptions.join(' & ')} — Sélectionnez la réponse retenue ou « Vide ».
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: isMobile ? '0.4rem' : '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              {CHOICES.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onChange(idx, opt)}
                   style={{
-                    width: isMobile ? 38 : 32, 
-                    height: isMobile ? 38 : 32, 
-                    borderRadius: '50%', 
-                    fontWeight: 800, 
-                    fontSize: isMobile ? '0.95rem' : '0.85rem',
-                    cursor: 'pointer', 
-                    transition: 'all 0.2s ease',
-                    background: row.answer === opt ? 'var(--violet)' : 'rgba(255,255,255,0.03)',
+                    width: isMobile ? 38 : 32,
+                    height: isMobile ? 38 : 32,
+                    borderRadius: '50%',
+                    fontWeight: 700,
+                    fontSize: isMobile ? '0.9rem' : '0.82rem',
+                    cursor: 'pointer',
+                    background: row.answer === opt ? 'var(--violet)' : 'var(--bg-card)',
                     color: row.answer === opt ? '#fff' : 'var(--text-muted)',
                     border: row.answer === opt ? '2px solid var(--violet)' : '1px solid var(--border)',
-                    boxShadow: row.answer === opt ? '0 4px 12px var(--violet-glow)' : 'none',
-                  }}
-                  onMouseEnter={e => {
-                    if (row.answer !== opt) {
-                      e.currentTarget.style.borderColor = 'var(--violet)';
-                      e.currentTarget.style.color = 'var(--text-main)';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (row.answer !== opt) {
-                      e.currentTarget.style.borderColor = 'var(--border)';
-                      e.currentTarget.style.color = 'var(--text-muted)';
-                    }
                   }}
                 >
                   {opt}
                 </button>
               ))}
-              <button 
-                onClick={() => onChange(idx, null)} 
+              <button
+                type="button"
+                onClick={() => onChange(idx, null)}
                 style={{
-                  padding: isMobile ? '0 1rem' : '0 0.75rem', 
-                  height: isMobile ? 38 : 32, 
-                  borderRadius: '0.5rem', 
-                  fontWeight: 800, 
-                  fontSize: isMobile ? '0.82rem' : '0.75rem',
-                  cursor: 'pointer', 
-                  transition: 'all 0.2s ease',
-                  background: row.answer === null ? 'var(--danger-soft)' : 'rgba(255,255,255,0.03)',
+                  padding: isMobile ? '0 0.85rem' : '0 0.68rem',
+                  height: isMobile ? 38 : 32,
+                  borderRadius: '8px',
+                  fontWeight: 600,
+                  fontSize: '0.74rem',
+                  cursor: 'pointer',
+                  background: row.answer === null ? 'var(--danger-soft)' : 'var(--bg-card)',
                   color: row.answer === null ? 'var(--danger)' : 'var(--text-muted)',
                   border: `1px solid ${row.answer === null ? 'var(--danger)' : 'var(--border)'}`,
                 }}
               >
-                Laisser Vide
+                Vide
               </button>
             </div>
           </div>
@@ -501,10 +690,13 @@ export default function OMRScannerPage() {
 
   const isDirectCaptureEnabled = localStorage.getItem('scanner_direct_capture_enabled') !== 'false';
   const [activeExam,   setActiveExam]   = useState(null);
+  const [manualExamId, setManualExamId] = useState('');
   const [phase,        setPhase]        = useState('upload');
   const [scanMethod,   setScanMethod]   = useState(() => localStorage.getItem('scanner_direct_capture_enabled') !== 'false' ? 'camera' : 'file');
   const [imagePreview, setImagePreview] = useState(null);
+  const [lastImageFile, setLastImageFile] = useState(null);
   const [scanned,      setScanned]      = useState([]);
+  const [scanMeta,     setScanMeta]     = useState(null);
   const [corrected,    setCorrected]    = useState([]);
   const [score,        setScore]        = useState(null);
   const [scanError,    setScanError]    = useState(null);
@@ -513,6 +705,15 @@ export default function OMRScannerPage() {
   const [scannedStudent, setScannedStudent] = useState(null);
   const [assignedClassName, setAssignedClassName] = useState(null);
   const [autoScanNext, setAutoScanNext] = useState(false);
+  const [onlyFlagged, setOnlyFlagged]   = useState(false);
+  const [verifyMobileTab, setVerifyMobileTab] = useState('list'); // 'list' | 'sheet'
+  const [showCornerAdjuster, setShowCornerAdjuster] = useState(false);
+  const [recalibrating, setRecalibrating] = useState(false);
+  const [aiVerifying, setAiVerifying]   = useState(false);
+  const [aiNotice, setAiNotice]         = useState('');
+  const [sessionRecords, setSessionRecords] = useState([]);
+
+  const selectedManualExam = manualExamId ? exams.find((e) => e.id === manualExamId) || null : null;
 
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
@@ -547,36 +748,55 @@ export default function OMRScannerPage() {
   const handleFile = useCallback(async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
     setScanError(null);
+    setAiNotice('');
+    setOnlyFlagged(false);
+    setLastImageFile(file);
     const url = URL.createObjectURL(file);
     setImagePreview(url);
     setPhase('scanning');
-
-    // Smooth step animations
-    const steps = ['Optimisation', 'Détection QR', 'Calcul Score'];
-    for (let i = 0; i < steps.length; i++) {
-      await new Promise(r => setTimeout(r, 600));
-      setScanStep(i + 1);
-    }
+    setScanStep(1);
 
     try {
-      // 1. Scan and read the QR code on the sheet
+      // 1. Multi-pass QR decoding (with Manual Exam fallback if QR is damaged/unreadable)
       const qrPayload = await readQRCodeFromImage(file);
-      if (!qrPayload || !qrPayload.examId) {
-        throw new Error("Code QR L'Match introuvable. Veuillez cadrer correctement le haut de la feuille avec une bonne luminosité.");
+      setScanStep(2);
+
+      let foundExam = null;
+      if (qrPayload?.examId) {
+        foundExam = exams.find((e) =>
+          qrPayload.examId.length <= 8
+            ? String(e.id).toLowerCase().startsWith(qrPayload.examId.toLowerCase())
+            : e.id === qrPayload.examId
+        );
       }
 
-      if (qrPayload.massarCode || qrPayload.studentName) {
+      if (!foundExam && manualExamId) {
+        foundExam = exams.find((e) => e.id === manualExamId) || null;
+      }
+
+      if (!foundExam) {
+        if (!qrPayload || !qrPayload.examId) {
+          throw new Error(
+            "Code QR introuvable. Cadrez bien le haut de la feuille ou sélectionnez l'examen manuellement ci-dessous avant d'importer."
+          );
+        }
+        throw new Error(`Examen introuvable dans la bibliothèque (ID : ${qrPayload.examId.slice(0, 8)})`);
+      }
+
+      // Resolve student identity if present in QR
+      if (qrPayload?.massarCode || qrPayload?.studentName) {
         let foundName = qrPayload.studentName || '';
         let foundClassName = '';
         const massar = qrPayload.massarCode || '';
-        
+
         if (massar) {
           try {
             const classes = await getAllClasses();
             for (const cls of classes) {
-              const st = (cls.students || []).find(s => 
-                (s.massarCode && s.massarCode.toUpperCase() === massar.toUpperCase()) || 
-                (s.id && s.id.toUpperCase() === massar.toUpperCase())
+              const st = (cls.students || []).find(
+                (s) =>
+                  (s.massarCode && s.massarCode.toUpperCase() === massar.toUpperCase()) ||
+                  (s.id && s.id.toUpperCase() === massar.toUpperCase())
               );
               if (st) {
                 foundName = st.name;
@@ -587,14 +807,13 @@ export default function OMRScannerPage() {
 
             if (!foundName) {
               const users = await getAllUsers();
-              const u = (users || []).find(usr => 
-                (usr.massarCode && usr.massarCode.toUpperCase() === massar.toUpperCase()) ||
-                (usr.cne && usr.cne.toUpperCase() === massar.toUpperCase()) ||
-                (usr.id && usr.id.toUpperCase() === massar.toUpperCase())
+              const u = (users || []).find(
+                (usr) =>
+                  (usr.massarCode && usr.massarCode.toUpperCase() === massar.toUpperCase()) ||
+                  (usr.cne && usr.cne.toUpperCase() === massar.toUpperCase()) ||
+                  (usr.id && usr.id.toUpperCase() === massar.toUpperCase())
               );
-              if (u && u.name) {
-                foundName = u.name;
-              }
+              if (u && u.name) foundName = u.name;
             }
           } catch (e) {
             console.error('Error resolving student name:', e);
@@ -604,36 +823,73 @@ export default function OMRScannerPage() {
         setScannedStudent({
           massarCode: massar,
           name: foundName || '',
-          className: foundClassName
+          className: foundClassName,
         });
       } else {
         setScannedStudent(null);
       }
 
-      // 2. Lookup exam metadata (supports starts-with for 8-char prefixes)
-      const found = exams.find(e => 
-        qrPayload.examId.length === 8 
-          ? e.id.toLowerCase().startsWith(qrPayload.examId.toLowerCase()) 
-          : e.id === qrPayload.examId
-      );
-      if (!found) {
-        throw new Error(`Examen introuvable dans la bibliothèque (ID : ${qrPayload.examId.slice(0, 8)})`);
-      }
-
-      // Load questions dynamically if they are not preloaded
-      const loadedQuestions = await loadExamQuestions(found.id);
-      const updatedExam = { ...found, questions: loadedQuestions };
+      // 2. Load exam questions dynamically
+      const loadedQuestions = await loadExamQuestions(foundExam.id);
+      const updatedExam = { ...foundExam, questions: loadedQuestions };
       setActiveExam(updatedExam);
 
-      // 3. Scan the grid bubbles dynamically
+      // 3. Run OMR Engine v3 (4-corner homography dewarp + normalized grayscale ink sampling)
       const results = await scanAnswerSheet(file, loadedQuestions?.length || 0);
+      setScanStep(3);
       setScanned(results);
+      setScanMeta(results.meta || null);
       setPhase('verify');
     } catch (e) {
       setScanError(e.message);
       setPhase('upload');
     }
-  }, [exams, loadExamQuestions]);
+  }, [exams, loadExamQuestions, manualExamId]);
+
+  // Manual 4-Corner Re-Calibration Handler
+  const handleApplyManualCorners = async (customCorners) => {
+    if (!lastImageFile || !activeExam) return;
+    setRecalibrating(true);
+    setAiNotice('');
+    try {
+      const results = await scanAnswerSheet(lastImageFile, activeExam.questions?.length || 0, {
+        customCorners,
+      });
+      setScanned(results);
+      setScanMeta(results.meta || null);
+      setShowCornerAdjuster(false);
+      setAiNotice('✓ Grille recalibrée avec vos 4 repères manuels.');
+    } catch (err) {
+      setScanError(err?.message || 'Erreur lors du recalibrage.');
+    } finally {
+      setRecalibrating(false);
+    }
+  };
+
+  // Hybrid Gemini Vision Verification Handler
+  const handleAiVerifyGrid = async () => {
+    if (!scanMeta?.gridCropDataUrl || !activeExam) return;
+    setAiVerifying(true);
+    setAiNotice('');
+    try {
+      const { merged, updatedCount } = await verifyGridWithGeminiVision(
+        scanMeta.gridCropDataUrl,
+        activeExam.questions?.length || scanned.length,
+        scanned
+      );
+      setScanned(merged);
+      setScanMeta(merged.meta || scanMeta);
+      setAiNotice(
+        updatedCount > 0
+          ? `✓ Vérification Gemini Vision terminée : ${updatedCount} réponse(s) affinée(s).`
+          : '✓ Vérification Gemini Vision terminée : 100% d’accord avec la lecture optique.'
+      );
+    } catch (err) {
+      setAiNotice(`Erreur IA : ${err?.message || 'Vérifiez votre clé API Gemini.'}`);
+    } finally {
+      setAiVerifying(false);
+    }
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
@@ -641,7 +897,13 @@ export default function OMRScannerPage() {
   };
 
   const handleVerifyChange = (idx, newAnswer) => {
-    setScanned(prev => prev.map((r, i) => i === idx ? { ...r, answer: newAnswer } : r));
+    setScanned((prev) =>
+      prev.map((r, i) =>
+        i === idx
+          ? { ...r, answer: newAnswer, isMultiple: false, confidence: 1 }
+          : r
+      )
+    );
   };
 
   const handleConfirmVerify = () => {
@@ -733,27 +995,51 @@ export default function OMRScannerPage() {
       })();
     }
 
+    // Append to live Batch Class Session (for Item Analysis & Excel/PDF export)
+    const note20 = Q > 0 ? Math.max(0, (pts / Q) * 20) : 0;
+    setSessionRecords((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        studentName: scannedStudent?.name || `Copie #${prev.length + 1}`,
+        massarCode: scannedStudent?.massarCode || '',
+        className: scannedStudent?.className || activeExam.school || '',
+        examName: activeExam.name,
+        pts,
+        max: Q,
+        note20,
+        correctCount,
+        wrongCount,
+        emptyCount,
+        rows,
+        timestamp: Date.now(),
+      },
+      ...prev,
+    ]);
+
     setPhase('results');
 
     if (autoScanNext) {
       setTimeout(() => {
         setPhase('upload');
         setImagePreview(url => { if (url) URL.revokeObjectURL(url); return null; });
-        setScanned([]); setCorrected([]); setScore(null); setScanStep(0); setScanError(null); setResultsTab('list');
-        setScannedStudent(null); setAssignedClassName(null);
+        setLastImageFile(null);
+        setScanned([]); setScanMeta(null); setCorrected([]); setScore(null); setScanStep(0); setScanError(null); setResultsTab('list');
+        setScannedStudent(null); setAssignedClassName(null); setAiNotice('');
         setScanMethod(localStorage.getItem('scanner_direct_capture_enabled') !== 'false' ? 'camera' : 'file');
       }, 1500);
     }
   };
 
   const reset = () => {
-    setPhase('upload'); setActiveExam(null); setImagePreview(url => { if (url) URL.revokeObjectURL(url); return null; }); setScanned([]);
+    setPhase('upload'); setActiveExam(null); setImagePreview(url => { if (url) URL.revokeObjectURL(url); return null; });
+    setLastImageFile(null); setScanned([]); setScanMeta(null);
     setCorrected([]); setScore(null); setScanStep(0); setScanError(null); setResultsTab('list');
-    setScannedStudent(null); setAssignedClassName(null);
+    setScannedStudent(null); setAssignedClassName(null); setAiNotice(''); setOnlyFlagged(false);
     setScanMethod(localStorage.getItem('scanner_direct_capture_enabled') !== 'false' ? 'camera' : 'file');
   };
 
-  const ambiguousCount = scanned.filter(r => r.confidence < 0.3).length;
+  const ambiguousCount = scanned.filter(r => r.confidence < 0.55 || r.isMultiple).length;
+  const multipleCount  = scanned.filter(r => r.isMultiple).length;
   const wrongCount     = corrected.filter(r => r.result === 'wrong').length;
   const correctCount   = corrected.filter(r => r.result === 'correct').length;
 
@@ -787,7 +1073,7 @@ export default function OMRScannerPage() {
             </div>
             {(!isMobile || phase === 'upload') && (
               <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.8rem' : '0.88rem', margin: 0, lineHeight: 1.5 }}>
-                Prenez en photo votre feuille de réponses L'Match. L'IA s'occupe du reste.
+                Moteur OMR v3 (Redressement A4 + Analyse Niveaux de Gris + Vérification Gemini Vision IA).
               </p>
             )}
           </div>
@@ -1069,6 +1355,32 @@ export default function OMRScannerPage() {
                         />
                         <span>⚡ Mode Continu Auto-Next (Correction enchaînée de la classe)</span>
                       </label>
+                      {/* Optional Manual Exam Selector Fallback (for sheets with damaged/missing QR) */}
+                      {Array.isArray(exams) && exams.length > 0 && (
+                        <div style={{ marginBottom: '0.9rem' }}>
+                          <select
+                            value={manualExamId}
+                            onChange={(e) => setManualExamId(e.target.value)}
+                            className="input-control"
+                            style={{
+                              width: '100%',
+                              padding: '0.56rem 0.85rem',
+                              borderRadius: '11px',
+                              fontSize: '0.81rem',
+                              fontWeight: 600,
+                              background: 'var(--bg-glass)',
+                              border: manualExamId ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                            }}
+                          >
+                            <option value="">Détection automatique par QR Code (Recommandé)</option>
+                            {exams.map((ex) => (
+                              <option key={ex.id} value={ex.id}>
+                                Forcer l&apos;examen : {ex.name} ({ex.school})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </>
                   )}
 
@@ -1076,7 +1388,7 @@ export default function OMRScannerPage() {
                     <SmartCameraScanner
                       onCapture={handleFile}
                       onCancel={() => setScanMethod('file')}
-                      activeExam={activeExam}
+                      activeExam={selectedManualExam || activeExam}
                     />
                   ) : (
                     <div
@@ -1203,110 +1515,226 @@ export default function OMRScannerPage() {
             </div>
           )}
 
-          {/* ── VERIFY PHASE ── */}
+          {/* ── VERIFY PHASE (Interactive Dual Studio: Dewarped Clickable Sheet + Filtered Grid) ── */}
           {phase === 'verify' && activeExam && (
-            <div style={{ maxWidth: 760, margin: '0 auto' }}>
-              <div style={{ 
-                padding: '1.25rem 1.5rem', 
-                borderRadius: '1.25rem', 
-                marginBottom: '1.75rem', 
-                display: 'flex', 
-                gap: '1rem', 
-                alignItems: 'flex-start',
-                background: ambiguousCount > 0 ? 'var(--warning-soft)' : 'var(--emerald-soft)',
-                border: `1px solid ${ambiguousCount > 0 ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)'}` 
-              }}>
-                {ambiguousCount > 0
-                  ? <AlertCircle size={22} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
-                  : <CheckCircle2 size={22} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />}
-                <div>
-                  <h4 style={{ fontWeight: 900, fontSize: '1rem', margin: 0, letterSpacing: '-0.01em' }}>
-                    {ambiguousCount > 0
-                      ? `${ambiguousCount} réponse${ambiguousCount>1?'s':''} à vérifier`
-                      : `Analyse complétée avec succès !`}
-                  </h4>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem', lineHeight: 1.5, margin: 0 }}>
-                    {ambiguousCount > 0
-                      ? 'L\'IA a détecté des signaux plus faibles sur les lignes orange. Cliquez sur la lettre correcte pour corriger avant validation.'
-                      : `Toutes les ${Q} questions ont été identifiées avec une très haute confiance. Cliquez sur "Confirmer" pour voir vos notes.`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Exam banner */}
-              <div className="exam-banner">
-                <div className="exam-banner-left">
-                  <span style={{ fontSize: '0.7rem', fontWeight: 900, textTransform: 'uppercase', color: 'var(--violet)', letterSpacing: '0.12em' }}>Examen Identifié</span>
-                  <h3 style={{ fontWeight: 900, fontSize: '1.25rem', margin: '4px 0 0 0', letterSpacing: '-0.02em', color: 'var(--text-main)' }}>{activeExam.name}</h3>
-                  <p style={{ color:'var(--text-muted)', fontSize: '0.82rem', margin: '4px 0 0 0', fontWeight: 500 }}>{activeExam.school}{activeExam.year ? ` · ${activeExam.year}` : ''}</p>
-                </div>
-                <div className="exam-banner-right">
-                  <span style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--text-main)' }}>{Q}</span>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', margin: 0, fontWeight: 500 }}>Questions lues</p>
-                </div>
-              </div>
-
-              {/* Student identification banner during verification */}
-              {scannedStudent && (
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(16, 185, 129, 0.12))',
-                  border: '1px solid rgba(124, 58, 237, 0.3)',
-                  borderRadius: '1.25rem',
-                  padding: '1.1rem 1.5rem',
-                  marginBottom: '1.5rem',
+            <div style={{ maxWidth: 1040, margin: '0 auto' }}>
+              {/* Status Banner + Engine Telemetry + Action Tools */}
+              <div
+                style={{
+                  padding: isMobile ? '0.9rem 1rem' : '1rem 1.25rem',
+                  borderRadius: '15px',
+                  marginBottom: '1rem',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '1rem',
-                  boxShadow: '0 8px 24px rgba(124, 58, 237, 0.08)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
-                    <div style={{
-                      width: 46, height: 46, borderRadius: '50%',
-                      background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
-                      color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontWeight: 900, fontSize: '1.25rem', boxShadow: '0 4px 12px var(--violet-glow)'
-                    }}>
-                      {(scannedStudent.name || 'E')[0]}
-                    </div>
+                  flexDirection: 'column',
+                  gap: '0.75rem',
+                  background: ambiguousCount > 0 ? 'var(--warning-soft)' : 'var(--emerald-soft)',
+                  border: `1px solid ${ambiguousCount > 0 ? 'rgba(245, 158, 11, 0.28)' : 'rgba(16, 185, 129, 0.28)'}`,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem' }}>
+                  <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'flex-start' }}>
+                    {ambiguousCount > 0 ? (
+                      <AlertCircle size={20} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
+                    ) : (
+                      <CheckCircle2 size={20} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />
+                    )}
                     <div>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--violet)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Élève Identifié par QR Code (Attribution Automatique)
+                      <h4 style={{ fontWeight: 700, fontSize: '0.95rem', margin: 0, color: 'var(--text-main)' }}>
+                        {ambiguousCount > 0
+                          ? `${ambiguousCount} question${ambiguousCount > 1 ? 's' : ''} à vérifier${multipleCount > 0 ? ` (dont ${multipleCount} double coche)` : ''}`
+                          : `Lecture optique haute précision (${Math.round((scanMeta?.avgConfidence || 0.95) * 100)}%)`}
+                      </h4>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.3rem', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        <span>
+                          Calibrage :{' '}
+                          {scanMeta?.alignmentMethod === '4-anchors'
+                            ? '4 repères verrouillés ✓'
+                            : scanMeta?.alignmentMethod === '3-anchors-reconstructed'
+                              ? '3 repères + 4e calculé'
+                              : scanMeta?.alignmentMethod === 'manual-4-corners'
+                                ? 'Calibrage manuel ✓'
+                                : scanMeta?.alignmentMethod === 'qr-homography'
+                                  ? 'Homographie QR'
+                                  : 'Standard'}
+                        </span>
+                        {scanMeta?.wasRotated180 && <span>· Pivoté 180° auto ✓</span>}
                       </div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
-                        {(scannedStudent.name && !scannedStudent.name.startsWith('Élève (')) ? scannedStudent.name : 'Élève'} {scannedStudent.massarCode ? `(${scannedStudent.massarCode})` : ''}
-                      </div>
-                      {scannedStudent.className && (
-                        <div style={{ fontSize: '0.82rem', color: 'var(--emerald)', fontWeight: 700, marginTop: '0.15rem' }}>
-                          Classe : <strong>{scannedStudent.className}</strong>
-                        </div>
-                      )}
                     </div>
                   </div>
-                  <span style={{
-                    padding: '0.45rem 0.95rem', borderRadius: '20px',
-                    background: 'rgba(16, 185, 129, 0.15)', color: 'var(--emerald)',
-                    fontWeight: 800, fontSize: '0.85rem', border: '1px solid rgba(16, 185, 129, 0.3)',
-                    display: 'flex', alignItems: 'center', gap: '0.4rem'
-                  }}>
-                    <CheckCircle2 size={15} /> Élève Confirmé
-                  </span>
+
+                  {/* Pro Tools: Hybrid Gemini Vision + Manual 4-Corner Adjuster */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={handleAiVerifyGrid}
+                      disabled={aiVerifying || !scanMeta?.gridCropDataUrl}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.42rem 0.78rem',
+                        borderRadius: '9px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #4f46e5 0%, #0f766e 100%)',
+                        color: '#fff',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        cursor: aiVerifying ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {aiVerifying ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
+                      <span>{aiVerifying ? 'Audit IA...' : 'Vérifier via Gemini Vision'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowCornerAdjuster(true)}
+                      disabled={!imagePreview}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.42rem 0.75rem',
+                        borderRadius: '9px',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-card)',
+                        color: 'var(--text-main)',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Crosshair size={13} />
+                      <span>Ajuster 4 coins</span>
+                    </button>
+                  </div>
                 </div>
-              )}
 
-              <VerifyGrid scanned={scanned} questions={questions} onChange={handleVerifyChange} isMobile={isMobile} />
+                {aiNotice && (
+                  <div style={{ fontSize: '0.77rem', fontWeight: 600, color: aiNotice.startsWith('Erreur') ? 'var(--danger)' : '#0f766e', paddingTop: '0.2rem' }}>
+                    {aiNotice}
+                  </div>
+                )}
+              </div>
 
-              <div className="actions-row" style={{
-                display: 'flex',
-                gap: '0.75rem',
-                marginTop: '1.5rem',
-                justifyContent: isMobile ? 'stretch' : 'flex-end',
-                width: '100%'
-              }}>
-                <button className="btn-outline" onClick={reset} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderRadius: '0.875rem', flex: isMobile ? 1 : 'none' }}>
+              {/* Exam + Student Compact Strip */}
+              <div className="exam-banner" style={{ marginBottom: '1rem', padding: '0.9rem 1.15rem' }}>
+                <div className="exam-banner-left">
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--violet)', letterSpacing: '0.08em' }}>
+                    Examen · {Q} questions
+                  </span>
+                  <h3 style={{ fontWeight: 700, fontSize: '1.05rem', margin: '2px 0 0', color: 'var(--text-main)' }}>
+                    {activeExam.name}
+                  </h3>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', margin: '2px 0 0' }}>
+                    {activeExam.school}{activeExam.year ? ` · ${activeExam.year}` : ''}
+                    {scannedStudent ? ` · Élève : ${scannedStudent.name || scannedStudent.massarCode}${scannedStudent.className ? ` (${scannedStudent.className})` : ''}` : ''}
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFlagged((f) => !f)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.32rem',
+                      padding: '0.38rem 0.72rem',
+                      borderRadius: '9px',
+                      border: onlyFlagged ? '1.5px solid var(--warning)' : '1px solid var(--border)',
+                      background: onlyFlagged ? 'var(--warning-soft)' : 'var(--bg-card)',
+                      color: onlyFlagged ? 'var(--warning)' : 'var(--text-main)',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Filter size={13} />
+                    <span>{onlyFlagged ? `À vérifier (${ambiguousCount})` : `Filtrer ambiguës (${ambiguousCount})`}</span>
+                  </button>
+
+                  {isMobile && scanMeta?.dewarpedDataUrl && (
+                    <div style={{ display: 'inline-flex', padding: '2px', borderRadius: '9px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                      <button
+                        type="button"
+                        onClick={() => setVerifyMobileTab('list')}
+                        style={{
+                          padding: '0.32rem 0.65rem',
+                          borderRadius: '7px',
+                          border: 'none',
+                          background: verifyMobileTab === 'list' ? 'var(--violet)' : 'transparent',
+                          color: verifyMobileTab === 'list' ? '#fff' : 'var(--text-muted)',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Liste
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVerifyMobileTab('sheet')}
+                        style={{
+                          padding: '0.32rem 0.65rem',
+                          borderRadius: '7px',
+                          border: 'none',
+                          background: verifyMobileTab === 'sheet' ? 'var(--violet)' : 'transparent',
+                          color: verifyMobileTab === 'sheet' ? '#fff' : 'var(--text-muted)',
+                          fontSize: '0.74rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Feuille A4
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Dual-Pane Interactive Studio (Desktop) | Tabbed (Mobile) */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: !isMobile && scanMeta?.dewarpedDataUrl ? '1fr 1.05fr' : '1fr',
+                  gap: '1rem',
+                  alignItems: 'start',
+                }}
+              >
+                {(!isMobile || verifyMobileTab === 'sheet') && scanMeta?.dewarpedDataUrl && (
+                  <VerifySheetOverlay
+                    dewarpedDataUrl={scanMeta.dewarpedDataUrl}
+                    scanned={scanned}
+                    canonicalW={scanMeta.canonicalWidth}
+                    canonicalH={scanMeta.canonicalHeight}
+                    onToggleBubble={handleVerifyChange}
+                  />
+                )}
+
+                {(!isMobile || verifyMobileTab === 'list') && (
+                  <VerifyGrid
+                    scanned={scanned}
+                    questions={questions}
+                    onChange={handleVerifyChange}
+                    isMobile={isMobile}
+                    onlyFlagged={onlyFlagged}
+                  />
+                )}
+              </div>
+
+              <div
+                className="actions-row"
+                style={{
+                  display: 'flex',
+                  gap: '0.75rem',
+                  marginTop: '1.25rem',
+                  justifyContent: isMobile ? 'stretch' : 'flex-end',
+                  width: '100%',
+                }}
+              >
+                <button type="button" className="btn-outline" onClick={reset} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderRadius: '0.875rem', flex: isMobile ? 1 : 'none' }}>
                   <RotateCcw size={15} /> Rescanner
                 </button>
-                <button className="btn" onClick={handleConfirmVerify} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 2rem', borderRadius: '0.875rem', background: 'var(--emerald)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.2)', flex: isMobile ? 2 : 'none' }}>
+                <button type="button" className="btn" onClick={handleConfirmVerify} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.8rem', borderRadius: '0.875rem', background: 'var(--emerald)', boxShadow: '0 4px 14px rgba(16, 185, 129, 0.2)', flex: isMobile ? 2 : 'none' }}>
                   <Check size={16} strokeWidth={2.5} /> {isMobile ? 'Valider' : 'Confirmer & Calculer la note'}
                 </button>
               </div>
@@ -1794,7 +2222,28 @@ export default function OMRScannerPage() {
           )}
 
         </div>
+
+        {/* ── Live Batch Class Grading Session & Item Analysis Panel ── */}
+        {sessionRecords.length > 0 && (
+          <OMRBatchSessionPanel
+            sessionRecords={sessionRecords}
+            onRemoveRecord={(id) => setSessionRecords((prev) => prev.filter((r) => r.id !== id))}
+            onClearSession={() => setSessionRecords([])}
+            isMobile={isMobile}
+          />
+        )}
       </div>
+
+      {/* ── Manual 4-Corner Perspective Adjuster Modal ── */}
+      {showCornerAdjuster && imagePreview && (
+        <OMRCornerAdjusterModal
+          imagePreview={imagePreview}
+          initialCorners={scanMeta?.detectedCorners}
+          applying={recalibrating}
+          onApply={handleApplyManualCorners}
+          onClose={() => setShowCornerAdjuster(false)}
+        />
+      )}
       <style>{`
         @keyframes scanBeam {
           0% { top: 0%; opacity: 0.3; }

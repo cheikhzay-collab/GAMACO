@@ -69,16 +69,19 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
   const charcoal  = [31, 41, 55];      // Dark Text #1f2937
   const mid       = [100, 116, 139];   // Secondary Slate #64748b
 
-  // ── High-Tech Solid Anchor Squares for Robust Computer Vision ──
+  // ── High-Contrast Solid Anchor Squares with Guaranteed White Quiet-Zone (v3) ──
   const drawSolidAnchorSquare = (x, y) => {
+    // 1.5mm pure white halo prevents header/table borders from merging with fiducials
+    doc.setFillColor(255, 255, 255);
+    doc.rect(x - 1.5, y - 1.5, 10, 10, 'F');
     doc.setFillColor(0, 0, 0);
     doc.rect(x, y, 7, 7, 'F');
   };
 
-  drawSolidAnchorSquare(8, 8);               // Top-Left
-  drawSolidAnchorSquare(W - 8 - 7, 8);       // Top-Right
-  drawSolidAnchorSquare(8, H - 8 - 7);       // Bottom-Left
-  drawSolidAnchorSquare(W - 8 - 7, H - 8 - 7); // Bottom-Right
+  drawSolidAnchorSquare(8, 8);               // Top-Left (center 11.5, 11.5)
+  drawSolidAnchorSquare(W - 8 - 7, 8);       // Top-Right (center 198.5, 11.5)
+  drawSolidAnchorSquare(8, H - 8 - 7);       // Bottom-Left (center 11.5, 285.5)
+  drawSolidAnchorSquare(W - 8 - 7, H - 8 - 7); // Bottom-Right (center 198.5, 285.5)
 
   // ── QR Code Payload ──────────────────────────────────────────────
   // Ultra-compact payload (under 25 characters) to guarantee Version 1/2 QR Code
@@ -345,13 +348,15 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
         doc.setTextColor(255, 255, 255);
         doc.text(o, cx - 1.3, cy + 1.1);
       } else {
-        doc.setDrawColor(...mid);
-        doc.setLineWidth(0.35);
+        // Scantron/ZipGrade best practice: light neutral outline & soft inner letter
+        // maximizes grayscale contrast ratio when shaded by blue/black pen or pencil
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.3);
         doc.circle(cx, cy, 2.9, 'S');
-        doc.setFontSize(6.2);
+        doc.setFontSize(5.8);
         doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...mid);
-        doc.text(o, cx - 1.3, cy + 1.1);
+        doc.setTextColor(158, 170, 188);
+        doc.text(o, cx - 1.25, cy + 1.05);
       }
     });
   }
@@ -384,7 +389,7 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
   doc.setFontSize(6);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...mid);
-  doc.text('lconq.ma · IA OMR Engine v2.0', W - margin, footerY + 8.5, { align: 'right' });
+  doc.text('lconq.com · OMR Studio Engine v3.0', W - margin, footerY + 8.5, { align: 'right' });
 }
 
 /**

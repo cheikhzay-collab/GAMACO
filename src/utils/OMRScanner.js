@@ -1,121 +1,166 @@
+// src/utils/OMRScanner.js
+// OMR Studio Engine v3 — High-Precision Computer Vision + Hybrid Gemini Vision Verifier
+// Features:
+//  1. Multi-Scale 4-Corner Anchor Detection with White Quiet-Zone Verification (rejects dark desk edges)
+//  2. True Perspective Homography Dewarping to Canonical A4 Flat Canvas (1260x1782px = 6 px/mm)
+//  3. Auto 180° Upside-Down Correction + Manual 4-Corner Override Support
+//  4. Local Illumination Normalization (Normalized Grayscale Ink Map) — eliminates shadows & glare
+//  5. 2D Timing-Track Micro-Snap (dx + dy per row) for folded/curved sheets
+//  6. Continuous Core/Ring Ink Scoring + Erasure Rejection + Double-Mark (Multi-Coche) Detection
+//  7. Hybrid Gemini Vision Verification for ambiguous / faint / X-marked copies
+//  8. Live Camera Sharpness (Laplacian Variance) & Fast Quad Detection helpers
+
 import jsQR from 'jsqr';
+import { parseAiJsonResponse } from './safeJsonParser.js';
+
+// ── Canonical A4 Sheet Geometry (must match generateAnswerSheet.js in mm) ────
+export const OMR_GEOMETRY = {
+  PAGE_W: 210,
+  PAGE_H: 297,
+  MARGIN: 14,
+  GRID_TOP: 96,
+  ROW_H: 8.5,
+  COL_W: (210 - 14 * 2) / 2, // 91 mm
+  OPTS: ['A', 'B', 'C', 'D', 'E'],
+  ANCHORS_MM: [
+    { x: 11.5, y: 11.5 },   // Top-Left (7x7mm at 8..15)
+    { x: 198.5, y: 11.5 },  // Top-Right (7x7mm at 195..202)
+    { x: 198.5, y: 285.5 }, // Bottom-Right (7x7mm at 195..202, 282..289)
+    { x: 11.5, y: 285.5 },  // Bottom-Left (7x7mm at 8..15, 282..289)
+  ],
+  DEWARP_PX_PER_MM: 6, // 1260 x 1782 canonical flat A4
+};
+
+const { PAGE_W, PAGE_H, MARGIN, GRID_TOP, ROW_H, COL_W, OPTS, ANCHORS_MM, DEWARP_PX_PER_MM } = OMR_GEOMETRY;
+const CANON_W = Math.round(PAGE_W * DEWARP_PX_PER_MM); // 1260
+const CANON_H = Math.round(PAGE_H * DEWARP_PX_PER_MM); // 1782
 
 /**
- * Real OMR (Optical Mark Recognition) Scanner
- * Uses Canvas API to analyze bubble positions based on the EXACT
- * coordinates used by generateAnswerSheet.js (jsPDF layout).
+ * Unified QR Payload Parser (shared by OMRScanner & SmartCameraScanner)
+ * Handles:
+ *  - "LCQ:<examId>"
+ *  - "LCQ:<examId>:<massarCode>"
+ *  - "LCQ:<examId>:<massarCode>:<encodedStudentName>"
+ *  - JSON payloads & plain hex IDs
  */
-
-/**
- * Helper to parse QR data with backward compatibility
- */
-function parseQRData(dataStr) {
+export function parseQRData(dataStr) {
   if (!dataStr) return null;
-  const trimmed = dataStr.trim();
+  const trimmed = String(dataStr).trim();
   if (trimmed.startsWith('LCQ:')) {
     const rawContent = trimmed.slice(4);
     const parts = rawContent.split(':');
-    const examId = parts[0] || '';
-    const massarCode = parts[1] || '';
-    let studentName = '';
+    const examId = (parts[0] || '').trim();
+    const massarCode = (parts[1] || '').trim();
+    let studentName;
     try {
-      studentName = parts[2] ? decodeURIComponent(parts[2]) : '';
+      studentName = parts[2] ? decodeURIComponent(parts.slice(2).join(':')) : '';
     } catch {
       studentName = parts[2] || '';
     }
+    if (!examId) return null;
     return {
       examId,
       massarCode,
       studentName,
-      studentId: massarCode
+      studentId: massarCode,
     };
   }
   try {
-    return JSON.parse(trimmed);
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object') return parsed;
   } catch {
-    // Graceful fallback for plain IDs
     if (trimmed.length >= 8 && /^[a-fA-F0-9-]+$/.test(trimmed)) {
       return { examId: trimmed };
     }
-    return null;
   }
+  return null;
 }
 
 /**
- * Helper to binarize/enhance contrast of image data for reliable QR decoding
+ * Contrast enhancement for reliable QR decoding under difficult lighting
  */
-function enhanceContrastData(imgData) {
+export function enhanceContrastData(imgData) {
   const data = imgData.data;
   const len = data.length;
   const output = new Uint8ClampedArray(len);
-  
-  // Calculate average brightness
+
   let sum = 0;
   for (let i = 0; i < len; i += 4) {
-    sum += (data[i] + data[i+1] + data[i+2]) / 3;
+    sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
   }
   const avg = sum / (len / 4);
-  const threshold = avg * 0.92; // Slight bias towards black modules
-  
+  const threshold = avg * 0.92;
+
   for (let i = 0; i < len; i += 4) {
-    const val = (data[i] + data[i+1] + data[i+2]) / 3;
+    const val = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     const bin = val < threshold ? 0 : 255;
     output[i] = bin;
-    output[i+1] = bin;
-    output[i+2] = bin;
-    output[i+3] = 255;
+    output[i + 1] = bin;
+    output[i + 2] = bin;
+    output[i + 3] = 255;
   }
   return output;
 }
 
 /**
- * Reads QR Code payload from the uploaded image file.
- * Uses multi-pass scanning (different resolutions) and contrast pre-processing.
- * @param {File|Blob} imageFile 
- * @returns {Promise<Object|null>} Decoded QR payload containing { examId } or null
+ * Multi-pass QR Code reader (multiple resolutions + top-right ROI crop + contrast enhancement)
  */
 export function readQRCodeFromImage(imageFile) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(imageFile);
     const img = new Image();
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
     img.onload = () => {
       URL.revokeObjectURL(url);
-      
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      
-      // Multi-pass scanning resolutions to try: 1000px, 1500px, 600px, and original
-      const targetSizes = [1000, 1500, 600, img.naturalWidth];
-      
+
+      const tryDecode = (imgData) => {
+        let code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'attemptBoth' });
+        if (!code) {
+          const enh = enhanceContrastData(imgData);
+          code = jsQR(enh, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+        }
+        return code;
+      };
+
+      const targetSizes = [1100, 1600, 750, img.naturalWidth];
       for (const targetSize of targetSizes) {
         if (targetSize > img.naturalWidth && targetSize !== img.naturalWidth) continue;
-        
         const scale = targetSize / img.naturalWidth;
         canvas.width = Math.round(img.naturalWidth * scale);
         canvas.height = Math.round(img.naturalHeight * scale);
-        
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        
-        // Pass A: Try raw image first
-        let code = jsQR(imgData.data, imgData.width, imgData.height, {
-          inversionAttempts: "dontInvert",
-        });
-        
-        // Pass B: If raw failed, try with contrast enhancement
-        if (!code) {
-          const enhancedData = enhanceContrastData(imgData);
-          code = jsQR(enhancedData, imgData.width, imgData.height, {
-            inversionAttempts: "dontInvert",
-          });
-        }
-        
-        if (code) {
-          const payload = parseQRData(code.data);
+
+        // Pass 1: Full frame
+        const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const fullCode = tryDecode(fullData);
+        if (fullCode) {
+          const payload = parseQRData(fullCode.data);
           if (payload) {
             resolve(payload);
             return;
+          }
+        }
+
+        // Pass 2: Zoomed Top-Right & Bottom-Left (handles upside-down) ROI crops for distant shots
+        const rois = [
+          { x: Math.round(canvas.width * 0.52), y: 0, w: Math.round(canvas.width * 0.48), h: Math.round(canvas.height * 0.35) },
+          { x: 0, y: Math.round(canvas.height * 0.65), w: Math.round(canvas.width * 0.48), h: Math.round(canvas.height * 0.35) },
+        ];
+        for (const r of rois) {
+          if (r.w < 40 || r.h < 40) continue;
+          const roiData = ctx.getImageData(r.x, r.y, r.w, r.h);
+          const roiCode = tryDecode(roiData);
+          if (roiCode) {
+            const payload = parseQRData(roiCode.data);
+            if (payload) {
+              resolve(payload);
+              return;
+            }
           }
         }
       }
@@ -125,22 +170,15 @@ export function readQRCodeFromImage(imageFile) {
   });
 }
 
-// ── Grid constants (must match generateAnswerSheet.js exactly) ────
-const PAGE_W = 210;   // A4 mm
-const PAGE_H = 297;
-const MARGIN  = 14;
-const GRID_TOP = 96;
-const ROW_H   = 8.5;
-const COL_W   = (PAGE_W - MARGIN * 2) / 2;  // 91 mm
-const OPTS    = ['A', 'B', 'C', 'D', 'E'];
-
-/** Get bubble centers in mm for question index (0-based) */
-function getBubblesMM(qIdx, total) {
-  const half   = Math.ceil(total / 2);
-  const col    = qIdx < half ? 0 : 1;
+/**
+ * Get bubble centers in mm for question index (0-based)
+ */
+export function getBubblesMM(qIdx, total) {
+  const half = Math.ceil(total / 2);
+  const col = qIdx < half ? 0 : 1;
   const rowIdx = col === 0 ? qIdx : qIdx - half;
-  const xBase  = MARGIN + col * COL_W;
-  const cy     = GRID_TOP + 7 + rowIdx * ROW_H + ROW_H / 2;
+  const xBase = MARGIN + col * COL_W;
+  const cy = GRID_TOP + 7 + rowIdx * ROW_H + ROW_H / 2;
   return OPTS.map((opt, i) => ({
     opt,
     x: xBase + 20 + i * 9,
@@ -148,7 +186,9 @@ function getBubblesMM(qIdx, total) {
   }));
 }
 
-// Gaussian elimination solver for Ax = B (8x8 system for homography)
+/**
+ * Gaussian elimination solver for 8x8 homography system Ax = B
+ */
 function gaussianElimination(A, B) {
   const n = B.length;
   for (let i = 0; i < n; i++) {
@@ -169,16 +209,12 @@ function gaussianElimination(A, B) {
     B[maxRow] = B[i];
     B[i] = tmp;
 
-    if (Math.abs(A[i][i]) < 1e-10) return null; // Singular matrix
+    if (Math.abs(A[i][i]) < 1e-10) return null;
 
     for (let k = i + 1; k < n; k++) {
       const c = -A[k][i] / A[i][i];
       for (let j = i; j < n; j++) {
-        if (i === j) {
-          A[k][j] = 0;
-        } else {
-          A[k][j] += c * A[i][j];
-        }
+        A[k][j] = i === j ? 0 : A[k][j] + c * A[i][j];
       }
       B[k] += c * B[i];
     }
@@ -194,7 +230,9 @@ function gaussianElimination(A, B) {
   return x;
 }
 
-/** Solve for homography projection mapping 4 points from src to dst */
+/**
+ * Solve perspective homography mapping 4 points src[0..3] -> dst[0..3]
+ */
 export function solvePerspective(src, dst) {
   const A = [];
   const B = [];
@@ -206,507 +244,980 @@ export function solvePerspective(src, dst) {
     A.push([0, 0, 0, x, y, 1, -x * v, -y * v]);
     B.push(v);
   }
-  
   const coeffs = gaussianElimination(A, B);
   if (!coeffs) return null;
-  
-  return function(x, y) {
+
+  const fn = (x, y) => {
     const [a, b, c, d, e, f, g, h] = coeffs;
     const den = g * x + h * y + 1;
+    if (Math.abs(den) < 1e-9) return { x: 0, y: 0 };
     return {
       x: (a * x + b * y + c) / den,
-      y: (d * x + e * y + f) / den
+      y: (d * x + e * y + f) / den,
     };
+  };
+  fn.coeffs = coeffs;
+  return fn;
+}
+
+/**
+ * Compute grayscale buffer + Summed Area Table (Integral Image) for O(1) local mean queries
+ */
+function buildGrayAndIntegral(rgbaData, W, H) {
+  const gray = new Float32Array(W * H);
+  const integral = new Float64Array((W + 1) * (H + 1));
+
+  for (let y = 0; y < H; y++) {
+    let rowSum = 0;
+    const yOff = y * W;
+    const iRow = (y + 1) * (W + 1);
+    const iPrev = y * (W + 1);
+    for (let x = 0; x < W; x++) {
+      const p = (yOff + x) * 4;
+      const g = 0.299 * rgbaData[p] + 0.587 * rgbaData[p + 1] + 0.114 * rgbaData[p + 2];
+      gray[yOff + x] = g;
+      rowSum += g;
+      integral[iRow + x + 1] = rowSum + integral[iPrev + x + 1];
+    }
+  }
+  return { gray, integral };
+}
+
+function queryLocalMean(integral, W, H, x, y, halfWin) {
+  const x1 = Math.max(0, x - halfWin);
+  const y1 = Math.max(0, y - halfWin);
+  const x2 = Math.min(W - 1, x + halfWin);
+  const y2 = Math.min(H - 1, y + halfWin);
+  const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+  const sum =
+    integral[(y2 + 1) * (W + 1) + (x2 + 1)] -
+    integral[y1 * (W + 1) + (x2 + 1)] -
+    integral[(y2 + 1) * (W + 1) + x1] +
+    integral[y1 * (W + 1) + x1];
+  return sum / count;
+}
+
+/**
+ * Build adaptive binary mask (0 = dark ink, 255 = paper) as Uint8Array(W*H)
+ */
+function buildAdaptiveBinaryMask(gray, integral, W, H, windowSize = 51, C = 11) {
+  const half = Math.floor(windowSize / 2);
+  const bin = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const yOff = y * W;
+    for (let x = 0; x < W; x++) {
+      const mean = queryLocalMean(integral, W, H, x, y, half);
+      bin[yOff + x] = gray[yOff + x] < mean - C ? 0 : 255;
+    }
+  }
+  return bin;
+}
+
+/**
+ * Measure the bright "white quiet zone" ratio around a candidate anchor square.
+ * Real A4 corner anchors sit on white paper; dark wooden desk borders fail this check!
+ */
+function computeQuietZoneBrightness(gray, W, H, minX, maxX, minY, maxY) {
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const padX = Math.max(3, Math.round(w * 0.45));
+  const padY = Math.max(3, Math.round(h * 0.45));
+
+  let ringSum = 0;
+  let ringN = 0;
+  let innerSum = 0;
+  let innerN = 0;
+
+  // Inner core average
+  const cX1 = minX + Math.floor(w * 0.2);
+  const cX2 = maxX - Math.floor(w * 0.2);
+  const cY1 = minY + Math.floor(h * 0.2);
+  const cY2 = maxY - Math.floor(h * 0.2);
+  for (let y = cY1; y <= cY2; y += 2) {
+    for (let x = cX1; x <= cX2; x += 2) {
+      innerSum += gray[y * W + x];
+      innerN++;
+    }
+  }
+  const innerMean = innerN > 0 ? innerSum / innerN : 128;
+
+  // Sample outer perimeter ring
+  const ox1 = Math.max(0, minX - padX);
+  const ox2 = Math.min(W - 1, maxX + padX);
+  const oy1 = Math.max(0, minY - padY);
+  const oy2 = Math.min(H - 1, maxY + padY);
+
+  for (let x = ox1; x <= ox2; x += 2) {
+    if (oy1 < minY - 1) { ringSum += gray[oy1 * W + x]; ringN++; }
+    if (oy2 > maxY + 1) { ringSum += gray[oy2 * W + x]; ringN++; }
+  }
+  for (let y = oy1; y <= oy2; y += 2) {
+    if (ox1 < minX - 1) { ringSum += gray[y * W + ox1]; ringN++; }
+    if (ox2 > maxX + 1) { ringSum += gray[y * W + ox2]; ringN++; }
+  }
+
+  const ringMean = ringN > 0 ? ringSum / ringN : innerMean;
+  return {
+    contrast: ringMean - innerMean,
+    ringMean,
+    innerMean,
   };
 }
 
-
-
-/** Sample inner center core and overall bubble darkness */
-function sampleBubbleDetail(data, cx, cy, r, W, H) {
-  let innerSum = 0, innerN = 0;
-  let totalSum = 0, totalN = 0;
-  const ri = Math.ceil(r);
-  const rInner = r * 0.40; // Core area inside the bubble
-
-  for (let dy = -ri; dy <= ri; dy++) {
-    for (let dx = -ri; dx <= ri; dx++) {
-      const distSq = dx * dx + dy * dy;
-      if (distSq > r * r) continue;
-      
-      const px = Math.round(cx + dx);
-      const py = Math.round(cy + dy);
-      if (px < 0 || px >= W || py < 0 || py >= H) continue;
-      
-      const i = (py * W + px) * 4;
-      const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      const darkness = 255 - gray;
-      
-      if (distSq <= rInner * rInner) {
-        innerSum += darkness;
-        innerN++;
-      }
-      totalSum += darkness;
-      totalN++;
-    }
-  }
-
-  const innerDarkness = innerN > 0 ? innerSum / innerN : 0;
-  const overallDarkness = totalN > 0 ? totalSum / totalN : 0;
-
-  return { innerDarkness, overallDarkness };
-}
-
 /**
- * Adaptive Thresholding (Mean Local Thresholding) — in-place on ImageData.
- *
- * For each pixel, we compare it to the AVERAGE of its local neighborhood
- * (windowSize × windowSize). If it is darker than (localMean - C), it becomes
- * black (ink / mark), otherwise white (paper / background).
- *
- * This completely neutralizes:
- *  - Uneven phone camera lighting / shadows
- *  - Camera flash reflections and Moiré patterns
- *  - Yellow / warm paper tones
- *  - Dark desk borders around the sheet
- *
- * Uses an integral image (summed area table) for O(1) per-pixel box blur —
- * extremely fast even at 1500px width.
- *
- * @param {Uint8ClampedArray} data       Raw RGBA pixel buffer (mutated in-place)
- * @param {number}            W          Image width in pixels
- * @param {number}            H          Image height in pixels
- * @param {number}            windowSize Neighborhood radius (default 31px — ~5mm at 1200px)
- * @param {number}            C          Offset constant: pixels darker by C than mean become black (default 8)
+ * Find ranked candidate solid anchor squares inside a search region (supports sheets occupying 50%..100% of frame)
  */
-function adaptiveThreshold(data, W, H, windowSize = 31, C = 8) {
-  const half = Math.floor(windowSize / 2);
-
-  // ── Step 1: extract grayscale into a flat Float32Array ──────────
-  const gray = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) {
-    const p = i * 4;
-    gray[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
-  }
-
-  // ── Step 2: build integral image (summed area table) ────────────
-  // integral[y][x] = sum of gray[0..y][0..x]
-  const integral = new Float64Array((W + 1) * (H + 1));
-  for (let y = 0; y < H; y++) {
-    let rowSum = 0;
-    for (let x = 0; x < W; x++) {
-      rowSum += gray[y * W + x];
-      integral[(y + 1) * (W + 1) + (x + 1)] =
-        rowSum + integral[y * (W + 1) + (x + 1)];
-    }
-  }
-
-  // ── Step 3: for each pixel, compute local mean via SAT & binarize ──
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      // Clamp neighborhood window to image bounds
-      const x1 = Math.max(0, x - half);
-      const y1 = Math.max(0, y - half);
-      const x2 = Math.min(W - 1, x + half);
-      const y2 = Math.min(H - 1, y + half);
-
-      const count = (x2 - x1 + 1) * (y2 - y1 + 1);
-
-      // SAT lookup: sum of rectangle [x1,y1]→[x2,y2]
-      const areaSum =
-        integral[(y2 + 1) * (W + 1) + (x2 + 1)]
-        - integral[y1       * (W + 1) + (x2 + 1)]
-        - integral[(y2 + 1) * (W + 1) + x1]
-        + integral[y1       * (W + 1) + x1];
-
-      const localMean = areaSum / count;
-      const gv = gray[y * W + x];
-
-      // Pixel is "ink" if it is darker than (localMean - C)
-      const bw = gv < localMean - C ? 0 : 255;
-
-      const p = (y * W + x) * 4;
-      data[p] = data[p + 1] = data[p + 2] = bw;
-      // alpha channel unchanged
-    }
-  }
-}
-/** Find the largest solid black square component in a quadrant (A4 anchor square) */
-function findAnchorSquareInQuadrant(data, x1, x2, y1, y2, W, H, isTL = false, isTR = false) {
-  // Create an independent visited array to avoid cross-quadrant component blocking
+function findAnchorCandidatesInRegion(bin, gray, x1, x2, y1, y2, W, H, cornerHint) {
   const visited = new Uint8Array(W * H);
-  let maxCentroid = null;
-  let maxCount = -1;
-  let fallbackCentroid = null;
-  let maxFallbackSize = -1;
+  const candidates = [];
 
-  // Expected area in pixels of a 7x7mm square on an A4 sheet.
-  // A4 width is 210mm. Pixels per mm = W / 210.
-  // 7mm side = 7 * W / 210 = W / 30.
-  // Expected area = (W / 30) * (W / 30) = (W * W) / 900.
-  const expectedArea = (W * W) / 900;
-  const minArea = expectedArea * 0.40; // Require at least 40% size to avoid tiny noise
-  const maxArea = expectedArea * 2.2;  // Standard anchor cap
+  const imgArea = W * H;
+  // A 7x7mm anchor on A4 (210x297 = 62370 mm²) occupies 49/62370 = 0.000785 of the sheet.
+  // If sheet occupies 30%..100% of the photo, anchor occupies 0.00020..0.0018 of photo area.
+  const minArea = Math.max(24, Math.round(imgArea * 0.00016));
+  const maxArea = Math.round(imgArea * 0.0045);
 
-  const mmPx = W / 210;
-
-  const step = 2; // Sample every 2nd pixel for speed and robustness
+  const step = 2;
   for (let y = y1; y < y2; y += step) {
     for (let x = x1; x < x2; x += step) {
       const idx = y * W + x;
-      if (visited[idx]) continue;
-      // In binarized data, a black pixel has data[idx*4] = 0 (low intensity)
-      if (data[idx * 4] < 128) {
-        const component = [];
-        const queue = [{ x, y }];
-        visited[idx] = 1;
-        let head = 0;
+      if (visited[idx] || bin[idx] !== 0) continue;
 
-        while (head < queue.length) {
-          const curr = queue[head++];
-          component.push(curr);
-          if (component.length > expectedArea * 15.0) break; // Allow larger for header band fallback
+      const queue = [idx];
+      visited[idx] = 1;
+      let head = 0;
+      let minX = x, maxX = x, minY = y, maxY = y;
+      let sumX = 0, sumY = 0;
+      let count = 0;
+      let aborted = false;
 
-          const neighbors = [
-            { x: curr.x + 1, y: curr.y },
-            { x: curr.x - 1, y: curr.y },
-            { x: curr.x, y: curr.y + 1 },
-            { x: curr.x, y: curr.y - 1 }
-          ];
-
-          for (const n of neighbors) {
-            if (n.x >= x1 && n.x < x2 && n.y >= y1 && n.y < y2) {
-              const nIdx = n.y * W + n.x;
-              if (!visited[nIdx]) {
-                visited[nIdx] = 1;
-                if (data[nIdx * 4] < 128) {
-                  queue.push(n);
-                }
-              }
-            }
-          }
-        }
-
-        let minX = Infinity, maxX = -Infinity;
-        let minY = Infinity, maxY = -Infinity;
-        for (const p of component) {
-          if (p.x < minX) minX = p.x;
-          if (p.x > maxX) maxX = p.x;
-          if (p.y < minY) minY = p.y;
-          if (p.y > maxY) maxY = p.y;
-        }
-        const wComp = maxX - minX + 1;
-        const hComp = maxY - minY + 1;
-        const aspect = wComp / hComp;
-        const fill = component.length / (wComp * hComp);
-
-        // Standard square check
-        if (component.length > minArea && component.length < maxArea) {
-          if (aspect >= 0.55 && aspect <= 1.8 && fill >= 0.6) {
-            if (component.length > maxCount) {
-              maxCount = component.length;
-              let sumX = 0, sumY = 0;
-              for (const p of component) {
-                sumX += p.x;
-                sumY += p.y;
-              }
-              maxCentroid = { x: sumX / component.length, y: sumY / component.length };
-            }
-          }
-        }
-
-        // Fallback check for merged header band
-        if (component.length >= maxArea) {
-          if (component.length > maxFallbackSize) {
-            maxFallbackSize = component.length;
-            if (isTL && minX < W * 0.15 && minY < H * 0.15) {
-              // Outer corner of merged TL component is the TL anchor center
-              fallbackCentroid = {
-                x: minX + 3.5 * mmPx,
-                y: minY + 3.5 * mmPx
-              };
-            } else if (isTR && maxX > W * 0.85 && minY < H * 0.15) {
-              // Outer corner of merged TR component is the TR anchor center
-              fallbackCentroid = {
-                x: maxX - 3.5 * mmPx,
-                y: minY + 3.5 * mmPx
-              };
-            }
-          }
-        }
-      }
-    }
-  }
-  return maxCentroid || fallbackCentroid;
-}
-
-/** Search locally for the centroid of the row timing track */
-function findTimingTrack(data, coarsePx, W, H) {
-  const cx = Math.round(coarsePx.x);
-  const cy = Math.round(coarsePx.y);
-  
-  // Timing track is 2x2mm. Calculate search window based on pixel-per-mm scale.
-  const mmPx = W / 210;
-  const rY = Math.round(4.0 * mmPx); // Allow up to 4mm vertical shift per row
-  const rX = Math.round(3.0 * mmPx); // Allow up to 3mm horizontal shift per row
-  
-  let sumX = 0, sumY = 0, count = 0;
-  for (let dy = -rY; dy <= rY; dy++) {
-    for (let dx = -rX; dx <= rX; dx++) {
-      const px = cx + dx;
-      const py = cy + dy;
-      if (px < 0 || px >= W || py < 0 || py >= H) continue;
-      const idx = (py * W + px) * 4;
-      if (data[idx] < 128) { // Black pixel
-        sumX += px;
-        sumY += py;
+      while (head < queue.length) {
+        const curr = queue[head++];
+        const cx = curr % W;
+        const cy = (curr - cx) / W;
         count++;
+        sumX += cx;
+        sumY += cy;
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+
+        if (count > maxArea * 1.4) {
+          aborted = true;
+          break;
+        }
+
+        // 4-connected neighbors
+        if (cx + 1 < x2) {
+          const n = curr + 1;
+          if (!visited[n] && bin[n] === 0) { visited[n] = 1; queue.push(n); }
+        }
+        if (cx - 1 >= x1) {
+          const n = curr - 1;
+          if (!visited[n] && bin[n] === 0) { visited[n] = 1; queue.push(n); }
+        }
+        if (cy + 1 < y2) {
+          const n = curr + W;
+          if (!visited[n] && bin[n] === 0) { visited[n] = 1; queue.push(n); }
+        }
+        if (cy - 1 >= y1) {
+          const n = curr - W;
+          if (!visited[n] && bin[n] === 0) { visited[n] = 1; queue.push(n); }
+        }
       }
+
+      if (aborted || count < minArea || count > maxArea) continue;
+
+      const wComp = maxX - minX + 1;
+      const hComp = maxY - minY + 1;
+      const aspect = wComp / hComp;
+      const fill = count / (wComp * hComp);
+
+      if (aspect < 0.55 || aspect > 1.85 || fill < 0.58) continue;
+
+      const qz = computeQuietZoneBrightness(gray, W, H, minX, maxX, minY, maxY);
+      if (qz.contrast < 28) continue; // Reject low-contrast dark table blobs
+
+      const cx = sumX / count;
+      const cy = sumY / count;
+
+      // Score: squareness + solidity + white quiet-zone contrast + proximity to expected corner
+      const squareScore = 1 - Math.min(1, Math.abs(1 - aspect));
+      const cornerDx = (cornerHint.x - cx) / W;
+      const cornerDy = (cornerHint.y - cy) / H;
+      const cornerDist = Math.sqrt(cornerDx * cornerDx + cornerDy * cornerDy);
+      const score =
+        squareScore * 30 +
+        fill * 30 +
+        Math.min(1, qz.contrast / 120) * 35 -
+        cornerDist * 22;
+
+      candidates.push({ x: cx, y: cy, area: count, w: wComp, h: hComp, fill, contrast: qz.contrast, score });
     }
   }
-  
-  // Verify if detected count matches a valid timing track size footprint
-  const expectedTrackArea = 4 * mmPx * mmPx; // 2mm x 2mm area
-  const minPixels = Math.round(expectedTrackArea * 0.10);
-  if (count > minPixels) {
-    return { x: sumX / count, y: sumY / count };
-  }
-  return coarsePx;
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.slice(0, 6);
 }
 
 /**
- * Main scanner function with quadrant anchor perspective homography and timing tracks correction.
+ * Select the geometrically best 4-corner quad across the 4 quadrant candidate lists.
+ * Enforces A4 aspect ratio (~1.465 between anchor centers) & matching anchor sizes!
+ */
+function selectBestAnchorQuad(tlList, trList, brList, blList, W, H) {
+  const idealRatio = (285.5 - 11.5) / (198.5 - 11.5); // 1.4652
+
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  let bestQuad = null;
+  let bestScore = -Infinity;
+
+  for (const tl of tlList) {
+    for (const tr of trList) {
+      if (tr.x <= tl.x + W * 0.25) continue;
+      for (const br of brList) {
+        if (br.y <= tr.y + H * 0.35) continue;
+        for (const bl of blList) {
+          if (bl.y <= tl.y + H * 0.35 || br.x <= bl.x + W * 0.25) continue;
+
+          const topW = dist(tl, tr);
+          const botW = dist(bl, br);
+          const leftH = dist(tl, bl);
+          const rightH = dist(tr, br);
+
+          const avgW = (topW + botW) / 2;
+          const avgH = (leftH + rightH) / 2;
+          if (avgW < W * 0.3 || avgH < H * 0.35) continue;
+
+          const ratio = avgH / avgW;
+          if (ratio < 1.05 || ratio > 1.95) continue;
+
+          const parallelW = Math.abs(topW - botW) / avgW;
+          const parallelH = Math.abs(leftH - rightH) / avgH;
+          if (parallelW > 0.35 || parallelH > 0.35) continue;
+
+          // Scale consistency across the 4 squares
+          const areas = [tl.area, tr.area, br.area, bl.area];
+          const minA = Math.min(...areas);
+          const maxA = Math.max(...areas);
+          if (maxA / Math.max(1, minA) > 3.2) continue;
+
+          const quadScore =
+            (tl.score + tr.score + br.score + bl.score) * 0.5 -
+            Math.abs(ratio - idealRatio) * 60 -
+            (parallelW + parallelH) * 50 -
+            (maxA / Math.max(1, minA) - 1) * 18;
+
+          if (quadScore > bestScore) {
+            bestScore = quadScore;
+            bestQuad = [tl, tr, br, bl];
+          }
+        }
+      }
+    }
+  }
+
+  return bestQuad;
+}
+
+/**
+ * Full 4-Corner Anchor Detector with 38% border search + 3-corner geometric fallback
+ */
+function detectAnchorQuad(bin, gray, W, H) {
+  const rx = Math.round(W * 0.38);
+  const ry = Math.round(H * 0.36);
+
+  const tlList = findAnchorCandidatesInRegion(bin, gray, 0, rx, 0, ry, W, H, { x: 0, y: 0 });
+  const trList = findAnchorCandidatesInRegion(bin, gray, W - rx, W, 0, ry, W, H, { x: W, y: 0 });
+  const brList = findAnchorCandidatesInRegion(bin, gray, W - rx, W, H - ry, H, W, H, { x: W, y: H });
+  const blList = findAnchorCandidatesInRegion(bin, gray, 0, rx, H - ry, H, W, H, { x: 0, y: H });
+
+  const best4 = selectBestAnchorQuad(tlList, trList, brList, blList, W, H);
+  if (best4) {
+    return { corners: best4, method: '4-anchors', detectedCount: 4 };
+  }
+
+  // Fallback: take top candidate in each quadrant; if 3 exist, reconstruct 4th mathematically
+  let tl = tlList[0] || null;
+  let tr = trList[0] || null;
+  let br = brList[0] || null;
+  let bl = blList[0] || null;
+
+  const count = [tl, tr, br, bl].filter(Boolean).length;
+  if (count === 3) {
+    if (!tl) tl = { x: tr.x + bl.x - br.x, y: tr.y + bl.y - br.y };
+    else if (!tr) tr = { x: tl.x + br.x - bl.x, y: tl.y + br.y - bl.y };
+    else if (!br) br = { x: tr.x + bl.x - tl.x, y: tr.y + bl.y - tl.y };
+    else if (!bl) bl = { x: tl.x + br.x - tr.x, y: tl.y + br.y - tr.y };
+    return { corners: [tl, tr, br, bl], method: '3-anchors-reconstructed', detectedCount: 3 };
+  }
+
+  return { corners: null, method: 'none', detectedCount: count };
+}
+
+/**
+ * Warp original RGBA pixels onto Canonical Flat A4 Canvas (1260 x 1782) via bilinear interpolation.
+ * Maps canonical pixel (cx, cy) -> mm (cx/6, cy/6) -> source image pixel (sx, sy).
+ */
+function dewarpToCanonicalA4(srcData, srcW, srcH, mmToSrcProject) {
+  const out = new Uint8ClampedArray(CANON_W * CANON_H * 4);
+  const invScale = 1 / DEWARP_PX_PER_MM;
+  const maxSx = srcW - 2;
+  const maxSy = srcH - 2;
+
+  for (let cy = 0; cy < CANON_H; cy++) {
+    const mmY = cy * invScale;
+    const rowOff = cy * CANON_W;
+    for (let cx = 0; cx < CANON_W; cx++) {
+      const mmX = cx * invScale;
+      const pt = mmToSrcProject(mmX, mmY);
+      const sx = pt.x;
+      const sy = pt.y;
+      const dstIdx = (rowOff + cx) * 4;
+
+      if (sx < 0 || sy < 0 || sx > maxSx || sy > maxSy) {
+        out[dstIdx] = 255;
+        out[dstIdx + 1] = 255;
+        out[dstIdx + 2] = 255;
+        out[dstIdx + 3] = 255;
+        continue;
+      }
+
+      const x0 = sx | 0;
+      const y0 = sy | 0;
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const i00 = (y0 * srcW + x0) * 4;
+      const i10 = i00 + 4;
+      const i01 = i00 + srcW * 4;
+      const i11 = i01 + 4;
+
+      out[dstIdx] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+      out[dstIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+      out[dstIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+      out[dstIdx + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Pure-JS Core Bubble Analyzer operating on a Canonical Flat A4 Grayscale + Integral Buffer.
+ * Exported so Node unit tests can validate accuracy directly without DOM Canvas!
+ */
+export function analyzeCanonicalA4Grid(gray, integral, W, H, questionCount, { mmToOrigPx = null } = {}) {
+  const pxPerMm = W / PAGE_W;
+  const halfIllum = Math.round(6.5 * pxPerMm); // ~39px window for paper background illumination
+  const bubbleR = 2.85 * pxPerMm;
+  const half = Math.ceil(questionCount / 2);
+
+  // ── Pass 1: 2D Timing-Track Micro-Snap (dx + dy per row) ──────────
+  const rowOffsets = new Array(questionCount);
+  const trackSearchR = Math.round(2.4 * pxPerMm);
+  const maxDrift = 1.6 * pxPerMm;
+
+  for (let q = 0; q < questionCount; q++) {
+    const col = q < half ? 0 : 1;
+    const rowIdx = col === 0 ? q : q - half;
+    const cyMm = GRID_TOP + 7 + rowIdx * ROW_H + ROW_H / 2;
+    const trackXMm = col === 0 ? 9 : 201;
+
+    const basePx = Math.round(trackXMm * pxPerMm);
+    const basePy = Math.round(cyMm * pxPerMm);
+
+    let sumX = 0, sumY = 0, weightSum = 0;
+    for (let dy = -trackSearchR; dy <= trackSearchR; dy++) {
+      const py = basePy + dy;
+      if (py < 0 || py >= H) continue;
+      for (let dx = -trackSearchR; dx <= trackSearchR; dx++) {
+        const px = basePx + dx;
+        if (px < 0 || px >= W) continue;
+        const localBg = queryLocalMean(integral, W, H, px, py, halfIllum);
+        const ink = localBg - gray[py * W + px];
+        if (ink > 32) {
+          sumX += px * ink;
+          sumY += py * ink;
+          weightSum += ink;
+        }
+      }
+    }
+
+    if (weightSum > 450) {
+      const rawDx = sumX / weightSum - basePx;
+      const rawDy = sumY / weightSum - basePy;
+      rowOffsets[q] = {
+        dx: Math.max(-maxDrift, Math.min(maxDrift, rawDx * 0.65)),
+        dy: Math.max(-maxDrift, Math.min(maxDrift, rawDy)),
+      };
+    } else {
+      rowOffsets[q] = { dx: 0, dy: 0 };
+    }
+  }
+
+  // ── Pass 2: Normalized Continuous Ink Sampling for Every Bubble ───
+  // Excludes outer printed circle stroke (r > 0.84R) and separates core vs mid-ring
+  const sampleNormalizedBubble = (cx, cy) => {
+    const rOuter = bubbleR * 0.82;
+    const rCore = bubbleR * 0.48;
+    const ri = Math.ceil(rOuter);
+
+    let coreInkSum = 0, coreN = 0;
+    let ringInkSum = 0, ringN = 0;
+    let filledPixels = 0, totalN = 0;
+
+    // Sample paper background from local mean right at bubble center
+    const localPaper = queryLocalMean(integral, W, H, Math.round(cx), Math.round(cy), halfIllum);
+
+    for (let dy = -ri; dy <= ri; dy++) {
+      const py = Math.round(cy + dy);
+      if (py < 0 || py >= H) continue;
+      for (let dx = -ri; dx <= ri; dx++) {
+        const distSq = dx * dx + dy * dy;
+        if (distSq > rOuter * rOuter) continue;
+        const px = Math.round(cx + dx);
+        if (px < 0 || px >= W) continue;
+
+        const ink = Math.max(0, localPaper - gray[py * W + px]);
+        if (distSq <= rCore * rCore) {
+          coreInkSum += ink;
+          coreN++;
+        } else {
+          ringInkSum += ink;
+          ringN++;
+        }
+        if (ink > 34) filledPixels++;
+        totalN++;
+      }
+    }
+
+    const coreInk = coreN > 0 ? coreInkSum / coreN : 0;
+    const ringInk = ringN > 0 ? ringInkSum / ringN : 0;
+    const fillRatio = totalN > 0 ? filledPixels / totalN : 0;
+
+    // Composite mark strength:
+    // - Printed empty letter 'A' sits only in tiny core pixels -> low ringInk (~4-10) and low fillRatio (<0.18).
+    // - Solid pen fill -> high coreInk + high ringInk + high fillRatio (>0.55).
+    // - Bold X mark -> strong coreInk + moderate ringInk + fillRatio (~0.30-0.55).
+    // - Light eraser smudge -> weak uniform ink (<22) and very low fillRatio (<0.15).
+    const markScore = coreInk * 0.45 + ringInk * 0.35 + fillRatio * 120 * 0.20;
+
+    return {
+      coreInk,
+      ringInk,
+      fillRatio,
+      markScore,
+    };
+  };
+
+  const rawRows = [];
+  const allScores = [];
+
+  for (let q = 0; q < questionCount; q++) {
+    const bubbles = getBubblesMM(q, questionCount);
+    const { dx, dy } = rowOffsets[q];
+    const rowDetail = {};
+
+    for (const b of bubbles) {
+      const cx = b.x * pxPerMm + dx;
+      const cy = b.y * pxPerMm + dy;
+      const sample = sampleNormalizedBubble(cx, cy);
+      rowDetail[b.opt] = { ...sample, cx, cy, mmX: b.x + dx / pxPerMm, mmY: b.y + dy / pxPerMm };
+      allScores.push(sample.markScore);
+    }
+    rawRows.push(rowDetail);
+  }
+
+  // ── Pass 3: Adaptive Sheet Baseline + MAD Calibration ─────────────
+  // Since at most ~20% of bubbles (1 out of 5) are marked, the 55th–70th percentile
+  // represents true empty bubbles (including printed letters & paper texture).
+  const sortedScores = [...allScores].sort((a, b) => a - b);
+  const p50 = sortedScores[Math.floor(sortedScores.length * 0.50)] || 0;
+  const p70 = sortedScores[Math.floor(sortedScores.length * 0.70)] || 0;
+  const p95 = sortedScores[Math.floor(sortedScores.length * 0.95)] || 0;
+  const emptySpread = Math.max(4, p70 - p50);
+
+  // Dynamic fill threshold: adapts to dark gel pens AND lighter blue ballpoint pens!
+  const markThreshold = Math.max(24, p70 + Math.max(12, emptySpread * 2.4));
+  const minFillRatio = 0.22; // Reject faint pencil smudges & printed letters
+
+  const results = [];
+  let confSum = 0;
+  let ambiguousCount = 0;
+  let multipleCount = 0;
+
+  for (let q = 0; q < questionCount; q++) {
+    const rowDetail = rawRows[q];
+    const ranked = OPTS.map((opt) => ({ opt, ...rowDetail[opt] })).sort((a, b) => b.markScore - a.markScore);
+
+    const best = ranked[0];
+    const second = ranked[1];
+    const rowEmptyMedian = ranked[3]?.markScore ?? p50; // 4th darkest = guaranteed empty on this row
+
+    const isBestFilled =
+      best.markScore >= markThreshold &&
+      best.markScore >= rowEmptyMedian + 14 &&
+      best.fillRatio >= minFillRatio;
+
+    // Check for Double / Multiple Marks on the same question!
+    const markedOptions = ranked
+      .filter(
+        (cand) =>
+          cand.markScore >= markThreshold &&
+          cand.markScore >= rowEmptyMedian + 13 &&
+          cand.fillRatio >= minFillRatio &&
+          cand.markScore >= best.markScore * 0.68
+      )
+      .map((c) => c.opt);
+
+    const isMultiple = isBestFilled && markedOptions.length > 1;
+    if (isMultiple) multipleCount++;
+
+    const separation = best.markScore - second.markScore;
+    let confidence;
+    if (!isBestFilled) {
+      // Confidence that the row is truly empty
+      const marginToThresh = markThreshold - best.markScore;
+      confidence = Math.max(0.25, Math.min(1, 0.55 + marginToThresh / Math.max(20, markThreshold)));
+    } else if (isMultiple) {
+      confidence = 0.22; // Flag clearly for teacher review!
+    } else {
+      const relativeGap = separation / Math.max(12, best.markScore - rowEmptyMedian);
+      const strengthFactor = Math.min(1, (best.markScore - markThreshold) / Math.max(15, (p95 - markThreshold) * 0.5 + 10));
+      confidence = Math.max(0.15, Math.min(0.99, 0.35 + relativeGap * 0.45 + strengthFactor * 0.20));
+    }
+
+    if (confidence < 0.55 || isMultiple) ambiguousCount++;
+    confSum += confidence;
+
+    const darknesses = {};
+    const coords = {};
+    const canonicalCoords = {};
+
+    for (const opt of OPTS) {
+      const d = rowDetail[opt];
+      darknesses[opt] = Math.round(d.markScore * 10) / 10;
+      canonicalCoords[opt] = { x: Math.round(d.cx), y: Math.round(d.cy) };
+      if (mmToOrigPx) {
+        const origPt = mmToOrigPx(d.mmX, d.mmY);
+        coords[opt] = { x: Math.round(origPt.x), y: Math.round(origPt.y) };
+      } else {
+        coords[opt] = canonicalCoords[opt];
+      }
+    }
+
+    results.push({
+      q: q + 1,
+      answer: isBestFilled ? best.opt : null,
+      confidence: Math.round(confidence * 100) / 100,
+      isMultiple,
+      markedOptions,
+      darknesses,
+      coords,
+      canonicalCoords,
+    });
+  }
+
+  const avgConfidence = questionCount > 0 ? Math.round((confSum / questionCount) * 100) / 100 : 1;
+  return {
+    results,
+    stats: {
+      avgConfidence,
+      ambiguousCount,
+      multipleCount,
+      markThreshold: Math.round(markThreshold * 10) / 10,
+      emptyBaseline: Math.round(p70 * 10) / 10,
+    },
+  };
+}
+
+/**
+ * Main OMR Scanner Entry Point (v3)
  * @param {File|Blob} imageFile
  * @param {number}    questionCount
- * @returns {Promise<Array<{q, answer, confidence, darknesses}>>}
+ * @param {Object}    options - { customCorners?: [{x,y}x4 normalized 0..1] }
+ * @returns {Promise<Array & { meta: Object }>}
  */
-export function scanAnswerSheet(imageFile, questionCount) {
+export function scanAnswerSheet(imageFile, questionCount, options = {}) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(imageFile);
     const img = new Image();
 
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image invalide')); };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Image invalide ou illisible.'));
+    };
 
     img.onload = () => {
       URL.revokeObjectURL(url);
 
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 1500 / img.naturalWidth);
-      canvas.width  = Math.round(img.naturalWidth  * scale);
-      canvas.height = Math.round(img.naturalHeight * scale);
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // Work at crisp high resolution up to 1600px wide
+      const scale = Math.min(1, 1600 / img.naturalWidth);
+      const W = Math.round(img.naturalWidth * scale);
+      const H = Math.round(img.naturalHeight * scale);
 
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const W = canvas.width;
-      const H = canvas.height;
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = W;
+      srcCanvas.height = H;
+      const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      srcCtx.drawImage(img, 0, 0, W, H);
 
-      // ── STEP 1: Detect QR Code on RAW pixels (before binarization) ──
-      const code = jsQR(imgData.data, W, H, { inversionAttempts: 'dontInvert' });
+      const srcImgData = srcCtx.getImageData(0, 0, W, H);
+      const { gray, integral } = buildGrayAndIntegral(srcImgData.data, W, H);
 
-      // ── STEP 2: Adaptive Thresholding (Binarize in place) ──────────
-      adaptiveThreshold(imgData.data, W, H, 61, 8);
+      // Detect QR code on raw pixels (also tells us if sheet is upside-down!)
+      const qrCode = jsQR(srcImgData.data, W, H, { inversionAttempts: 'attemptBoth' });
 
-      // Establish default projection mapping (linear fallback)
-      let project = (x, y) => ({
-        x: (x / PAGE_W) * W,
-        y: (y / PAGE_H) * H
-      });
-
+      // ── STEP 1: Determine 4 Corner Anchors (Manual Override -> Multi-Scale Auto -> QR Fallback -> Linear) ──
+      let corners = null;
+      let alignmentMethod = 'linear-fallback';
       let alignedWithAnchors = false;
 
-      // ── STEP 3: Detect 4 Corner Solid Black Anchor Squares ──────────
-      // To prevent matching other page content (like student cards, legend, or text),
-      // we restrict the search area for each corner to 20% of the page borders.
-      const searchW = Math.round(W * 0.20);
-      const searchH = Math.round(H * 0.20);
-
-      const cTL = findAnchorSquareInQuadrant(imgData.data, 0, searchW, 0, searchH, W, H, true, false);
-      const cTR = findAnchorSquareInQuadrant(imgData.data, W - searchW, W, 0, searchH, W, H, false, true);
-      const cBR = findAnchorSquareInQuadrant(imgData.data, W - searchW, W, H - searchH, H, W, H, false, false);
-      const cBL = findAnchorSquareInQuadrant(imgData.data, 0, searchW, H - searchH, H, W, H, false, false);
-
-      let finalTL = cTL;
-      let finalTR = cTR;
-      let finalBR = cBR;
-      let finalBL = cBL;
-
-      // 3-point fallback: If exactly one corner is missing/obscured, estimate it mathematically.
-      let detectedCount = 0;
-      if (finalTL) detectedCount++;
-      if (finalTR) detectedCount++;
-      if (finalBR) detectedCount++;
-      if (finalBL) detectedCount++;
-
-      if (detectedCount === 3) {
-        if (!finalTL) {
-          finalTL = {
-            x: finalTR.x + finalBL.x - finalBR.x,
-            y: finalTR.y + finalBL.y - finalBR.y
-          };
-        } else if (!finalTR) {
-          finalTR = {
-            x: finalTL.x + finalBR.x - finalBL.x,
-            y: finalTL.y + finalBR.y - finalBL.y
-          };
-        } else if (!finalBR) {
-          finalBR = {
-            x: finalTR.x + finalBL.x - finalTL.x,
-            y: finalTR.y + finalBL.y - finalTL.y
-          };
-        } else if (!finalBL) {
-          finalBL = {
-            x: finalTL.x + finalBR.x - finalTR.x,
-            y: finalTL.y + finalBR.y - finalTR.y
-          };
-        }
-        detectedCount = 4;
-      }
-
-      if (detectedCount === 4) {
-        // Ideal anchor centers on the sheet (in mm)
-        const cIdeal = [
-          { x: 11.5, y: 11.5 },   // Top-Left
-          { x: 198.5, y: 11.5 },  // Top-Right
-          { x: 198.5, y: 285.5 }, // Bottom-Right
-          { x: 11.5, y: 285.5 }   // Bottom-Left
-        ];
-
-        const projectFine = solvePerspective(cIdeal, [finalTL, finalTR, finalBR, finalBL]);
-        if (projectFine) {
-          project = projectFine;
+      if (Array.isArray(options.customCorners) && options.customCorners.length === 4) {
+        corners = options.customCorners.map((pt) => ({
+          x: pt.x * W,
+          y: pt.y * H,
+        }));
+        alignmentMethod = 'manual-4-corners';
+        alignedWithAnchors = true;
+      } else {
+        const bin = buildAdaptiveBinaryMask(gray, integral, W, H, 51, 11);
+        const det = detectAnchorQuad(bin, gray, W, H);
+        if (det.corners) {
+          corners = det.corners;
+          alignmentMethod = det.method;
           alignedWithAnchors = true;
         }
       }
 
-      // Fallback to QR code homography if anchors are not found
-      if (!alignedWithAnchors && code) {
-        const pTL = code.location.topLeftCorner;
-        const pTR = code.location.topRightCorner;
-        const pBR = code.location.bottomRightCorner;
-        const pBL = code.location.bottomLeftCorner;
-
-        // Ideal QR corners on the A4 sheet (in mm)
-        const qTL = { x: 166, y: 14 };
-        const qTR = { x: 192, y: 14 };
-        const qBR = { x: 192, y: 40 };
-        const qBL = { x: 166, y: 40 };
-
-        const projectCoarse = solvePerspective([qTL, qTR, qBR, qBL], [pTL, pTR, pBR, pBL]);
-        if (projectCoarse) {
-          project = projectCoarse;
+      // Check upside-down 180° sheet: QR is printed at top-right (x > 55%, y < 35%).
+      // If QR is detected in bottom-left (x < 45%, y > 60%), rotate corners 180°!
+      let wasRotated180 = false;
+      if (corners && qrCode?.location?.topLeftCorner) {
+        const qrCx = (qrCode.location.topLeftCorner.x + qrCode.location.bottomRightCorner.x) / 2;
+        const qrCy = (qrCode.location.topLeftCorner.y + qrCode.location.bottomRightCorner.y) / 2;
+        if (qrCx < W * 0.48 && qrCy > H * 0.58) {
+          corners = [corners[2], corners[3], corners[0], corners[1]];
+          wasRotated180 = true;
         }
       }
 
-      // Bubble sample radius in pixels
-      const bubbleRadiusPx = (2.6 / PAGE_W) * W;
+      // Build mm -> source pixel perspective projection
+      let mmToSrc = (x, y) => ({ x: (x / PAGE_W) * W, y: (y / PAGE_H) * H });
 
-      // ── STEP 4: First Pass - Sample timing tracks and calibrate alignment ──
-      const rawResults = [];
-      const allOverall = [];
-      const allInner = [];
-      const rowYOffsets = new Array(questionCount).fill(0);
-      const half = Math.ceil(questionCount / 2);
-
-      for (let q = 0; q < questionCount; q++) {
-        const col = q < half ? 0 : 1;
-        const rowIdx = col === 0 ? q : q - half;
-        const cy = GRID_TOP + 7 + rowIdx * ROW_H + ROW_H / 2;
-
-        // Timing track center is at x = 9 for left column and x = 201 for right column
-        const trackX = col === 0 ? 9 : 201;
-        const coarseTrack = project(trackX, cy);
-        const fineTrack = findTimingTrack(imgData.data, coarseTrack, W, H);
-        rowYOffsets[q] = fineTrack.y - coarseTrack.y; // Vertical alignment correction
+      if (corners) {
+        const proj = solvePerspective(ANCHORS_MM, corners);
+        if (proj) mmToSrc = proj;
+      } else if (qrCode) {
+        const qIdeal = [
+          { x: 164, y: 17 },
+          { x: 192, y: 17 },
+          { x: 192, y: 45 },
+          { x: 164, y: 45 },
+        ];
+        const qSrc = [
+          qrCode.location.topLeftCorner,
+          qrCode.location.topRightCorner,
+          qrCode.location.bottomRightCorner,
+          qrCode.location.bottomLeftCorner,
+        ];
+        const projQr = solvePerspective(qIdeal, qSrc);
+        if (projQr) {
+          mmToSrc = projQr;
+          alignmentMethod = 'qr-homography';
+          corners = ANCHORS_MM.map((p) => projQr(p.x, p.y));
+        }
       }
 
-      for (let q = 0; q < questionCount; q++) {
-        const bubbles = getBubblesMM(q, questionCount);
-        const qResults = {};
-        const dyShift = rowYOffsets[q];
+      // Ensure we always expose normalized 0..1 corner positions for Manual 4-Corner Adjuster
+      const normalizedCorners = (corners || ANCHORS_MM.map((p) => mmToSrc(p.x, p.y))).map((pt) => ({
+        x: Math.max(0.01, Math.min(0.99, pt.x / W)),
+        y: Math.max(0.01, Math.min(0.99, pt.y / H)),
+      }));
 
-        for (const { opt, x, y } of bubbles) {
-          const { x: pxCoarse, y: pyCoarse } = project(x, y);
-          const px = pxCoarse;
-          const py = pyCoarse + dyShift;
+      // ── STEP 2: Dewarp Original Pixels onto Canonical Flat A4 (1260 x 1782) ──
+      const dewarpedPixels = dewarpToCanonicalA4(srcImgData.data, W, H, mmToSrc);
+      const flatCanvas = document.createElement('canvas');
+      flatCanvas.width = CANON_W;
+      flatCanvas.height = CANON_H;
+      const flatCtx = flatCanvas.getContext('2d', { willReadFrequently: true });
+      const flatImgData = new ImageData(dewarpedPixels, CANON_W, CANON_H);
+      flatCtx.putImageData(flatImgData, 0, 0);
 
-          const detail = sampleBubbleDetail(imgData.data, px, py, bubbleRadiusPx, W, H);
-          qResults[opt] = detail;
-          allOverall.push(detail.overallDarkness);
-          allInner.push(detail.innerDarkness);
-        }
-        rawResults.push(qResults);
-      }
+      // ── STEP 3: Analyze Bubbles on Normalized Grayscale Flat A4 ──
+      const { gray: flatGray, integral: flatIntegral } = buildGrayAndIntegral(dewarpedPixels, CANON_W, CANON_H);
+      const { results, stats } = analyzeCanonicalA4Grid(flatGray, flatIntegral, CANON_W, CANON_H, questionCount, {
+        mmToOrigPx: (mmX, mmY) => {
+          const p = mmToSrc(mmX, mmY);
+          return { x: p.x / scale, y: p.y / scale };
+        },
+      });
 
-      // ── STEP 5: Dynamic Baseline Calibration ──
-      const sortedOverall = [...allOverall].sort((a, b) => a - b);
-      const sortedInner = [...allInner].sort((a, b) => a - b);
+      // ── STEP 4: Export Preview Data URLs (Flat Dewarped Sheet + Cropped Answer Grid) ──
+      const previewCanvas = document.createElement('canvas');
+      const prevScale = 0.55; // ~693x980 crisp fast preview
+      previewCanvas.width = Math.round(CANON_W * prevScale);
+      previewCanvas.height = Math.round(CANON_H * prevScale);
+      previewCanvas.getContext('2d').drawImage(flatCanvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      const dewarpedDataUrl = previewCanvas.toDataURL('image/jpeg', 0.84);
 
-      const emptyIdx = Math.floor(sortedOverall.length * 0.70);
-      const emptyBaselineOverall = sortedOverall[emptyIdx];
-      const emptyBaselineInner = sortedInner[emptyIdx];
+      // Crop ONLY the answer grid region for Hybrid Gemini Vision Verifier & zoomed inspection
+      const usedRows = Math.ceil(questionCount / 2);
+      const gridCropY = Math.max(0, Math.round((GRID_TOP - 4) * DEWARP_PX_PER_MM));
+      const gridCropH = Math.min(
+        CANON_H - gridCropY,
+        Math.round((7 + usedRows * ROW_H + 8) * DEWARP_PX_PER_MM)
+      );
+      const gridCanvas = document.createElement('canvas');
+      gridCanvas.width = CANON_W;
+      gridCanvas.height = gridCropH;
+      gridCanvas.getContext('2d').drawImage(flatCanvas, 0, gridCropY, CANON_W, gridCropH, 0, 0, CANON_W, gridCropH);
+      const gridCropDataUrl = gridCanvas.toDataURL('image/jpeg', 0.88);
 
-      const overallThreshold = Math.max(48, emptyBaselineOverall + 20);
-      const innerThreshold = Math.max(30, emptyBaselineInner + 25);
-
-      const results = [];
-
-      for (let q = 0; q < questionCount; q++) {
-        const qResults = rawResults[q];
-        const darknesses = {};
-        const innerDarknesses = {};
-
-        for (const opt of OPTS) {
-          darknesses[opt] = qResults[opt].overallDarkness;
-          innerDarknesses[opt] = qResults[opt].innerDarkness;
-        }
-
-        // Pick the bubble with highest overall darkness
-        let bestOpt = 'A', bestDark = -1;
-        for (const [opt, dark] of Object.entries(darknesses)) {
-          if (dark > bestDark) {
-            bestDark = dark;
-            bestOpt = opt;
-          }
-        }
-
-        // Dual-constraint: bubble must exceed both dynamic thresholds
-        const bestInner = innerDarknesses[bestOpt];
-        const isFilled = bestDark >= overallThreshold && bestInner >= innerThreshold;
-        const isEmpty = !isFilled;
-
-        // Confidence calculation
-        const secondBest = Object.entries(darknesses)
-          .filter(([o]) => o !== bestOpt)
-          .reduce((m, [, v]) => Math.max(m, v), 0);
-
-        const confidence = isEmpty
-          ? 1
-          : Math.min(1, (bestDark - secondBest) / (bestDark + 1));
-
-        // Calculate coordinates for bubbles in original image pixels
-        const bubbles = getBubblesMM(q, questionCount);
-        const coords = {};
-        bubbles.forEach(b => {
-          const { x: pxCoarse, y: pyCoarse } = project(b.x, b.y);
-          coords[b.opt] = {
-            x: Math.round(pxCoarse / scale),
-            y: Math.round((pyCoarse + rowYOffsets[q]) / scale)
-          };
-        });
-
-        results.push({
-          q:          q + 1,
-          answer:     isEmpty ? null : bestOpt,
-          confidence: Math.max(0, confidence),
-          darknesses,
-          coords,
-        });
-      }
+      // Attach rich metadata directly to the array (100% backward compatible!)
+      results.meta = {
+        alignedWithAnchors,
+        alignmentMethod,
+        wasRotated180,
+        detectedCorners: normalizedCorners,
+        dewarpedDataUrl,
+        gridCropDataUrl,
+        canonicalWidth: CANON_W,
+        canonicalHeight: CANON_H,
+        ...stats,
+      };
 
       resolve(results);
     };
 
     img.src = url;
   });
+}
+
+/**
+ * Compute Frame Sharpness (Laplacian Variance) for Live Camera Blur Rejection
+ * Returns a score (higher = sharper; < 55 is blurry on 480x640 frames).
+ */
+export function computeFrameSharpness(rgbaData, W, H) {
+  let sum = 0;
+  let sumSq = 0;
+  let n = 0;
+
+  // Sample central 60% of frame every 4th pixel for <2ms execution at 60fps
+  const xStart = Math.floor(W * 0.2);
+  const xEnd = Math.floor(W * 0.8);
+  const yStart = Math.floor(H * 0.2);
+  const yEnd = Math.floor(H * 0.8);
+
+  const lumaAt = (x, y) => {
+    const p = (y * W + x) * 4;
+    return 0.299 * rgbaData[p] + 0.587 * rgbaData[p + 1] + 0.114 * rgbaData[p + 2];
+  };
+
+  for (let y = yStart; y < yEnd; y += 3) {
+    for (let x = xStart; x < xEnd; x += 3) {
+      const lap =
+        lumaAt(x - 1, y) +
+        lumaAt(x + 1, y) +
+        lumaAt(x, y - 1) +
+        lumaAt(x, y + 1) -
+        4 * lumaAt(x, y);
+      sum += lap;
+      sumSq += lap * lap;
+      n++;
+    }
+  }
+  if (n === 0) return 100;
+  const mean = sum / n;
+  return sumSq / n - mean * mean;
+}
+
+/**
+ * Fast Live Anchor Quad Detection for Real-Time Camera AR Tracking (~8ms on 360x480 frame)
+ */
+export function detectLiveAnchorsFast(rgbaData, W, H) {
+  const { gray, integral } = buildGrayAndIntegral(rgbaData, W, H);
+  const bin = buildAdaptiveBinaryMask(gray, integral, W, H, 31, 12);
+  const det = detectAnchorQuad(bin, gray, W, H);
+  if (!det.corners) return null;
+  return {
+    method: det.method,
+    detectedCount: det.detectedCount,
+    corners: det.corners.map((p) => ({ x: p.x / W, y: p.y / H })),
+  };
+}
+
+/**
+ * Hybrid AI Vision Grid Verifier (Gemini 2.5 Flash Vision via direct key or /api/gemini/generate proxy)
+ * Sends ONLY the clean flat dewarped answer grid crop for ultra-accurate verification of
+ * faint marks, X-marks, folded sheets, or ambiguous rows.
+ */
+export async function verifyGridWithGeminiVision(gridCropDataUrl, questionCount, currentScanned = []) {
+  if (!gridCropDataUrl || !gridCropDataUrl.startsWith('data:image/')) {
+    throw new Error('Image de la grille indisponible pour la vérification IA.');
+  }
+
+  const base64Data = gridCropDataUrl.split(',')[1];
+  const mimeType = gridCropDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/)?.[1] || 'image/jpeg';
+
+  let geminiKey = '';
+  let geminiModel = 'gemini-2.5-flash';
+  try {
+    geminiKey = (localStorage.getItem('geminiApiKey') || '').trim();
+    const stored = (localStorage.getItem('geminiModel') || '').trim();
+    if (stored && !stored.includes('3.') && !['gemini-flash-latest', '3.5', '3.7'].includes(stored)) {
+      geminiModel = stored;
+    }
+  } catch {
+    // ignore storage read error
+  }
+
+  const prompt = `Tu es un moteur OMR (Optical Mark Recognition) ultra-précis.
+Analyse cette grille de réponses QCM composée de exactement ${questionCount} questions numérotées de 01 à ${String(questionCount).padStart(2, '0')} sur 2 colonnes (colonne gauche : 01 à ${String(Math.ceil(questionCount / 2)).padStart(2, '0')}, colonne droite : suite).
+Chaque ligne comporte 5 cercles : A, B, C, D, E.
+
+RÈGLES STRICTES DE LECTURE :
+1. Une case est cochée si le cercle est noirci, colorié au stylo bleu/noir/crayon, ou barré d'une croix (X) / coche nette.
+2. Un cercle vide contenant uniquement sa lettre imprimée (A, B, C, D ou E) ou une trace de gomme très pâle est NON COCHÉ (réponse = "").
+3. Si 2 cercles ou plus sont clairement cochés sur la même ligne, indique "multiple": true et mets le plus foncé dans "answer" (ou "" si équivalents) et la liste dans "marked".
+4. Retourne UNIQUEMENT un objet JSON strict avec un tableau "answers" de exactement ${questionCount} éléments dans l'ordre 1..${questionCount} :
+{
+  "answers": [
+    { "q": 1, "answer": "B", "multiple": false, "marked": ["B"] }
+  ]
+}`;
+
+  const responseSchema = {
+    type: 'OBJECT',
+    properties: {
+      answers: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            q: { type: 'INTEGER' },
+            answer: { type: 'STRING' },
+            multiple: { type: 'BOOLEAN' },
+            marked: { type: 'ARRAY', items: { type: 'STRING' } },
+          },
+          required: ['q', 'answer', 'multiple'],
+        },
+      },
+    },
+    required: ['answers'],
+  };
+
+  const body = {
+    contents: [
+      {
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType, data: base64Data } },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.05,
+      maxOutputTokens: 4096,
+      responseMimeType: 'application/json',
+      responseSchema,
+    },
+  };
+
+  let rawText = '';
+
+  // Try direct Gemini first if client key exists, then fallback to server proxy
+  if (geminiKey) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const nonThought = parts.filter((p) => !p.thought);
+        rawText = (nonThought.length > 0 ? nonThought : parts).map((p) => p.text || '').join('');
+      }
+    } catch {
+      // fallback to server proxy
+    }
+  }
+
+  if (!rawText.trim()) {
+    const proxyRes = await fetch('/api/gemini/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: geminiModel,
+        apiKey: geminiKey || undefined,
+        contents: body.contents,
+        generationConfig: body.generationConfig,
+      }),
+    });
+    if (!proxyRes.ok) {
+      const err = await proxyRes.json().catch(() => ({}));
+      throw new Error(err?.error || `Erreur Gemini Vision (HTTP ${proxyRes.status})`);
+    }
+    const proxyData = await proxyRes.json();
+    const parts = proxyData?.data?.candidates?.[0]?.content?.parts || [];
+    const nonThought = parts.filter((p) => !p.thought);
+    rawText = (nonThought.length > 0 ? nonThought : parts).map((p) => p.text || '').join('');
+  }
+
+  const parsedWrap = parseAiJsonResponse(rawText);
+  const data = parsedWrap && typeof parsedWrap === 'object' && 'parsed' in parsedWrap ? parsedWrap.parsed : parsedWrap;
+  const aiAnswers = Array.isArray(data?.answers) ? data.answers : [];
+  if (aiAnswers.length === 0) {
+    throw new Error('Gemini Vision n’a retourné aucune réponse lisible.');
+  }
+
+  const byQ = new Map(aiAnswers.map((a) => [Number(a.q), a]));
+  let updatedCount = 0;
+
+  const merged = currentScanned.map((row) => {
+    const aiRow = byQ.get(row.q);
+    if (!aiRow) return row;
+
+    const cleanAns = String(aiRow.answer || '').trim().toUpperCase().replace(/[^A-E]/g, '').charAt(0) || null;
+    const isMult = Boolean(aiRow.multiple);
+    const markedList = Array.isArray(aiRow.marked)
+      ? aiRow.marked.map((m) => String(m).trim().toUpperCase()).filter((m) => OPTS.includes(m))
+      : cleanAns
+        ? [cleanAns]
+        : [];
+
+    const changed = row.answer !== cleanAns || Boolean(row.isMultiple) !== isMult;
+    if (changed) updatedCount++;
+
+    return {
+      ...row,
+      answer: cleanAns,
+      isMultiple: isMult,
+      markedOptions: markedList,
+      confidence: isMult ? 0.35 : row.answer === cleanAns ? 0.99 : 0.92,
+      verifiedByAI: true,
+      aiChanged: changed,
+    };
+  });
+
+  if (currentScanned.meta) {
+    merged.meta = {
+      ...currentScanned.meta,
+      verifiedByAI: true,
+      aiUpdatedCount: updatedCount,
+      ambiguousCount: merged.filter((r) => r.confidence < 0.55 || r.isMultiple).length,
+      multipleCount: merged.filter((r) => r.isMultiple).length,
+    };
+  }
+
+  return { merged, updatedCount };
 }
