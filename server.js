@@ -850,35 +850,94 @@ const initMySQL = async () => {
 
     // Run safe column migrations to upgrade existing tables without dropping data
     const safeAlters = [
+      // tbl_lessons
+      "ALTER TABLE tbl_lessons ADD COLUMN title TEXT",
+      "ALTER TABLE tbl_lessons ADD COLUMN subject VARCHAR(255)",
+      "ALTER TABLE tbl_lessons ADD COLUMN level VARCHAR(100)",
+      "ALTER TABLE tbl_lessons ADD COLUMN doc_type VARCHAR(64) DEFAULT 'course'",
+      "ALTER TABLE tbl_lessons ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
       "ALTER TABLE tbl_lessons MODIFY COLUMN title TEXT",
       "ALTER TABLE tbl_lessons MODIFY COLUMN subject VARCHAR(255)",
       "ALTER TABLE tbl_lessons MODIFY COLUMN level VARCHAR(100)",
-      "ALTER TABLE tbl_lessons ADD COLUMN doc_type VARCHAR(64) DEFAULT 'course'",
-      "ALTER TABLE tbl_lessons ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
+      "ALTER TABLE tbl_lessons MODIFY COLUMN doc_type VARCHAR(64) DEFAULT 'course'",
       "ALTER TABLE tbl_lessons MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_classes
+      "ALTER TABLE tbl_classes ADD COLUMN name TEXT",
       "ALTER TABLE tbl_classes MODIFY COLUMN name TEXT",
       "ALTER TABLE tbl_classes MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_logbook
+      "ALTER TABLE tbl_logbook ADD COLUMN class_id VARCHAR(128)",
+      "ALTER TABLE tbl_logbook ADD COLUMN entry_date VARCHAR(20)",
       "ALTER TABLE tbl_logbook MODIFY COLUMN id VARCHAR(128) NOT NULL",
       "ALTER TABLE tbl_logbook MODIFY COLUMN class_id VARCHAR(128)",
       "ALTER TABLE tbl_logbook MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_exams
       "ALTER TABLE tbl_exams ADD COLUMN title TEXT",
       "ALTER TABLE tbl_exams ADD COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_exams MODIFY COLUMN name TEXT NULL",
       "ALTER TABLE tbl_exams MODIFY COLUMN title TEXT",
       "ALTER TABLE tbl_exams MODIFY COLUMN level VARCHAR(100)",
       "ALTER TABLE tbl_exams MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_users
+      "ALTER TABLE tbl_users ADD COLUMN email VARCHAR(255)",
+      "ALTER TABLE tbl_users ADD COLUMN password VARCHAR(255)",
+      "ALTER TABLE tbl_users ADD COLUMN role VARCHAR(50) DEFAULT 'student'",
+      "ALTER TABLE tbl_users ADD COLUMN tier VARCHAR(50) DEFAULT 'freemium'",
       "ALTER TABLE tbl_users MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_config & tbl_assets
       "ALTER TABLE tbl_config MODIFY COLUMN key_name VARCHAR(128)",
       "ALTER TABLE tbl_config MODIFY COLUMN value LONGTEXT NOT NULL",
+      "ALTER TABLE tbl_assets ADD COLUMN mime_type VARCHAR(100) DEFAULT 'image/png'",
       "ALTER TABLE tbl_assets MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_grades
+      "ALTER TABLE tbl_grades ADD COLUMN lesson_id VARCHAR(64)",
+      "ALTER TABLE tbl_grades ADD COLUMN exam_id VARCHAR(64)",
+      "ALTER TABLE tbl_grades ADD COLUMN class_id VARCHAR(64)",
+      "ALTER TABLE tbl_grades ADD COLUMN title TEXT",
+      "ALTER TABLE tbl_grades ADD COLUMN doc_type VARCHAR(64) DEFAULT 'homework'",
+      "ALTER TABLE tbl_grades ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
       "ALTER TABLE tbl_grades MODIFY COLUMN doc_type VARCHAR(64) DEFAULT 'homework'",
       "ALTER TABLE tbl_grades MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_devoir_prime
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN semester VARCHAR(100)",
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN academic_year VARCHAR(50)",
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN teacher VARCHAR(255)",
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN meta_json LONGTEXT",
+      "ALTER TABLE tbl_devoir_prime ADD COLUMN exercises_json LONGTEXT NOT NULL",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN meta_json LONGTEXT",
       "ALTER TABLE tbl_devoir_prime MODIFY COLUMN exercises_json LONGTEXT NOT NULL",
+      // tbl_solutions
+      "ALTER TABLE tbl_solutions ADD COLUMN question_id VARCHAR(128) DEFAULT ''",
+      "ALTER TABLE tbl_solutions ADD COLUMN doc_type VARCHAR(64) DEFAULT 'homework'",
+      "ALTER TABLE tbl_solutions ADD COLUMN solution_text LONGTEXT",
+      "ALTER TABLE tbl_solutions ADD COLUMN solution_json LONGTEXT",
+      "ALTER TABLE tbl_solutions ADD COLUMN updated_by VARCHAR(100) DEFAULT 'admin'",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_text LONGTEXT",
-      "ALTER TABLE tbl_self_learning MODIFY COLUMN data LONGTEXT NOT NULL",
       "ALTER TABLE tbl_solutions MODIFY COLUMN solution_json LONGTEXT",
-      "ALTER TABLE tbl_home_showcase ADD COLUMN chapter_key VARCHAR(64) NOT NULL DEFAULT ''"
+      // tbl_self_learning
+      "ALTER TABLE tbl_self_learning ADD COLUMN type VARCHAR(32) DEFAULT 'summary'",
+      "ALTER TABLE tbl_self_learning ADD COLUMN cycle VARCHAR(32) DEFAULT ''",
+      "ALTER TABLE tbl_self_learning ADD COLUMN module TEXT",
+      "ALTER TABLE tbl_self_learning ADD COLUMN topic TEXT",
+      "ALTER TABLE tbl_self_learning MODIFY COLUMN data LONGTEXT NOT NULL",
+      // tbl_home_showcase
+      "ALTER TABLE tbl_home_showcase ADD COLUMN chapter_key VARCHAR(64) NOT NULL DEFAULT ''",
+      "ALTER TABLE tbl_home_showcase ADD COLUMN custom_title TEXT",
+      "ALTER TABLE tbl_home_showcase ADD COLUMN custom_badge VARCHAR(64) DEFAULT ''",
+      "ALTER TABLE tbl_home_showcase ADD COLUMN display_order INT NOT NULL DEFAULT 100",
+      // tbl_home_settings
+      "ALTER TABLE tbl_home_settings ADD COLUMN hero_title_ar TEXT",
+      "ALTER TABLE tbl_home_settings ADD COLUMN hero_subtitle_ar TEXT",
+      "ALTER TABLE tbl_home_settings ADD COLUMN announcement_text TEXT",
+      "ALTER TABLE tbl_home_settings ADD COLUMN data LONGTEXT",
+      // tbl_qr_links
+      "ALTER TABLE tbl_qr_links ADD COLUMN question_ref VARCHAR(64) DEFAULT ''",
+      "ALTER TABLE tbl_qr_links ADD COLUMN destination_type VARCHAR(32) NOT NULL DEFAULT 'solution'",
+      "ALTER TABLE tbl_qr_links ADD COLUMN pin_code VARCHAR(32) DEFAULT ''",
+      "ALTER TABLE tbl_qr_links ADD COLUMN confused_count INT NOT NULL DEFAULT 0",
+      "ALTER TABLE tbl_qr_links ADD COLUMN last_scanned_at DATETIME DEFAULT NULL",
+      "ALTER TABLE tbl_qr_links MODIFY COLUMN data LONGTEXT NOT NULL"
     ];
     for (const alt of safeAlters) {
       await connection.query(alt).catch(() => { });
@@ -1646,6 +1705,11 @@ const buildFullDatabaseBackupPayload = async () => {
   let logbook = [];
   let devoirPrime = [];
   let solutions = [];
+  let selfLearning = [];
+  let homeShowcase = [];
+  let officialChapters = [];
+  let homeSettings = [];
+  let qrLinks = [];
   let assets = [];
   let config = {};
 
@@ -1678,6 +1742,21 @@ const buildFullDatabaseBackupPayload = async () => {
     const [solRows] = await dbPool.query('SELECT * FROM tbl_solutions').catch(() => [[]]);
     solutions = solRows;
 
+    const [slRows] = await dbPool.query('SELECT data FROM tbl_self_learning').catch(() => [[]]);
+    selfLearning = slRows.map(r => safeJsonParse(r.data, {})).filter(Boolean);
+
+    const [hsRows] = await dbPool.query('SELECT * FROM tbl_home_showcase').catch(() => [[]]);
+    homeShowcase = hsRows;
+
+    const [ocRows] = await dbPool.query('SELECT * FROM tbl_official_chapters').catch(() => [[]]);
+    officialChapters = ocRows;
+
+    const [hsetRows] = await dbPool.query('SELECT * FROM tbl_home_settings').catch(() => [[]]);
+    homeSettings = hsetRows;
+
+    const [qrRows] = await dbPool.query('SELECT data FROM tbl_qr_links').catch(() => [[]]);
+    qrLinks = qrRows.map(r => safeJsonParse(r.data, {})).filter(Boolean);
+
     const [assetRows] = await dbPool.query('SELECT asset_path, mime_type, data FROM tbl_assets').catch(() => [[]]);
     assets = assetRows;
 
@@ -1694,11 +1773,16 @@ const buildFullDatabaseBackupPayload = async () => {
     logbook = readDataFile('logbook.json', []);
     devoirPrime = readDataFile('devoir_prime.json', []);
     solutions = readDataFile('solutions.json', []);
+    selfLearning = readDataFile('self_learning.json', []);
+    homeShowcase = readDataFile('home_showcase.json', []);
+    officialChapters = readDataFile('official_chapters.json', []);
+    homeSettings = readDataFile('home_settings.json', []);
+    qrLinks = readDataFile('qr_links.json', []);
     config = readDataFile('config.json', {});
   }
 
   return {
-    version: '1.3',
+    version: '2.0',
     timestamp: new Date().toISOString(),
     stats: {
       examsCount: exams.length,
@@ -1709,6 +1793,10 @@ const buildFullDatabaseBackupPayload = async () => {
       logbookCount: logbook.length,
       devoirPrimeCount: devoirPrime.length,
       solutionsCount: solutions.length,
+      selfLearningCount: selfLearning.length,
+      homeShowcaseCount: homeShowcase.length,
+      officialChaptersCount: officialChapters.length,
+      qrLinksCount: qrLinks.length,
       assetsCount: assets.length
     },
     exams,
@@ -1719,6 +1807,11 @@ const buildFullDatabaseBackupPayload = async () => {
     logbook,
     devoirPrime,
     solutions,
+    selfLearning,
+    homeShowcase,
+    officialChapters,
+    homeSettings,
+    qrLinks,
     assets,
     config
   };
@@ -1734,6 +1827,11 @@ const restoreFullDatabasePayload = async (payload) => {
     logbook = [],
     devoirPrime = [],
     solutions = [],
+    selfLearning = [],
+    homeShowcase = [],
+    officialChapters = [],
+    homeSettings = [],
+    qrLinks = [],
     assets = [],
     config = {}
   } = payload || {};
@@ -1744,7 +1842,7 @@ const restoreFullDatabasePayload = async (payload) => {
         if (ex && ex.id) {
           await dbPool.query(
             'INSERT INTO tbl_exams (id, title, level, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), data = VALUES(data), updated_at = NOW()',
-            [ex.id, ex.name || ex.title || '', ex.level || '', JSON.stringify(ex)]
+            [ex.id, ex.name || ex.title || '', String(ex.level || '').slice(0, 100), JSON.stringify(ex)]
           ).catch(() => { });
         }
       }
@@ -1821,6 +1919,59 @@ const restoreFullDatabasePayload = async (payload) => {
         }
       }
     }
+    if (Array.isArray(selfLearning) && selfLearning.length > 0) {
+      for (const sl of selfLearning) {
+        if (sl && sl.id) {
+          await dbPool.query(
+            'INSERT INTO tbl_self_learning (id, type, cycle, module, topic, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE type = VALUES(type), cycle = VALUES(cycle), module = VALUES(module), topic = VALUES(topic), data = VALUES(data), updated_at = NOW()',
+            [sl.id, sl.type || 'summary', sl.cycle || '', sl.module || '', sl.topic || '', JSON.stringify(sl)]
+          ).catch(() => { });
+        }
+      }
+    }
+    if (Array.isArray(homeShowcase) && homeShowcase.length > 0) {
+      for (const hs of homeShowcase) {
+        const lid = hs?.lesson_id || hs?.lessonId;
+        if (lid) {
+          await dbPool.query(
+            'INSERT INTO tbl_home_showcase (lesson_id, level, chapter_key, category, is_approved, is_featured, display_order, custom_title, custom_badge) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE level = VALUES(level), chapter_key = VALUES(chapter_key), category = VALUES(category), is_approved = VALUES(is_approved), is_featured = VALUES(is_featured), display_order = VALUES(display_order), custom_title = VALUES(custom_title), custom_badge = VALUES(custom_badge), updated_at = NOW()',
+            [lid, hs.level || '', hs.chapter_key || hs.chapterKey || '', hs.category || 'course', hs.is_approved ? 1 : 0, hs.is_featured ? 1 : 0, Number(hs.display_order ?? hs.displayOrder ?? 100), hs.custom_title || hs.customTitle || null, hs.custom_badge || hs.customBadge || '']
+          ).catch(() => { });
+        }
+      }
+    }
+    if (Array.isArray(officialChapters) && officialChapters.length > 0) {
+      for (const oc of officialChapters) {
+        const ck = oc?.chapter_key || oc?.key;
+        if (ck) {
+          await dbPool.query(
+            'INSERT INTO tbl_official_chapters (chapter_key, level, num, semester, title_fr, title_ar) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE level = VALUES(level), num = VALUES(num), semester = VALUES(semester), title_fr = VALUES(title_fr), title_ar = VALUES(title_ar), updated_at = NOW()',
+            [ck, oc.level || '', Number(oc.num || 1), oc.semester || 'S1', oc.title_fr || oc.titleFr || '', oc.title_ar || oc.titleAr || '']
+          ).catch(() => { });
+        }
+      }
+    }
+    if (Array.isArray(homeSettings) && homeSettings.length > 0) {
+      for (const hset of homeSettings) {
+        if (hset && hset.id) {
+          await dbPool.query(
+            'INSERT INTO tbl_home_settings (id, hero_title, hero_title_ar, hero_subtitle, hero_subtitle_ar, announcement_text, show_solutions_public, show_stats_banner, allow_public_pdf, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE hero_title = VALUES(hero_title), hero_title_ar = VALUES(hero_title_ar), hero_subtitle = VALUES(hero_subtitle), hero_subtitle_ar = VALUES(hero_subtitle_ar), announcement_text = VALUES(announcement_text), show_solutions_public = VALUES(show_solutions_public), show_stats_banner = VALUES(show_stats_banner), allow_public_pdf = VALUES(allow_public_pdf), data = VALUES(data), updated_at = NOW()',
+            [hset.id, hset.hero_title || null, hset.hero_title_ar || null, hset.hero_subtitle || null, hset.hero_subtitle_ar || null, hset.announcement_text || null, hset.show_solutions_public ? 1 : 0, hset.show_stats_banner ? 1 : 0, hset.allow_public_pdf ? 1 : 0, typeof hset.data === 'string' ? hset.data : JSON.stringify(hset.data || {})]
+          ).catch(() => { });
+        }
+      }
+    }
+    if (Array.isArray(qrLinks) && qrLinks.length > 0) {
+      for (const qr of qrLinks) {
+        if (qr && qr.id && (qr.short_code || qr.shortCode)) {
+          const code = qr.short_code || qr.shortCode;
+          await dbPool.query(
+            'INSERT INTO tbl_qr_links (id, short_code, title, doc_type, level, lesson_id, question_ref, destination_type, target_url, mode, unlock_at, expires_at, pin_code, is_active, scan_count, confused_count, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), doc_type = VALUES(doc_type), level = VALUES(level), lesson_id = VALUES(lesson_id), destination_type = VALUES(destination_type), target_url = VALUES(target_url), mode = VALUES(mode), is_active = VALUES(is_active), data = VALUES(data), updated_at = NOW()',
+            [qr.id, code, qr.title || '', qr.doc_type || qr.docType || 'custom', qr.level || '', qr.lesson_id || qr.lessonId || '', qr.question_ref || qr.questionRef || '', qr.destination_type || qr.destinationType || 'solution', qr.target_url || qr.targetUrl || null, qr.mode || 'active', qr.unlock_at || qr.unlockAt || '', qr.expires_at || qr.expiresAt || '', qr.pin_code || qr.pinCode || '', qr.is_active === false || qr.isActive === false ? 0 : 1, Number(qr.scan_count || qr.scanCount || 0), Number(qr.confused_count || qr.confusedCount || 0), JSON.stringify(qr)]
+          ).catch(() => { });
+        }
+      }
+    }
     if (Array.isArray(assets) && assets.length > 0) {
       for (const a of assets) {
         if (a && a.asset_path && a.data) {
@@ -1851,6 +2002,10 @@ const restoreFullDatabasePayload = async (payload) => {
   if (Array.isArray(logbook)) writeDataFile('logbook.json', logbook);
   if (Array.isArray(devoirPrime)) writeDataFile('devoir_prime.json', devoirPrime);
   if (Array.isArray(solutions)) writeDataFile('solutions.json', solutions);
+  if (Array.isArray(selfLearning)) writeDataFile('self_learning.json', selfLearning);
+  if (Array.isArray(homeShowcase)) writeDataFile('home_showcase.json', homeShowcase);
+  if (Array.isArray(officialChapters)) writeDataFile('official_chapters.json', officialChapters);
+  if (Array.isArray(qrLinks)) writeDataFile('qr_links.json', qrLinks);
   if (config && typeof config === 'object') {
     const curr = readDataFile('config.json', {});
     writeDataFile('config.json', { ...curr, ...config });
@@ -1863,6 +2018,8 @@ const restoreFullDatabasePayload = async (payload) => {
     lessons: lessons.length,
     classes: classes.length,
     users: users.length,
+    qrLinks: qrLinks.length,
+    homeShowcase: homeShowcase.length,
     grades: grades.length,
     logbook: logbook.length,
     devoirPrime: devoirPrime.length,
@@ -5209,7 +5366,8 @@ export const handleApiRequest = async (req, res, next) => {
         const tblNames = [
           'tbl_lessons', 'tbl_classes', 'tbl_logbook', 'tbl_exams',
           'tbl_users', 'tbl_grades', 'tbl_devoir_prime', 'tbl_solutions',
-          'tbl_config', 'tbl_assets'
+          'tbl_self_learning', 'tbl_home_showcase', 'tbl_official_chapters',
+          'tbl_home_settings', 'tbl_qr_links', 'tbl_config', 'tbl_assets'
         ];
         for (const t of tblNames) {
           try {
@@ -5566,26 +5724,33 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
-  // Live Database Tables Health & Schema Sync Endpoint
+  // Live Database Tables Health, Column Audit & Auto-Repair Endpoint (All 15 Platform Tables)
   if (pathname === '/api/admin/db-tables' && (req.method === 'GET' || req.method === 'POST')) {
     try {
+      let repaired = false;
       if (req.method === 'POST' || !isMySqlActive) {
         await initMySQL();
+        repaired = req.method === 'POST';
+        if (repaired) invalidateApiCache();
       }
-      const expectedTables = [
-        'tbl_exams',
-        'tbl_lessons',
-        'tbl_classes',
-        'tbl_logbook',
-        'tbl_users',
-        'tbl_config',
-        'tbl_assets',
-        'tbl_grades',
-        'tbl_devoir_prime',
-        'tbl_solutions',
-        'tbl_self_learning',
-        'tbl_qr_links'
-      ];
+      const expectedSchema = {
+        tbl_exams: ['id', 'title', 'level', 'data', 'updated_at'],
+        tbl_lessons: ['id', 'title', 'subject', 'level', 'doc_type', 'total_points', 'data', 'updated_at'],
+        tbl_classes: ['id', 'name', 'data', 'updated_at'],
+        tbl_logbook: ['id', 'class_id', 'entry_date', 'data', 'updated_at'],
+        tbl_users: ['id', 'email', 'password', 'role', 'tier', 'data'],
+        tbl_config: ['key_name', 'value'],
+        tbl_assets: ['asset_path', 'data', 'mime_type'],
+        tbl_grades: ['id', 'lesson_id', 'exam_id', 'class_id', 'title', 'doc_type', 'total_points', 'data'],
+        tbl_devoir_prime: ['id', 'lesson_id', 'title', 'level', 'meta_json', 'exercises_json'],
+        tbl_solutions: ['id', 'lesson_id', 'section_id', 'doc_type', 'solution_text', 'solution_json'],
+        tbl_self_learning: ['id', 'type', 'module', 'topic', 'data'],
+        tbl_home_showcase: ['lesson_id', 'level', 'chapter_key', 'category', 'is_approved', 'is_featured', 'display_order'],
+        tbl_official_chapters: ['chapter_key', 'level', 'num', 'semester', 'title_fr', 'title_ar'],
+        tbl_home_settings: ['id', 'hero_title', 'hero_title_ar', 'show_solutions_public', 'allow_public_pdf'],
+        tbl_qr_links: ['id', 'short_code', 'title', 'doc_type', 'level', 'lesson_id', 'destination_type', 'mode', 'is_active', 'scan_count', 'data']
+      };
+      const expectedTables = Object.keys(expectedSchema);
       const report = {};
       if (isMySqlActive && dbPool) {
         const pingStart = Date.now();
@@ -5598,19 +5763,46 @@ export const handleApiRequest = async (req, res, next) => {
         const tableChecks = await Promise.all(
           expectedTables.map(async (tbl) => {
             try {
-              const [cntRows] = await dbPool.query(`SELECT COUNT(*) AS cnt FROM ${tbl}`);
-              return [tbl, { exists: true, rows: Number(cntRows?.[0]?.cnt || 0) }];
+              const [[cntRows], [colRows]] = await Promise.all([
+                dbPool.query(`SELECT COUNT(*) AS cnt FROM ${tbl}`),
+                dbPool.query(`SHOW COLUMNS FROM ${tbl}`)
+              ]);
+              const existingCols = new Set((colRows || []).map((c) => String(c.Field || '').toLowerCase()));
+              const missingColumns = expectedSchema[tbl].filter((col) => !existingCols.has(col.toLowerCase()));
+              return [tbl, {
+                exists: true,
+                rows: Number(cntRows?.[0]?.cnt || 0),
+                columnsCount: existingCols.size,
+                missingColumns,
+                status: missingColumns.length === 0 ? 'ok' : 'missing_columns'
+              }];
             } catch (e) {
-              return [tbl, { exists: false, error: e.message }];
+              return [tbl, {
+                exists: false,
+                rows: 0,
+                columnsCount: 0,
+                missingColumns: expectedSchema[tbl],
+                status: 'missing_table',
+                error: e.message
+              }];
             }
           })
         );
+        let healthyTables = 0;
+        let totalMissingColumns = 0;
         for (const [tbl, info] of tableChecks) {
           report[tbl] = info;
+          if (info.status === 'ok') healthyTables += 1;
+          totalMissingColumns += (info.missingColumns?.length || 0);
         }
         return sendJSON(res, 200, {
           storage: 'mysql',
           mysqlActive: true,
+          repaired,
+          schemaVersion: '2026.12.29',
+          totalTables: expectedTables.length,
+          healthyTables,
+          totalMissingColumns,
           latencyMs: dbLatencyMs,
           tables: report
         });
@@ -5618,6 +5810,11 @@ export const handleApiRequest = async (req, res, next) => {
       return sendJSON(res, 200, {
         storage: 'json',
         mysqlActive: false,
+        repaired: false,
+        schemaVersion: '2026.12.29',
+        totalTables: expectedTables.length,
+        healthyTables: 0,
+        totalMissingColumns: 0,
         tables: report
       });
     } catch (err) {
@@ -5651,6 +5848,9 @@ export const handleApiRequest = async (req, res, next) => {
           await conn.query('DELETE FROM tbl_devoir_prime').catch(() => { });
           await conn.query('DELETE FROM tbl_solutions').catch(() => { });
           await conn.query('DELETE FROM tbl_self_learning').catch(() => { });
+          await conn.query('DELETE FROM tbl_home_showcase').catch(() => { });
+          await conn.query('DELETE FROM tbl_official_chapters').catch(() => { });
+          await conn.query('DELETE FROM tbl_home_settings').catch(() => { });
           await conn.query('DELETE FROM tbl_qr_links').catch(() => { });
           await conn.query('DELETE FROM tbl_assets');
           if (includeConfig) {

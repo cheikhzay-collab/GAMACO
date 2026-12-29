@@ -479,10 +479,67 @@ export default function AdminSettings() {
     }
   };
 
+  const [dbAudit, setDbAudit] = useState(null);
+  const [loadingDbAudit, setLoadingDbAudit] = useState(false);
+  const [repairingDbSchema, setRepairingDbSchema] = useState(false);
+  const [dbAuditNotice, setDbAuditNotice] = useState('');
+
+  const getAdminAuthHeaders = () => {
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+      const token = localStorage.getItem('auth_token');
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {}
+    return headers;
+  };
+
+  const fetchDbSchemaAudit = async () => {
+    setLoadingDbAudit(true);
+    try {
+      const res = await fetch('/api/admin/db-tables', { headers: getAdminAuthHeaders(), credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        setDbAudit(data);
+      }
+    } catch (err) {
+      console.warn('[AdminSettings] Failed to audit DB schema:', err);
+    } finally {
+      setLoadingDbAudit(false);
+    }
+  };
+
+  const handleRepairDbSchema = async () => {
+    setRepairingDbSchema(true);
+    setDbAuditNotice('');
+    try {
+      const res = await fetch('/api/admin/db-tables', {
+        method: 'POST',
+        headers: getAdminAuthHeaders(),
+        credentials: 'same-origin',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Échec de synchronisation MySQL');
+      setDbAudit(data);
+      setDbAuditNotice(
+        data.totalMissingColumns === 0
+          ? `✅ Schéma MySQL synchronisé : ${data.healthyTables}/${data.totalTables} tables conformes (0 colonne manquante · ${data.latencyMs ?? 0} ms).`
+          : `⚠️ Synchronisation terminée : ${data.healthyTables}/${data.totalTables} tables conformes (${data.totalMissingColumns} colonne(s) encore à vérifier).`
+      );
+      setTimeout(() => setDbAuditNotice(''), 6000);
+      await fetchServerSnapshots();
+    } catch (err) {
+      setDbAuditNotice(`❌ ${err?.message || 'Erreur lors de la réparation du schéma MySQL.'}`);
+    } finally {
+      setRepairingDbSchema(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'backup_omr') {
       fetchServerSnapshots();
+      fetchDbSchemaAudit();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
   const handleCreateServerSnapshot = async () => {
@@ -5222,6 +5279,150 @@ export default function AdminSettings() {
           {/* ── SAUVEGARDE & OMR TAB ── */}
           {activeTab === 'backup_omr' && (
             <div className="flex flex-col gap-6">
+
+              {/* 🗄️ Live MySQL 15-Table Schema Audit & 1-Click Auto-Repair Card */}
+              <div className="bento-card" style={{ border: '1.5px solid rgba(99, 102, 241, 0.28)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.9rem', marginBottom: '0.95rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(99, 102, 241, 0.32)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--violet)' }}>
+                      <Layers size={21} />
+                    </div>
+                    <div>
+                      <h2 className="settings-title" style={{ margin: 0, fontSize: '1.15rem' }}>
+                        Schéma & Synchronisation MySQL ({dbAudit?.totalTables || 15} tables)
+                      </h2>
+                      <p style={{ margin: '0.2rem 0 0', fontSize: '0.81rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        Audit en temps réel des tables, colonnes et index (QCM, Cours, Classes, OMR, Note 142-08, QR, Vitrine) avec réparation automatique sans perte de données.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={fetchDbSchemaAudit}
+                      disabled={loadingDbAudit}
+                      className="btn-outline"
+                      style={{ padding: '0.52rem 0.85rem', borderRadius: 10, fontSize: '0.79rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}
+                    >
+                      <RefreshCw size={14} className={loadingDbAudit ? 'animate-spin' : ''} />
+                      Auditer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRepairDbSchema}
+                      disabled={repairingDbSchema}
+                      className="btn"
+                      style={{
+                        padding: '0.52rem 1rem', borderRadius: 10, fontSize: '0.81rem', fontWeight: 800,
+                        background: 'linear-gradient(135deg, #4f46e5, #059669)', color: '#fff', border: 'none',
+                        display: 'inline-flex', alignItems: 'center', gap: '0.42rem', cursor: repairingDbSchema ? 'wait' : 'pointer'
+                      }}
+                    >
+                      {repairingDbSchema ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+                      {repairingDbSchema ? 'Synchronisation...' : 'Vérifier & Réparer le schéma'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Summary Badges */}
+                {dbAudit && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.85rem' }}>
+                    <span style={{
+                      padding: '0.25rem 0.68rem', borderRadius: 999, fontSize: '0.74rem', fontWeight: 800,
+                      background: dbAudit.mysqlActive ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)',
+                      color: dbAudit.mysqlActive ? '#059669' : '#d97706',
+                      border: `1px solid ${dbAudit.mysqlActive ? 'rgba(16,185,129,0.3)' : 'rgba(245,158,11,0.3)'}`
+                    }}>
+                      {dbAudit.mysqlActive ? `● MySQL actif (${dbAudit.latencyMs ?? 0} ms)` : '● Mode JSON local'}
+                    </span>
+                    <span style={{
+                      padding: '0.25rem 0.68rem', borderRadius: 999, fontSize: '0.74rem', fontWeight: 800,
+                      background: dbAudit.totalMissingColumns === 0 && dbAudit.healthyTables === dbAudit.totalTables ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.14)',
+                      color: dbAudit.totalMissingColumns === 0 && dbAudit.healthyTables === dbAudit.totalTables ? '#059669' : '#b45309',
+                      border: `1px solid ${dbAudit.totalMissingColumns === 0 && dbAudit.healthyTables === dbAudit.totalTables ? 'rgba(16,185,129,0.3)' : 'rgba(245,158,11,0.35)'}`
+                    }}>
+                      {dbAudit.healthyTables ?? 0}/{dbAudit.totalTables ?? 15} tables conformes · {dbAudit.totalMissingColumns ?? 0} colonne(s) manquante(s)
+                    </span>
+                    {dbAudit.schemaVersion && (
+                      <span style={{ padding: '0.25rem 0.65rem', borderRadius: 999, fontSize: '0.72rem', fontWeight: 700, background: 'var(--bg-glass)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+                        Schéma v{dbAudit.schemaVersion}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {dbAuditNotice && (
+                  <div style={{
+                    marginBottom: '0.85rem', padding: '0.62rem 0.85rem', borderRadius: 10, fontSize: '0.8rem', fontWeight: 700,
+                    background: dbAuditNotice.startsWith('❌') ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.1)',
+                    border: `1px solid ${dbAuditNotice.startsWith('❌') ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)'}`,
+                    color: dbAuditNotice.startsWith('❌') ? 'var(--danger)' : '#059669'
+                  }}>
+                    {dbAuditNotice}
+                  </div>
+                )}
+
+                {/* 15-Table Health Grid */}
+                {dbAudit?.tables && Object.keys(dbAudit.tables).length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', gap: '0.5rem' }}>
+                    {[
+                      ['tbl_exams', 'Banque QCM'],
+                      ['tbl_lessons', 'Fiches & Cours'],
+                      ['tbl_classes', 'Classes & Notes'],
+                      ['tbl_logbook', 'Cahier de textes'],
+                      ['tbl_users', 'Utilisateurs'],
+                      ['tbl_config', 'Configuration'],
+                      ['tbl_assets', 'Médias & Figures'],
+                      ['tbl_grades', 'Barèmes & Notes'],
+                      ['tbl_devoir_prime', 'Devoir Prime'],
+                      ['tbl_solutions', 'Corrigés IA'],
+                      ['tbl_self_learning', 'Auto-apprentissage'],
+                      ['tbl_home_showcase', 'Vitrine Accueil'],
+                      ['tbl_official_chapters', 'Chapitres Officiels'],
+                      ['tbl_home_settings', 'Config Accueil'],
+                      ['tbl_qr_links', 'QR Dynamiques'],
+                    ].map(([tblKey, label]) => {
+                      const info = dbAudit.tables[tblKey];
+                      if (!info) return null;
+                      const ok = info.status === 'ok';
+                      return (
+                        <div
+                          key={tblKey}
+                          style={{
+                            padding: '0.55rem 0.72rem',
+                            borderRadius: 10,
+                            background: ok ? 'var(--bg-glass)' : 'rgba(245, 158, 11, 0.08)',
+                            border: `1px solid ${ok ? 'var(--border)' : 'rgba(245, 158, 11, 0.38)'}`,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                            <span style={{ fontSize: '0.77rem', fontWeight: 800, color: 'var(--text-main)' }}>{label}</span>
+                            <span style={{
+                              fontSize: '0.67rem', fontWeight: 800, padding: '1px 6px', borderRadius: 99,
+                              background: ok ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.16)',
+                              color: ok ? '#059669' : '#b45309'
+                            }}>
+                              {ok ? `${info.rows} lign.` : info.exists ? `-${info.missingColumns?.length} col.` : 'Absente'}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.67rem', color: 'var(--text-subtle)', fontFamily: 'monospace' }}>
+                            {tblKey}
+                          </div>
+                          {!ok && info.missingColumns?.length > 0 && (
+                            <div style={{ fontSize: '0.66rem', color: '#b45309', fontWeight: 700, marginTop: 2 }}>
+                              Manque : {info.missingColumns.join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* 🛡️ Automatic Server Protection & Rolling Snapshots Card */}
               <div className="bento-card" style={{ border: '1.5px solid rgba(16, 185, 129, 0.28)' }}>
