@@ -17,6 +17,7 @@ import {
   MoreVertical, Copy, Globe
 } from 'lucide-react';
 import TranslateModal from '../components/TranslateModal';
+import GenerateQcmModal from '../components/GenerateQcmModal';
 import LessonBulkEditModal from '../components/LessonBulkEditModal';
 import useIsMobile from '../hooks/useIsMobile';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -176,7 +177,7 @@ export default function AdminLessons() {
   const [selectedDocTypeFilter, setSelectedDocTypeFilter] = useState('Tous');
   const [showConfirmDelete, setShowConfirmDelete] = useState(null); // id of lesson to delete
   const [showTranslateModal, setShowTranslateModal] = useState(null);
-  const [generatingQcmLessonId, setGeneratingQcmLessonId] = useState(null);
+  const [showQcmModal, setShowQcmModal] = useState(null);
 
   // Bulk selection and operations state
   const [selectedLessonIds, setSelectedLessonIds] = useState([]);
@@ -201,204 +202,8 @@ export default function AdminLessons() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState('');
 
-  const handleGenerateQcmFromLesson = async (lesson) => {
-    const geminiKey = localStorage.getItem('geminiApiKey') || '';
-    if (!geminiKey) {
-      alert("Veuillez d'abord configurer votre clé API Google Gemini dans les paramètres de la plateforme (Espace Paramètres).");
-      navigate('/admin/settings');
-      return;
-    }
-
-    if (!window.confirm(`Voulez-vous générer un QCM de 20 questions de révision pour le cours "${lesson.title}" via l'IA ?`)) {
-      return;
-    }
-
-    setGeneratingQcmLessonId(lesson.id);
-    setError('');
-    setSuccess('');
-
-    try {
-      // 1. Extract plain text — ensure full content is loaded
-      let fullLesson = lesson;
-      if (!fullLesson.content?.sections || fullLesson.content.sections.length === 0) {
-        const loaded = await getLessonById(lesson.id);
-        if (loaded) fullLesson = loaded;
-      }
-
-      // THEORY ONLY (exclude exercises)
-      const sectionsContentText = (fullLesson.content?.sections || [])
-        .filter(sec => sec.type !== 'exercise') // Exclude exercise sections
-        .map(sec => {
-          const header = sec.section_header ? `[${sec.section_header}] ` : '';
-          const title = sec.title ? `${sec.title}\n` : '';
-          const itemsText = (sec.items || [])
-            .map(it => it.text || '')
-            .filter(Boolean)
-            .join('\n');
-          const bodyContent = sec.content ? `${sec.content}\n` : '';
-          return `${header}${title}${itemsText}\n${bodyContent}`;
-        })
-        .join('\n\n');
-
-      // 2. Call Gemini model
-      const storedModel = (localStorage.getItem('geminiModel') || '').trim();
-      let modelToUse = storedModel;
-      if (!modelToUse || ['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-flash-latest', '3.7', '3.5'].includes(modelToUse)) {
-        modelToUse = 'gemini-2.0-flash';
-      }
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${geminiKey}`;
-
-      // 3. Detect lesson language (Arabic or French)
-      const arabicRegex = /[\u0600-\u06FF]/;
-      const lessonSample = (lesson.title || '') + sectionsContentText;
-      const isArabicLesson = arabicRegex.test(lessonSample);
-
-      const userText = isArabicLesson
-        ? `يجب عليك توليد 20 سؤالاً من نوع اختيار متعدد (QCM) للمراجعة النظرية للدرس التالي.
-عنوان الدرس: "${lesson.title}"
-المادة: الرياضيات
-المستوى: ${getLevelLabel(lesson.level)}
-
-════════════════════════════════════
-📖 المحتوى النظري للدرس (المصدر الحصري)
-════════════════════════════════════
-${sectionsContentText}
-════════════════════════════════════
-
-⚠️ قواعد صارمة للتوليد (يجب احترامها دون استثناء):
-
-1. النظرية فقط: يجب أن تتناول جميع الأسئلة العشرين حصراً التعريفات والخصائص والمبرهنات والصيغ والمفاهيم النظرية للدرس أعلاه.
-   ❌ محظور: أسئلة من نوع تمارين أو حسابات طويلة أو حل مسائل أو تطبيقات عددية معقدة.
-   ✅ مسموح: تحديد التعريف الصحيح، التعرف على صيغة رياضية، تطبيق مبرهنة أساسية، صح/خطأ على خاصية ما.
-
-2. يجب أن يحتوي كل سؤال على 4 خيارات بالضبط على شكل مصفوفة (مثال: ["أ) الخيار 1", "ب) الخيار 2", "ج) الخيار 3", "د) الخيار 4"]).
-
-3. حدد الإجابة الصحيحة بحرف واحد فقط من بين: "A" أو "B" أو "C" أو "D".
-
-4. اكتب شرح التصحيح (astuce) باللغة العربية كاملاً، مع كتابة جميع الصيغ الرياضية بتنسيق LaTeX القياسي ($...$ أو $$...$$).
-
-5. أعد النتيجة بصيغة JSON خالصة وفق مخطط الإخراج المطلوب — 20 عنصراً بالضبط في المصفوفة.`
-        : `Tu dois générer exactement 20 questions à choix multiples (QCM) de RÉVISION THÉORIQUE pour le cours suivant.
-Titre du cours : "${lesson.title}"
-Matière : Mathématiques
-Niveau : ${getLevelLabel(lesson.level)}
-
-════════════════════════════════════
-📖 CONTENU THÉORIQUE DU COURS (BASE EXCLUSIVE)
-════════════════════════════════════
-${sectionsContentText}
-════════════════════════════════════
-
-⚠️ RÈGLES STRICTES DE GÉNÉRATION (à respecter impérativement) :
-
-1. THÉORIE UNIQUEMENT : Toutes les 20 questions doivent porter EXCLUSIVEMENT sur les définitions, propriétés, théorèmes, formules et concepts théoriques du cours ci-dessus.
-   ❌ INTERDIT : questions de type exercice, calcul long, résolution de problème, ou application numérique complexe.
-   ✅ AUTORISÉ : identifier la bonne définition, reconnaître une formule, appliquer un théorème de base, vrai/faux sur une propriété.
-
-2. Chaque question doit comporter exactement 4 options sous forme de tableau (ex: ["A) option1", "B) option2", "C) option3", "D) option4"]).
-
-3. Indique la bonne réponse correcte : une seule lettre parmi "A", "B", "C", ou "D".
-
-4. Rédige l'astuce de correction (explication rédigée complète) en français avec toutes les équations mathématiques en LaTeX standard ($...$ ou $$...$$).
-
-5. Retourne le résultat au format JSON pur selon le schéma de sortie exigé — exactement 20 objets dans le tableau.`;
-
-      const promptSchema = {
-        type: "ARRAY",
-        items: {
-          type: "OBJECT",
-          properties: {
-            question_number: { type: "INTEGER" },
-            context: { type: "STRING" },
-            subject: { type: "STRING" },
-            question: { type: "STRING" },
-            options: {
-              type: "ARRAY",
-              items: { type: "STRING" }
-            },
-            correct_answer: { type: "STRING" },
-            astuce: { type: "STRING" },
-            trick: { type: "STRING" }
-          },
-          required: ["question_number", "context", "subject", "question", "options", "correct_answer", "astuce", "trick"]
-        }
-      };
-
-      const payload = {
-        contents: [
-          {
-            parts: [{ text: userText }]
-          }
-        ],
-        systemInstruction: {
-          parts: [{
-            text: isArabicLesson
-              ? "أنت مفتش تربوي مغربي متخصص في الرياضيات. مهمتك هي إنشاء أسئلة اختيار متعدد للمراجعة النظرية — يجب أن يختبر كل سؤال معرفة التعريفات والصيغ والمبرهنات والخصائص من الدرس. لا تولّد أبدًا تمارين حسابية أو مسائل. جميع الصيغ الرياضية تستخدم تنسيق LaTeX القياسي ($...$ أو $$...$$). مستوى اللغة هو مستوى مصحح الامتحانات الرسمية للبكالوريا المغربية. اللغة الوحيدة للأسئلة والخيارات والشرح هي اللغة العربية."
-              : "Tu es un inspecteur pédagogique de mathématiques marocain. Ta mission est de créer des QCM de RÉVISION THÉORIQUE — chaque question doit tester la connaissance des définitions, formules, théorèmes et propriétés du cours. Tu ne génères JAMAIS des exercices de calcul ou de résolution de problème. Toutes les formules utilisent la syntaxe LaTeX standard ($...$ ou $$...$$). Le niveau de langue est celui d'un correcteur officiel du Baccalauréat Marocain."
-          }]
-        },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: promptSchema,
-          maxOutputTokens: 8192,
-          temperature: 0.2
-        }
-      };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error?.message || `Erreur HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      const candidate = data?.candidates?.[0];
-      const nonThoughtParts = candidate?.content?.parts?.filter(p => !p.thought) || [];
-      const rawText = (nonThoughtParts.length > 0 ? nonThoughtParts : (candidate?.content?.parts || []))
-        .map(p => p.text || '')
-        .join('');
-
-      let questions = [];
-      try {
-        questions = JSON.parse(rawText);
-      } catch (err) {
-        console.error("Failed to parse JSON:", rawText);
-        throw new Error("Le format de réponse de l'IA est invalide.", { cause: err });
-      }
-
-      if (!Array.isArray(questions) || questions.length === 0) {
-        throw new Error("L'IA n'a pas retourné de questions.");
-      }
-
-      // 3. Save Exam to Database
-      const examName = `QCM : ${lesson.title} (20 Questions)`;
-
-      // Determine the level and first class name for the exam if any
-      const levelClasses = classes.filter(c => normalizeLevel(c.level) === normalizeLevel(lesson.level));
-      const targetSchool = levelClasses.length > 0 ? levelClasses[0].name : getLevelLabel(lesson.level);
-
-      const year = new Date().getFullYear().toString();
-      const tier = 'Moyen';
-
-      await addExam(examName, targetSchool, year, tier, questions, null, lesson.level);
-
-      setSuccess(`Le QCM de 20 questions pour "${lesson.title}" a été généré et enregistré !`);
-      setTimeout(() => {
-        setSuccess('');
-        navigate('/admin/exams');
-      }, 2000);
-
-    } catch (err) {
-      console.error("Failed to generate QCM:", err);
-      setError(`Erreur lors de la génération du QCM : ${err.message}`);
-    } finally {
-      setGeneratingQcmLessonId(null);
-    }
+  const handleGenerateQcmFromLesson = (lesson) => {
+    setShowQcmModal(lesson);
   };
 
   // Fetch Lessons
@@ -3521,16 +3326,30 @@ ${sectionsContentText}
         <TranslateModal
           lesson={showTranslateModal}
           onClose={() => setShowTranslateModal(null)}
-          onSuccess={({ language }) => {
-            setShowTranslateModal(null);
-            fetchLessonsList(); // Refresh the list to show the new translated lesson
+          onSuccess={({ language, title } = {}) => {
+            fetchLessonsList(true);
             setSuccess(
               language === 'ar'
-                ? '✅ Version arabe générée avec succès ! Vous pouvez la consulter dans la liste.'
-                : `✅ La version traduite a été créée avec succès !`
+                ? `Version arabe créée avec succès : « ${title || 'Fiche traduite'} »`
+                : `Fiche traduite créée avec succès : « ${title || 'Nouvelle version'} »`
             );
             setTimeout(() => setSuccess(''), 5000);
           }}
+        />
+      )}
+
+      {/* ── Studio Générateur QCM IA ── */}
+      {showQcmModal && (
+        <GenerateQcmModal
+          lesson={showQcmModal}
+          classes={classes}
+          onClose={() => setShowQcmModal(null)}
+          onSaveExam={async ({ name, school, year, tier, questions, level }) => {
+            await addExam(name, school, year, tier, questions, null, level);
+            setSuccess(`QCM enregistré avec succès : « ${name} »`);
+            setTimeout(() => setSuccess(''), 5000);
+          }}
+          onOpenExamsPage={() => navigate('/admin/exams')}
         />
       )}
 
@@ -3564,21 +3383,6 @@ ${sectionsContentText}
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {generatingQcmLessonId && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, width: '100%', height: '100%',
-          background: 'rgba(9, 9, 11, 0.7)', backdropFilter: 'blur(5px)',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          zIndex: 9999, color: 'white'
-        }}>
-          <div style={{ width: 60, height: 60, borderRadius: '50%', border: '4px solid rgba(16, 185, 129, 0.1)', borderTop: '4px solid var(--emerald)', animation: 'spinList 1s linear infinite', marginBottom: '1.5rem' }} />
-          <h3 style={{ margin: 0, fontWeight: 800 }}>Génération du QCM de 20 questions par l'IA...</h3>
-          <p style={{ margin: '0.5rem 0 0', fontSize: '0.85rem', color: 'rgba(255,255,255,0.7)', maxWidth: '400px', textAlign: 'center' }}>
-            L'IA analyse le contenu de la fiche de cours pour formuler des questions à choix multiples de haute qualité avec corrections détaillées en LaTeX. Cela peut prendre environ 30 secondes.
-          </p>
         </div>
       )}
 
