@@ -208,7 +208,10 @@ const get = (endpoint, { fresh = false } = {}) => {
 
   const controller = new AbortController();
   const startedAt = Date.now();
-  const getRequest = request(endpoint, { method: 'GET', externalController: controller })
+  const requestEndpoint = fresh
+    ? `${endpoint}${endpoint.includes('?') ? '&' : '?'}fresh=1&_t=${startedAt}`
+    : endpoint;
+  const getRequest = request(requestEndpoint, { method: 'GET', externalController: controller })
     .then((value) => {
       getCache.set(endpoint, { value, expiresAt: Date.now() + GET_CACHE_TTL_MS });
       return value;

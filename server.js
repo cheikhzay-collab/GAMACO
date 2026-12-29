@@ -3996,8 +3996,10 @@ export const handleApiRequest = async (req, res, next) => {
   // 3. Exams Endpoints
   if (pathname === '/api/exams') {
     if (req.method === 'GET') {
-      const cachedExams = apiResponseCache.get('exams:all');
-      if (cachedExams) {
+      const bypassCache = parsedUrl.searchParams.get('fresh') === '1';
+      const cachedExams = !bypassCache ? apiResponseCache.get('exams:all') : null;
+      const isFreshCache = cachedExams && (!cachedExams._cachedAt || (Date.now() - cachedExams._cachedAt) < 15000);
+      if (isFreshCache) {
         return sendCachedJsonPayload(req, res, 200, cachedExams);
       }
       if (isMySqlActive) {
@@ -4005,6 +4007,7 @@ export const handleApiRequest = async (req, res, next) => {
           const [rows] = await dbPool.query('SELECT data FROM tbl_exams ORDER BY updated_at DESC');
           const exams = rows.map(r => safeJsonParse(r.data, null)).filter(Boolean);
           const payload = buildPrecompressedJson(exams);
+          payload._cachedAt = Date.now();
           apiResponseCache.set('exams:all', payload);
           return sendCachedJsonPayload(req, res, 200, payload);
         } catch (dbErr) {
@@ -4012,32 +4015,52 @@ export const handleApiRequest = async (req, res, next) => {
         }
       }
       const fileExams = readDataFile('exams.json', []);
-      const payload = buildPrecompressedJson(fileExams);
+      const payload = buildPrecompressedJson(Array.isArray(fileExams) ? fileExams : []);
+      payload._cachedAt = Date.now();
       apiResponseCache.set('exams:all', payload);
       return sendCachedJsonPayload(req, res, 200, payload);
     }
 
     if (req.method === 'POST') {
       try {
-        const exam = await getBody(req);
-        if (!exam.id) exam.id = Math.random().toString(36).substring(2, 11).toUpperCase();
-        exam.updatedAt = new Date().toISOString();
-        const title = exam.name || exam.title || '';
-        const level = exam.level || '';
+        const rawExam = await getBody(req);
+        if (!rawExam || typeof rawExam !== 'object') {
+          return sendJSON(res, 400, { error: 'Données du QCM invalides.' });
+        }
+        const now = new Date().toISOString();
+        const exam = {
+          ...rawExam,
+          id: String(rawExam.id || Math.random().toString(36).substring(2, 11).toUpperCase()).trim().slice(0, 64),
+          isActive: rawExam.isActive !== undefined ? Boolean(rawExam.isActive) : true,
+          isArchived: rawExam.isArchived !== undefined ? Boolean(rawExam.isArchived) : false,
+          questionsCount: Array.isArray(rawExam.questions)
+            ? rawExam.questions.length
+            : Number(rawExam.questionsCount || 0),
+          dateAdded: rawExam.dateAdded || now,
+          createdAt: rawExam.createdAt || rawExam.dateAdded || now,
+          updatedAt: now,
+        };
+        const title = String(exam.name || exam.title || 'QCM sans titre').trim();
+        const level = String(exam.level || '').trim().slice(0, 100);
 
         if (isMySqlActive) {
           await dbPool.query(
             'INSERT INTO tbl_exams (id, title, level, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), level = VALUES(level), data = VALUES(data), updated_at = NOW()',
             [exam.id, title, level, JSON.stringify(exam)]
           );
+          invalidateApiCache('exams');
         }
-        const exams = readDataFile('exams.json', []);
-        const idx = exams.findIndex(e => e.id === exam.id);
+        const existingFileExams = readDataFile('exams.json', []);
+        const exams = Array.isArray(existingFileExams) ? [...existingFileExams] : [];
+        const idx = exams.findIndex(e => e && e.id === exam.id);
         if (idx > -1) exams[idx] = { ...exams[idx], ...exam };
         else exams.unshift(exam);
         writeDataFile('exams.json', exams);
-        return sendJSON(res, 200, { success: true, exam });
+        flushPendingWritesSync();
+        invalidateApiCache('exams');
+        return sendJSON(res, 200, { success: true, id: exam.id, exam });
       } catch (err) {
+        console.error('[Server] POST /api/exams error:', err.message);
         return sendJSON(res, 500, { error: err.message });
       }
     }

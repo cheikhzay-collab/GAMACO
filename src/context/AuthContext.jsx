@@ -1019,30 +1019,39 @@ export function AuthProvider({ children }) {
 
 
 
-  const addExam = async (name, school, year, tier, questions, pdfUrl = null, level = null) => {
-    const cleanQuestions = sanitizeExams([{ questions }])[0].questions;
-    const determinedLevel = level || mapLegacySchoolToLevel(school) || school;
+  const addExam = async (nameOrPayload, school, year, tier, questions, pdfUrl = null, level = null) => {
+    const payload = (nameOrPayload && typeof nameOrPayload === 'object' && !Array.isArray(nameOrPayload))
+      ? nameOrPayload
+      : { name: nameOrPayload, school, year, tier, questions, pdfUrl, level };
+
+    const rawQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+    const cleanQuestions = sanitizeExams([{ questions: rawQuestions }])[0].questions;
+    const determinedLevel = payload.level || mapLegacySchoolToLevel(payload.school) || payload.school;
+    const normalizedTier = (payload.tier === 'premium' || payload.tier === 'freemium')
+      ? payload.tier
+      : 'freemium';
+    const inferredDifficulty = payload.difficulty
+      || (payload.tier && payload.tier !== 'premium' && payload.tier !== 'freemium' ? payload.tier : undefined);
+
     const newExam = {
-      name,
-      school,
+      name: payload.name,
+      school: payload.school,
       level: determinedLevel,
-      year,
-      tier,
+      year: payload.year,
+      tier: normalizedTier,
+      ...(inferredDifficulty ? { difficulty: inferredDifficulty } : {}),
       questions: cleanQuestions,
-      pdfUrl,
-      isActive: true,
-      isArchived: false,
-      dateAdded: new Date().toISOString()
+      questionsCount: cleanQuestions.length,
+      pdfUrl: payload.pdfUrl || null,
+      isActive: payload.isActive !== undefined ? payload.isActive : true,
+      isArchived: payload.isArchived !== undefined ? payload.isArchived : false,
+      dateAdded: payload.dateAdded || new Date().toISOString()
     };
 
-    try {
-      const newId = await dbAddExam(newExam);
-      setExams(prev => [...prev, { id: newId, ...newExam }]);
-    } catch (e) {
-      console.error('Failed to add exam:', e);
-      // Fallback
-      setExams(prev => [...prev, { id: Math.random().toString(36).substring(2, 11), ...newExam }]);
-    }
+    const newId = await dbAddExam(newExam);
+    const savedRecord = { id: newId, ...newExam };
+    setExams(prev => [savedRecord, ...prev.filter(e => e.id !== newId)]);
+    return newId;
   };
 
   const toggleExamStatus = async (examId) => {

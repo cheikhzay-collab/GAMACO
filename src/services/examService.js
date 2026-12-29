@@ -170,6 +170,7 @@ export const addExam = async (examData) => {
   const id = examData.id || Math.random().toString(36).substring(2, 11).toUpperCase();
   const now = new Date().toISOString();
   const determinedLevel = examData.level || mapLegacySchoolToLevel(examData.school) || null;
+  const questionsList = Array.isArray(examData.questions) ? examData.questions : [];
 
   const newExam = {
     id,
@@ -177,8 +178,10 @@ export const addExam = async (examData) => {
     school: examData.school,
     level: determinedLevel,
     year: examData.year,
-    tier: examData.tier,
-    questions: examData.questions || [],
+    tier: examData.tier || 'freemium',
+    ...(examData.difficulty ? { difficulty: examData.difficulty } : {}),
+    questions: questionsList,
+    questionsCount: questionsList.length,
     pdfUrl: examData.pdfUrl || null,
     isActive: examData.isActive !== undefined ? examData.isActive : true,
     isArchived: examData.isArchived !== undefined ? examData.isArchived : false,
@@ -186,21 +189,33 @@ export const addExam = async (examData) => {
     updatedAt: now
   };
 
-  // 1. Invalidate SWR queries immediately
-  queryCache.invalidate('exams_all');
-  queryCache.set(`exam_detail_${id}`, newExam);
-
-  // 2. Save to LocalStorage cache
-  const currentExams = (await getAllExams()).filter(e => e.id !== id);
-  currentExams.unshift(newExam);
-  saveLocalStorageExams(currentExams);
-
-  // 3. Sync to Local Companion API
+  // 1. Persist to server database FIRST — never silently swallow persistence failures
+  let savedExam = newExam;
   try {
-    await localDb.post('/exams', newExam);
-  } catch (_) {}
+    const res = await localDb.post('/exams', newExam);
+    if (res?.exam && typeof res.exam === 'object') {
+      savedExam = mapDBToExam({ ...newExam, ...res.exam });
+    }
+  } catch (err) {
+    console.error('[examService] addExam server save failed:', err);
+    if (err?.status === 401 || err?.status === 403) {
+      throw new Error('Session expirée — veuillez vous reconnecter pour enregistrer ce QCM dans la base de données.', { cause: err });
+    }
+    throw new Error(err?.message || "Impossible d'enregistrer le QCM dans la base de données.", { cause: err });
+  }
 
-  return id;
+  const savedId = savedExam.id || id;
+
+  // 2. Invalidate list cache AFTER server write succeeds (never re-fetch stale data beforehand)
+  queryCache.invalidate('exams_all');
+  queryCache.set(`exam_detail_${savedId}`, savedExam);
+
+  // 3. Update LocalStorage cache directly from existing local copy
+  const existingLocal = (getLocalStorageExams() || []).filter(e => e && e.id !== savedId);
+  existingLocal.unshift(savedExam);
+  saveLocalStorageExams(existingLocal);
+
+  return savedId;
 };
 
 /**
@@ -209,35 +224,52 @@ export const addExam = async (examData) => {
 export const updateExam = async (examId, updates) => {
   const now = new Date().toISOString();
 
-  queryCache.invalidate('exams_all');
-  queryCache.invalidate(`exam_detail_${examId}`);
+  // 1. Load the latest exam record (server first, fallback to local cache)
+  let baseExam = null;
+  try {
+    baseExam = await localDb.get(`/exams/${encodeURIComponent(examId)}`, { fresh: true });
+  } catch (_) {}
 
-  // 1. Update LocalStorage cache immediately
-  const currentExams = await getAllExams();
-  const idx = currentExams.findIndex(e => e.id === examId);
-  if (idx !== -1) {
-    const determinedLevel = updates.level !== undefined 
-      ? updates.level 
-      : (updates.school ? mapLegacySchoolToLevel(updates.school) : currentExams[idx].level);
-
-    currentExams[idx] = {
-      ...currentExams[idx],
-      ...updates,
-      level: determinedLevel,
-      updatedAt: now
-    };
-    saveLocalStorageExams(currentExams);
+  const localList = getLocalStorageExams() || [];
+  const localIdx = localList.findIndex(e => e && e.id === examId);
+  if (!baseExam && localIdx !== -1) {
+    baseExam = localList[localIdx];
   }
 
-  // 2. Sync to Local Companion API
+  const determinedLevel = updates.level !== undefined
+    ? updates.level
+    : (updates.school ? mapLegacySchoolToLevel(updates.school) : baseExam?.level);
+
+  const merged = {
+    ...(baseExam || { id: examId }),
+    ...updates,
+    id: examId,
+    ...(determinedLevel !== undefined ? { level: determinedLevel } : {}),
+    ...(Array.isArray(updates.questions) ? { questionsCount: updates.questions.length } : {}),
+    updatedAt: now
+  };
+
+  // 2. Persist to server database FIRST
   try {
-    const localExams = await localDb.get('/exams');
-    const eIdx = localExams.findIndex(e => e.id === examId);
-    if (eIdx !== -1) {
-      const merged = { ...localExams[eIdx], ...updates, updatedAt: now };
-      await localDb.post('/exams', merged);
+    await localDb.post('/exams', merged);
+  } catch (err) {
+    console.error('[examService] updateExam server save failed:', err);
+    if (err?.status === 401 || err?.status === 403) {
+      throw new Error('Session expirée — veuillez vous reconnecter pour modifier ce QCM.', { cause: err });
     }
-  } catch (_) {}
+    throw new Error(err?.message || 'Impossible de mettre à jour le QCM dans la base de données.', { cause: err });
+  }
+
+  // 3. Invalidate caches AFTER server write succeeds
+  queryCache.invalidate('exams_all');
+  queryCache.set(`exam_detail_${examId}`, mapDBToExam(merged));
+
+  if (localIdx !== -1) {
+    localList[localIdx] = mapDBToExam(merged);
+  } else {
+    localList.unshift(mapDBToExam(merged));
+  }
+  saveLocalStorageExams(localList);
 };
 
 /**
@@ -273,7 +305,7 @@ export const deleteExam = async (examId) => {
   queryCache.invalidate('exams_all');
   queryCache.invalidate(`exam_detail_${examId}`);
 
-  const currentExams = await getAllExams().catch(() => []);
-  const filtered = (Array.isArray(currentExams) ? currentExams : []).filter(e => e.id !== examId);
+  const localExams = getLocalStorageExams() || [];
+  const filtered = localExams.filter(e => e && e.id !== examId);
   saveLocalStorageExams(filtered);
 };

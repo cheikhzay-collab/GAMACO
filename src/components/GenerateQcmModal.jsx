@@ -112,6 +112,7 @@ export default function GenerateQcmModal({
   const [editingIdx, setEditingIdx] = useState(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [errorPhase, setErrorPhase] = useState('generate'); // 'generate' | 'save'
 
   // Load full lesson sections/exercises on mount so analysis is 100% accurate
   useEffect(() => {
@@ -178,6 +179,7 @@ export default function GenerateQcmModal({
   const handleGenerate = async () => {
     setStep('generating');
     setErrorMsg('');
+    setErrorPhase('generate');
     setProgress(8);
     setStatusLabel('Préparation du contenu pédagogique...');
 
@@ -252,6 +254,7 @@ export default function GenerateQcmModal({
     if (questions.length === 0) return;
     setSaving(true);
     setErrorMsg('');
+    setErrorPhase('save');
     try {
       const year = String(new Date().getFullYear());
       const finalName = examTitle.trim() || `QCM : ${lesson?.title || 'Révision'} (${questions.length} Questions)`;
@@ -259,7 +262,8 @@ export default function GenerateQcmModal({
         name: finalName,
         school: targetSchool || defaultSchool,
         year,
-        tier: difficulty,
+        tier: 'freemium',
+        difficulty,
         questions,
         level: lesson?.level,
       });
@@ -1105,7 +1109,7 @@ export default function GenerateQcmModal({
             <div style={{ textAlign: 'center', padding: '1.2rem 0.5rem' }}>
               <AlertCircle size={36} style={{ color: 'var(--danger)', margin: '0 auto 0.75rem', display: 'block' }} />
               <h3 style={{ margin: '0 0 0.4rem', fontSize: '1rem', fontWeight: 700, color: 'var(--danger)' }}>
-                Échec de la génération du QCM
+                {errorPhase === 'save' ? "Échec de l'enregistrement du QCM" : 'Échec de la génération du QCM'}
               </h3>
               <p style={{ margin: '0 0 1.2rem', fontSize: '0.81rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 {errorMsg}
@@ -1129,7 +1133,7 @@ export default function GenerateQcmModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStep('config')}
+                  onClick={() => setStep(errorPhase === 'save' && questions.length > 0 ? 'review' : 'config')}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1145,7 +1149,7 @@ export default function GenerateQcmModal({
                   }}
                 >
                   <RotateCcw size={14} />
-                  <span>Réessayer</span>
+                  <span>{errorPhase === 'save' && questions.length > 0 ? 'Retour aux questions' : 'Réessayer'}</span>
                 </button>
               </div>
             </div>
