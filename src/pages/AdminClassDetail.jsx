@@ -1,5 +1,6 @@
 // src/pages/AdminClassDetail.jsx
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getClassById, getAllClasses, updateClass, saveClassLevelProgram, removeCompetitionFromClass, updateCompetitionGrade } from '../services/classService';
@@ -11,14 +12,17 @@ import { getAllExams, getExamById, getExamQuestionsOnly } from '../services/exam
 import { generateBatchAnswerSheets } from '../utils/generateAnswerSheet';
 import { exportToMassarExcel, parseMassarRosterFile, computeMassarRosterSync, normalizeUniqueStudentNumbers } from '../utils/massarBridge';
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
+import ClassDossierModal from '../components/ClassDossierModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
+import { openClassAccessCardsPrintWindow } from '../utils/generateClassDossierPDF';
 
 import {
   ArrowLeft, Users, FileSpreadsheet, CheckSquare, Plus, Trash2,
-  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight,
+  Sparkles, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight, ChevronDown,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
-  BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy
+  BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy,
+  FolderKanban, FileText
 } from 'lucide-react';
 
 const getDefaultStudentPassword = (s) => {
@@ -90,6 +94,22 @@ export default function AdminClassDetail() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
+  const [showClassDossierModal, setShowClassDossierModal] = useState(false);
+  const [docsMenuPos, setDocsMenuPos] = useState(null); // null | { top, left } | { mobile: true }
+
+  useEffect(() => {
+    if (!docsMenuPos) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setDocsMenuPos(null);
+    };
+    const onResize = () => setDocsMenuPos(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [docsMenuPos]);
 
   // Quick Grader (Numpad) States
   const [showQuickGrader, setShowQuickGrader] = useState(false);
@@ -1315,6 +1335,76 @@ export default function AdminClassDetail() {
     }
   };
 
+  const handleOpenOmrModal = async () => {
+    setShowOMRModal(true);
+    if (allExamsList.length === 0) {
+      const ex = await getAllExams();
+      setAllExamsList(ex);
+    }
+  };
+
+  const handleExportClassMassarExcel = async () => {
+    try {
+      await exportToMassarExcel({
+        students: sortedStudents,
+        classObj,
+        controls: classObj?.controls,
+        grades: classObj?.grades,
+        institution: getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' }),
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handlePrintAccessCards = () => {
+    openClassAccessCardsPrintWindow({
+      classObj,
+      students: sortedStudents,
+      teacherName: user?.name || '',
+    });
+  };
+
+  const handlePrintProgressReports = () => {
+    openStudentProgressPrintWindow(
+      students,
+      classObj,
+      getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' })
+    );
+  };
+
+  const handleToggleDocsMenu = (triggerEl) => {
+    if (docsMenuPos) {
+      setDocsMenuPos(null);
+      return;
+    }
+    if (isMobile) {
+      setDocsMenuPos({ mobile: true });
+      return;
+    }
+    const rect = triggerEl.getBoundingClientRect();
+    const menuWidth = 285;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = Math.min(rect.bottom + 8, window.innerHeight - 380);
+    setDocsMenuPos({ top: Math.max(12, top), left });
+  };
+
+  const dossierProgramItems = (Array.isArray(classObj?.program) ? classObj.program : []).map((item) => {
+    const st = computeProgramItemStatus(item, {
+      lessons,
+      entries: logbookEntries,
+      classId: id,
+      isArMode: false,
+    });
+    const badge = getProgramItemBadge(item, lessons);
+    return {
+      title: item?.title || item?.lessonTitle || 'Chapitre',
+      kindLabel: badge?.label || 'Cours',
+      statusKey: st?.isDone ? 'completed' : st?.isInProgress ? 'in_progress' : 'planned',
+      sessionsCount: st?.matchedEntries?.length || st?.sessionsCount || 0,
+    };
+  });
+
   if (loading && !classObj) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', color: 'var(--text-muted)' }}>
@@ -1325,439 +1415,376 @@ export default function AdminClassDetail() {
     );
   }
 
-  return (
-    <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', paddingBottom: '3rem', position: 'relative' }}>
+  const levelDisplayLabel = SYSTEM_LEVELS.find(lvl => lvl.id === classObj.level)?.label || classObj.level;
 
-      {/* Back button */}
+  return (
+    <div className="animate-fade-in" style={{ maxWidth: '1220px', margin: '0 auto', paddingBottom: '3rem', position: 'relative' }}>
+
+      {/* Back link */}
       <button
+        type="button"
         onClick={goBack}
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
           background: 'none', border: 'none', color: 'var(--text-muted)',
-          fontSize: '0.88rem', fontWeight: 600, cursor: 'pointer', marginBottom: '1.5rem',
-          transition: 'color 0.2s'
+          fontSize: '0.84rem', fontWeight: 700, cursor: 'pointer', marginBottom: '0.9rem',
+          padding: 0, transition: 'color 0.2s'
         }}
         onMouseEnter={e => e.currentTarget.style.color = 'var(--violet)'}
         onMouseLeave={e => e.currentTarget.style.color = 'var(--text-muted)'}
       >
-        <ArrowLeft size={16} /> Retour aux classes
+        <ArrowLeft size={15} /> Retour aux classes
       </button>
 
-      {/* Header */}
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.3rem', flexWrap: 'wrap' }}>
-            <span style={{
-              background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
-              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px'
-            }}>
-              SECTION
-            </span>
-            <span style={{
-              background: classObj.language === 'ar' ? 'var(--warning)' : 'var(--violet)',
-              color: 'white', fontWeight: 900, fontSize: '0.75rem', padding: '0.25rem 0.6rem', borderRadius: '6px'
-            }}>
-              {classObj.language === 'ar' ? 'Option Arabe' : 'Option Français (BIOF)'}
-            </span>
-            <h1 style={{ fontSize: '1.85rem', fontWeight: 800, margin: 0, color: 'var(--text-main)' }}>{classObj.name}</h1>
-          </div>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            Niveau : <strong>{SYSTEM_LEVELS.find(lvl => lvl.id === classObj.level)?.label || classObj.level}</strong>
-            • Effectif : <strong>{students.length} élèves</strong>
-            • Langue :
-            <select
-              value={classObj.language || 'fr'}
-              onChange={async (e) => {
-                const newLang = e.target.value;
-                try {
-                  setClassObj(prev => ({ ...prev, language: newLang }));
-                  const updated = await updateClass(id, { language: newLang });
-                  if (updated) {
-                    setClassObj(prev => ({
-                      ...prev,
-                      ...updated,
-                      students: prev?.students || updated.students,
-                      studentCount: prev?.studentCount ?? updated.studentCount
-                    }));
+      {/* ── Organized Executive Class Header Card ── */}
+      <header
+        style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border)',
+          borderRadius: 16,
+          padding: isMobile ? '1rem' : '1.15rem 1.35rem',
+          marginBottom: isMobile ? '1rem' : '1.35rem',
+          boxShadow: 'var(--shadow-card)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.95rem',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: isMobile ? 'column' : 'row',
+            justifyContent: 'space-between',
+            alignItems: isMobile ? 'stretch' : 'center',
+            gap: '0.9rem',
+          }}
+        >
+          {/* Left: Clean Class Identity (zero duplication) */}
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+              <span
+                style={{
+                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                  color: '#fff',
+                  fontWeight: 900,
+                  fontSize: '0.68rem',
+                  letterSpacing: '0.05em',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: 6,
+                }}
+              >
+                SECTION
+              </span>
+              <h1 style={{ fontSize: isMobile ? '1.35rem' : '1.6rem', fontWeight: 900, margin: 0, color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
+                {classObj.name}
+              </h1>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  background: 'rgba(113, 109, 242, 0.1)',
+                  color: 'var(--violet)',
+                  border: '1px solid rgba(113, 109, 242, 0.22)',
+                  fontSize: '0.73rem',
+                  fontWeight: 800,
+                  padding: '0.18rem 0.58rem',
+                  borderRadius: 99,
+                }}
+              >
+                <Users size={12} /> {students.length} élèves
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+              <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{levelDisplayLabel}</span>
+              <span style={{ opacity: 0.45 }}>•</span>
+              <select
+                aria-label="Option linguistique de la classe"
+                value={classObj.language || 'fr'}
+                onChange={async (e) => {
+                  const newLang = e.target.value;
+                  try {
+                    setClassObj(prev => ({ ...prev, language: newLang }));
+                    const updated = await updateClass(id, { language: newLang });
+                    if (updated) {
+                      setClassObj(prev => ({
+                        ...prev,
+                        ...updated,
+                        students: prev?.students || updated.students,
+                        studentCount: prev?.studentCount ?? updated.studentCount
+                      }));
+                    }
+                    setSuccess("La langue de la classe a été mise à jour.");
+                    setTimeout(() => setSuccess(''), 3000);
+                  } catch (err) {
+                    console.error(err);
+                    setError("Impossible de modifier la langue de la classe.");
+                    setTimeout(() => setError(''), 3000);
                   }
-                  setSuccess("La langue de la classe a été mise à jour.");
-                  setTimeout(() => setSuccess(''), 3000);
-                } catch (err) {
-                  console.error(err);
-                  setError("Impossible de modifier la langue de la classe.");
-                  setTimeout(() => setError(''), 3000);
-                }
-              }}
-              className="input-control"
+                }}
+                style={{
+                  padding: '0.2rem 0.65rem',
+                  fontSize: '0.76rem',
+                  fontWeight: 800,
+                  borderRadius: 7,
+                  border: `1px solid ${classObj.language === 'ar' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(113, 109, 242, 0.35)'}`,
+                  background: classObj.language === 'ar' ? 'rgba(245, 158, 11, 0.1)' : 'rgba(113, 109, 242, 0.09)',
+                  color: classObj.language === 'ar' ? '#b45309' : 'var(--violet)',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                <option value="fr">Option Français (BIOF)</option>
+                <option value="ar">Option Arabe</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Right: 3 Clean Action Groups (Dossier Pédagogique + Documents Menu + Contextual Primary Action) */}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: isMobile ? 'stretch' : 'flex-end' }}>
+            {/* 1. Prominent Pedagogical Class Dossier Button (always available) */}
+            <button
+              type="button"
+              onClick={() => setShowClassDossierModal(true)}
               style={{
-                display: 'inline-block',
-                width: 'auto',
-                padding: '0.15rem 1.75rem 0.15rem 0.5rem',
-                fontSize: '0.8rem',
-                height: 'auto',
+                flex: isMobile ? '1 1 100%' : 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.45rem',
+                height: 39,
+                padding: '0 0.98rem',
+                borderRadius: 10,
+                border: '1px solid rgba(212, 175, 55, 0.55)',
+                background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%)',
+                color: '#fff',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(49, 46, 129, 0.28)',
+              }}
+              title="Sélectionner et imprimer le Dossier Pédagogique complet de cette classe (PDF)"
+            >
+              <FolderKanban size={15} style={{ color: '#fde68a' }} />
+              <span>Dossier Pédagogique</span>
+            </button>
+
+            {/* 2. Organized Documents, Massar & OMR Dropdown Menu */}
+            <button
+              type="button"
+              onClick={(e) => handleToggleDocsMenu(e.currentTarget)}
+              className="btn-outline"
+              style={{
+                flex: isMobile ? 1 : 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                height: 39,
+                padding: '0 0.9rem',
+                borderRadius: 10,
+                fontSize: '0.81rem',
                 fontWeight: 700,
-                borderRadius: '6px',
-                border: '1px solid var(--border)',
-                background: 'var(--bg-glass)',
-                color: 'var(--text-main)',
-                cursor: 'pointer'
+                borderColor: docsMenuPos ? 'var(--violet)' : 'var(--border)',
+                color: docsMenuPos ? 'var(--violet)' : 'var(--text-main)',
+                background: docsMenuPos ? 'rgba(113, 109, 242, 0.08)' : 'var(--bg-card)',
               }}
             >
-              <option value="fr">Option Français (BIOF)</option>
-              <option value="ar">Option Arabe</option>
-            </select>
-          </p>
-        </div>
+              <Printer size={14} style={{ color: 'var(--violet)' }} />
+              <span>Documents & Exports</span>
+              <ChevronDown size={13} style={{ opacity: 0.7 }} />
+            </button>
 
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
-          {activeTab === 'students' && (
-            <>
+            {/* 3. Contextual Primary Action(s) for Active Tab */}
+            {activeTab === 'students' && (
               <button
-                onClick={async () => {
-                  setShowOMRModal(true);
-                  if (allExamsList.length === 0) {
-                    const ex = await getAllExams();
-                    setAllExamsList(ex);
-                  }
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: 'var(--violet)', color: 'var(--violet)', fontWeight: 700
-                }}
-              >
-                <FileSpreadsheet size={15} /> Grilles de réponses OMR
-              </button>
-              <button
-                onClick={() => handlePrint('list')}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px'
-                }}
-              >
-                <Printer size={15} /> Imprimer la Liste
-              </button>
-              <button
-                onClick={async () => {
-                  try {
-                    await exportToMassarExcel({
-                      students: sortedStudents,
-                      classObj,
-                      controls: classObj?.controls,
-                      grades: classObj?.grades,
-                      institution: getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' }),
-                    });
-                  } catch (err) {
-                    alert(err.message);
-                  }
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: 'rgba(16,185,129,0.4)', color: '#10B981', fontWeight: 700
-                }}
-                title="Exporter la liste et les notes en fichier Excel (.xlsx) au format officiel Massar"
-              >
-                <FileSpreadsheet size={15} /> Exporter Massar (Excel)
-              </button>
-              <button
-                onClick={() => {
-                  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-                  const win = window.open('', '_blank', 'width=900,height=700');
-                  if (!win) return;
-                  const siteUrl = esc(window.location.origin);
-                  const cardsHtml = sortedStudents.map((st, idx) => {
-                    const studentNum = String(st.studentNumber ?? st.numero ?? (idx + 1)).padStart(2, '0');
-                    const code = st.massarCode || st.id || '—';
-                    const stEmail = st.email || `${String(code).toLowerCase()}@lconq.ma`;
-                    const defPass = getDefaultStudentPassword(st);
-                    return `
-                      <div class="card">
-                        <div class="card-top">
-                          <span class="cls">${esc(classObj?.name || 'Classe')}</span>
-                          <span class="num">N° ${esc(studentNum)}</span>
-                        </div>
-                        <div class="name">${esc(st.name || 'Élève')}</div>
-                        <div class="row"><span>Code Massar :</span><strong>${esc(code)}</strong></div>
-                        <div class="row"><span>Email :</span><code>${esc(stEmail)}</code></div>
-                        <div class="row"><span>Mot de passe initial :</span><code>${esc(defPass)}</code></div>
-                        <div class="url">Connexion : ${siteUrl}/login</div>
-                      </div>
-                    `;
-                  }).join('');
-                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cartes d'Accès — ${esc(classObj?.name || 'Classe')}</title>
-                    <style>
-                      body { font-family: 'Inter', Arial, sans-serif; margin: 16px; color: #0f172a; }
-                      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
-                      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-                      .card { border: 1.5px dashed #334155; border-radius: 10px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; background: #fff; }
-                      .card-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #1e3a8a; margin-bottom: 4px; }
-                      .name { font-size: 14px; font-weight: 900; margin-bottom: 6px; color: #0f172a; }
-                      .row { font-size: 11.5px; margin: 3px 0; display: flex; justify-content: space-between; gap: 6px; }
-                      .row code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
-                      .url { margin-top: 7px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #475569; }
-                      @media print { .no-print { display: none; } body { margin: 8mm; } }
-                    </style></head><body>
-                    <div class="head">
-                      <div><strong>Cartes d'Accès Élèves — ${esc(classObj?.name || '')}</strong><div style="font-size:12px;color:#475569">${sortedStudents.length} élèves</div></div>
-                      <button class="no-print" onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Imprimer / PDF</button>
-                    </div>
-                    <div class="grid">${cardsHtml}</div>
-                  </body></html>`);
-                  win.document.close();
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: 'rgba(99,102,241,0.45)', color: 'var(--violet)', fontWeight: 700
-                }}
-                title="Imprimer les cartes d'identifiants individuelles pour chaque élève de la classe"
-              >
-                <Key size={15} /> Cartes d&apos;Accès (PDF)
-              </button>
-              <button
-                onClick={() => {
-                  openStudentProgressPrintWindow(
-                    students,
-                    classObj,
-                    getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' })
-                  );
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: '#0284c7', color: '#0284c7', fontWeight: 700
-                }}
-                title="Imprimer les bilans de progression individuels pour tous les élèves de la classe (PDF)"
-              >
-                <Printer size={15} /> Bilans Individuels (PDF)
-              </button>
-              <button
-                onClick={() => {
-                  setMassarSyncData(null);
-                  setShowMassarSyncModal(true);
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: '#f59e0b', color: '#d97706', fontWeight: 700
-                }}
-                title="Importer un fichier Excel/CSV Massar pour mettre à jour la liste des élèves sans modifier le programme"
-              >
-                <Upload size={15} /> Actualiser via مسار
-              </button>
-              <button
+                type="button"
                 onClick={() => setShowAddStudent(true)}
                 className="btn"
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))', border: 'none'
+                  flex: isMobile ? 1 : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.42rem',
+                  height: 39,
+                  padding: '0 1rem',
+                  borderRadius: 10,
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                  border: 'none',
                 }}
               >
-                <UserPlus size={16} /> Ajouter un élève
+                <UserPlus size={15} />
+                <span>Ajouter un élève</span>
               </button>
-            </>
-          )}
+            )}
 
-          {activeTab === 'homework' && (
-            <>
+            {activeTab === 'homework' && (
               <button
-                onClick={() => handlePrint('homework')}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px'
-                }}
-              >
-                <Printer size={15} /> Imprimer Suivi Devoirs
-              </button>
-              <button
+                type="button"
                 onClick={() => {
                   setColumnType('homework');
                   setShowAddColumn(true);
                 }}
-                className="btn-outline"
+                className="btn"
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px'
+                  flex: isMobile ? 1 : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.42rem',
+                  height: 39,
+                  padding: '0 1rem',
+                  borderRadius: 10,
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                  border: 'none',
                 }}
               >
-                <Plus size={16} /> Ajouter un devoir
+                <Plus size={15} />
+                <span>Ajouter un devoir</span>
               </button>
-            </>
-          )}
+            )}
 
-          {activeTab === 'grades' && (
-            <>
+            {activeTab === 'grades' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowDiagnosticModal(true)}
+                  className="btn-outline"
+                  style={{
+                    flex: isMobile ? 1 : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.38rem',
+                    height: 39,
+                    padding: '0 0.85rem',
+                    borderRadius: 10,
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                    borderColor: 'rgba(99, 102, 241, 0.38)',
+                    background: 'rgba(99, 102, 241, 0.08)',
+                    color: 'var(--violet)',
+                  }}
+                  title="Analyse diagnostique et fiches de soutien IA"
+                >
+                  <Sparkles size={14} />
+                  <span>Diagnostic IA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColumnType('grades');
+                    setShowAddColumn(true);
+                  }}
+                  className="btn-outline"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    height: 39,
+                    padding: '0 0.82rem',
+                    borderRadius: 10,
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  <Plus size={15} />
+                  <span>Contrôle</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQuickGrader(true);
+                    if (classObj.controls && classObj.controls.length > 0) {
+                      const firstCtrl = classObj.controls[0];
+                      setQuickGraderControl(firstCtrl);
+                      setQuickGraderStudentIdx(0);
+                      const firstStudent = sortedStudents[0];
+                      const existingGrade = firstStudent ? (classObj.grades?.[firstStudent.id]?.[firstCtrl]) : '';
+                      setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
+                    } else {
+                      setQuickGraderControl('');
+                    }
+                  }}
+                  className="btn"
+                  style={{
+                    flex: isMobile ? 1 : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.38rem',
+                    height: 39,
+                    padding: '0 0.95rem',
+                    borderRadius: 10,
+                    fontSize: '0.81rem',
+                    fontWeight: 800,
+                    background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                    border: 'none',
+                  }}
+                >
+                  <Sparkles size={14} />
+                  <span>Saisie Numpad</span>
+                </button>
+              </>
+            )}
+
+            {activeTab === 'competitions' && (
               <button
-                onClick={() => setShowDiagnosticModal(true)}
+                type="button"
+                onClick={handleOpenOmrModal}
                 className="btn"
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #4338ca 0%, #6366f1 100%)', border: 'none',
-                  color: '#fff', fontWeight: 800,
-                  boxShadow: '0 4px 14px rgba(67, 56, 202, 0.35)'
-                }}
-                title="Analyse diagnostique des résultats et génération des fiches de soutien et remédiation"
-              >
-                <Sparkles size={15} /> Diagnostic & Soutien (IA)
-              </button>
-              <button
-                onClick={() => {
-                  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-                  const win = window.open('', '_blank', 'width=900,height=700');
-                  if (!win) return;
-                  const siteUrl = esc(window.location.origin);
-                  const cardsHtml = sortedStudents.map((st, idx) => {
-                    const studentNum = String(st.studentNumber ?? st.numero ?? (idx + 1)).padStart(2, '0');
-                    const code = st.massarCode || st.id || '—';
-                    const stEmail = st.email || `${String(code).toLowerCase()}@lconq.ma`;
-                    const defPass = getDefaultStudentPassword(st);
-                    return `
-                      <div class="card">
-                        <div class="card-top">
-                          <span class="cls">${esc(classObj?.name || 'Classe')}</span>
-                          <span class="num">N° ${esc(studentNum)}</span>
-                        </div>
-                        <div class="name">${esc(st.name || 'Élève')}</div>
-                        <div class="row"><span>Code Massar :</span><strong>${esc(code)}</strong></div>
-                        <div class="row"><span>Email :</span><code>${esc(stEmail)}</code></div>
-                        <div class="row"><span>Mot de passe initial :</span><code>${esc(defPass)}</code></div>
-                        <div class="url">Connexion : ${siteUrl}/login</div>
-                      </div>
-                    `;
-                  }).join('');
-                  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cartes d'Accès — ${esc(classObj?.name || 'Classe')}</title>
-                    <style>
-                      body { font-family: 'Inter', Arial, sans-serif; margin: 16px; color: #0f172a; }
-                      .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
-                      .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-                      .card { border: 1.5px dashed #334155; border-radius: 10px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; background: #fff; }
-                      .card-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; color: #1e3a8a; margin-bottom: 4px; }
-                      .name { font-size: 14px; font-weight: 900; margin-bottom: 6px; color: #0f172a; }
-                      .row { font-size: 11.5px; margin: 3px 0; display: flex; justify-content: space-between; gap: 6px; }
-                      .row code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
-                      .url { margin-top: 7px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #475569; }
-                      @media print { .no-print { display: none; } body { margin: 8mm; } }
-                    </style></head><body>
-                    <div class="head">
-                      <div><strong>Cartes d'Accès Élèves — ${esc(classObj?.name || '')}</strong><div style="font-size:12px;color:#475569">${sortedStudents.length} élèves</div></div>
-                      <button class="no-print" onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Imprimer / PDF</button>
-                    </div>
-                    <div class="grid">${cardsHtml}</div>
-                  </body></html>`);
-                  win.document.close();
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: 'rgba(99,102,241,0.45)', color: 'var(--violet)', fontWeight: 700
-                }}
-                title="Imprimer les cartes d'identifiants individuelles pour chaque élève de la classe"
-              >
-                <Key size={15} /> Cartes d&apos;Accès (PDF)
-              </button>
-              <button
-                onClick={() => {
-                  openStudentProgressPrintWindow(
-                    students,
-                    classObj,
-                    getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' })
-                  );
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  borderColor: '#0284c7', color: '#0284c7', fontWeight: 700
-                }}
-                title="Imprimer les bilans de progression individuels pour tous les élèves de la classe (PDF)"
-              >
-                <Printer size={15} /> Bilans Individuels (PDF)
-              </button>
-              <button
-                onClick={() => handlePrint('grades')}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px'
+                  flex: isMobile ? 1 : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.42rem',
+                  height: 39,
+                  padding: '0 1rem',
+                  borderRadius: 10,
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                  border: 'none',
                 }}
               >
-                <Printer size={15} /> Imprimer les Notes
+                <FileSpreadsheet size={15} />
+                <span>Grilles OMR</span>
               </button>
-              <button
-                onClick={() => {
-                  setColumnType('grades');
-                  setShowAddColumn(true);
-                }}
-                className="btn-outline"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px'
-                }}
-              >
-                <Plus size={16} /> Ajouter un contrôle
-              </button>
-              <button
-                onClick={() => {
-                  setShowQuickGrader(true);
-                  if (classObj.controls && classObj.controls.length > 0) {
-                    const firstCtrl = classObj.controls[0];
-                    setQuickGraderControl(firstCtrl);
-                    setQuickGraderStudentIdx(0);
-                    const firstStudent = sortedStudents[0];
-                    const existingGrade = firstStudent ? (classObj.grades?.[firstStudent.id]?.[firstCtrl]) : '';
-                    setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
-                  } else {
-                    setQuickGraderControl('');
-                  }
-                }}
-                className="btn"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  fontSize: '0.85rem', padding: '0.6rem 1.1rem', borderRadius: '10px',
-                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))', border: 'none',
-                  color: '#fff', fontWeight: 800
-                }}
-              >
-                <Sparkles size={15} /> Saisie Rapide (Numpad)
-              </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
       </header>
 
       {/* Notifications */}
       {error && (
-        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid var(--danger)', borderRadius: '12px', padding: '1rem', color: 'var(--danger)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <AlertTriangle size={20} />
-          <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{error}</p>
+        <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid var(--danger)', borderRadius: '12px', padding: '0.85rem 1rem', color: 'var(--danger)', marginBottom: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <AlertTriangle size={19} />
+          <p style={{ margin: 0, fontWeight: 600, fontSize: '0.86rem' }}>{error}</p>
         </div>
       )}
       {success && (
-        <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid var(--emerald)', borderRadius: '12px', padding: '1rem', color: 'var(--emerald)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <CheckCircle2 size={20} />
-          <p style={{ margin: 0, fontWeight: 600, fontSize: '0.9rem' }}>{success}</p>
+        <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid var(--emerald)', borderRadius: '12px', padding: '0.85rem 1rem', color: 'var(--emerald)', marginBottom: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <CheckCircle2 size={19} />
+          <p style={{ margin: 0, fontWeight: 600, fontSize: '0.86rem' }}>{success}</p>
         </div>
       )}
 
-      {/* Tabs list (Modern Pill Chips on Mobile, Clean Underline Tabs on Desktop) */}
+      {/* Tabs list with live counts */}
       <div
         className="mobile-tabs-scroll"
         style={{
           display: 'flex',
           borderBottom: isMobile ? 'none' : '1px solid var(--border)',
-          marginBottom: isMobile ? '1.15rem' : '2rem',
-          gap: isMobile ? '0.45rem' : '1.5rem',
+          marginBottom: isMobile ? '1rem' : '1.45rem',
+          gap: isMobile ? '0.45rem' : '1.35rem',
           overflowX: 'auto',
           whiteSpace: 'nowrap',
           WebkitOverflowScrolling: 'touch',
@@ -1766,12 +1793,12 @@ export default function AdminClassDetail() {
         }}
       >
         {[
-          { key: 'students', label: 'Liste des Élèves', icon: Users },
-          { key: 'homework', label: 'Suivi des Devoirs', icon: CheckSquare },
-          { key: 'grades', label: 'Notes des Contrôles', icon: FileSpreadsheet },
-          { key: 'program', label: 'Programme', icon: Activity },
-          { key: 'competitions', label: 'Carnet des Concours (OMR)', icon: Award },
-        ].map(({ key, label, icon: TabIcon }) => {
+          { key: 'students', label: 'Liste des Élèves', icon: Users, count: students.length },
+          { key: 'homework', label: 'Suivi des Devoirs', icon: CheckSquare, count: homeworkList.length },
+          { key: 'grades', label: 'Notes des Contrôles', icon: FileSpreadsheet, count: (classObj.controls || []).length },
+          { key: 'program', label: 'Programme', icon: Activity, count: (classObj.program || []).length },
+          { key: 'competitions', label: 'Carnet OMR', icon: Award, count: (classObj.competitions || []).length },
+        ].map(({ key, label, icon: TabIcon, count }) => {
           const isActive = activeTab === key;
           return (
             <button
@@ -1782,21 +1809,34 @@ export default function AdminClassDetail() {
                 background: isMobile ? (isActive ? 'var(--violet-soft)' : 'var(--surface-1, var(--bg-card))') : 'none',
                 border: isMobile ? `1px solid ${isActive ? 'var(--violet)' : 'var(--border)'}` : 'none',
                 borderRadius: isMobile ? '99px' : 0,
-                padding: isMobile ? '0.48rem 0.9rem' : '0.75rem 0.25rem',
+                padding: isMobile ? '0.45rem 0.85rem' : '0.7rem 0.25rem',
                 color: isActive ? 'var(--violet)' : 'var(--text-muted)',
                 fontWeight: isActive ? 800 : 700,
-                fontSize: isMobile ? '0.82rem' : '0.92rem',
+                fontSize: isMobile ? '0.8rem' : '0.89rem',
                 cursor: 'pointer',
                 borderBottom: !isMobile && isActive ? '2.5px solid var(--violet)' : (isMobile ? `1px solid ${isActive ? 'var(--violet)' : 'var(--border)'}` : 'none'),
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.42rem',
+                gap: '0.4rem',
                 transition: 'all 0.2s',
                 flexShrink: 0,
-                minHeight: isMobile ? '38px' : 'auto',
+                minHeight: isMobile ? '36px' : 'auto',
               }}
             >
-              <TabIcon size={15} /> {label}
+              <TabIcon size={15} />
+              <span>{label}</span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  padding: '0.06rem 0.42rem',
+                  borderRadius: 99,
+                  background: isActive ? 'rgba(113, 109, 242, 0.14)' : 'rgba(100, 116, 139, 0.12)',
+                  color: isActive ? 'var(--violet)' : 'var(--text-subtle)',
+                }}
+              >
+                {count}
+              </span>
             </button>
           );
         })}
@@ -4248,6 +4288,173 @@ export default function AdminClassDetail() {
           </div>
         </div>
       )}
+
+      {/* ── Documents & Exports Floating Portal Menu (Desktop Popover / Mobile Bottom Sheet) ── */}
+      {docsMenuPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setDocsMenuPos(null);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10070,
+              background: docsMenuPos.mobile ? 'rgba(15, 23, 42, 0.5)' : 'transparent',
+              backdropFilter: docsMenuPos.mobile ? 'blur(4px)' : 'none',
+              display: docsMenuPos.mobile ? 'flex' : 'block',
+              alignItems: 'flex-end',
+            }}
+          >
+            <div
+              className="animate-fade-in"
+              style={
+                docsMenuPos.mobile
+                  ? {
+                      width: '100%',
+                      background: 'var(--bg-card)',
+                      borderTop: '1px solid var(--border)',
+                      borderRadius: '20px 20px 0 0',
+                      padding: '0.75rem 0.9rem calc(1.1rem + env(safe-area-inset-bottom, 0px))',
+                      boxShadow: '0 -12px 40px rgba(15, 23, 42, 0.32)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px',
+                    }
+                  : {
+                      position: 'fixed',
+                      top: docsMenuPos.top,
+                      left: docsMenuPos.left,
+                      width: 285,
+                      background: 'var(--bg-card)',
+                      backdropFilter: 'blur(16px)',
+                      borderRadius: 14,
+                      border: '1px solid var(--border)',
+                      boxShadow: '0 18px 42px -6px rgba(15, 23, 42, 0.32)',
+                      padding: '0.45rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                    }
+              }
+            >
+              {docsMenuPos.mobile && (
+                <div style={{ width: 38, height: 4, borderRadius: 99, background: 'var(--border)', margin: '0 auto 0.6rem' }} />
+              )}
+
+              <div style={{ padding: '0.22rem 0.65rem', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-subtle)' }}>
+                Impressions PDF individuelles
+              </div>
+
+              {[
+                { label: 'Liste Officielle des Élèves', icon: Printer, color: '#0284c7', action: () => handlePrint('list') },
+                { label: 'Fiche de Suivi des Devoirs', icon: CheckSquare, color: '#d97706', action: () => handlePrint('homework') },
+                { label: 'Relevé des Notes (Contrôles)', icon: FileSpreadsheet, color: '#059669', action: () => handlePrint('grades') },
+                { label: "Cartes d'Accès Élèves (PDF)", icon: Key, color: 'var(--violet)', action: handlePrintAccessCards },
+                { label: 'Bilans Individuels (PDF)', icon: FileText, color: '#0369a1', action: handlePrintProgressReports },
+              ].map((item) => {
+                const ItemIcon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setDocsMenuPos(null);
+                      item.action();
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9,
+                      padding: '0.52rem 0.7rem',
+                      border: 'none',
+                      borderRadius: 9,
+                      background: 'transparent',
+                      color: 'var(--text-main)',
+                      fontSize: '0.81rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-hover)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <ItemIcon size={15} style={{ color: item.color, flexShrink: 0 }} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <div style={{ height: 1, background: 'var(--border)', margin: '5px 6px' }} />
+
+              <div style={{ padding: '0.22rem 0.65rem', fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-subtle)' }}>
+                Massar (مسار) & Grilles OMR
+              </div>
+
+              {[
+                { label: 'Grilles de réponses OMR', icon: FileSpreadsheet, color: 'var(--violet)', action: handleOpenOmrModal },
+                { label: 'Exporter Massar (Excel .xlsx)', icon: FileSpreadsheet, color: '#059669', action: handleExportClassMassarExcel },
+                {
+                  label: 'Actualiser la liste via مسار',
+                  icon: Upload,
+                  color: '#d97706',
+                  action: () => {
+                    setMassarSyncData(null);
+                    setShowMassarSyncModal(true);
+                  },
+                },
+              ].map((item) => {
+                const ItemIcon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setDocsMenuPos(null);
+                      item.action();
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9,
+                      padding: '0.52rem 0.7rem',
+                      border: 'none',
+                      borderRadius: 9,
+                      background: 'transparent',
+                      color: 'var(--text-main)',
+                      fontSize: '0.81rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-hover)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <ItemIcon size={15} style={{ color: item.color, flexShrink: 0 }} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ── Class Pedagogical Dossier Selector Modal ── */}
+      <ClassDossierModal
+        isOpen={showClassDossierModal}
+        onClose={() => setShowClassDossierModal(false)}
+        classObj={classObj}
+        students={sortedStudents}
+        homeworkCols={homeworkList}
+        programItems={dossierProgramItems}
+        logbookEntries={logbookEntries}
+        teacherName={user?.name || ''}
+        isMobile={isMobile}
+      />
 
     </div>
   );
