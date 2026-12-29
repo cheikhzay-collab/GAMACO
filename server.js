@@ -5999,7 +5999,7 @@ export const handleApiRequest = async (req, res, next) => {
       let requestedModel = (payload?.model || 'gemini-2.5-flash').trim().replace(/^models\//, '');
       const deprecatedOrFictionalGemini = [
         'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash',
-        'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
+        'gemini-1.5-pro', 'gemini-1.5-flash', '2.5', '2.0', '1.5'
       ];
       if (!requestedModel || deprecatedOrFictionalGemini.includes(requestedModel)) {
         requestedModel = 'gemini-2.5-flash';
@@ -6008,16 +6008,18 @@ export const handleApiRequest = async (req, res, next) => {
       const cascade = Array.from(new Set([
         requestedModel,
         'gemini-2.5-flash',
-        'gemini-2.5-pro',
-        'gemini-3-flash-preview',
-        'gemini-flash-latest',
-        'gemini-pro-latest',
         'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
+        'gemini-2.0-flash-lite',
+        'gemini-2.5-pro',
+        'gemini-flash-latest',
         'gemini-flash-lite-latest'
       ].filter(Boolean)));
 
+      const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
       let lastError = null;
-      for (const modelToTry of cascade) {
+      for (let mIdx = 0; mIdx < cascade.length; mIdx += 1) {
+        const modelToTry = cascade[mIdx];
         const cleanModel = modelToTry.replace(/^models\//, '');
         for (const apiVer of ['v1beta', 'v1']) {
           try {
@@ -6032,6 +6034,10 @@ export const handleApiRequest = async (req, res, next) => {
               if (!allowMediaRes || apiVer !== 'v1beta') {
                 delete cfg.mediaResolution;
               }
+              if (apiVer !== 'v1beta') {
+                delete cfg.responseSchema;
+                delete cfg.thinkingConfig;
+              }
               const bodyObj = {
                 contents: payload.contents,
                 generationConfig: cfg
@@ -6042,28 +6048,29 @@ export const handleApiRequest = async (req, res, next) => {
               return bodyObj;
             };
 
-            let apiRes = await fetch(endpoint, {
+            const doGeminiFetch = (allowMediaRes) => fetch(endpoint, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': effectiveKey
               },
-              body: JSON.stringify(buildServerGeminiPayload(true)),
+              body: JSON.stringify(buildServerGeminiPayload(allowMediaRes)),
               signal: AbortSignal.timeout(110000)
             });
+
+            let apiRes = await doGeminiFetch(true);
+
+            // Brief jittered retry once on transient 503/429 spikes for primary models
+            if (!apiRes.ok && (apiRes.status === 503 || apiRes.status === 429) && mIdx < 2 && apiVer === 'v1beta') {
+              await sleepMs(1100 + Math.floor(Math.random() * 600));
+              apiRes = await doGeminiFetch(true);
+            }
 
             if (!apiRes.ok && apiRes.status === 400 && apiVer === 'v1beta' && rawGenCfg.mediaResolution) {
               const firstErrData = await apiRes.clone().json().catch(() => ({}));
               const firstMsg = firstErrData?.error?.message || '';
               if (/mediaResolution|Unknown name/i.test(firstMsg)) {
-                apiRes = await fetch(endpoint, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': effectiveKey
-                  },
-                  body: JSON.stringify(buildServerGeminiPayload(false))
-                });
+                apiRes = await doGeminiFetch(false);
               }
             }
 

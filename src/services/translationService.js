@@ -8,6 +8,7 @@
 //  - Multi-provider Failover (Gemini 2.5 Flash + server proxy, DeepSeek, Groq, OpenAI, Claude)
 
 import { parseAiJsonResponse } from '../utils/safeJsonParser.js';
+import { localDb } from '../lib/localDbClient.js';
 
 /**
  * Official Moroccan Mathematics Terminology Glossary (French BIOF <-> Arabic MEN)
@@ -216,12 +217,10 @@ async function callGemini(prompt, geminiKey, model = 'gemini-2.5-flash', { maxOu
 }
 
 /**
- * DeepSeek API (OpenAI-compatible)
+ * DeepSeek API (prefers secure server proxy /api/deepseek/generate so MySQL-stored keys work automatically)
  */
 async function callDeepSeek(prompt, deepseekKey, deepseekUrl, model = 'deepseek-chat', { temperature = 0.1 } = {}) {
   const baseUrl = (deepseekUrl || 'https://api.deepseek.com').replace(/\/$/, '');
-  const endpoint = `${baseUrl}/v1/chat/completions`;
-
   const rawModel = model || 'deepseek-chat';
   const normalizedModel =
     rawModel === 'deepseek-v4-pro' || rawModel === 'deepseek-r1'
@@ -230,24 +229,48 @@ async function callDeepSeek(prompt, deepseekKey, deepseekUrl, model = 'deepseek-
         ? 'deepseek-chat'
         : rawModel;
 
+  const messages = [
+    {
+      role: 'system',
+      content: 'Tu es un expert en mathématiques du lycée marocain (MEN/BIOF). Réponds uniquement en JSON pur valide sans texte autour.',
+    },
+    { role: 'user', content: prompt },
+  ];
+
+  // 1. Try secure server proxy first (supports server-configured keys in MySQL tbl_config)
+  if (typeof window !== 'undefined') {
+    try {
+      const proxyRes = await localDb.post('/deepseek/generate', {
+        apiKey: deepseekKey || undefined,
+        baseUrl,
+        model: normalizedModel,
+        messages,
+        temperature,
+        max_tokens: 8192,
+      });
+      let text = proxyRes?.data?.choices?.[0]?.message?.content;
+      if (text) {
+        if (text.includes('</think>')) text = text.split('</think>').pop().trim();
+        return text;
+      }
+    } catch (proxyErr) {
+      if (!deepseekKey) throw proxyErr;
+    }
+  }
+
+  if (!deepseekKey) throw new Error('Aucune clé API DeepSeek configurée.');
+
   const payload = {
     model: normalizedModel,
-    messages: [
-      {
-        role: 'system',
-        content: 'Tu es un expert en mathématiques du lycée marocain (MEN/BIOF). Réponds uniquement en JSON pur valide sans texte autour.',
-      },
-      { role: 'user', content: prompt },
-    ],
+    messages,
     temperature,
-    max_tokens: 16384,
+    max_tokens: 8192,
   };
-
   if (!normalizedModel.includes('reasoner') && !normalizedModel.includes('pro')) {
     payload.response_format = { type: 'json_object' };
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetch(`${baseUrl}/v1/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -303,9 +326,32 @@ async function callGroq(prompt, groqKey, model = 'llama-3.3-70b-versatile', { te
 }
 
 /**
- * OpenAI API
+ * OpenAI API (prefers secure server proxy /api/openai/generate so MySQL-stored keys work automatically)
  */
 async function callOpenAI(prompt, openaiKey, model = 'gpt-4o-mini', { temperature = 0.1 } = {}) {
+  const messages = [
+    { role: 'system', content: 'Tu es un expert en mathématiques du lycée marocain. Retourne uniquement un JSON strictement valide.' },
+    { role: 'user', content: prompt },
+  ];
+
+  if (typeof window !== 'undefined') {
+    try {
+      const proxyRes = await localDb.post('/openai/generate', {
+        apiKey: openaiKey || undefined,
+        model,
+        messages,
+        temperature,
+        response_format: { type: 'json_object' },
+      });
+      const text = proxyRes?.data?.choices?.[0]?.message?.content;
+      if (text) return text;
+    } catch (proxyErr) {
+      if (!openaiKey) throw proxyErr;
+    }
+  }
+
+  if (!openaiKey) throw new Error('Aucune clé API OpenAI configurée.');
+
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -314,10 +360,7 @@ async function callOpenAI(prompt, openaiKey, model = 'gpt-4o-mini', { temperatur
     },
     body: JSON.stringify({
       model,
-      messages: [
-        { role: 'system', content: 'Tu es un expert en mathématiques du lycée marocain. Retourne uniquement un JSON strictement valide.' },
-        { role: 'user', content: prompt },
-      ],
+      messages,
       temperature,
       response_format: { type: 'json_object' },
     }),
@@ -375,6 +418,25 @@ function safeGetStorage(key) {
   }
 }
 
+let cachedServerAiStatus = null;
+let cachedServerAiStatusAt = 0;
+
+async function getServerAiStatus() {
+  if (typeof window === 'undefined') return {};
+  if (cachedServerAiStatus && (Date.now() - cachedServerAiStatusAt) < 60000) {
+    return cachedServerAiStatus;
+  }
+  try {
+    const status = await localDb.get('/ai/status');
+    if (status && typeof status === 'object') {
+      cachedServerAiStatus = status;
+      cachedServerAiStatusAt = Date.now();
+      return status;
+    }
+  } catch {}
+  return {};
+}
+
 /**
  * Automatic AI Failover Engine (Gemini + Server Proxy -> DeepSeek -> Groq -> OpenAI -> Claude)
  */
@@ -385,6 +447,7 @@ export async function callAIWithFailover(prompt, options = {}) {
     if (!providers.includes(p)) providers.push(p);
   });
 
+  const serverStatus = await getServerAiStatus();
   const errors = [];
 
   for (const prov of providers) {
@@ -404,7 +467,7 @@ export async function callAIWithFailover(prompt, options = {}) {
 
       if (prov === 'deepseek') {
         const key = options.deepseekKey ?? safeGetStorage('deepseekApiKey');
-        if (!key) continue;
+        if (!key && !serverStatus.deepseek) continue;
         const url = options.deepseekUrl || safeGetStorage('deepseekApiUrl') || 'https://api.deepseek.com';
         const model = options.deepseekModel || safeGetStorage('deepseekModel') || 'deepseek-chat';
         const text = await callDeepSeek(prompt, key, url, model, { temperature: options.temperature ?? 0.1 });
@@ -420,7 +483,7 @@ export async function callAIWithFailover(prompt, options = {}) {
 
       if (prov === 'openai') {
         const key = options.openaiKey ?? safeGetStorage('openaiApiKey');
-        if (!key) continue;
+        if (!key && !serverStatus.openai) continue;
         const text = await callOpenAI(prompt, key, undefined, { temperature: options.temperature ?? 0.1 });
         return { text, provider: 'openai' };
       }
@@ -438,8 +501,15 @@ export async function callAIWithFailover(prompt, options = {}) {
     }
   }
 
+  const joinedErrors = errors.join(' | ');
+  if (/high demand|503|overloaded|temporarily unavailable/i.test(joinedErrors)) {
+    throw new Error(
+      `Les serveurs Google Gemini subissent un pic de demande temporaire (erreur 503). Patientez quelques secondes puis cliquez sur « Réessayer », ou ajoutez une clé DeepSeek / OpenAI de secours dans Paramètres.\nDétails : ${joinedErrors}`
+    );
+  }
+
   throw new Error(
-    `Impossible de contacter le service IA. Vérifiez qu'une clé API (Gemini, DeepSeek, Groq ou OpenAI) est configurée dans les Paramètres.\nDétails : ${errors.join(' | ')}`
+    `Impossible de contacter le service IA. Vérifiez qu'une clé API (Gemini, DeepSeek, Groq ou OpenAI) est configurée dans les Paramètres.\nDétails : ${joinedErrors}`
   );
 }
 
