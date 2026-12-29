@@ -1114,17 +1114,73 @@ export function computeFrameSharpness(rgbaData, W, H) {
 }
 
 /**
- * Fast Live Anchor Quad Detection for Real-Time Camera AR Tracking (~8ms on 360x480 frame)
+ * Compute normalized Shoelace polygon area ratio (0..1) of a 4-corner quad.
+ */
+export function computeQuadAreaRatio(normCorners) {
+  if (!Array.isArray(normCorners) || normCorners.length !== 4) return 0;
+  let sum = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = normCorners[i];
+    const b = normCorners[(i + 1) % 4];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+/**
+ * Compute average corner displacement between two normalized 4-corner quads (0..1).
+ */
+export function computeQuadMotion(prevQuad, nextQuad) {
+  if (!Array.isArray(prevQuad) || !Array.isArray(nextQuad) || prevQuad.length !== 4 || nextQuad.length !== 4) {
+    return 1;
+  }
+  let total = 0;
+  for (let i = 0; i < 4; i++) {
+    total += Math.hypot(prevQuad[i].x - nextQuad[i].x, prevQuad[i].y - nextQuad[i].y);
+  }
+  return total / 4;
+}
+
+/**
+ * Fast Live Anchor Quad Detection for Real-Time Camera AR Tracking (~7-12ms on ~420px wide frame)
+ * Preserves native aspect ratio and retries with tighter adaptive threshold under warm indoor shadows.
  */
 export function detectLiveAnchorsFast(rgbaData, W, H) {
   const { gray, integral } = buildGrayAndIntegral(rgbaData, W, H);
-  const bin = buildAdaptiveBinaryMask(gray, integral, W, H, 31, 12);
-  const det = detectAnchorQuad(bin, gray, W, H);
-  if (!det.corners) return null;
+  const blockSize = Math.max(19, Math.min(35, Math.round(Math.min(W, H) * 0.08) | 1));
+
+  let bin = buildAdaptiveBinaryMask(gray, integral, W, H, blockSize, 12);
+  let det = detectAnchorQuad(bin, gray, W, H);
+
+  // Fallback pass for lower-contrast / warm tungsten lighting
+  if (!det.corners || det.detectedCount < 4) {
+    const binAlt = buildAdaptiveBinaryMask(gray, integral, W, H, Math.max(17, blockSize - 8), 8);
+    const detAlt = detectAnchorQuad(binAlt, gray, W, H);
+    if (detAlt.corners && (!det.corners || detAlt.detectedCount > det.detectedCount)) {
+      det = detAlt;
+    }
+  }
+
+  if (!det.corners) {
+    return {
+      method: 'none',
+      detectedCount: det.detectedCount || 0,
+      corners: null,
+      areaRatio: 0,
+      tooCloseToEdge: false,
+    };
+  }
+
+  const normCorners = det.corners.map((p) => ({ x: p.x / W, y: p.y / H }));
+  const areaRatio = computeQuadAreaRatio(normCorners);
+  const tooCloseToEdge = normCorners.some((p) => p.x < 0.018 || p.x > 0.982 || p.y < 0.018 || p.y > 0.982);
+
   return {
     method: det.method,
     detectedCount: det.detectedCount,
-    corners: det.corners.map((p) => ({ x: p.x / W, y: p.y / H })),
+    corners: normCorners,
+    areaRatio,
+    tooCloseToEdge,
   };
 }
 

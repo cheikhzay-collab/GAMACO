@@ -1399,6 +1399,8 @@ export default function OMRScannerPage() {
                       onCapture={handleFile}
                       onCancel={() => setScanMethod('file')}
                       activeExam={selectedManualExam || activeExam}
+                      sessionCount={sessionRecords.length}
+                      autoScanNext={autoScanNext}
                     />
                   ) : (
                     <div

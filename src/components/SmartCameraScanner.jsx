@@ -1,6 +1,11 @@
 // src/components/SmartCameraScanner.jsx
-// SmartCameraScanner v3 — Live 4-Corner AR Quad Lock, Blur Rejection (Laplacian Sharpness),
-// Multi-Camera Switcher, Proper LCQ:examId:massar QR Parsing & Theme-Native Confort/Dark UI.
+// SmartCameraScanner v4 — Mobile-First Pro Document Scanner (ZipGrade / Apple Vision grade)
+// Features:
+//  - Zero-restart ref-based 60fps analysis loop (fixes camera reset on quad lock)
+//  - Native hardware BarcodeDetector + High-Res Top-Right QR ROI crop (jsQR fallback)
+//  - Aspect-ratio-preserving live 4-corner detection + EMA smoothing + pixel-accurate object-fit:cover AR overlay
+//  - True steadiness + sharpness + distance coaching with automatic capture & ImageCapture full-sensor HD photo
+//  - 100dvh mobile ergonomics, Tap-to-Focus reticle, 1x/1.5x/2x zoom, Torch, Auto/Manual toggle & batch counter
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,6 +22,8 @@ import {
   Focus,
   SwitchCamera,
   CheckCircle2,
+  Sparkles,
+  Hand,
 } from 'lucide-react';
 import jsQR from 'jsqr';
 import {
@@ -24,42 +31,114 @@ import {
   enhanceContrastData,
   computeFrameSharpness,
   detectLiveAnchorsFast,
+  computeQuadMotion,
 } from '../utils/OMRScanner';
 
-const STABILITY_THRESHOLD = 10; // Consecutive sharp locked frames before auto-capture
-const BLUR_THRESHOLD = 46; // Minimum Laplacian variance for sharp capture
+const STABILITY_THRESHOLD = 7; // ~0.55s of locked sharp steady frames before auto-capture
+const BLUR_THRESHOLD = 36; // Calibrated for aspect-preserved ~440px analysis frames
+const MAX_STEADY_MOTION = 0.018; // Max normalized corner drift to consider hand steady
 
-export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) {
+/**
+ * Map video-normalized coordinates (0..1, 0..1) into visible container coordinates (0..100%)
+ * accounting accurately for CSS `object-fit: cover` cropping.
+ */
+function mapVideoNormToCoverPercent(pt, videoW, videoH, containerW, containerH) {
+  if (!videoW || !videoH || !containerW || !containerH) {
+    return { x: pt.x * 100, y: pt.y * 100 };
+  }
+  const scale = Math.max(containerW / videoW, containerH / videoH);
+  const renderedW = videoW * scale;
+  const renderedH = videoH * scale;
+  const offsetX = (containerW - renderedW) * 0.5;
+  const offsetY = (containerH - renderedH) * 0.5;
+  const sx = (pt.x * renderedW + offsetX) / containerW;
+  const sy = (pt.y * renderedH + offsetY) / containerH;
+  return { x: sx * 100, y: sy * 100 };
+}
+
+export default function SmartCameraScanner({
+  onCapture,
+  onCancel,
+  activeExam,
+  sessionCount = 0,
+  autoScanNext = false,
+}) {
   const [hasPermission, setHasPermission] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [zoomCaps, setZoomCaps] = useState(null); // { min, max, step }
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [facingMode, setFacingMode] = useState('environment');
+  const [autoCapture, setAutoCapture] = useState(true);
+
+  // Live HUD state
   const [scannerStatus, setScannerStatus] = useState('initializing'); // 'initializing' | 'scanning' | 'detected' | 'capturing'
   const [stabilityProgress, setStabilityProgress] = useState(0);
-  const [tilt, setTilt] = useState({ beta: 0, gamma: 0, supported: false });
+  const [coachHint, setCoachHint] = useState('Placez les 4 carrés noirs dans le cadre');
   const [lowLight, setLowLight] = useState(false);
-  const [isBlurry, setIsBlurry] = useState(false);
-  const [liveQuad, setLiveQuad] = useState(null); // [{x,y}x4 normalized 0..1]
+  const [isSharp, setIsSharp] = useState(true);
+  const [cornersCount, setCornersCount] = useState(0);
+  const [liveQuadScreen, setLiveQuadScreen] = useState(null); // [{x,y}x4 in 0..100% cover space]
   const [liveQrLocked, setLiveQrLocked] = useState(false);
+  const [focusRing, setFocusRing] = useState(null); // { x, y, id }
+
   const [isMobile, setIsMobile] = useState(
-    () => typeof window !== 'undefined' && (window.innerWidth < 768 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
+    () => typeof window !== 'undefined' && (window.innerWidth < 820 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
   );
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+      setIsMobile(window.innerWidth < 820 || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Refs (never trigger camera restarts!)
+  const containerRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const animationFrameId = useRef(null);
-  const stabilityCount = useRef(0);
-  const frameCounter = useRef(0);
-  const isCapturing = useRef(false);
+  const isCapturingRef = useRef(false);
+  const stabilityCountRef = useRef(0);
+  const frameCounterRef = useRef(0);
+  const smoothedQuadRef = useRef(null);
+  const prevRawQuadRef = useRef(null);
+  const quadMissFramesRef = useRef(0);
+  const qrHoldFramesRef = useRef(0);
+  const barcodeBusyRef = useRef(false);
+  const barcodeDetectorRef = useRef(null);
+  const activeExamRef = useRef(activeExam);
+  const autoCaptureRef = useRef(autoCapture);
+  const onCaptureRef = useRef(onCapture);
+
+  useEffect(() => {
+    activeExamRef.current = activeExam;
+  }, [activeExam]);
+
+  useEffect(() => {
+    autoCaptureRef.current = autoCapture;
+    if (!autoCapture) {
+      stabilityCountRef.current = 0;
+      setStabilityProgress(0);
+    }
+  }, [autoCapture]);
+
+  useEffect(() => {
+    onCaptureRef.current = onCapture;
+  }, [onCapture]);
+
+  // Initialize hardware BarcodeDetector if available (Chrome / Brave / Edge Android)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+      try {
+        barcodeDetectorRef.current = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch {
+        barcodeDetectorRef.current = null;
+      }
+    }
+  }, []);
 
   const playShutterSound = useCallback(() => {
     try {
@@ -69,170 +148,335 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1450, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(820, ctx.currentTime + 0.14);
-      gain.gain.setValueAtTime(0.22, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.005, ctx.currentTime + 0.14);
+      osc.frequency.setValueAtTime(1520, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(860, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.004, ctx.currentTime + 0.12);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.15);
+      osc.stop(ctx.currentTime + 0.13);
     } catch {
       // ignore blocked audio context
     }
   }, []);
 
-  const triggerHapticFeedback = useCallback(() => {
-    if (navigator.vibrate) navigator.vibrate([45, 30, 45]);
+  const triggerHapticFeedback = useCallback((pattern = [35, 25, 45]) => {
+    if (navigator.vibrate) navigator.vibrate(pattern);
   }, []);
 
-  const captureHighRes = useCallback(() => {
-    if (!videoRef.current || isCapturing.current) return;
-    isCapturing.current = true;
+  const captureHighRes = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || isCapturingRef.current) return;
+    isCapturingRef.current = true;
     setScannerStatus('capturing');
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1920;
-    canvas.height = video.videoHeight || 1080;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    // Subtle shutter flash
+    // Crisp shutter feedback
     const flashEl = document.createElement('div');
-    flashEl.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:999999;opacity:0.75;transition:opacity 0.18s ease-out;pointer-events:none;';
+    flashEl.style.cssText =
+      'position:fixed;inset:0;background:#fff;z-index:999999;opacity:0.78;transition:opacity 0.18s ease-out;pointer-events:none;';
     document.body.appendChild(flashEl);
     playShutterSound();
-    triggerHapticFeedback();
+    triggerHapticFeedback([40, 25, 50]);
     setTimeout(() => {
       flashEl.style.opacity = '0';
-      setTimeout(() => flashEl.remove(), 200);
+      setTimeout(() => flashEl.remove(), 210);
     }, 45);
 
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          const file = new File([blob], `omr-scan-${Date.now()}.jpg`, { type: 'image/jpeg' });
-          onCapture(file);
-        } else {
-          isCapturing.current = false;
-          setScannerStatus('scanning');
+    const deliverBlob = (blob) => {
+      if (blob) {
+        const file = new File([blob], `omr-scan-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg' });
+        onCaptureRef.current?.(file);
+      } else {
+        isCapturingRef.current = false;
+        stabilityCountRef.current = 0;
+        setStabilityProgress(0);
+        setScannerStatus('scanning');
+      }
+    };
+
+    // 1. Prefer hardware ImageCapture.takePhoto() for full-sensor sharpness when supported on mobile
+    const track = streamRef.current?.getVideoTracks?.()?.[0];
+    if (track && typeof window !== 'undefined' && 'ImageCapture' in window) {
+      try {
+        const imageCapture = new window.ImageCapture(track);
+        const photoBlob = await Promise.race([
+          imageCapture.takePhoto(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('takePhoto timeout')), 1800)),
+        ]);
+        if (photoBlob && photoBlob.size > 15000) {
+          deliverBlob(photoBlob);
+          return;
         }
-      },
-      'image/jpeg',
-      0.94
-    );
-  }, [onCapture, playShutterSound, triggerHapticFeedback]);
+      } catch {
+        // Fallback seamlessly to full-resolution video frame canvas
+      }
+    }
 
-  // Real-time analysis loop (QR + Sharpness + Fast 4-Corner AR Quad every 4th frame)
+    // 2. High-resolution video canvas fallback
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 1920;
+      canvas.height = video.videoHeight || 1080;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(deliverBlob, 'image/jpeg', 0.95);
+    } catch {
+      deliverBlob(null);
+    }
+  }, [playShutterSound, triggerHapticFeedback]);
+
+  // ── Real-time 60fps Analysis Engine (ZERO dependency on live UI state!) ──
   const startAnalysis = useCallback(() => {
-    if (!videoRef.current) return;
     const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!video) return;
 
-    const analysisW = 420;
-    const analysisH = 560;
-    canvas.width = analysisW;
-    canvas.height = analysisH;
+    const analysisCanvas = document.createElement('canvas');
+    const analysisCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
+
+    // Dedicated high-res crop canvas for Top-Right QR decoding (reads small QRs cleanly)
+    const qrCanvas = document.createElement('canvas');
+    const qrCtx = qrCanvas.getContext('2d', { willReadFrequently: true });
+    qrCanvas.width = 340;
+    qrCanvas.height = 340;
+
+    const validateQrText = (rawText) => {
+      if (!rawText) return false;
+      const payload = parseQRData(rawText);
+      if (!payload || !payload.examId) return false;
+      const curExam = activeExamRef.current;
+      if (curExam) {
+        const isMatch =
+          payload.examId.length <= 8
+            ? String(curExam.id).toLowerCase().startsWith(payload.examId.toLowerCase())
+            : curExam.id === payload.examId;
+        if (!isMatch) {
+          setErrorMessage('Ce QR Code appartient à un autre examen.');
+          return false;
+        }
+      }
+      setErrorMessage('');
+      return true;
+    };
 
     const scanFrame = () => {
-      if (video.readyState === video.HAVE_ENOUGH_DATA && !isCapturing.current) {
-        frameCounter.current += 1;
-        ctx.drawImage(video, 0, 0, analysisW, analysisH);
-        const imgData = ctx.getImageData(0, 0, analysisW, analysisH);
-        const data = imgData.data;
+      if (video.readyState >= video.HAVE_ENOUGH_DATA && !isCapturingRef.current) {
+        frameCounterRef.current += 1;
+        const vw = video.videoWidth || 1080;
+        const vh = video.videoHeight || 1920;
 
-        // 1. Brightness check (sampled every 10th pixel)
-        let bSum = 0;
-        let bCnt = 0;
-        for (let i = 0; i < data.length; i += 40) {
-          bSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-          bCnt++;
-        }
-        const avgLight = bCnt > 0 ? bSum / bCnt : 128;
-        setLowLight(avgLight < 70);
-
-        // 2. Laplacian Sharpness (Blur Rejection)
-        const sharpness = computeFrameSharpness(data, analysisW, analysisH);
-        const sharpEnough = sharpness >= BLUR_THRESHOLD;
-        setIsBlurry(!sharpEnough);
-
-        // 3. Fast 4-Corner AR Quad Detection every 5th frame (keeps 60fps silky smooth)
-        let quadFound = liveQuad;
-        if (frameCounter.current % 5 === 0) {
-          const det = detectLiveAnchorsFast(data, analysisW, analysisH);
-          quadFound = det?.corners || null;
-          setLiveQuad(quadFound);
+        // Preserve exact native video aspect ratio so square anchors & QR are NEVER stretched!
+        const scaleDown = Math.min(1, 440 / Math.min(vw, vh));
+        const aW = Math.max(160, Math.round(vw * scaleDown));
+        const aH = Math.max(160, Math.round(vh * scaleDown));
+        if (analysisCanvas.width !== aW || analysisCanvas.height !== aH) {
+          analysisCanvas.width = aW;
+          analysisCanvas.height = aH;
         }
 
-        // 4. QR Detection (raw -> fast contrast fallback)
-        let code = jsQR(data, analysisW, analysisH, { inversionAttempts: 'dontInvert' });
-        if (!code && frameCounter.current % 2 === 0) {
-          const enh = enhanceContrastData(imgData);
-          code = jsQR(enh, analysisW, analysisH, { inversionAttempts: 'dontInvert' });
-        }
+        // Run heavy vision checks every 3rd animation frame (~20Hz — silky smooth & low battery!)
+        if (frameCounterRef.current % 3 === 0) {
+          analysisCtx.drawImage(video, 0, 0, aW, aH);
+          const imgData = analysisCtx.getImageData(0, 0, aW, aH);
+          const data = imgData.data;
 
-        let qrValid = false;
-        if (code) {
-          const payload = parseQRData(code.data);
-          if (payload && payload.examId) {
-            const isMatch = activeExam
-              ? payload.examId.length <= 8
-                ? String(activeExam.id).toLowerCase().startsWith(payload.examId.toLowerCase())
-                : activeExam.id === payload.examId
-              : true;
+          // 1. Ambient brightness check
+          let bSum = 0;
+          let bCnt = 0;
+          for (let i = 0; i < data.length; i += 48) {
+            bSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            bCnt += 1;
+          }
+          const avgLight = bCnt > 0 ? bSum / bCnt : 128;
+          const isDim = avgLight < 65;
+          setLowLight(isDim);
 
-            if (activeExam && !isMatch) {
-              setErrorMessage('Ce QR Code appartient à un autre examen.');
+          // 2. Laplacian Sharpness
+          const sharpness = computeFrameSharpness(data, aW, aH);
+          const sharpEnough = sharpness >= BLUR_THRESHOLD;
+          setIsSharp(sharpEnough);
+
+          // 3. Fast 4-Corner Anchor Detection (with EMA smoothing & motion check)
+          const det = detectLiveAnchorsFast(data, aW, aH);
+          let quadSteady = false;
+          let areaRatio = det?.areaRatio || 0;
+          let tooCloseToEdge = Boolean(det?.tooCloseToEdge);
+
+          if (det?.corners && det.detectedCount >= 4) {
+            quadMissFramesRef.current = 0;
+            const motion = prevRawQuadRef.current ? computeQuadMotion(prevRawQuadRef.current, det.corners) : 0.05;
+            quadSteady = motion <= MAX_STEADY_MOTION;
+            prevRawQuadRef.current = det.corners;
+
+            // EMA smoothing for jitter-free AR overlay
+            if (!smoothedQuadRef.current) {
+              smoothedQuadRef.current = det.corners;
             } else {
-              setErrorMessage('');
-              qrValid = true;
+              const alpha = 0.45;
+              smoothedQuadRef.current = det.corners.map((p, i) => ({
+                x: smoothedQuadRef.current[i].x * (1 - alpha) + p.x * alpha,
+                y: smoothedQuadRef.current[i].y * (1 - alpha) + p.y * alpha,
+              }));
+            }
+
+            const cont = containerRef.current;
+            const cw = cont?.clientWidth || window.innerWidth;
+            const ch = cont?.clientHeight || window.innerHeight;
+            setLiveQuadScreen(
+              smoothedQuadRef.current.map((p) => mapVideoNormToCoverPercent(p, vw, vh, cw, ch))
+            );
+            setCornersCount(4);
+          } else {
+            quadMissFramesRef.current += 1;
+            setCornersCount(det?.detectedCount || 0);
+            if (quadMissFramesRef.current > 4) {
+              smoothedQuadRef.current = null;
+              prevRawQuadRef.current = null;
+              setLiveQuadScreen(null);
             }
           }
-        }
-        setLiveQrLocked(qrValid);
 
-        // Auto-capture fires when sharp AND (QR locked OR [activeExam manually chosen + 4-corner quad locked])
-        const readySignal = qrValid || (Boolean(activeExam) && Boolean(quadFound));
+          // 4. Hybrid QR Detection: Hardware BarcodeDetector + High-Res Top-Right ROI Crop
+          if (qrHoldFramesRef.current > 0) {
+            qrHoldFramesRef.current -= 1;
+          }
 
-        if (readySignal && sharpEnough) {
-          stabilityCount.current += 1;
-          const pct = Math.min(100, Math.round((stabilityCount.current / STABILITY_THRESHOLD) * 100));
-          setStabilityProgress(pct);
-          setScannerStatus('detected');
-          if (stabilityCount.current >= STABILITY_THRESHOLD) {
-            captureHighRes();
-            return;
+          // 4a. Hardware BarcodeDetector (async, <5ms on Android Chrome/Brave)
+          if (barcodeDetectorRef.current && !barcodeBusyRef.current) {
+            barcodeBusyRef.current = true;
+            barcodeDetectorRef.current
+              .detect(video)
+              .then((barcodes) => {
+                if (Array.isArray(barcodes)) {
+                  for (const bc of barcodes) {
+                    if (validateQrText(bc.rawValue)) {
+                      qrHoldFramesRef.current = 12;
+                      setLiveQrLocked(true);
+                      break;
+                    }
+                  }
+                }
+              })
+              .catch(() => {})
+              .finally(() => {
+                barcodeBusyRef.current = false;
+              });
           }
-        } else {
-          if (stabilityCount.current > 0) {
-            stabilityCount.current = Math.max(0, stabilityCount.current - 0.6);
-            setStabilityProgress(Math.round((stabilityCount.current / STABILITY_THRESHOLD) * 100));
+
+          // 4b. High-Res Top-Right Sheet Crop for jsQR (works on every browser including iOS Safari)
+          if (qrHoldFramesRef.current === 0 && frameCounterRef.current % 6 === 0) {
+            // Crop top-right quadrant of the visible sheet (from detected quad if available, else upper-right region)
+            let sx = Math.round(vw * 0.45);
+            let sy = Math.round(vh * 0.08);
+            let sw = Math.round(vw * 0.45);
+            let sh = Math.round(vh * 0.32);
+
+            if (smoothedQuadRef.current) {
+              const [tl, tr, br] = smoothedQuadRef.current;
+              const qMinX = Math.max(0, (tl.x + (tr.x - tl.x) * 0.52) * vw);
+              const qMaxX = Math.min(vw, (tr.x + 0.03) * vw);
+              const qMinY = Math.max(0, (Math.min(tl.y, tr.y) - 0.02) * vh);
+              const qMaxY = Math.min(vh, (tr.y + (br.y - tr.y) * 0.34) * vh);
+              if (qMaxX - qMinX > 60 && qMaxY - qMinY > 60) {
+                sx = Math.round(qMinX);
+                sy = Math.round(qMinY);
+                sw = Math.round(qMaxX - qMinX);
+                sh = Math.round(qMaxY - qMinY);
+              }
+            }
+
+            qrCtx.drawImage(video, sx, sy, sw, sh, 0, 0, 340, 340);
+            const qrImgData = qrCtx.getImageData(0, 0, 340, 340);
+            let code = jsQR(qrImgData.data, 340, 340, { inversionAttempts: 'dontInvert' });
+            if (!code) {
+              const enh = enhanceContrastData(qrImgData);
+              code = jsQR(enh, 340, 340, { inversionAttempts: 'dontInvert' });
+            }
+            if (code && validateQrText(code.data)) {
+              qrHoldFramesRef.current = 12;
+            }
           }
-          if (stabilityCount.current === 0) {
-            setScannerStatus(readySignal ? 'detected' : 'scanning');
+
+          const qrValid = qrHoldFramesRef.current > 0;
+          setLiveQrLocked(qrValid);
+
+          // 5. Smart Coaching & Auto-Capture Decision
+          const has4Corners = Boolean(det?.corners && det.detectedCount >= 4);
+          const goodDistance = !has4Corners || (areaRatio >= 0.14 && !tooCloseToEdge);
+
+          // Auto-capture triggers on: (4 corners locked + good framing + steady + sharp) OR (QR locked + sharp + steady)
+          const readyForAuto =
+            sharpEnough &&
+            ((has4Corners && goodDistance && quadSteady) || (qrValid && (!has4Corners || quadSteady)));
+
+          if (autoCaptureRef.current && readyForAuto) {
+            stabilityCountRef.current += 1;
+            const pct = Math.min(100, Math.round((stabilityCountRef.current / STABILITY_THRESHOLD) * 100));
+            setStabilityProgress(pct);
+            setScannerStatus('detected');
+            setCoachHint(pct >= 75 ? 'Parfait ! Capture automatique...' : `Ne bougez plus… (${pct}%)`);
+
+            if (stabilityCountRef.current >= STABILITY_THRESHOLD) {
+              captureHighRes();
+              return;
+            }
+          } else {
+            if (stabilityCountRef.current > 0) {
+              stabilityCountRef.current = Math.max(0, stabilityCountRef.current - 1);
+              setStabilityProgress(Math.round((stabilityCountRef.current / STABILITY_THRESHOLD) * 100));
+            }
+            setScannerStatus(has4Corners || qrValid ? 'detected' : 'scanning');
+
+            // Single clear actionable coaching hint
+            if (isDim) {
+              setCoachHint('Lumière faible — activez le flash ⚡');
+            } else if (has4Corners && tooCloseToEdge) {
+              setCoachHint('Reculez légèrement pour voir les 4 coins');
+            } else if (has4Corners && areaRatio < 0.14) {
+              setCoachHint('Approchez légèrement la feuille');
+            } else if ((has4Corners || qrValid) && !sharpEnough) {
+              setCoachHint('Mise au point… touchez la feuille');
+            } else if (has4Corners && !quadSteady) {
+              setCoachHint('Stabilisez le téléphone…');
+            } else if (has4Corners && !autoCaptureRef.current) {
+              setCoachHint('Feuille cadrée — appuyez pour capturer');
+            } else if (det?.detectedCount > 0) {
+              setCoachHint(`${det.detectedCount}/4 coins détectés — alignez la feuille`);
+            } else {
+              setCoachHint('Placez les 4 carrés noirs dans le cadre');
+            }
           }
         }
       }
 
-      if (!isCapturing.current) {
+      if (!isCapturingRef.current) {
         animationFrameId.current = requestAnimationFrame(scanFrame);
       }
     };
 
+    if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
     animationFrameId.current = requestAnimationFrame(scanFrame);
-  }, [activeExam, captureHighRes, liveQuad]);
+  }, [captureHighRes]);
 
   const initCamera = useCallback(
     async (modeOverride = null) => {
       const targetFacing = modeOverride || facingMode;
       setScannerStatus('initializing');
       setErrorMessage('');
-      setLiveQuad(null);
+      setLiveQuadScreen(null);
       setLiveQrLocked(false);
-      stabilityCount.current = 0;
+      setCornersCount(0);
+      setStabilityProgress(0);
+      smoothedQuadRef.current = null;
+      prevRawQuadRef.current = null;
+      stabilityCountRef.current = 0;
+      qrHoldFramesRef.current = 0;
+      isCapturingRef.current = false;
 
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -257,8 +501,13 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
           const track = stream.getVideoTracks()[0];
           const caps = track?.getCapabilities?.();
           setTorchSupported(Boolean(caps?.torch));
+          if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
+            setZoomCaps({ min: caps.zoom.min, max: Math.min(caps.zoom.max, 3), step: caps.zoom.step || 0.1 });
+            setZoomLevel(Math.max(1, caps.zoom.min));
+          } else {
+            setZoomCaps(null);
+          }
 
-          // Request continuous autofocus if supported
           if (caps?.focusMode?.includes?.('continuous')) {
             track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
           }
@@ -272,7 +521,9 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
         setHasPermission(true);
       } catch (err) {
         if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-          setErrorMessage("Accès à la caméra refusé. Autorisez la caméra dans les paramètres du navigateur ou importez directement une photo.");
+          setErrorMessage(
+            "Accès à la caméra refusé. Autorisez la caméra dans les paramètres du navigateur ou importez directement une photo."
+          );
         } else {
           setErrorMessage(err.message || "Impossible d'accéder à la caméra.");
         }
@@ -288,24 +539,15 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
       initCamera();
     }, 0);
 
-    const handleOrientation = (e) => {
-      if (e.beta !== null && e.gamma !== null) {
-        setTilt({ beta: e.beta, gamma: e.gamma, supported: true });
-      }
-    };
-    window.addEventListener('deviceorientation', handleOrientation);
-
     return () => {
       clearTimeout(timer);
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
-      window.removeEventListener('deviceorientation', handleOrientation);
     };
   }, [initCamera]);
 
   const toggleTorch = async () => {
-    if (!streamRef.current) return;
-    const track = streamRef.current.getVideoTracks()[0];
+    const track = streamRef.current?.getVideoTracks?.()?.[0];
     if (!track) return;
     try {
       const next = !torchOn;
@@ -316,15 +558,56 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
     }
   };
 
+  const handleSetZoom = async (targetZoom) => {
+    const track = streamRef.current?.getVideoTracks?.()?.[0];
+    if (!track || !zoomCaps) return;
+    const clamped = Math.max(zoomCaps.min, Math.min(zoomCaps.max, targetZoom));
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+      setZoomLevel(clamped);
+    } catch {
+      // ignore unsupported zoom
+    }
+  };
+
+  const handleTapToFocus = async (e) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const id = Date.now();
+    setFocusRing({ x, y, id });
+    setTimeout(() => {
+      setFocusRing((prev) => (prev && prev.id === id ? null : prev));
+    }, 750);
+
+    const track = streamRef.current?.getVideoTracks?.()?.[0];
+    const caps = track?.getCapabilities?.();
+    if (track && caps) {
+      const nx = Math.max(0, Math.min(1, x / rect.width));
+      const ny = Math.max(0, Math.min(1, y / rect.height));
+      try {
+        if (caps.focusMode?.includes?.('single-shot')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x: nx, y: ny }] }] });
+          setTimeout(() => {
+            if (caps.focusMode?.includes?.('continuous')) {
+              track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+            }
+          }, 900);
+        }
+      } catch {
+        // ignore unsupported focus points
+      }
+    }
+  };
+
   const handleFlipCamera = () => {
     const next = facingMode === 'environment' ? 'user' : 'environment';
     setFacingMode(next);
     initCamera(next);
   };
 
-  const isFlat = Math.hypot(tilt.beta, tilt.gamma) < 7;
-
-  // ── Theme-Native Permission Denied / No Camera Card (Matches Confort, Light & Dark!) ──
+  // ── Theme-Native Permission Denied Card ──
   if (hasPermission === false) {
     const errorCard = (
       <div
@@ -333,6 +616,7 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
             ? {
                 position: 'fixed',
                 inset: 0,
+                height: '100dvh',
                 zIndex: 99999,
                 background: 'var(--bg-body, #0f172a)',
                 display: 'flex',
@@ -379,16 +663,7 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
           </p>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: isMobile ? 'column' : 'row',
-            gap: '0.6rem',
-            width: '100%',
-            maxWidth: '380px',
-            justifyContent: 'center',
-          }}
-        >
+        <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '0.6rem', width: '100%', maxWidth: '380px', justifyContent: 'center' }}>
           <button
             type="button"
             onClick={onCancel}
@@ -396,11 +671,11 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
             style={{
               flex: 1,
               fontSize: '0.84rem',
-              fontWeight: 600,
+              fontWeight: 700,
               background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
               color: '#fff',
               border: 'none',
-              padding: '0.7rem 1.2rem',
+              padding: '0.72rem 1.2rem',
               borderRadius: '11px',
               display: 'inline-flex',
               alignItems: 'center',
@@ -417,11 +692,11 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
             style={{
               flex: 1,
               fontSize: '0.84rem',
-              fontWeight: 600,
+              fontWeight: 700,
               background: 'var(--bg-card)',
               color: 'var(--text-main)',
               border: '1px solid var(--border)',
-              padding: '0.7rem 1.2rem',
+              padding: '0.72rem 1.2rem',
               borderRadius: '11px',
               display: 'inline-flex',
               alignItems: 'center',
@@ -438,44 +713,64 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
     return isMobile ? createPortal(errorCard, document.body) : errorCard;
   }
 
-  // Shared live AR quad SVG overlay (maps normalized 0..1 quad corners onto viewfinder)
+  // Pixel-accurate live AR quad overlay (mapped through object-fit: cover)
   const renderLiveQuadSvg = () => {
-    if (!liveQuad || liveQuad.length !== 4) return null;
-    const pts = liveQuad.map((p) => `${(p.x * 100).toFixed(2)},${(p.y * 100).toFixed(2)}`).join(' ');
+    if (!liveQuadScreen || liveQuadScreen.length !== 4) return null;
+    const pts = liveQuadScreen.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+    const isLocked = cornersCount >= 4 && isSharp;
+    const strokeCol = isLocked ? '#10b981' : '#f59e0b';
+    const fillCol = isLocked ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.1)';
+
     return (
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 4 }}
       >
-        <polygon
-          points={pts}
-          fill="rgba(16, 185, 129, 0.14)"
-          stroke="#10b981"
-          strokeWidth="0.7"
-          strokeLinejoin="round"
-        />
-        {liveQuad.map((p, i) => (
-          <circle key={i} cx={p.x * 100} cy={p.y * 100} r="1.4" fill="#10b981" stroke="#fff" strokeWidth="0.4" />
+        <polygon points={pts} fill={fillCol} stroke={strokeCol} strokeWidth="0.65" strokeLinejoin="round" />
+        {liveQuadScreen.map((p, i) => (
+          <g key={i}>
+            <circle cx={p.x} cy={p.y} r="2.1" fill="rgba(16,185,129,0.28)" />
+            <circle cx={p.x} cy={p.y} r="1.15" fill={strokeCol} stroke="#fff" strokeWidth="0.35" />
+          </g>
         ))}
       </svg>
     );
   };
 
-  // ── Fullscreen Mobile Viewfinder ──
+  // Visual state color for corner brackets
+  const bracketColor =
+    cornersCount >= 4 || liveQrLocked
+      ? '#10b981'
+      : cornersCount > 0
+        ? '#f59e0b'
+        : 'rgba(255, 255, 255, 0.88)';
+
+  // SVG shutter countdown ring math
+  const ringRadius = 33;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCirc * (1 - stabilityProgress / 100);
+
+  // ── Fullscreen Mobile Pro Viewfinder (100dvh) ──
   if (isMobile) {
     return createPortal(
       <div
+        ref={containerRef}
+        onClick={handleTapToFocus}
         style={{
           position: 'fixed',
           inset: 0,
+          height: '100dvh',
+          width: '100vw',
           zIndex: 99999,
-          background: '#000',
+          background: '#05070c',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           color: '#fff',
           overflow: 'hidden',
+          touchAction: 'manipulation',
+          userSelect: 'none',
         }}
       >
         <video
@@ -488,7 +783,26 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
 
         {renderLiveQuadSvg()}
 
-        {/* A4 Guide Cutout */}
+        {/* Tap-to-focus reticle */}
+        {focusRing && (
+          <div
+            style={{
+              position: 'absolute',
+              left: focusRing.x - 28,
+              top: focusRing.y - 28,
+              width: 56,
+              height: 56,
+              borderRadius: '50%',
+              border: '2px solid #fde047',
+              boxShadow: '0 0 12px rgba(253, 224, 71, 0.55)',
+              zIndex: 12,
+              pointerEvents: 'none',
+              animation: 'focusPulse 0.7s ease-out forwards',
+            }}
+          />
+        )}
+
+        {/* Ergonomic Maximized A4 Guide Frame with 4 Animated Target Brackets */}
         <div
           style={{
             position: 'absolute',
@@ -496,30 +810,52 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            paddingTop: '14px',
+            paddingBottom: '44px',
             pointerEvents: 'none',
             zIndex: 2,
           }}
         >
           <div
             style={{
-              width: 'min(80vw, calc(64vh / 1.414))',
+              width: 'min(88vw, calc(70dvh / 1.414))',
               aspectRatio: '1 / 1.414',
               position: 'relative',
-              borderRadius: '12px',
-              boxShadow: '0 0 0 9999px rgba(9, 9, 11, 0.65)',
-              border: `2px ${scannerStatus === 'detected' ? 'solid #10b981' : 'dashed rgba(129, 140, 248, 0.85)'}`,
-              transition: 'border-color 0.25s ease',
+              borderRadius: '14px',
+              boxShadow: '0 0 0 9999px rgba(5, 7, 12, 0.58)',
+              border: `1.5px solid ${cornersCount >= 4 || liveQrLocked ? 'rgba(16, 185, 129, 0.75)' : 'rgba(255, 255, 255, 0.25)'}`,
+              transition: 'border-color 0.2s ease',
             }}
           >
-            {scannerStatus === 'scanning' && (
+            {/* 4 Precision Corner Target Brackets */}
+            {[
+              { top: -2, left: -2, borderTop: `3.5px solid ${bracketColor}`, borderLeft: `3.5px solid ${bracketColor}`, borderTopLeftRadius: 12 },
+              { top: -2, right: -2, borderTop: `3.5px solid ${bracketColor}`, borderRight: `3.5px solid ${bracketColor}`, borderTopRightRadius: 12 },
+              { bottom: -2, right: -2, borderBottom: `3.5px solid ${bracketColor}`, borderRight: `3.5px solid ${bracketColor}`, borderBottomRightRadius: 12 },
+              { bottom: -2, left: -2, borderBottom: `3.5px solid ${bracketColor}`, borderLeft: `3.5px solid ${bracketColor}`, borderBottomLeftRadius: 12 },
+            ].map((posStyle, idx) => (
+              <div
+                key={idx}
+                style={{
+                  position: 'absolute',
+                  width: 28,
+                  height: 28,
+                  transition: 'border-color 0.2s ease',
+                  ...posStyle,
+                }}
+              />
+            ))}
+
+            {/* Subtle scanning laser only while searching */}
+            {scannerStatus === 'scanning' && cornersCount < 4 && (
               <div
                 style={{
                   position: 'absolute',
-                  left: '2%',
-                  right: '2%',
+                  left: '3%',
+                  right: '3%',
                   height: '2px',
-                  background: 'linear-gradient(90deg, transparent, #818cf8, transparent)',
-                  boxShadow: '0 0 12px #818cf8',
+                  background: 'linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.9), transparent)',
+                  boxShadow: '0 0 10px rgba(129, 140, 248, 0.8)',
                   animation: 'mobileScanLaser 2.2s ease-in-out infinite',
                 }}
               />
@@ -527,77 +863,231 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
           </div>
         </div>
 
-        {/* Top Bar */}
+        {/* ── Top HUD Bar ── */}
         <div
+          onClick={(e) => e.stopPropagation()}
           style={{
             position: 'relative',
             zIndex: 10,
+            padding: 'calc(env(safe-area-inset-top, 0px) + 0.65rem) 0.85rem 0.6rem',
+            background: 'linear-gradient(to bottom, rgba(5,7,12,0.88) 0%, rgba(5,7,12,0.45) 75%, transparent 100%)',
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: 'calc(env(safe-area-inset-top, 0px) + 0.85rem) 1rem 0.75rem',
-            background: 'linear-gradient(to bottom, rgba(0,0,0,0.82), transparent)',
+            flexDirection: 'column',
+            gap: '0.45rem',
           }}
         >
-          <button
-            type="button"
-            onClick={onCancel}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: '50%',
-              border: '1px solid rgba(255,255,255,0.2)',
-              background: 'rgba(15, 23, 42, 0.68)',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <ArrowLeft size={18} />
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Fermer la caméra"
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.2)',
+                background: 'rgba(15, 23, 42, 0.72)',
+                backdropFilter: 'blur(8px)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <ArrowLeft size={18} />
+            </button>
 
-          {/* Status Pill */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.42rem 0.9rem',
-              borderRadius: '999px',
-              background:
-                scannerStatus === 'detected'
-                  ? 'rgba(16, 185, 129, 0.9)'
-                  : scannerStatus === 'capturing'
-                    ? 'rgba(239, 68, 68, 0.9)'
-                    : 'rgba(15, 23, 42, 0.78)',
-              border: '1px solid rgba(255,255,255,0.16)',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-            }}
-          >
-            {scannerStatus === 'detected' ? <CheckCircle2 size={13} /> : <Focus size={13} />}
-            <span>
-              {scannerStatus === 'capturing'
-                ? 'Capture HD...'
-                : scannerStatus === 'detected'
-                  ? `Verrouillé (${stabilityProgress}%)`
-                  : 'Aligner les 4 coins & QR'}
-            </span>
+            {/* Smart Single Coaching Pill */}
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.38rem',
+                padding: '0.4rem 0.78rem',
+                borderRadius: '999px',
+                background:
+                  scannerStatus === 'capturing'
+                    ? 'rgba(16, 185, 129, 0.95)'
+                    : stabilityProgress > 0
+                      ? 'rgba(16, 185, 129, 0.88)'
+                      : lowLight
+                        ? 'rgba(217, 119, 6, 0.88)'
+                        : 'rgba(15, 23, 42, 0.8)',
+                backdropFilter: 'blur(10px)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {scannerStatus === 'capturing' ? (
+                <Loader2 size={13} className="spin" />
+              ) : cornersCount >= 4 || liveQrLocked ? (
+                <CheckCircle2 size={13} />
+              ) : (
+                <Focus size={13} />
+              )}
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {scannerStatus === 'capturing' ? 'Capture HD...' : coachHint}
+              </span>
+            </div>
+
+            {/* Auto / Manual Quick Toggle */}
+            <button
+              type="button"
+              onClick={() => setAutoCapture((v) => !v)}
+              title={autoCapture ? 'Capture automatique active' : 'Mode manuel'}
+              style={{
+                height: 36,
+                padding: '0 0.65rem',
+                borderRadius: '999px',
+                border: `1px solid ${autoCapture ? 'rgba(16, 185, 129, 0.6)' : 'rgba(255,255,255,0.22)'}`,
+                background: autoCapture ? 'rgba(16, 185, 129, 0.25)' : 'rgba(15, 23, 42, 0.72)',
+                backdropFilter: 'blur(8px)',
+                color: autoCapture ? '#6ee7b7' : '#e2e8f0',
+                fontSize: '0.7rem',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {autoCapture ? <Sparkles size={12} /> : <Hand size={12} />}
+              <span>{autoCapture ? 'Auto' : 'Manuel'}</span>
+            </button>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            {torchSupported && (
+          {/* Compact Telemetry Row: 4 Coins · QR · Netteté · Session Counter */}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontSize: '0.66rem',
+                fontWeight: 800,
+                padding: '2px 8px',
+                borderRadius: 99,
+                background: cornersCount >= 4 ? 'rgba(16, 185, 129, 0.85)' : cornersCount > 0 ? 'rgba(245, 158, 11, 0.85)' : 'rgba(15, 23, 42, 0.65)',
+                color: '#fff',
+              }}
+            >
+              Coins {cornersCount}/4
+            </span>
+            <span
+              style={{
+                fontSize: '0.66rem',
+                fontWeight: 800,
+                padding: '2px 8px',
+                borderRadius: 99,
+                background: liveQrLocked ? 'rgba(16, 185, 129, 0.85)' : 'rgba(15, 23, 42, 0.65)',
+                color: liveQrLocked ? '#fff' : 'rgba(255,255,255,0.72)',
+              }}
+            >
+              {liveQrLocked ? 'QR ✓' : 'QR …'}
+            </span>
+            <span
+              style={{
+                fontSize: '0.66rem',
+                fontWeight: 800,
+                padding: '2px 8px',
+                borderRadius: 99,
+                background: isSharp ? 'rgba(15, 23, 42, 0.65)' : 'rgba(220, 38, 38, 0.82)',
+                color: isSharp ? '#a7f3d0' : '#fff',
+              }}
+            >
+              {isSharp ? 'Net ✓' : 'Flou'}
+            </span>
+            {(sessionCount > 0 || autoScanNext) && (
+              <span
+                style={{
+                  fontSize: '0.66rem',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 99,
+                  background: 'rgba(99, 102, 241, 0.85)',
+                  color: '#fff',
+                }}
+              >
+                {sessionCount} copie{sessionCount > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+
+          {errorMessage && (
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '3px 10px', borderRadius: 99, background: 'rgba(220, 38, 38, 0.9)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <AlertCircle size={12} /> {errorMessage}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* ── Bottom Ergonomic Shutter & Control Dock ── */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: 'relative',
+            zIndex: 10,
+            padding: '0.5rem 1.1rem calc(env(safe-area-inset-bottom, 0px) + 0.9rem)',
+            background: 'linear-gradient(to top, rgba(5,7,12,0.92) 0%, rgba(5,7,12,0.55) 75%, transparent 100%)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '0.55rem',
+          }}
+        >
+          {/* Optional Hardware Zoom Pills (1x / 1.5x / 2x) */}
+          {zoomCaps && (
+            <div style={{ display: 'inline-flex', gap: 4, padding: 3, borderRadius: 99, background: 'rgba(15, 23, 42, 0.72)', border: '1px solid rgba(255,255,255,0.14)' }}>
+              {[1, 1.5, 2]
+                .filter((z) => z >= zoomCaps.min && z <= zoomCaps.max + 0.05)
+                .map((z) => {
+                  const active = Math.abs(zoomLevel - z) < 0.2;
+                  return (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => handleSetZoom(z)}
+                      style={{
+                        padding: '0.2rem 0.58rem',
+                        borderRadius: 99,
+                        border: 'none',
+                        background: active ? '#fff' : 'transparent',
+                        color: active ? '#0f172a' : 'rgba(255,255,255,0.8)',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {z}x
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+
+          {/* Balanced 3-Column Bottom Row: [Gallery] — [Shutter + Countdown Ring] — [Torch + Flip] */}
+          <div style={{ width: '100%', maxWidth: 360, display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center' }}>
+            {/* Left: Upload from Gallery */}
+            <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
-                onClick={toggleTorch}
+                onClick={onCancel}
+                title="Importer depuis la galerie"
                 style={{
-                  width: 40,
-                  height: 40,
+                  width: 44,
+                  height: 44,
                   borderRadius: '50%',
-                  border: '1px solid rgba(255,255,255,0.2)',
-                  background: torchOn ? '#4f46e5' : 'rgba(15, 23, 42, 0.68)',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  backdropFilter: 'blur(8px)',
                   color: '#fff',
                   display: 'flex',
                   alignItems: 'center',
@@ -605,157 +1095,122 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
                   cursor: 'pointer',
                 }}
               >
-                {torchOn ? <Zap size={17} /> : <ZapOff size={17} />}
+                <Upload size={18} />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleFlipCamera}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: '50%',
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(15, 23, 42, 0.68)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-            >
-              <SwitchCamera size={17} />
-            </button>
-          </div>
-        </div>
-
-        {/* Live Guidance Chips (QR / 4-Corners / Sharpness / Light / Level) */}
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 10,
-            display: 'flex',
-            justifyContent: 'center',
-            flexWrap: 'wrap',
-            gap: '0.35rem',
-            padding: '0 0.85rem',
-            pointerEvents: 'none',
-          }}
-        >
-          {liveQrLocked && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(16,185,129,0.85)' }}>
-              QR OK ✓
-            </span>
-          )}
-          {liveQuad && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(16,185,129,0.85)' }}>
-              4 Coins OK ✓
-            </span>
-          )}
-          {isBlurry && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(217,119,6,0.9)' }}>
-              Image floue — Stabilisez
-            </span>
-          )}
-          {lowLight && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(220,38,38,0.88)' }}>
-              Faible lumière — Activez le flash
-            </span>
-          )}
-          {tilt.supported && !isFlat && (
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(217,119,6,0.88)' }}>
-              Tenir parallèle à la feuille
-            </span>
-          )}
-        </div>
-
-        {/* Bottom Controls */}
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 10,
-            padding: '1.1rem 1.5rem calc(env(safe-area-inset-bottom, 0px) + 1.25rem)',
-            background: 'linear-gradient(to top, rgba(0,0,0,0.92), transparent)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '0.9rem',
-          }}
-        >
-          {errorMessage && (
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.4rem 0.85rem', borderRadius: '10px', background: 'rgba(220,38,38,0.88)' }}>
-              {errorMessage}
             </div>
-          )}
 
-          {stabilityProgress > 0 && (
-            <div style={{ width: '100%', maxWidth: '240px', height: 5, background: 'rgba(255,255,255,0.2)', borderRadius: 99, overflow: 'hidden' }}>
-              <div style={{ width: `${stabilityProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.08s linear' }} />
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: '280px' }}>
-            <button
-              type="button"
-              onClick={onCancel}
-              style={{
-                width: 46,
-                height: 46,
-                borderRadius: '50%',
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.1)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
-              title="Importer depuis la galerie"
-            >
-              <Upload size={18} />
-            </button>
-
+            {/* Center: Tactile Shutter with Live Circular Auto-Capture Progress Ring */}
             <button
               type="button"
               onClick={captureHighRes}
-              disabled={scannerStatus === 'initializing' || scannerStatus === 'capturing'}
+              disabled={scannerStatus === 'capturing'}
+              aria-label="Capturer la feuille OMR"
               style={{
+                position: 'relative',
                 width: 74,
                 height: 74,
                 borderRadius: '50%',
-                border: '4px solid rgba(255,255,255,0.4)',
+                border: 'none',
                 background: 'transparent',
+                padding: 0,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                padding: 0,
               }}
             >
+              <svg width="74" height="74" viewBox="0 0 74 74" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
+                <circle cx="37" cy="37" r={ringRadius} fill="none" stroke="rgba(255,255,255,0.32)" strokeWidth="3.5" />
+                {stabilityProgress > 0 && (
+                  <circle
+                    cx="37"
+                    cy="37"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCirc}
+                    strokeDashoffset={ringOffset}
+                    style={{ transition: 'stroke-dashoffset 0.12s linear' }}
+                  />
+                )}
+              </svg>
               <div
                 style={{
                   width: 56,
                   height: 56,
                   borderRadius: '50%',
-                  background: scannerStatus === 'capturing' ? '#ef4444' : '#fff',
+                  background: scannerStatus === 'capturing' ? '#10b981' : cornersCount >= 4 || liveQrLocked ? '#ecfdf5' : '#fff',
+                  boxShadow: '0 2px 12px rgba(0,0,0,0.35)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  transition: 'transform 0.12s ease, background 0.2s ease',
                 }}
               >
                 {scannerStatus === 'capturing' && <Loader2 size={22} color="#fff" className="spin" />}
               </div>
             </button>
 
-            <div style={{ width: 46 }} />
+            {/* Right: Torch + Camera Flip */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={toggleTorch}
+                  aria-label="Activer/désactiver le flash"
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: '50%',
+                    border: `1px solid ${torchOn ? '#fde047' : 'rgba(255,255,255,0.22)'}`,
+                    background: torchOn ? 'rgba(234, 179, 8, 0.35)' : 'rgba(15, 23, 42, 0.72)',
+                    backdropFilter: 'blur(8px)',
+                    color: torchOn ? '#fef08a' : '#fff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {torchOn ? <Zap size={18} /> : <ZapOff size={18} />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleFlipCamera}
+                aria-label="Changer de caméra"
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: '50%',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  backdropFilter: 'blur(8px)',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <SwitchCamera size={18} />
+              </button>
+            </div>
           </div>
         </div>
 
         <style>{`
           @keyframes mobileScanLaser {
-            0% { top: 4%; opacity: 0.2; }
-            50% { top: 96%; opacity: 1; }
-            100% { top: 4%; opacity: 0.2; }
+            0% { top: 4%; opacity: 0.35; }
+            50% { top: 94%; opacity: 1; }
+            100% { top: 4%; opacity: 0.35; }
+          }
+          @keyframes focusPulse {
+            0% { transform: scale(1.25); opacity: 1; }
+            60% { transform: scale(0.95); opacity: 0.9; }
+            100% { transform: scale(1); opacity: 0; }
           }
         `}</style>
       </div>,
@@ -765,22 +1220,27 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
 
   // ── Desktop Viewfinder ──
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', width: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem', width: '100%' }}>
       <div
+        ref={containerRef}
+        onClick={handleTapToFocus}
         style={{
           position: 'relative',
           width: '100%',
+          maxWidth: '580px',
           aspectRatio: '3 / 4',
-          maxHeight: '540px',
-          background: '#0a0a0c',
-          borderRadius: '18px',
+          maxHeight: '72vh',
+          background: '#05070c',
+          borderRadius: '20px',
           overflow: 'hidden',
-          border: '1px solid var(--border)',
+          border: `2px solid ${cornersCount >= 4 || liveQrLocked ? '#10b981' : 'var(--border)'}`,
+          boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
+          cursor: 'crosshair',
         }}
       >
         <video
           ref={videoRef}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 1 }}
           playsInline
           muted
           autoPlay
@@ -788,202 +1248,133 @@ export default function SmartCameraScanner({ onCapture, onCancel, activeExam }) 
 
         {renderLiveQuadSvg()}
 
-        {/* A4 Guide Overlay */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: '8% 12%',
-            borderRadius: '12px',
-            border: `2px ${scannerStatus === 'detected' ? 'solid #10b981' : 'dashed rgba(129, 140, 248, 0.75)'}`,
-            pointerEvents: 'none',
-            zIndex: 3,
-          }}
-        />
+        {/* Desktop A4 Cutout Guide */}
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 2 }}>
+          <div
+            style={{
+              width: '78%',
+              aspectRatio: '1 / 1.414',
+              borderRadius: '12px',
+              boxShadow: '0 0 0 9999px rgba(5, 7, 12, 0.52)',
+              border: `2px ${cornersCount >= 4 || liveQrLocked ? 'solid #10b981' : 'dashed rgba(129, 140, 248, 0.85)'}`,
+              transition: 'border-color 0.2s ease',
+            }}
+          />
+        </div>
 
-        {/* Top Telemetry Bar */}
+        {/* Desktop Top HUD */}
         <div
+          onClick={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
-            top: '0.85rem',
-            left: '0.85rem',
-            right: '0.85rem',
+            top: 12,
+            left: 12,
+            right: 12,
+            zIndex: 10,
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '0.5rem',
-            zIndex: 10,
+            gap: 8,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.38rem 0.8rem',
-                borderRadius: '999px',
-                background: scannerStatus === 'detected' ? 'rgba(16,185,129,0.92)' : 'rgba(15, 23, 42, 0.82)',
-                color: '#fff',
-                fontSize: '0.73rem',
-                fontWeight: 700,
-              }}
-            >
-              <Camera size={13} />
-              {scannerStatus === 'detected'
-                ? `Verrouillé (${stabilityProgress}%)`
-                : 'Recherche QR & 4 repères...'}
-            </span>
-            {liveQrLocked && (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', background: 'rgba(16,185,129,0.88)', color: '#fff' }}>
-                QR ✓
-              </span>
-            )}
-            {liveQuad && (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', background: 'rgba(16,185,129,0.88)', color: '#fff' }}>
-                4 Coins ✓
-              </span>
-            )}
-            {isBlurry && (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', background: 'rgba(217,119,6,0.9)', color: '#fff' }}>
-                Flou détecté
-              </span>
-            )}
-            {lowLight && (
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', background: 'rgba(220,38,38,0.88)', color: '#fff' }}>
-                Faible luminosité
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleFlipCamera}
-            title="Changer de caméra"
+          <div
             style={{
-              width: 34,
-              height: 34,
-              borderRadius: '50%',
-              border: '1px solid rgba(255,255,255,0.2)',
-              background: 'rgba(15, 23, 42, 0.8)',
-              color: '#fff',
               display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
+              gap: 6,
+              padding: '0.38rem 0.8rem',
+              borderRadius: 99,
+              background: stabilityProgress > 0 ? 'rgba(16,185,129,0.9)' : 'rgba(15,23,42,0.78)',
+              color: '#fff',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              backdropFilter: 'blur(8px)',
             }}
           >
-            <SwitchCamera size={15} />
-          </button>
-        </div>
-
-        {/* Bottom Progress Bar */}
-        {stabilityProgress > 0 && (
-          <div style={{ position: 'absolute', bottom: '1rem', left: '2rem', right: '2rem', zIndex: 10 }}>
-            <div style={{ height: 5, background: 'rgba(255,255,255,0.2)', borderRadius: 99, overflow: 'hidden' }}>
-              <div style={{ width: `${stabilityProgress}%`, height: '100%', background: '#10b981', transition: 'width 0.08s linear' }} />
-            </div>
+            {cornersCount >= 4 || liveQrLocked ? <CheckCircle2 size={14} /> : <Focus size={14} />}
+            <span>{coachHint}</span>
           </div>
-        )}
-      </div>
 
-      {errorMessage && (
-        <div
-          style={{
-            padding: '0.6rem 0.9rem',
-            background: 'var(--danger-soft)',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            borderRadius: '10px',
-            color: 'var(--danger)',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-          }}
-        >
-          <AlertCircle size={14} />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      {/* Theme-Native Desktop Shutter Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0.65rem 1.2rem',
-          background: 'var(--bg-surface, var(--bg-card))',
-          borderRadius: '14px',
-          border: '1px solid var(--border)',
-        }}
-      >
-        <div style={{ width: 42 }}>
-          {torchSupported && (
+          <div style={{ display: 'flex', gap: 6 }}>
             <button
               type="button"
-              onClick={toggleTorch}
-              title="Flash"
+              onClick={() => setAutoCapture((v) => !v)}
               style={{
-                width: 36,
-                height: 36,
-                borderRadius: '50%',
-                border: '1px solid var(--border)',
-                background: torchOn ? 'var(--violet)' : 'var(--bg-glass)',
-                color: torchOn ? '#fff' : 'var(--text-main)',
+                padding: '0.34rem 0.7rem',
+                borderRadius: 99,
+                border: `1px solid ${autoCapture ? 'rgba(16,185,129,0.6)' : 'rgba(255,255,255,0.22)'}`,
+                background: autoCapture ? 'rgba(16,185,129,0.25)' : 'rgba(15,23,42,0.78)',
+                color: autoCapture ? '#6ee7b7' : '#fff',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                cursor: 'pointer',
                 display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              {autoCapture ? <Sparkles size={12} /> : <Hand size={12} />}
+              {autoCapture ? 'Auto' : 'Manuel'}
+            </button>
+            <button
+              type="button"
+              onClick={handleFlipCamera}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.2)',
+                background: 'rgba(15,23,42,0.78)',
+                color: '#fff',
+                display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
               }}
             >
-              {torchOn ? <Zap size={15} /> : <ZapOff size={15} />}
+              <SwitchCamera size={15} />
             </button>
-          )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={captureHighRes}
-          disabled={scannerStatus === 'initializing' || scannerStatus === 'capturing'}
+        {/* Desktop Bottom Capture Button */}
+        <div
+          onClick={(e) => e.stopPropagation()}
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.45rem',
-            padding: '0.64rem 1.35rem',
-            borderRadius: '999px',
-            border: 'none',
-            background: 'linear-gradient(135deg, #0f172a 0%, #312e81 100%)',
-            color: '#fff',
-            fontSize: '0.84rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            boxShadow: '0 4px 14px rgba(15, 23, 42, 0.2)',
-          }}
-        >
-          {scannerStatus === 'capturing' ? <Loader2 size={15} className="spin" /> : <Camera size={15} />}
-          <span>{scannerStatus === 'capturing' ? 'Capture...' : 'Capturer la feuille'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onCancel}
-          title="Importer un fichier"
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: '50%',
-            border: '1px solid var(--border)',
-            background: 'var(--bg-glass)',
-            color: 'var(--text-main)',
-            display: 'inline-flex',
-            alignItems: 'center',
+            position: 'absolute',
+            bottom: 16,
+            left: 0,
+            right: 0,
+            zIndex: 10,
+            display: 'flex',
             justifyContent: 'center',
-            cursor: 'pointer',
+            alignItems: 'center',
+            gap: 14,
           }}
         >
-          <Upload size={15} />
-        </button>
+          <button
+            type="button"
+            onClick={captureHighRes}
+            disabled={scannerStatus === 'capturing'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '0.65rem 1.35rem',
+              borderRadius: 99,
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669, #4f46e5)',
+              color: '#fff',
+              fontSize: '0.84rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.45)',
+            }}
+          >
+            {scannerStatus === 'capturing' ? <Loader2 size={16} className="spin" /> : <Camera size={16} />}
+            <span>{scannerStatus === 'capturing' ? 'Capture...' : 'Capturer maintenant'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );
