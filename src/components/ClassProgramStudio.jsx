@@ -189,7 +189,7 @@ export default function ClassProgramStudio({
     const total = enrichedProgram.length;
     const completed = enrichedProgram.filter((x) => x.status.isDone).length;
     const linked = enrichedProgram.filter((x) => Boolean(x.item.lessonId)).length;
-    const s1Items = enrichedProgram.filter((x) => x.item.semester === 'S1');
+    const s1Items = enrichedProgram.filter((x) => (x.item.semester || 'S1') === 'S1');
     const s2Items = enrichedProgram.filter((x) => x.item.semester === 'S2');
     const s1Done = s1Items.filter((x) => x.status.isDone).length;
     const s2Done = s2Items.filter((x) => x.status.isDone).length;
@@ -850,38 +850,39 @@ export default function ClassProgramStudio({
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 330px', gap: '1.25rem', alignItems: 'start' }}>
         {/* Left: Interactive Ordered Programme List */}
         <div className="glass-panel" style={{ padding: isMobile ? '0.95rem' : '1.25rem', border: '1px solid var(--border)', margin: 0 }}>
-          {/* Filter + Semester Bar */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.95rem' }}>
-            <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: 10, padding: 3, gap: 2 }}>
-              {[
-                { id: 'ALL', label: `Tout (${stats.total})` },
-                { id: 'S1', label: `Semestre 1 (${stats.s1Total})` },
-                { id: 'S2', label: `Semestre 2 (${stats.s2Total})` },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSemesterFilter(t.id)}
-                  style={{
-                    padding: '0.32rem 0.68rem',
-                    borderRadius: 7,
-                    border: 'none',
-                    fontSize: '0.75rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    background: semesterFilter === t.id ? 'var(--violet)' : 'transparent',
-                    color: semesterFilter === t.id ? '#fff' : 'var(--text-muted)',
-                  }}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          {/* Organized 2-Row Toolbar: (1) Semester Tabs + Compact Controls | (2) Search + Drag Hint */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '0.85rem', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border)' }}>
+            {/* Row 1: Semesters (Left) & Collapse/Expand Actions (Right) */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'inline-flex', background: 'var(--bg-glass)', border: '1px solid var(--border)', borderRadius: 10, padding: 3, gap: 2 }}>
+                {[
+                  { id: 'ALL', label: `Tout (${stats.total})` },
+                  { id: 'S1', label: `Semestre 1 (${stats.s1Total})` },
+                  { id: 'S2', label: `Semestre 2 (${stats.s2Total})` },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSemesterFilter(t.id)}
+                    style={{
+                      padding: '0.32rem 0.72rem',
+                      borderRadius: 7,
+                      border: 'none',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      background: semesterFilter === t.id ? 'var(--violet)' : 'transparent',
+                      color: semesterFilter === t.id ? '#fff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flex: isMobile ? '1 1 100%' : 'none' }}>
-              {/* Compact / Expand All + Collapse Completed Controls */}
               {stats.total > 0 && (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => handleSetAllCollapsed(!compactMode)}
@@ -891,18 +892,18 @@ export default function ClassProgramStudio({
                       alignItems: 'center',
                       gap: 5,
                       height: 33,
-                      padding: '0 0.65rem',
+                      padding: '0 0.72rem',
                       borderRadius: 8,
                       border: `1px solid ${compactMode ? 'var(--violet)' : 'var(--border)'}`,
                       background: compactMode ? 'rgba(113, 109, 242, 0.1)' : 'var(--bg-base)',
                       color: compactMode ? 'var(--violet)' : 'var(--text-main)',
-                      fontSize: '0.73rem',
+                      fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {compactMode ? <Maximize2 size={12} /> : <Minimize2 size={12} />}
+                    {compactMode ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
                     <span>{compactMode ? 'Tout déplier' : 'Tout réduire'}</span>
                   </button>
 
@@ -914,43 +915,46 @@ export default function ClassProgramStudio({
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 4,
+                        gap: 5,
                         height: 33,
-                        padding: '0 0.6rem',
+                        padding: '0 0.7rem',
                         borderRadius: 8,
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                        background: 'rgba(16, 185, 129, 0.07)',
+                        border: '1px solid rgba(16, 185, 129, 0.32)',
+                        background: 'rgba(16, 185, 129, 0.08)',
                         color: '#047857',
-                        fontSize: '0.72rem',
+                        fontSize: '0.74rem',
                         fontWeight: 700,
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      <CheckCircle2 size={12} />
+                      <CheckCircle2 size={13} />
                       <span>Réduire terminés ({stats.completed})</span>
                     </button>
                   )}
                 </div>
               )}
+            </div>
 
-              <div style={{ position: 'relative', flex: isMobile ? '1 1 180px' : '0 1 195px' }}>
+            {/* Row 2: Full Search Bar (Left) & Subtle Drag/Insert Hint (Right) */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: isMobile ? '100%' : 360 }}>
                 <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-subtle)', pointerEvents: 'none' }} />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filtrer un chapitre..."
+                  placeholder="Filtrer un chapitre, une série ou un devoir..."
                   style={{
                     width: '100%',
-                    height: 33,
-                    paddingLeft: 28,
-                    paddingRight: searchQuery ? 24 : 8,
-                    borderRadius: 8,
+                    height: 34,
+                    paddingLeft: 30,
+                    paddingRight: searchQuery ? 26 : 10,
+                    borderRadius: 9,
                     border: '1px solid var(--border)',
                     background: 'var(--bg-base)',
                     color: 'var(--text-main)',
-                    fontSize: '0.78rem',
+                    fontSize: '0.79rem',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
@@ -959,21 +963,21 @@ export default function ClassProgramStudio({
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', padding: 2 }}
+                    style={{ position: 'absolute', right: 7, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer', padding: 2 }}
                   >
                     <X size={12} />
                   </button>
                 )}
               </div>
+
+              {canDragDrop && visibleItems.length > 1 && (
+                <div style={{ fontSize: '0.71rem', color: 'var(--text-subtle)', display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                  <GripVertical size={12} />
+                  <span>Glisser pour réorganiser · Survoler entre 2 cours pour insérer</span>
+                </div>
+              )}
             </div>
           </div>
-
-          {canDragDrop && visibleItems.length > 1 && (
-            <div style={{ fontSize: '0.71rem', color: 'var(--text-subtle)', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <GripVertical size={12} />
-              <span>Glissez un élément par la poignée pour réorganiser · Survolez entre deux éléments pour insérer une activité.</span>
-            </div>
-          )}
 
           {visibleItems.length === 0 ? (
             <div style={{ padding: '2.8rem 1.25rem', textAlign: 'center', color: 'var(--text-muted)' }}>
