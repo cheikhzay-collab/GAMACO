@@ -395,7 +395,8 @@ export default function AdminExams() {
     try {
       const questions = await ensureExamQuestions(exam);
       const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
-      const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions, {
+      const resolvedTargetLevel = exam.level || exam.school;
+      const html = await generateSubjectHTML(exam.name, resolvedTargetLevel, exam.year, questions, {
         examId: exam.id,
         schoolsList: schools,
         templateStyle: pdfStyle,
@@ -411,7 +412,8 @@ export default function AdminExams() {
     try {
       const questions = await ensureExamQuestions(exam);
       const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
-      const html = generateCorrectionHTML(exam.name, exam.school, exam.year, questions, {
+      const resolvedTargetLevel = exam.level || exam.school;
+      const html = generateCorrectionHTML(exam.name, resolvedTargetLevel, exam.year, questions, {
         schoolsList: schools,
         templateStyle: pdfStyle,
         scoringRule,

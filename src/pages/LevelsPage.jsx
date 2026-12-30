@@ -424,7 +424,7 @@ export default function LevelsPage() {
         return;
       }
     }
-    await generateAnswerSheet({ id: exam.examId, name: exam.title, school: exam.title, questions }, user);
+    await generateAnswerSheet({ id: exam.examId, name: exam.title, school: exam.level || exam.school || selectedBranchId || exam.title, level: exam.level || selectedBranchId, scoring: exam.scoring, questions }, user);
   };
 
   const handlePrintExam = async (exam, type) => {
@@ -449,11 +449,12 @@ export default function LevelsPage() {
       }
       const schoolsList = schools && schools.length > 0 ? schools : Array.from(new Set((exams || []).map(e => e.school))).filter(Boolean);
 
+      const targetLevel = exam.level || exam.school || selectedBranchId || exam.title;
       let html = '';
       if (type === 'corrige') {
-        html = generateCorrectionHTML(exam.title, exam.title, exam.year, questions || [], { examId: exam.examId, schoolsList });
+        html = generateCorrectionHTML(exam.title, targetLevel, exam.year, questions || [], { examId: exam.examId, schoolsList, scoring: exam.scoring });
       } else {
-        html = await generateSubjectHTML(exam.title, exam.title, exam.year, questions || [], { examId: exam.examId, schoolsList });
+        html = await generateSubjectHTML(exam.title, targetLevel, exam.year, questions || [], { examId: exam.examId, schoolsList, scoring: exam.scoring });
       }
 
       // Write to localStorage for PrintView / Mobile sync

@@ -78,20 +78,52 @@ export const getDocTypeInfo = (examTitle, settings = {}, docType = '') => {
 };
 
 /**
- * Convertit un identifiant technique de niveau (ex: 2bac_sm) en libellé officiel français
+ * Convertit un identifiant technique de niveau (ex: 2bac_sm) en libellé officiel (FR ou AR)
  */
-export const formatLevelOrSchool = (school) => {
+export const formatLevelOrSchool = (school, isArabic = false) => {
   if (!school) return '';
   const decoded = decodeHtmlEntities(school);
-  const levelDisplay = getLevelDisplayName(decoded);
+  const levelDisplay = getLevelDisplayName(decoded, isArabic);
   if (levelDisplay && levelDisplay !== decoded) {
     return levelDisplay;
   }
-  const validKeys = ['common_core_sci', 'common_core_arts', '1bac_sci', '1bac_arts', '2bac_sm', '2bac_pc_svt', '2bac_arts', 'tc', 'tcs', 'tca'];
+  const validKeys = ['common_core_sci', 'common_core_arts', '1bac_sci', '1bac_sm', '1bac_arts', '2bac_sm', '2bac_pc_svt', '2bac_arts', 'tc', 'tcs', 'tca'];
   if (validKeys.includes(String(decoded).toLowerCase().trim())) {
-    return getLevelDisplayName(decoded);
+    return getLevelDisplayName(decoded, isArabic);
   }
   return decoded;
+};
+
+const formatCompactExamTitle = (title, isArabic) => {
+  const raw = String(title || '').trim();
+  if (!raw) return isArabic ? 'اختبار متعدد الاختيارات' : 'Épreuve QCM';
+  if (!isArabic) return raw;
+  return raw
+    .replace(/^QCM\s*[:\-–—]\s*/i, '')
+    .replace(/\(\s*(\d+)\s*Questions?\s*\)/gi, (_, n) => {
+      const num = Number(n);
+      return `(${num} ${num <= 10 ? 'أسئلة' : 'سؤالاً'})`;
+    })
+    .trim();
+};
+
+const formatCompactDuration = (customDuration, questionCount, isArabic) => {
+  if (!isArabic) return customDuration;
+  const match = String(customDuration || '').match(/(\d+)/);
+  const mins = match ? Number(match[1]) : Math.ceil((questionCount || 10) * 1.5);
+  return `${mins} دقيقة`;
+};
+
+const formatTeacherLabel = (profName, isArabic) => {
+  const clean = String(profName || '').trim();
+  if (!clean) return isArabic ? 'الأستاذ' : 'Enseignant';
+  if (isArabic) {
+    if (/^(الأستاذ|الاستاذ|ذ\.|أ\.|prof)/i.test(clean)) return clean;
+    return `الأستاذ : ${clean}`;
+  }
+  if (/^prof\.?\s/i.test(clean)) return clean;
+  if (/^prof\./i.test(clean)) return clean.replace(/^prof\./i, 'Prof. ');
+  return `Prof. ${clean}`;
 };
 
 /* ── PDF Template Settings configuration (book design expert options) ── */
@@ -508,96 +540,192 @@ const getTemplateStyles = (style, fontSize = null) => {
         padding: 0 !important;
       }
 
-      /* ── Masthead Concours Ultra-Compact ── */
+      /* ── Prestige Executive Compact Masthead (LTR & RTL Balanced) ── */
       .cc-masthead {
+        position: relative;
         display: flex;
-        align-items: center;
+        align-items: stretch;
         justify-content: space-between;
-        gap: 0.6rem;
-        border: 1.5px solid #0f172a;
-        border-top: 3.5px solid #005086;
-        border-radius: 7px;
-        padding: 5px 9px;
-        margin-bottom: 0.22cm;
-        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        gap: 0.75rem;
+        border: 1.25px solid #cbd5e1;
+        border-top: 3.5px solid #0f3d6e;
+        border-radius: 9px;
+        padding: 9px 13px;
+        margin-bottom: 0.28cm;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 65%, #f1f5f9 100%);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
         break-inside: avoid;
         page-break-inside: avoid;
+        overflow: hidden;
       }
-      .cc-mast-left { flex: 1; min-width: 0; }
+      .cc-masthead::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1.5px;
+        background: linear-gradient(90deg, #b8862d 0%, rgba(184, 134, 45, 0.25) 55%, transparent 100%);
+        pointer-events: none;
+      }
+      .cc-masthead-corr {
+        border-top-color: #047857 !important;
+      }
+      .cc-masthead-corr::after {
+        background: linear-gradient(90deg, #10b981 0%, rgba(16, 185, 129, 0.25) 55%, transparent 100%);
+      }
+      .cc-mast-left {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 5px;
+      }
       .cc-mast-kicker {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 5px;
-        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-        font-size: 6.8pt;
+        gap: 6px;
+        font-family: 'Cairo', 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 7.4pt;
+        font-weight: 700;
+        color: #334155;
+        line-height: 1.25;
+      }
+      .cc-mast-level {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #eff6ff;
+        color: #0f3d6e;
+        border: 1px solid #bfdbfe;
+        padding: 2px 8px;
+        border-radius: 5px;
+        font-size: 7.4pt;
         font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #005086;
-        margin-bottom: 2px;
+      }
+      .cc-mast-level-corr {
+        background: #ecfdf5 !important;
+        color: #065f46 !important;
+        border-color: #a7f3d0 !important;
+      }
+      .cc-mast-dot {
+        color: #94a3b8;
+        font-weight: 900;
+      }
+      .cc-mast-prof {
+        color: #0f3d6e;
+        font-weight: 800;
+      }
+      .cc-mast-year {
+        color: #475569;
+        font-weight: 700;
       }
       .cc-mast-badge {
-        background: #005086;
+        background: #0f3d6e;
         color: #ffffff;
-        padding: 1px 6px;
+        padding: 2px 7px;
         border-radius: 4px;
-        font-size: 6.5pt;
+        font-size: 6.7pt;
         font-weight: 800;
       }
       .cc-mast-badge-corr {
         background: #047857 !important;
       }
+      .cc-mast-title-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .cc-mast-qcm-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5px 7px;
+        border-radius: 5px;
+        background: #0f3d6e;
+        color: #ffffff;
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 7pt;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        flex-shrink: 0;
+      }
+      .cc-mast-qcm-pill-corr {
+        background: #047857 !important;
+      }
       .cc-mast-title {
-        font-size: 1.08rem;
+        font-size: 1.12rem;
         font-weight: 900;
         color: #0f172a;
-        line-height: 1.18;
+        line-height: 1.28;
         margin: 0;
-        letter-spacing: -0.015em;
+        letter-spacing: -0.01em;
       }
       .cc-mast-meta {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
-        margin-top: 3px;
+        align-items: center;
+        gap: 5px;
+        margin-top: 1px;
       }
       .cc-chip {
-        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-        font-size: 6.8pt;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-family: 'Cairo', 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 7.1pt;
         font-weight: 700;
-        color: #334155;
-        background: #f1f5f9;
+        color: #1e293b;
+        background: #ffffff;
         border: 1px solid #cbd5e1;
         border-radius: 99px;
-        padding: 1px 6px;
+        padding: 2px 8px;
         white-space: nowrap;
+        line-height: 1.3;
+      }
+      .cc-chip svg {
+        width: 11px;
+        height: 11px;
+        flex-shrink: 0;
+        color: #0f3d6e;
+      }
+      .cc-chip-accent {
+        background: #f8fafc;
+        border-color: #94a3b8;
+        color: #0f172a;
       }
       .cc-mast-right {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         flex-shrink: 0;
+        border-inline-start: 1px solid #e2e8f0;
+        padding-inline-start: 11px;
       }
       .cc-qr-box {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 1px;
+        justify-content: center;
+        gap: 2px;
       }
       .cc-qr-box img {
-        width: 34px;
-        height: 34px;
+        width: 42px;
+        height: 42px;
         border: 1px solid #cbd5e1;
-        border-radius: 4px;
-        padding: 1px;
-        background: #fff;
+        border-radius: 6px;
+        padding: 2px;
+        background: #ffffff;
       }
       .cc-qr-box span {
-        font-size: 5.5pt;
+        font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        font-size: 5.6pt;
         font-weight: 800;
-        color: #64748b;
-        letter-spacing: 0.04em;
+        color: #475569;
+        letter-spacing: 0.08em;
       }
 
       /* ── Grille des Réponses Express (Corrigé uniquement) ── */
@@ -2149,10 +2277,9 @@ const getOptionsLayoutClass = (options) => {
    ═══════════════════════════════════════════════ */
 export const generateSubjectHTML = async (examTitle, school, year, questions, settings = {}) => {
   const cleanTitle = formatExamTitle(examTitle);
-  const formattedSchool = formatLevelOrSchool(school);
-  const docInfo = getDocTypeInfo(cleanTitle, settings);
-
   const isArabic = hasArabic(cleanTitle) || questions.some(q => hasArabic(q.question) || hasArabic(q.context) || (q.options || []).some(o => hasArabic(typeof o === 'string' ? o : (o?.text || ''))));
+  const formattedSchool = formatLevelOrSchool(school, isArabic);
+  const docInfo = getDocTypeInfo(cleanTitle, settings);
   const pdfConf = getPdfSettings(settings);
   const marginCSS = getMarginStyle(pdfConf.pageMargins);
   const fontFamilyCSS = getFontFamilyStyle(pdfConf.fontFamily);
@@ -2205,8 +2332,10 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
   }
 
-  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof.${profName} `) : 'Enseignant';
-  const schoolDisplay = profSchool || 'Établissement Scolaire';
+  const teacherDisplay = formatTeacherLabel(profName, isArabic);
+  const schoolDisplay = profSchool || (isArabic ? 'المؤسسة التعليمية' : 'Établissement Scolaire');
+  const compactTitle = formatCompactExamTitle(cleanTitle, isArabic);
+  const compactDuration = formatCompactDuration(customDuration, questions.length, isArabic);
 
   const siteUrl = profSite;
   const copyrightLine = profName
@@ -3238,17 +3367,31 @@ ${settings.premiumOmr === true ? `
   <div class="cc-masthead">
     <div class="cc-mast-left">
       <div class="cc-mast-kicker">
-        <span class="cc-mast-badge">${isArabic ? 'مباراة رسمية' : 'SUJET CONCOURS'}</span>
-        <span>${esc(formattedSchool)}</span>
-        ${year ? `<span>· ${esc(year)}</span>` : ''}
-        <span>· ${esc(teacherDisplay)}</span>
+        ${formattedSchool ? `<span class="cc-mast-level">${esc(formattedSchool)}</span>` : ''}
+        ${profSchool ? `<span class="cc-mast-dot">·</span><span>${esc(profSchool)}</span>` : ''}
+        <span class="cc-mast-dot">·</span>
+        <span class="cc-mast-prof">${esc(teacherDisplay)}</span>
+        ${resolvedYear ? `<span class="cc-mast-dot">·</span><span class="cc-mast-year"><bdi dir="ltr">${esc(resolvedYear)}</bdi></span>` : ''}
       </div>
-      <h1 class="cc-mast-title">${esc(cleanTitle || 'Épreuve de Concours')}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      <div class="cc-mast-title-row">
+        <span class="cc-mast-qcm-pill">QCM</span>
+        <h1 class="cc-mast-title">${esc(compactTitle)}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      </div>
       <div class="cc-mast-meta">
-        <span class="cc-chip">📝 ${questions.length} QCM</span>
-        <span class="cc-chip">⏱️ ${esc(customDuration)}</span>
-        <span class="cc-chip">⚖️ ${esc(scoringRule)}</span>
-        ${calculatorAllowed === false ? `<span class="cc-chip">🚫 Calculatrice interdite</span>` : calculatorAllowed === true ? `<span class="cc-chip">🖩 Calculatrice autorisée</span>` : ''}
+        <span class="cc-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>${isArabic ? `${questions.length} ${questions.length <= 10 ? 'أسئلة' : 'سؤالاً'}` : `${questions.length} questions`}</span>
+        </span>
+        <span class="cc-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>${isArabic ? `المدة : ${esc(compactDuration)}` : `Durée : ${esc(customDuration)}`}</span>
+        </span>
+        <span class="cc-chip cc-chip-accent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
+          <span>${isArabic ? 'السلم :' : 'Barème :'}</span>
+          <bdi dir="ltr">${esc(scoringRule)}</bdi>
+        </span>
+        ${calculatorAllowed === false ? `<span class="cc-chip">${isArabic ? 'الآلة الحاسبة ممنوعة' : 'Calculatrice interdite'}</span>` : calculatorAllowed === true ? `<span class="cc-chip">${isArabic ? 'الآلة الحاسبة مسموحة' : 'Calculatrice autorisée'}</span>` : ''}
       </div>
     </div>
     <div class="cc-mast-right">
@@ -3308,10 +3451,9 @@ printWhenReady();
 </body></html>`;
 }; export const generateCorrectionHTML = (examTitle, school, year, questions, settings = {}) => {
   const cleanTitle = formatExamTitle(examTitle);
-  const formattedSchool = formatLevelOrSchool(school);
-  const docInfo = getDocTypeInfo(cleanTitle, settings);
-
   const isArabic = hasArabic(cleanTitle) || questions.some(q => hasArabic(q.question) || hasArabic(q.context) || (q.options || []).some(o => hasArabic(typeof o === 'string' ? o : (o?.text || ''))));
+  const formattedSchool = formatLevelOrSchool(school, isArabic);
+  const docInfo = getDocTypeInfo(cleanTitle, settings);
   const pdfConf = getPdfSettings(settings);
   const marginCSS = getMarginStyle(pdfConf.pageMargins);
   const fontFamilyCSS = getFontFamilyStyle(pdfConf.fontFamily);
@@ -3364,8 +3506,9 @@ printWhenReady();
     if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
   }
 
-  const teacherDisplay = profName ? (profName.toLowerCase().startsWith('prof') ? profName : `Prof. ${profName}`) : 'Enseignant';
-  const schoolDisplay = profSchool || 'Établissement Scolaire';
+  const teacherDisplay = formatTeacherLabel(profName, isArabic);
+  const schoolDisplay = profSchool || (isArabic ? 'المؤسسة التعليمية' : 'Établissement Scolaire');
+  const compactTitle = formatCompactExamTitle(cleanTitle, isArabic);
 
   const siteUrl = profSite;
   const premiumQrPayload = profSite ? profSite : 'https://lconq.ma';
@@ -4023,20 +4166,30 @@ ${coverHtml}
 
 <div class="ws-content">
   ${(templateStyle === 'concours_compact' || templateStyle === 'compact_eco') ? `
-  <div class="cc-masthead" style="border-top-color: #047857;">
+  <div class="cc-masthead cc-masthead-corr">
     <div class="cc-mast-left">
-      <div class="cc-mast-kicker" style="color: #047857;">
-        <span class="cc-mast-badge cc-mast-badge-corr">${isArabic ? 'التصحيح الرسمي' : 'CORRIGÉ CONCOURS'}</span>
-        <span>${esc(formattedSchool)}</span>
-        ${year ? `<span>· ${esc(year)}</span>` : ''}
-        <span>· ${esc(teacherDisplay)}</span>
+      <div class="cc-mast-kicker">
+        <span class="cc-mast-badge cc-mast-badge-corr">${isArabic ? 'عناصر الإجابة والتصحيح' : 'CORRIGÉ DÉTAILLÉ'}</span>
+        ${formattedSchool ? `<span class="cc-mast-level cc-mast-level-corr">${esc(formattedSchool)}</span>` : ''}
+        <span class="cc-mast-dot">·</span>
+        <span class="cc-mast-prof" style="color: #047857;">${esc(teacherDisplay)}</span>
+        ${resolvedYear ? `<span class="cc-mast-dot">·</span><span class="cc-mast-year"><bdi dir="ltr">${esc(resolvedYear)}</bdi></span>` : ''}
       </div>
-      <h1 class="cc-mast-title">${esc(cleanTitle || 'Corrigé Concours')}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      <div class="cc-mast-title-row">
+        <span class="cc-mast-qcm-pill cc-mast-qcm-pill-corr">QCM</span>
+        <h1 class="cc-mast-title">${esc(compactTitle)}${variantBadge ? ` · ${esc(variantBadge)}` : ''}</h1>
+      </div>
       <div class="cc-mast-meta">
-        <span class="cc-chip">✅ ${questions.length} Corrigés</span>
-        <span class="cc-chip">🇲🇦 Programme Bac Marocain</span>
-        <span class="cc-chip">⚖️ ${esc(scoringRule)}</span>
-        ${calculatorAllowed === false ? `<span class="cc-chip">🚫 Calculatrice interdite</span>` : calculatorAllowed === true ? `<span class="cc-chip">🖩 Calculatrice autorisée</span>` : ''}
+        <span class="cc-chip">
+          <svg style="color:#047857;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span>${isArabic ? `${questions.length} ${questions.length <= 10 ? 'أجوبة مصححة' : 'جواباً مصححاً'}` : `${questions.length} corrigés`}</span>
+        </span>
+        <span class="cc-chip cc-chip-accent">
+          <svg style="color:#047857;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>
+          <span>${isArabic ? 'السلم :' : 'Barème :'}</span>
+          <bdi dir="ltr">${esc(scoringRule)}</bdi>
+        </span>
+        ${calculatorAllowed === false ? `<span class="cc-chip">${isArabic ? 'الآلة الحاسبة ممنوعة' : 'Calculatrice interdite'}</span>` : calculatorAllowed === true ? `<span class="cc-chip">${isArabic ? 'الآلة الحاسبة مسموحة' : 'Calculatrice autorisée'}</span>` : ''}
       </div>
     </div>
     <div class="cc-mast-right">

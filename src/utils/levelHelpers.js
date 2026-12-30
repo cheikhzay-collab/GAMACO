@@ -17,10 +17,14 @@ export const normalizeLevel = (rawLevel) => {
     normalized.includes('tronc') ||
     normalized.includes('commun') ||
     normalized.includes('جدع') ||
+    normalized.includes('جذع') ||
     normalized.includes('مشترك') ||
     normalized === 'tc' ||
     normalized === 'tcs' ||
     normalized === 'tca' ||
+    normalized === 'tcl' ||
+    normalized === 'tcal' ||
+    normalized === 'tcsh' ||
     normalized === 'tck' ||
     normalized.startsWith('tc_') ||
     normalized.startsWith('tc-') ||
@@ -29,10 +33,21 @@ export const normalizeLevel = (rawLevel) => {
     if (
       normalized.includes('art') ||
       normalized.includes('lettre') ||
+      normalized.includes('littér') ||
+      normalized.includes('litter') ||
+      normalized.includes('litt') ||
       normalized.includes('آداب') ||
+      normalized.includes('اداب') ||
+      normalized.includes('أداب') ||
+      normalized.includes('أدبي') ||
+      normalized.includes('ادبي') ||
       normalized.includes('إنسانية') ||
+      normalized.includes('انسانية') ||
       normalized.includes('_arts') ||
-      normalized === 'tca'
+      normalized === 'tca' ||
+      normalized === 'tcl' ||
+      normalized === 'tcal' ||
+      normalized === 'tcsh'
     ) {
       return 'common_core_arts';
     }
@@ -45,14 +60,23 @@ export const normalizeLevel = (rawLevel) => {
     normalized.includes('1_bac') ||
     normalized.includes('1-bac') ||
     normalized.includes('أولى') ||
+    normalized.includes('اولى') ||
     normalized.includes('1ère') ||
     normalized.includes('première')
   ) {
     if (
       normalized.includes('art') ||
       normalized.includes('lettre') ||
+      normalized.includes('littér') ||
+      normalized.includes('litter') ||
+      normalized.includes('litt') ||
       normalized.includes('آداب') ||
-      normalized.includes('إنسانية')
+      normalized.includes('اداب') ||
+      normalized.includes('أداب') ||
+      normalized.includes('أدبي') ||
+      normalized.includes('ادبي') ||
+      normalized.includes('إنسانية') ||
+      normalized.includes('انسانية')
     ) {
       return '1bac_arts';
     }
@@ -80,7 +104,20 @@ export const normalizeLevel = (rawLevel) => {
   // 4. 2ème Bac Lettres / Arts
   if (
     (normalized.includes('2bac') || normalized.includes('ثانية')) &&
-    (normalized.includes('art') || normalized.includes('lettre') || normalized.includes('آداب') || normalized.includes('إنسانية'))
+    (
+      normalized.includes('art') ||
+      normalized.includes('lettre') ||
+      normalized.includes('littér') ||
+      normalized.includes('litter') ||
+      normalized.includes('litt') ||
+      normalized.includes('آداب') ||
+      normalized.includes('اداب') ||
+      normalized.includes('أداب') ||
+      normalized.includes('أدبي') ||
+      normalized.includes('ادبي') ||
+      normalized.includes('إنسانية') ||
+      normalized.includes('انسانية')
+    )
   ) {
     return '2bac_arts';
   }
@@ -140,14 +177,14 @@ export const normalizeLevel = (rawLevel) => {
 export const getLevelDisplayName = (id, isArabic = false) => {
   const normId = normalizeLevel(id);
   switch (normId) {
-    case 'common_core_sci': return isArabic ? 'جدع مشترك علوم' : 'Tronc Commun Scientifique';
-    case 'common_core_arts': return isArabic ? 'جدع مشترك آداب' : 'Tronc Commun Littéraire';
-    case '1bac_sci': return isArabic ? 'أولى باك علوم تجريبية' : '1ère Bac Sciences Expérimentales';
-    case '1bac_sm': return isArabic ? 'أولى باك علوم رياضية' : '1ère Bac Sciences Mathématiques';
-    case '1bac_arts': return isArabic ? 'أولى باك آداب' : '1ère Bac Littéraire';
-    case '2bac_sm': return isArabic ? 'ثانية باك علوم رياضية' : '2ème Bac Sciences Mathématiques';
-    case '2bac_pc_svt': return isArabic ? 'ثانية باك علوم تجريبية (PC/SVT)' : '2ème Bac Sciences Expérimentales (PC/SVT)';
-    case '2bac_arts': return isArabic ? 'ثانية باك آداب' : '2ème Bac Lettres & Sciences Humaines';
+    case 'common_core_sci': return isArabic ? 'الجذع المشترك العلمي' : 'Tronc Commun Scientifique';
+    case 'common_core_arts': return isArabic ? 'الجذع المشترك آداب وعلوم إنسانية' : 'Tronc Commun Littéraire';
+    case '1bac_sci': return isArabic ? 'الأولى بكالوريا علوم تجريبية' : '1ère Bac Sciences Expérimentales';
+    case '1bac_sm': return isArabic ? 'الأولى بكالوريا علوم رياضية' : '1ère Bac Sciences Mathématiques';
+    case '1bac_arts': return isArabic ? 'الأولى بكالوريا آداب وعلوم إنسانية' : '1ère Bac Littéraire';
+    case '2bac_sm': return isArabic ? 'الثانية بكالوريا علوم رياضية' : '2ème Bac Sciences Mathématiques';
+    case '2bac_pc_svt': return isArabic ? 'الثانية بكالوريا علوم تجريبية (PC/SVT)' : '2ème Bac Sciences Expérimentales (PC/SVT)';
+    case '2bac_arts': return isArabic ? 'الثانية بكالوريا آداب وعلوم إنسانية' : '2ème Bac Lettres & Sciences Humaines';
     default: return id;
   }
 };
