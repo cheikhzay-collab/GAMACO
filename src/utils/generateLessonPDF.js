@@ -1606,10 +1606,17 @@ export const generateLessonHTML = (lesson, settings = {}) => {
       return Boolean(fid && secReferencedFigs.has(fid));
     };
 
-    // Section header row — shown only for theory/lesson docs, not exercise sheets
-    if (!isExercises && sec.section_header && sec.section_header !== prevSectionHeader) {
+    // Section header row — shown only for theory/lesson docs or genuine part headers (skip redundant "Exercice 1" above blue exercise box)
+    const rawSecHeaderTrim = String(sec.section_header || '').trim();
+    const isRedundantPdfExHeader = !isTheory && Boolean(
+      rawSecHeaderTrim && (
+        /^(?:exercice|application|activit[ée]|تمرين|تطبيق|نشاط)\s*(?:n[°º]?\s*)?(?:[IVXLCDM]+|\d+)?\s*$/i.test(rawSecHeaderTrim) ||
+        rawSecHeaderTrim.toLowerCase() === String(sec.title || '').trim().toLowerCase()
+      )
+    );
+    if (!isExercises && rawSecHeaderTrim && !isRedundantPdfExHeader && sec.section_header !== prevSectionHeader) {
       sectionsHtml += `
-        <div style="text-align: center; margin: 0.7rem 0 0.3rem; page-break-after: avoid;">
+        <div style="text-align: center; margin: 0.7rem 0 0.35rem; page-break-after: avoid;">
           <h2 style="font-size: 1.05rem; font-weight: 800; font-style: italic; color: #0f172a; margin: 0; font-family: ${isArabic ? arabicFontFamily : 'inherit'}">
             ${renderLineContent(sec.section_header || '')}
           </h2>
@@ -1803,7 +1810,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
             <div class="homework-header-row">
               <div class="homework-bareme-header">${calculateTotalPoints(hwFullText, isArabic, totalPointsFallback)}</div>
               <div class="homework-content-header">
-                ${isArabic ? 'تمرين' : 'Exercice'} ${esc(exeNumber)}${exeLabel ? ` : ${renderMath(exeLabel)}` : ''}
+                ${isArabic ? 'تمرين' : 'Exercice'} ${esc(exeNumber)}${exeLabel ? ` : ${renderLineContent(exeLabel)}` : ''}
               </div>
             </div>
             ${exerciseBeforeHtml ? `
