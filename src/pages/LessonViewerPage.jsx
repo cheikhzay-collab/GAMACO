@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import useIsMobile from '../hooks/useIsMobile';
 import { getLessonById, updateLesson } from '../services/lessonService';
 import { getPublicLessonById } from '../services/homeShowcaseService';
-import { extractPointsTableFromSections, saveGrade, calculateTotalPointsFromTable } from '../services/gradeService';
+import { extractPointsTableFromSections, parseLiveQuestionPointsFromSection, saveGrade, calculateTotalPointsFromTable } from '../services/gradeService';
 import { saveSolution, saveDevoirPrimeSheet } from '../services/solutionService';
 import { solveExerciseWithAI } from '../utils/aiExerciseSolver';
 import { Sparkles, Loader2 } from 'lucide-react';
@@ -504,16 +504,27 @@ const renderMathWithSectionFigures = (text, section) => {
   );
 };
 
-/* ── Debounced / Blur-committed Homework Points Input (prevents mid-keystroke merging or "(ints pts)" corruption) ── */
-const HomeworkPointsInput = ({ value, onCommit }) => {
+/* ── Debounced / Blur-committed Homework Points Input (auto-commits on pause/blur/Enter, jumps to next field on Enter, read-only for students) ── */
+const HomeworkPointsInput = ({ value, onCommit, canEdit = false, isPreamble = false }) => {
   const [draft, setDraft] = useState(value || '');
   const [focused, setFocused] = useState(false);
+  const typingTimerRef = useRef(null);
 
   useEffect(() => {
     if (!focused) setDraft(value || '');
   }, [value, focused]);
 
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    };
+  }, []);
+
   const commitIfChanged = (valToCommit) => {
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
     const cleanNext = extractCleanPointsInput(valToCommit);
     const cleanPrev = extractCleanPointsInput(value || '');
     if (cleanNext !== cleanPrev || (!cleanNext && (value || '').trim() !== '')) {
@@ -521,16 +532,34 @@ const HomeworkPointsInput = ({ value, onCommit }) => {
     }
   };
 
+  if (!canEdit) {
+    return (
+      <span style={{ fontWeight: 700, fontSize: '0.84rem', color: value ? '#005086' : 'var(--text-subtle)', whiteSpace: 'nowrap' }}>
+        {value || (isPreamble ? '' : '—')}
+      </span>
+    );
+  }
+
   return (
     <input
       type="text"
+      inputMode="decimal"
       className="homework-bareme-input no-print"
       value={focused ? draft : (value || '')}
-      onFocus={() => {
-        setDraft(extractCleanPointsInput(value || '') || (value || ''));
+      onFocus={(e) => {
+        const clean = extractCleanPointsInput(value || '') || (value || '');
+        setDraft(clean);
         setFocused(true);
+        requestAnimationFrame(() => e.target?.select?.());
       }}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        const nextVal = e.target.value;
+        setDraft(nextVal);
+        if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+        typingTimerRef.current = setTimeout(() => {
+          commitIfChanged(nextVal);
+        }, 650);
+      }}
       onBlur={() => {
         setFocused(false);
         commitIfChanged(draft);
@@ -538,24 +567,43 @@ const HomeworkPointsInput = ({ value, onCommit }) => {
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          e.currentTarget.blur();
+          commitIfChanged(draft);
+          const allInputs = Array.from(document.querySelectorAll('.homework-bareme-input'));
+          const curIdx = allInputs.indexOf(e.currentTarget);
+          setFocused(false);
+          if (curIdx >= 0 && curIdx + 1 < allInputs.length) {
+            allInputs[curIdx + 1].focus();
+          } else {
+            e.currentTarget.blur();
+          }
         } else if (e.key === 'Escape') {
+          if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
           setDraft(value || '');
           setFocused(false);
           e.currentTarget.blur();
         }
       }}
-      placeholder="..."
+      placeholder={isPreamble ? '—' : '...'}
+      title="Cliquez pour modifier la note (sauvegarde automatique • Entrée = question suivante)"
       style={{
-        width: '100%', border: 'none', background: 'transparent', textAlign: 'center',
-        fontWeight: 700, fontSize: '0.9rem', color: '#005086', outline: 'none', padding: '0.15rem'
+        width: '100%',
+        border: focused ? '1.5px solid #0284c7' : '1px solid transparent',
+        borderRadius: '6px',
+        background: focused ? 'rgba(2, 132, 199, 0.08)' : 'transparent',
+        textAlign: 'center',
+        fontWeight: 800,
+        fontSize: '0.84rem',
+        color: value ? '#005086' : 'var(--text-subtle)',
+        outline: 'none',
+        padding: '0.2rem 0.15rem',
+        transition: 'border-color 0.15s ease, background-color 0.15s ease',
       }}
     />
   );
 };
 
 /* ── Render Devoir Surveillé homework body with barème ── */
-const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secId, onPointsChange, isDirectEdit = false, onContentChange = null, section = null) => {
+const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secId, onPointsChange, isDirectEdit = false, onContentChange = null, section = null, canEditPoints = false) => {
   if (text === null || text === undefined) return null;
 
   let rawText = String(text);
@@ -704,7 +752,7 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
     const hIdx = b.headerItem ? b.headerItem.idx : (b.subItems[0]?.idx || bIdx);
 
     const headerContent = b.headerItem ? (
-      <div style={{ fontWeight: 700 }}>
+      <div style={{ fontWeight: 500, lineHeight: 1.7 }}>
         {isDirectEdit ? (
           <textarea
             className="homework-content-textarea"
@@ -777,6 +825,8 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
       );
     }
 
+    const isPreambleRow = b.headerItem && !b.headerItem.isSubQ && !displayPts;
+
     return (
       <div key={bIdx} className="homework-row">
         <div className="homework-bareme-cell" style={{ position: 'relative' }}>
@@ -784,9 +834,11 @@ const renderHomeworkBody = (text, isArabicMode, arabicFont, renderWithMath, secI
             <>
               <HomeworkPointsInput
                 value={displayPts}
+                canEdit={canEditPoints}
+                isPreamble={isPreambleRow}
                 onCommit={(val) => onPointsChange(secId, hIdx, val)}
               />
-              <span className="print-only" style={{ fontWeight: 700, fontSize: '0.9rem' }}>{ptsStr}</span>
+              <span className="print-only" style={{ fontWeight: 700, fontSize: '0.86rem', whiteSpace: 'nowrap' }}>{ptsStr}</span>
             </>
           )}
         </div>
@@ -942,6 +994,62 @@ export default function LessonViewerPage({ publicMode = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const [pointsAutoSaveState, setPointsAutoSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const pointsAutoSaveTimerRef = useRef(null);
+  const pendingPointsSaveRef = useRef(null);
+
+  const flushPendingPointsSave = async () => {
+    const payload = pendingPointsSaveRef.current;
+    if (!payload || !id) return;
+    pendingPointsSaveRef.current = null;
+    if (pointsAutoSaveTimerRef.current) {
+      clearTimeout(pointsAutoSaveTimerRef.current);
+      pointsAutoSaveTimerRef.current = null;
+    }
+    try {
+      await updateLesson(id, { content: payload.updatedContent });
+      if (payload.pointsTable.length > 0) {
+        await saveGrade({
+          id: `grade-${id}`,
+          lesson_id: id,
+          title: payload.title || 'Devoir Surveillé',
+          doc_type: payload.docType || 'homework',
+          total_points: payload.totalPointsSum,
+          target_points: payload.targetPoints,
+          data: {
+            points_table: payload.pointsTable,
+            total_points: payload.totalPointsSum,
+            target_points: payload.targetPoints,
+            title: payload.title || 'Devoir Surveillé',
+            level: payload.level || '2bac_pc_svt',
+          },
+        }).catch(() => {});
+      }
+      setPointsAutoSaveState('saved');
+      setTimeout(() => {
+        setPointsAutoSaveState((cur) => (cur === 'saved' ? 'idle' : cur));
+      }, 2800);
+    } catch (err) {
+      console.error('[Homework Auto-Save Points] Error:', err);
+      setPointsAutoSaveState('error');
+    }
+  };
+
+  useEffect(() => {
+    const onUnload = () => {
+      if (pendingPointsSaveRef.current) {
+        flushPendingPointsSave();
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      if (pendingPointsSaveRef.current) {
+        flushPendingPointsSave();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   // Ref to the printable content area
   const sheetRef = useRef(null);
@@ -1543,11 +1651,55 @@ export default function LessonViewerPage({ publicMode = false }) {
     });
   };
 
+  const scheduleHomeworkPointsSave = (updatedContent, nextPointsTable, targetMax, metaInfo) => {
+    if (!id || !(user?.role === 'admin' || user?.role === 'prof')) return;
+    const liveSum = calculateTotalPointsFromTable(nextPointsTable);
+    pendingPointsSaveRef.current = {
+      updatedContent,
+      pointsTable: nextPointsTable,
+      totalPointsSum: liveSum,
+      targetPoints: targetMax,
+      title: metaInfo?.title,
+      docType: metaInfo?.docType,
+      level: metaInfo?.level,
+    };
+    setPointsAutoSaveState('saving');
+    if (pointsAutoSaveTimerRef.current) clearTimeout(pointsAutoSaveTimerRef.current);
+    pointsAutoSaveTimerRef.current = setTimeout(() => {
+      flushPendingPointsSave();
+    }, 450);
+  };
+
+  const handleTargetPointsChange = (nextTarget) => {
+    const cleanTarget = Math.max(1, Number(nextTarget) || 20);
+    setLesson((prev) => {
+      if (!prev) return prev;
+      const curSections = prev.content?.sections || [];
+      const liveTable = extractPointsTableFromSections(curSections);
+      const updatedContent = {
+        ...(prev.content || {}),
+        target_points: cleanTarget,
+        points_table: liveTable,
+        header: {
+          ...(prev.content?.header || {}),
+          target_points: cleanTarget,
+          points_table: liveTable,
+        },
+      };
+      scheduleHomeworkPointsSave(updatedContent, liveTable, cleanTarget, {
+        title: prev.title,
+        docType: prev.docType || prev.content?.doc_type,
+        level: prev.level,
+      });
+      return { ...prev, content: updatedContent };
+    });
+  };
+
   const handlePointsChange = (secId, lineIdx, newPoints) => {
     setLesson(prev => {
       if (!prev) return prev;
       const isArabicMode = prev.content?.metadata?.language === 'ar';
-      const updatedSections = prev.content.sections.map(sec => {
+      const updatedSections = (prev.content?.sections || []).map(sec => {
         if (sec.id !== secId) return sec;
 
         let rawText = buildUnifiedSectionText(sec);
@@ -1628,19 +1780,47 @@ export default function LessonViewerPage({ publicMode = false }) {
           lines[mapEntry.end] = '';
         }
 
+        const nextContentStr = lines.join('\n');
+        const nextItems = Array.isArray(sec.items)
+          ? sec.items.filter(it => it && (it.type === 'image' || it.type === 'table' || it.type === 'notation_grid'))
+          : sec.items;
+
+        const nextSecDraft = { ...sec, content: nextContentStr, items: nextItems };
+        const liveSecSum = parseLiveQuestionPointsFromSection(nextSecDraft).sum;
+
         return {
-          ...sec,
-          content: lines.join('\n'),
-          items: Array.isArray(sec.items) ? sec.items.filter(it => it && (it.type === 'image' || it.type === 'table' || it.type === 'notation_grid')) : sec.items
+          ...nextSecDraft,
+          points: liveSecSum > 0 ? String(liveSecSum) : '',
         };
+      });
+
+      const livePointsTable = extractPointsTableFromSections(updatedSections);
+      const liveTotalSum = calculateTotalPointsFromTable(livePointsTable);
+      const targetMax = Number(prev.content?.target_points || prev.content?.header?.target_points) || 20;
+
+      const updatedContent = {
+        ...(prev.content || {}),
+        sections: updatedSections,
+        points_table: livePointsTable,
+        total_points: liveTotalSum,
+        target_points: targetMax,
+        header: {
+          ...(prev.content?.header || {}),
+          points_table: livePointsTable,
+          total_points: liveTotalSum,
+          target_points: targetMax,
+        },
+      };
+
+      scheduleHomeworkPointsSave(updatedContent, livePointsTable, targetMax, {
+        title: prev.title,
+        docType: prev.docType || prev.content?.doc_type,
+        level: prev.level,
       });
 
       return {
         ...prev,
-        content: {
-          ...prev.content,
-          sections: updatedSections
-        }
+        content: updatedContent,
       };
     });
   };
@@ -1962,20 +2142,31 @@ export default function LessonViewerPage({ publicMode = false }) {
     }));
   };
 
+  const canEditHomeworkPoints = Boolean(user?.role === 'admin' || user?.role === 'prof');
   const hasSavedPrimeExercises = Array.isArray(lesson?.content?.devoir_prime_exercises) && lesson.content.devoir_prime_exercises.length > 0;
-  const activePointsTable = hasSavedPrimeExercises
+  // Single source of truth: in Devoir Surveillé mode, ALWAYS recompute live from sections so edits update totals instantaneously!
+  const liveExtractedHomeworkTable = isHomework && Array.isArray(sections) && sections.length > 0
+    ? extractPointsTableFromSections(sections)
+    : [];
+  const activePointsTable = viewDevoirPrimeMode && hasSavedPrimeExercises
     ? buildPointsTableFromPrimeExercises(lesson.content.devoir_prime_exercises)
-    : (
-      lesson?.content?.points_table && Array.isArray(lesson.content.points_table) && lesson.content.points_table.length > 0
-    ) ? lesson.content.points_table : (
-      header?.points_table && Array.isArray(header.points_table) && header.points_table.length > 0
-    ) ? header.points_table : (
-      lesson?.points_table && Array.isArray(lesson.points_table) && lesson.points_table.length > 0
-    ) ? lesson.points_table : (
-      isHomework ? extractPointsTableFromSections(sections, header?.total_points || 20) : []
-    );
+    : liveExtractedHomeworkTable.length > 0
+      ? liveExtractedHomeworkTable
+      : (
+          lesson?.content?.points_table && Array.isArray(lesson.content.points_table) && lesson.content.points_table.length > 0
+        ) ? lesson.content.points_table : (
+          header?.points_table && Array.isArray(header.points_table) && header.points_table.length > 0
+        ) ? header.points_table : (
+          lesson?.points_table && Array.isArray(lesson.points_table) && lesson.points_table.length > 0
+        ) ? lesson.points_table : [];
+
   const activePointsSum = Number(activePointsTable.reduce((s, r) => s + (parseFloat(r.points) || 0), 0).toFixed(2));
-  const displayTotalPointsDenom = hasSavedPrimeExercises && activePointsSum > 0 ? activePointsSum : (header?.total_points || 20);
+  // Keep target denominator anchored to 20 (or explicit target_points 10/20/40) — never hide missing points!
+  const explicitTarget = Number(lesson?.content?.target_points || header?.target_points);
+  const displayTotalPointsDenom = (Number.isFinite(explicitTarget) && explicitTarget > 0) ? explicitTarget : 20;
+  const pointsDelta = Number((activePointsSum - displayTotalPointsDenom).toFixed(2));
+  const isPointsBalanced = Math.abs(pointsDelta) < 0.01;
+  const isPointsOver = pointsDelta >= 0.01;
 
   return (
     <div className={`lesson-viewer-container ${uiStyle === 'classic' ? 'classic-view-active' : ''} ${isNightReading && !isExporting ? 'night-reading-active' : ''}`} style={{
@@ -2215,15 +2406,17 @@ export default function LessonViewerPage({ publicMode = false }) {
           border-bottom: none;
         }
         .homework-bareme-cell, .homework-bareme-header {
-          width: 55px;
+          width: 84px;
+          min-width: 84px;
           flex-shrink: 0;
-          padding: 0.35rem 0.2rem;
+          padding: 0.35rem 0.3rem;
           text-align: center;
           display: flex;
           align-items: center;
           justify-content: center;
-          font-size: 0.85rem;
-          font-weight: 700;
+          font-size: 0.84rem;
+          font-weight: 800;
+          white-space: nowrap;
         }
          .homework-bareme-header {
            background: rgba(255, 255, 255, 0.12);
@@ -3673,7 +3866,8 @@ export default function LessonViewerPage({ publicMode = false }) {
               }}
               title="Afficher la grille et le barème des points"
             >
-              📊 Barème des points ({activePointsSum.toFixed(1)} / {displayTotalPointsDenom} pts)
+              📊 Barème ({activePointsSum.toFixed(2).replace(/\.00$/, '')} / {displayTotalPointsDenom} pts)
+              {isPointsBalanced ? ' ✓' : isPointsOver ? ` (+${pointsDelta})` : ` (${pointsDelta})`}
             </button>
           )}
 
@@ -4335,44 +4529,96 @@ export default function LessonViewerPage({ publicMode = false }) {
               </div>
             )}
 
-            {/* Collapsible / Viewable Points Table for Homework */}
+            {/* Collapsible / Viewable Points Table for Homework (Live Auto-Calculated + Auto-Save Status) */}
             {(isHomework || (activePointsTable && activePointsTable.length > 0)) && activePointsTable.length > 0 && (
               <div className="homework-points-table-card no-print" style={{
                 margin: '0 auto 1.5rem',
                 width: '100%',
                 borderRadius: '14px',
-                border: '1.5px solid rgba(0, 80, 134, 0.25)',
-                background: 'linear-gradient(135deg, rgba(0, 80, 134, 0.03) 0%, rgba(14, 165, 233, 0.03) 100%)',
-                padding: '1rem 1.25rem',
-                boxShadow: '0 2px 12px rgba(0, 80, 134, 0.05)'
+                border: `1.5px solid ${isPointsBalanced ? 'rgba(16, 185, 129, 0.35)' : isPointsOver ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.38)'}`,
+                background: 'var(--bg-card)',
+                padding: '0.95rem 1.2rem',
+                boxShadow: 'var(--shadow-card)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.6rem',
               }}>
                 <div style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '0.65rem',
                   cursor: 'pointer',
                   userSelect: 'none'
                 }} onClick={() => setShowGradesTable(!showGradesTable)}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                    <span style={{ fontSize: '1.25rem' }}>📊</span>
-                    <div>
-                      <strong style={{ fontSize: '0.95rem', color: '#005086' }}>
-                        Grille &amp; Barème des Points
-                      </strong>
-                      <span style={{
-                        marginRight: '0.6rem',
-                        marginLeft: '0.6rem',
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                        padding: '0.15rem 0.55rem',
-                        borderRadius: '12px',
-                        background: 'rgba(0, 80, 134, 0.1)',
-                        color: '#005086'
-                      }}>
-                        Total : {activePointsTable.reduce((s, r) => s + (parseFloat(r.points) || 0), 0).toFixed(2)} / {header?.total_points || 20} pts
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '1.15rem' }}>📊</span>
+                    <strong style={{ fontSize: '0.94rem', color: 'var(--text-main)' }}>
+                      Grille &amp; Barème des Points
+                    </strong>
+                    <span style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 850,
+                      padding: '0.2rem 0.65rem',
+                      borderRadius: '99px',
+                      background: isPointsBalanced ? 'rgba(16, 185, 129, 0.14)' : isPointsOver ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.15)',
+                      color: isPointsBalanced ? '#047857' : isPointsOver ? '#dc2626' : '#b45309',
+                      border: `1px solid ${isPointsBalanced ? 'rgba(16, 185, 129, 0.3)' : isPointsOver ? 'rgba(239, 68, 68, 0.3)' : 'rgba(245, 158, 11, 0.32)'}`,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}>
+                      Total : {activePointsSum.toFixed(2)} / {displayTotalPointsDenom} pts
+                      {isPointsBalanced
+                        ? ' · Équilibré ✓'
+                        : isPointsOver
+                          ? ` · Excès +${pointsDelta} pt${pointsDelta > 1 ? 's' : ''}`
+                          : ` · Manque ${Math.abs(pointsDelta)} pt${Math.abs(pointsDelta) > 1 ? 's' : ''}`}
+                    </span>
+
+                    {canEditHomeworkPoints && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}
+                      >
+                        <span>Sur :</span>
+                        <select
+                          value={[10, 20, 40].includes(displayTotalPointsDenom) ? displayTotalPointsDenom : 20}
+                          onChange={(e) => handleTargetPointsChange(Number(e.target.value))}
+                          style={{
+                            padding: '0.12rem 0.4rem',
+                            borderRadius: '6px',
+                            border: '1px solid var(--border)',
+                            background: 'var(--surface-2, var(--bg-glass))',
+                            color: 'var(--text-main)',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <option value={20}>20 pts</option>
+                          <option value={10}>10 pts</option>
+                          <option value={40}>40 pts</option>
+                        </select>
+                      </div>
+                    )}
+
+                    {pointsAutoSaveState === 'saving' && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 750, color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Loader2 size={12} className="spin" /> Enregistrement auto...
                       </span>
-                    </div>
+                    )}
+                    {pointsAutoSaveState === 'saved' && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#047857', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Check size={12} strokeWidth={3} /> Barème sauvegardé
+                      </span>
+                    )}
+                    {pointsAutoSaveState === 'error' && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 750, color: '#dc2626' }}>
+                        ⚠️ Erreur de sauvegarde
+                      </span>
+                    )}
                   </div>
+
                   <button
                     type="button"
                     style={{
@@ -4380,7 +4626,7 @@ export default function LessonViewerPage({ publicMode = false }) {
                       border: 'none',
                       color: '#005086',
                       fontSize: '0.8rem',
-                      fontWeight: 700,
+                      fontWeight: 750,
                       cursor: 'pointer'
                     }}
                   >
@@ -4388,8 +4634,21 @@ export default function LessonViewerPage({ publicMode = false }) {
                   </button>
                 </div>
 
+                {/* Live visual progress bar toward target points */}
+                <div style={{ width: '100%', height: '5px', borderRadius: '99px', background: 'var(--bg-glass)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.max(0, (activePointsSum / Math.max(1, displayTotalPointsDenom)) * 100))}%`,
+                      height: '100%',
+                      borderRadius: '99px',
+                      background: isPointsBalanced ? '#10b981' : isPointsOver ? '#ef4444' : '#f59e0b',
+                      transition: 'width 0.25s ease, background-color 0.25s ease',
+                    }}
+                  />
+                </div>
+
                 {showGradesTable && (
-                  <div style={{ marginTop: '0.85rem', overflowX: 'auto' }}>
+                  <div style={{ marginTop: '0.35rem', overflowX: 'auto' }}>
                     <table style={{
                       width: '100%',
                       borderCollapse: 'collapse',
@@ -4409,39 +4668,45 @@ export default function LessonViewerPage({ publicMode = false }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {activePointsTable.map((row, rIdx) => (
-                          <tr key={rIdx} style={{ borderBottom: '1px solid rgba(0, 80, 134, 0.08)' }}>
-                            <td style={{ padding: '0.45rem 0.75rem', fontWeight: 800, color: '#005086' }}>
-                              {row.exercise || `Exercice ${rIdx + 1}`}
-                            </td>
-                            <td style={{ padding: '0.45rem 0.75rem' }}>
-                              {row.title || '—'}
-                            </td>
-                            <td style={{ padding: '0.45rem 0.75rem', textAlign: 'center', fontWeight: 800, color: '#0284c7' }}>
-                              {row.points !== undefined ? `${row.points} pts` : '—'}
-                            </td>
-                            <td style={{ padding: '0.45rem 0.75rem' }}>
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                                {(row.subpoints && row.subpoints.length > 0) ? (
-                                  row.subpoints.map((sb, sbIdx) => (
-                                    <span key={sbIdx} style={{
-                                      fontSize: '0.72rem',
-                                      padding: '0.1rem 0.4rem',
-                                      borderRadius: '4px',
-                                      background: 'rgba(0, 80, 134, 0.06)',
-                                      color: '#005086',
-                                      border: '1px solid rgba(0, 80, 134, 0.15)'
-                                    }}>
-                                      <strong>{sb.question}:</strong> {sb.points} pt
-                                    </span>
-                                  ))
-                                ) : (
-                                  <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>—</span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                        {activePointsTable.map((row, rIdx) => {
+                          const detailList = (row.subpoints && row.subpoints.length > 0)
+                            ? row.subpoints
+                            : (row.questions || []).map((q) => ({ question: q.num, points: q.points }));
+                          return (
+                            <tr key={rIdx} style={{ borderBottom: '1px solid rgba(0, 80, 134, 0.08)' }}>
+                              <td style={{ padding: '0.45rem 0.75rem', fontWeight: 800, color: '#005086', whiteSpace: 'nowrap' }}>
+                                {row.exercise || `Exercice ${rIdx + 1}`}
+                              </td>
+                              <td style={{ padding: '0.45rem 0.75rem' }}>
+                                {row.title ? renderWithMath(row.title) : '—'}
+                              </td>
+                              <td style={{ padding: '0.45rem 0.75rem', textAlign: 'center', fontWeight: 800, color: (parseFloat(row.points) || 0) > 0 ? '#0284c7' : '#d97706', whiteSpace: 'nowrap' }}>
+                                {(parseFloat(row.points) || 0) > 0 ? `${row.points} pts` : '0 pt'}
+                              </td>
+                              <td style={{ padding: '0.45rem 0.75rem' }}>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                                  {detailList.length > 0 ? (
+                                    detailList.map((sb, sbIdx) => (
+                                      <span key={sbIdx} style={{
+                                        fontSize: '0.72rem',
+                                        padding: '0.12rem 0.45rem',
+                                        borderRadius: '6px',
+                                        background: 'rgba(0, 80, 134, 0.07)',
+                                        color: '#005086',
+                                        border: '1px solid rgba(0, 80, 134, 0.16)',
+                                        fontWeight: 700,
+                                      }}>
+                                        <strong>{sb.question}:</strong> {sb.points} pt{sb.points > 1 ? 's' : ''}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span style={{ color: '#d97706', fontSize: '0.73rem', fontWeight: 700 }}>Aucune note saisie</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -5074,7 +5339,8 @@ export default function LessonViewerPage({ publicMode = false }) {
                               <div className="homework-header-row">
                                 <div className="homework-bareme-header">{calculateTotalPoints(hwFullText, isArabic, `${sec.points ? `(${sec.points} pts) ` : ''}${sec.title || ''} ${sec.section_header || ''}`.trim())}</div>
                                 <div className="homework-content-header">
-                                  {isArabic ? 'تمرين' : 'Exercice'} {exeNumber} {exeLabel ? ` : ${exeLabel}` : ''}
+                                  <span>{isArabic ? 'تمرين' : 'Exercice'} {exeNumber}{exeLabel ? ' : ' : ''}</span>
+                                  {exeLabel && <span style={{ marginInlineStart: '0.25rem' }}>{renderWithMath(exeLabel)}</span>}
                                 </div>
                               </div>
 
@@ -5089,7 +5355,7 @@ export default function LessonViewerPage({ publicMode = false }) {
                                 </div>
                               )}
 
-                              {renderHomeworkBody(hwFullText, isArabic, arabicFont, renderWithMath, sec.id, handlePointsChange, isDirectEdit, handleContentChange, sec)}
+                              {renderHomeworkBody(hwFullText, isArabic, arabicFont, renderWithMath, sec.id, handlePointsChange, isDirectEdit, handleContentChange, sec, canEditHomeworkPoints)}
 
                               {hwUnplacedAfter.length > 0 && (
                                 <div className="homework-row homework-media-row">

@@ -120,12 +120,12 @@ const wrapStandaloneLatexCommands = (text) => {
 function autoWrapLatex(text) {
   if (!text) return '';
   if (text.includes('$')) return text;
-  
+
   // Don't auto-wrap if it's a markdown bullet point or contains markdown bold/italic
   if (/^\s*[\*\-+]\s+/.test(text) || text.includes('**') || /(?<!\*)\*[^*]+\*/.test(text)) {
     return text;
   }
-  
+
   // Any text containing Arabic characters is a textual sentence/instruction, NEVER wrap the whole string in $...$
   if (/[\u0600-\u06FF]/.test(text)) {
     return text;
@@ -153,17 +153,17 @@ function autoWrapLatex(text) {
   }
 
   const mathWords = /\b(?:sqrt|pi|theta|infty|sin|cos|tan|ln|log|exp|lim)\b/i;
-  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) || 
-                      /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
-                      /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
-                      /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
+  const hasDivision = /\b\d+\s*\/\s*\d+\b/.test(candidate) ||
+    /\b[a-zA-Z0-9_]\s*\/\s*[a-zA-Z0-9(]/.test(candidate) ||
+    /\)\s*\/\s*[\d(a-zA-Z]/.test(candidate) ||
+    /[\d(a-zA-Z]\s*\/\s*\(/.test(candidate);
 
-  if (/[\\^_{}]/.test(candidate) || 
-      LATEX_COMMAND_RE.test(candidate) || 
-      mathWords.test(candidate) || 
-      candidate.includes('*') || 
-      hasDivision ||
-      /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
+  if (/[\\^_{}]/.test(candidate) ||
+    LATEX_COMMAND_RE.test(candidate) ||
+    mathWords.test(candidate) ||
+    candidate.includes('*') ||
+    hasDivision ||
+    /^[\[\]].*[\[\]]$/.test(candidate.trim())) {
     if (prefix) {
       return `${prefix}$${candidate}$`;
     }
@@ -223,9 +223,9 @@ function tokenizeMath(text) {
 
 const repairMathExpression = (latex) => {
   if (!latex) return '';
-  
+
   let repaired = latex;
-  
+
   // 1. Repair missing backslashes for Greek letters and standard functions
   repaired = repaired
     .replace(/(?<![a-zA-Z\\])pi\b/g, '\\pi')
@@ -241,25 +241,25 @@ const repairMathExpression = (latex) => {
 
   // 2. Convert sqrt(xxx) to \sqrt{xxx}
   repaired = repaired.replace(/sqrt\(([^)]+)\)/g, '\\sqrt{$1}');
-  
+
   // Convert parenthesized powers ^(xxx) to ^{xxx}
   repaired = repaired.replace(/\^\(([^)]+)\)/g, '^{$1}');
-  
+
   // 3. Convert multiplication asterisk * to \cdot ONLY when used as binary multiplication
   // Never convert superscript asterisks (e.g. \mathbb{R}^*, \mathbb{N}^*, x^*, ^{*})
   repaired = repaired.replace(/(\\mathbb\{[A-Z]\})\*/g, '$1^*');
   repaired = repaired.replace(/(?<!\^|\^\{)\*/g, '\\cdot');
-  
+
   // 4. Convert division slashes to textbook fractions (\frac)
   // Case A: number/var / (expr) -> \frac{number/var}{expr}
   repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
-  
+
   // Case B: (expr) / (expr) -> \frac{expr}{expr}
   repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*\(([^)]+)\)/g, '\\frac{$1}{$2}');
-  
+
   // Case C: (expr) / number/var -> \frac{expr}{number/var}
   repaired = repaired.replace(/\(([^)]+)\)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
-  
+
   // Case D: number/var / number/var -> \frac{number/var}{number/var}
   repaired = repaired.replace(/(?<![a-zA-Z0-9\\_])([a-zA-Z0-9\\_]+)\s*\/\s*([a-zA-Z0-9\\_]+)(?![a-zA-Z0-9\\_])/g, '\\frac{$1}{$2}');
 
@@ -475,7 +475,7 @@ const renderLine = (line) => {
 
   // Response Block
   if (cleaned.toLowerCase().startsWith('**réponse') || cleaned.toLowerCase().startsWith('réponse') ||
-      cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
+    cleaned.toLowerCase().startsWith('**reponse') || cleaned.toLowerCase().startsWith('reponse')) {
     const contentText = cleaned.replace(/^(\*\*)?r[eé]ponse\s*:?\s*/i, '').replace(/\*\*$/, '');
     return `<span style="display:block;line-height:1.75"><strong>Réponse :</strong> ${renderLineContent(contentText)}</span>`;
   }
@@ -513,7 +513,7 @@ const renderLine = (line) => {
   }
 
   // Markdown numbered list: 1. or 1)
-  const numberedMatch = cleaned.match(/^(\d+)[.)]/); 
+  const numberedMatch = cleaned.match(/^(\d+)[.)]/);
   if (numberedMatch && /^\d+[.)\s]/.test(cleaned)) {
     const num = numberedMatch[1];
     const text = cleaned.replace(/^\d+[.)\s]+/, '');
@@ -541,10 +541,10 @@ const extractTablesAndText = (text) => {
   const segments = [];
   let currentTextLines = [];
   let i = 0;
-  
+
   while (i < lines.length) {
     const line = lines[i].trim();
-    
+
     // Check if it's the start of a table
     if (line.startsWith('|') && line.endsWith('|') && i + 1 < lines.length) {
       const nextLine = lines[i + 1].trim();
@@ -554,7 +554,7 @@ const extractTablesAndText = (text) => {
           segments.push({ type: 'text', content: currentTextLines.join('\n') });
           currentTextLines = [];
         }
-        
+
         // Accumulate all consecutive table rows
         const headerRow = line;
         const separatorRow = nextLine;
@@ -564,7 +564,7 @@ const extractTablesAndText = (text) => {
           dataRows.push(lines[i].trim());
           i++;
         }
-        
+
         segments.push({
           type: 'table',
           headerRow,
@@ -574,15 +574,15 @@ const extractTablesAndText = (text) => {
         continue;
       }
     }
-    
+
     currentTextLines.push(lines[i]);
     i++;
   }
-  
+
   if (currentTextLines.length > 0) {
     segments.push({ type: 'text', content: currentTextLines.join('\n') });
   }
-  
+
   return segments;
 };
 
@@ -593,10 +593,10 @@ const renderTableSegmentHTML = (segment) => {
     if (cells[cells.length - 1] === '') cells.pop();
     return cells;
   };
-  
+
   const headerCells = parseRowCells(segment.headerRow);
   const sepCells = parseRowCells(segment.separatorRow);
-  
+
   const alignments = sepCells.map(cell => {
     const left = cell.startsWith(':');
     const right = cell.endsWith(':');
@@ -604,7 +604,7 @@ const renderTableSegmentHTML = (segment) => {
     if (right) return 'right';
     return 'left';
   });
-  
+
   const headerHtml = `
     <tr style="background: #f1f5f9; border-bottom: 1.5px solid #cbd5e1;">
       ${headerCells.map((cell, idx) => `
@@ -613,7 +613,7 @@ const renderTableSegmentHTML = (segment) => {
         </th>
       `).join('')}
     </tr>`;
-    
+
   const rowsHtml = segment.dataRows.map((row, rIdx) => {
     const cells = parseRowCells(row);
     const isAlt = rIdx % 2 === 1 ? 'background-color: #f8fafc;' : 'background-color: #ffffff;';
@@ -626,7 +626,7 @@ const renderTableSegmentHTML = (segment) => {
         `).join('')}
       </tr>`;
   }).join('');
-  
+
   return `
     <div class="markdown-table-wrapper" style="display: flex; justify-content: center; margin: 0.6rem 0; width: 100%; max-width: 100%; overflow: hidden; break-inside: avoid; page-break-inside: avoid;">
       <table class="markdown-table" style="border-collapse: collapse; width: 100%; max-width: 100%; border: 1px solid #cbd5e1; font-size: 0.8rem; background: #ffffff; border-radius: 6px; overflow: hidden; table-layout: auto;">
@@ -642,10 +642,10 @@ const renderTableSegmentHTML = (segment) => {
 
 const renderMath = (text) => {
   if (text === null || text === undefined) return '';
-  
+
   // Step 1: Repair corrupted LaTeX environments and commands FIRST before line splitting or \n processing
   let rawText = repairCorruptedLatex(String(text));
-  
+
   // Regex to safely convert literal \n to real newline while protecting rare LaTeX commands that start with \n (\neq, \notin, \nabla)
   const SAFE_NEWLINE_RE = /\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi;
 
@@ -694,7 +694,7 @@ const renderMath = (text) => {
   if (segments.length === 1 && segments[0].type === 'text') {
     return renderMathInternal(segments[0].content);
   }
-  
+
   return segments.map(seg => {
     if (seg.type === 'table') {
       return renderTableSegmentHTML(seg);
@@ -705,7 +705,7 @@ const renderMath = (text) => {
 
 const generateSignTableHtml = (altText) => {
   const alt = (altText || '').toLowerCase();
-  
+
   if (alt.includes('ax+b') || alt.includes('ax + b') || (alt.includes('signe') && (alt.includes('1er degré') || alt.includes('1er degre')))) {
     return `<div style="margin:0.85rem 0;padding:0.95rem;border-radius:12px;border:1px solid #cbd5e1;background:#ffffff;box-shadow:0 4px 16px rgba(0,0,0,0.04)">
       <div style="font-weight:800;font-size:0.88rem;color:#1e3a8a;margin-bottom:0.65rem;display:flex;align-items:center;gap:0.4rem">📊 Tableaux de signe de f(x) = ax + b (a &ne; 0)</div>
@@ -873,7 +873,7 @@ const renderMathInternal = (text) => {
     .map((part, idx) => {
       if (idx % 2 === 1) return part; // inside math — leave as-is
       let p = part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n');
-      
+
       // Force line break after period followed by space and uppercase letter/backslash/math delimiter
       // NOTE: exclude when preceded by a digit (numbered list item like "1. Calculer") or single letter (like "A. Calculer")
       p = p.replace(/(?<!\d|^|\n|\b\d\.[a-zA-Z]|\bex|\betc|\bvs|\b[a-zA-Z])\.\s+([A-ZÀ-ÖØ-ß]|\\|\$)/g, '.\n$1');
@@ -919,7 +919,7 @@ const renderMathInternal = (text) => {
       if (t.type === 'block') return `$$${t.content}$$`;
       return t.content;
     }).join('');
-    
+
     html += renderLine(reconstructedLine);
   }
 
@@ -994,7 +994,7 @@ const renderHomeworkBody = (text, isArabicMode, imageMap = null, renderFigureFn 
   if (text === null || text === undefined) return '';
 
   let rawText = String(text);
-  
+
   // Split by math blocks to safely replace literal \n outside math without corrupting LaTeX commands like \neq
   const parts = rawText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
   const processedParts = parts.map((part, idx) => {
@@ -1133,11 +1133,11 @@ const renderHomeworkBody = (text, isArabicMode, imageMap = null, renderFigureFn 
       subHtml = `
         <div class="homework-subquestions-grid" style="display: grid; grid-template-columns: ${cols}; gap: 0.35rem 1.0rem; margin-top: 0.35rem;">
           ${b.subItems.map((si, idx) => {
-            const cleanText = si.cleanLine.trim();
-            const needsSemi = allShort && idx < b.subItems.length - 1 && !cleanText.endsWith(';') && !cleanText.endsWith(':');
-            const displayText = needsSemi ? `${cleanText} ;` : cleanText;
-            return `<div class="homework-subq-item" style="padding: 0.1rem 0;">${renderMathWithFigures(displayText, imageMap, renderFigureFn)}</div>`;
-          }).join('')}
+        const cleanText = si.cleanLine.trim();
+        const needsSemi = allShort && idx < b.subItems.length - 1 && !cleanText.endsWith(';') && !cleanText.endsWith(':');
+        const displayText = needsSemi ? `${cleanText} ;` : cleanText;
+        return `<div class="homework-subq-item" style="padding: 0.1rem 0;">${renderMathWithFigures(displayText, imageMap, renderFigureFn)}</div>`;
+      }).join('')}
         </div>`;
     } else if (b.subItems.length === 1) {
       subHtml = `<div style="margin-top: 0.25rem;">${renderMathWithFigures(b.subItems[0].cleanLine, imageMap, renderFigureFn)}</div>`;
@@ -1156,7 +1156,7 @@ const renderHomeworkBody = (text, isArabicMode, imageMap = null, renderFigureFn 
 /* ── Calculate total points for Devoir Surveillé homework ── */
 const calculateTotalPoints = (text, isArabicMode, fallbackHeader = '') => {
   let rawText = text ? String(text) : '';
-  
+
   // Split by math blocks to safely replace literal \n outside math without corrupting LaTeX commands like \neq
   const parts = rawText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
   const processedParts = parts.map((part, idx) => {
@@ -1225,18 +1225,18 @@ const formatExercisePointsBadge = (points, isArabicMode) => {
    ═══════════════════════════════════════════════════════════ */
 export const generateLessonHTML = (lesson, settings = {}) => {
   const savedPdfSolutions = typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('pdf_series_solutions') : null;
-  const showSolutions = settings.showSolutions !== undefined 
-    ? Boolean(settings.showSolutions) 
+  const showSolutions = settings.showSolutions !== undefined
+    ? Boolean(settings.showSolutions)
     : (savedPdfSolutions !== null ? savedPdfSolutions === 'true' : true);
   const seriesStyle = settings.seriesStyle || (typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('pdf_series_style') : null) || 'modern_pro_2026';
   const isModernPro = seriesStyle === 'modern_pro_2026';
   const content = lesson?.content || lesson || {};
   const header = content?.header || {};
   const sections = Array.isArray(content?.sections) ? content.sections : (Array.isArray(lesson?.sections) ? lesson.sections : (Array.isArray(content) ? content : []));
-  
+
   // Homework (Devoir Surveillé) detection
   const isHomework = Boolean(
-    lesson?.docType === 'homework' || 
+    lesson?.docType === 'homework' ||
     content?.doc_type === 'homework' ||
     lesson?.type === 'homework' ||
     content?.type === 'homework' ||
@@ -1247,11 +1247,11 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 
   const savedPdfCols = typeof window !== 'undefined' && window.localStorage ? localStorage.getItem('pdf_series_columns') : null;
   // Homework (Devoir Surveillé) is STRICTLY 1 column (Full Width). It must NEVER be multi-column.
-  const columnsCount = isHomework 
-    ? 1 
-    : (settings.columnsCount !== undefined 
-        ? Number(settings.columnsCount) 
-        : (savedPdfCols ? Number(savedPdfCols) : (Number(lesson?.content?.columns_count || lesson?.columns_count || 2))));
+  const columnsCount = isHomework
+    ? 1
+    : (settings.columnsCount !== undefined
+      ? Number(settings.columnsCount)
+      : (savedPdfCols ? Number(savedPdfCols) : (Number(lesson?.content?.columns_count || lesson?.columns_count || 2))));
 
   const title = header?.fiche_title || lesson?.title || 'Fiche de Cours';
   const subject = header?.subject || '';
@@ -1262,14 +1262,14 @@ export const generateLessonHTML = (lesson, settings = {}) => {
     : '';
 
   let academicYear = settings?.academicYear ||
-                     settings?.profAcademicYear ||
-                     header?.academic_year ||
-                     header?.academicYear ||
-                     content?.metadata?.academic_year ||
-                     content?.metadata?.academicYear ||
-                     lesson?.academicYear ||
-                     lesson?.content?.academicYear ||
-                     globalAcademicYear;
+    settings?.profAcademicYear ||
+    header?.academic_year ||
+    header?.academicYear ||
+    content?.metadata?.academic_year ||
+    content?.metadata?.academicYear ||
+    lesson?.academicYear ||
+    lesson?.content?.academicYear ||
+    globalAcademicYear;
 
   if (!academicYear && typeof window !== 'undefined' && window.localStorage) {
     try {
@@ -1278,7 +1278,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         const parsed = JSON.parse(cached);
         academicYear = parsed.profAcademicYear || parsed.academicYear || '';
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   if (!academicYear) {
@@ -1290,15 +1290,15 @@ export const generateLessonHTML = (lesson, settings = {}) => {
   const phone = header?.phone || globalProfPhone || '';
   const prepTitle = header?.prep_title || '';
   const schools = header?.schools || [];
-  
+
   const isExercises = !isHomework && Boolean(
-    lesson.docType === 'exercises' || 
+    lesson.docType === 'exercises' ||
     content?.doc_type === 'exercises' ||
     lesson?.type === 'exercises' ||
     content?.type === 'exercises' ||
     /s[ée]rie|تمر[يی]ن/i.test(lesson?.title || header?.fiche_title || '')
   );
-  
+
   const columnsClass = isHomework
     ? 'exercises-one-column homework-sections-container'
     : (columnsCount === 3 ? 'exercises-three-columns' : (columnsCount === 1 ? 'exercises-one-column' : 'exercises-two-columns'));
@@ -1363,7 +1363,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         settingsPhone = waParsed.phoneNumber || '';
         customWaMessage = waParsed.message || '';
       }
-    } catch (_) {}
+    } catch (_) { }
 
     if (!settingsPhone) {
       settingsPhone = localStorage.getItem('profPhone') || '';
@@ -1803,7 +1803,7 @@ export const generateLessonHTML = (lesson, settings = {}) => {
             <div class="homework-header-row">
               <div class="homework-bareme-header">${calculateTotalPoints(hwFullText, isArabic, totalPointsFallback)}</div>
               <div class="homework-content-header">
-                ${isArabic ? 'تمرين' : 'Exercice'} ${esc(exeNumber)} ${exeLabel ? ` : ${esc(exeLabel)}` : ''}
+                ${isArabic ? 'تمرين' : 'Exercice'} ${esc(exeNumber)}${exeLabel ? ` : ${renderMath(exeLabel)}` : ''}
               </div>
             </div>
             ${exerciseBeforeHtml ? `
@@ -3550,14 +3550,15 @@ html[dir="rtl"] .section-header-row {
   break-after: avoid;
 }
 .homework-bareme-header {
-  width: 75px;
-  min-width: 75px;
+  width: 84px;
+  min-width: 84px;
   background: #005086;
   color: #ffffff;
   border-right: 1.5px solid #ffffff;
   text-align: center;
-  font-size: 0.88rem;
-  padding: 0.45rem 0.5rem;
+  font-size: 0.85rem;
+  padding: 0.45rem 0.35rem;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3583,11 +3584,12 @@ html[dir="rtl"] .section-header-row {
   border-bottom: none;
 }
 .homework-bareme-cell {
-  width: 75px;
-  min-width: 75px;
+  width: 84px;
+  min-width: 84px;
   background: #f8fafc;
   color: #475569;
   border-right: 1.5px solid #005086;
+  white-space: nowrap;
   font-weight: 600;
   font-size: 0.82rem;
   text-align: center;
@@ -3856,9 +3858,9 @@ html[dir="rtl"] .homework-content-cell {
     <span class="print-hint-icon">🖨️</span>
     <div class="print-hint-text">
       ${isArabic
-        ? '<strong style="color:#38bdf8">الملف جاهز للطباعة أو الحفظ كـ PDF</strong><br><span>اضغط على <b>Ctrl+P</b> للطباعة.</span>'
-        : '<strong>Fiche prête pour impression / Export PDF</strong><br><span>Appuyez sur <b>Ctrl+P</b>. Les boutons ci-dessous modifient la mise en page en temps réel.</span>'
-      }
+      ? '<strong style="color:#38bdf8">الملف جاهز للطباعة أو الحفظ كـ PDF</strong><br><span>اضغط على <b>Ctrl+P</b> للطباعة.</span>'
+      : '<strong>Fiche prête pour impression / Export PDF</strong><br><span>Appuyez sur <b>Ctrl+P</b>. Les boutons ci-dessous modifient la mise en page en temps réel.</span>'
+    }
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -3955,20 +3957,20 @@ html[dir="rtl"] .homework-content-cell {
   ` : `
   <!-- CLASSIC HEADER: lessons / courses -->
   ${(() => {
-    const capacitesRaw = (lesson.header?.capacites_attendues || lesson.header?.capacites || lesson.content?.capacites_attendues || '').trim();
-    const contenusRaw = (lesson.header?.contenus || lesson.header?.prerequisites || lesson.content?.contenus || '').trim();
-    const leContenuRaw = (lesson.header?.le_contenu || lesson.header?.overview || lesson.content?.le_contenu || '').trim();
-    const remarquesRaw = (lesson.header?.remarques || '').trim();
-    const hasPedagogicalDetails = Boolean(capacitesRaw || contenusRaw || leContenuRaw);
+      const capacitesRaw = (lesson.header?.capacites_attendues || lesson.header?.capacites || lesson.content?.capacites_attendues || '').trim();
+      const contenusRaw = (lesson.header?.contenus || lesson.header?.prerequisites || lesson.content?.contenus || '').trim();
+      const leContenuRaw = (lesson.header?.le_contenu || lesson.header?.overview || lesson.content?.le_contenu || '').trim();
+      const remarquesRaw = (lesson.header?.remarques || '').trim();
+      const hasPedagogicalDetails = Boolean(capacitesRaw || contenusRaw || leContenuRaw);
 
-    const academieVal = lesson.header?.academie || (isArabic ? 'فاس - مكناس' : 'FES-MEKNES');
-    const directionVal = lesson.header?.direction || (isArabic ? 'مكناس' : 'MY');
-    const etablissementVal = lesson.header?.etablissement || schools[0] || (isArabic ? '18 نونبر' : '18 NOVEMBRE');
-    const degreVal = lesson.header?.degre_importance || '40%';
+      const academieVal = lesson.header?.academie || (isArabic ? 'فاس - مكناس' : 'FES-MEKNES');
+      const directionVal = lesson.header?.direction || (isArabic ? 'مكناس' : 'MY');
+      const etablissementVal = lesson.header?.etablissement || schools[0] || (isArabic ? '18 نونبر' : '18 NOVEMBRE');
+      const degreVal = lesson.header?.degre_importance || '40%';
 
-    if (!hasPedagogicalDetails) {
-      // Sleek, compact academic header — saves 160px of space on Page 1!
-      return `
+      if (!hasPedagogicalDetails) {
+        // Sleek, compact academic header — saves 160px of space on Page 1!
+        return `
       <div class="fiche-pedagogique-compact-header" style="${isArabic ? `font-family:${arabicFontFamily};direction:rtl;` : ''}">
         <div class="compact-title-cell">${esc(title)}</div>
         <div class="compact-meta-bar">
@@ -3980,10 +3982,10 @@ html[dir="rtl"] .homework-content-cell {
           <div class="compact-meta-item"><span class="meta-lbl">${isArabic ? 'الأهمية' : 'Importance'} :</span> <span class="compact-badge-degre">${esc(degreVal)}</span></div>
         </div>
       </div>`;
-    }
+      }
 
-    // Full pedagogical table (when teacher entered competencies/contents) with dynamic heights
-    return `
+      // Full pedagogical table (when teacher entered competencies/contents) with dynamic heights
+      return `
     <table class="fiche-pedagogique-header" style="${isArabic ? `font-family:${arabicFontFamily};direction:rtl;` : ''}">
       <tr>
         <!-- Left Side (73% width) -->
@@ -4049,7 +4051,7 @@ html[dir="rtl"] .homework-content-cell {
         </td>
       </tr>
     </table>`;
-  })()}
+    })()}
   `}
 
   <!-- BANNER: only for classic (non-exercise/non-homework) docs -->
@@ -4248,7 +4250,7 @@ function _applyPrintStyles() {
     '  .homework-sections-container, .sections-container.homework-sections-container, .sections-container:has(.homework-table), .sections-list-container:has(.homework-table) { column-count: 1 !important; display: block !important; width: 100% !important; column-rule: none !important; }',
     '  .homework-table { display: table !important; width: 100% !important; max-width: 100% !important; border-collapse: collapse !important; break-inside: auto !important; page-break-inside: auto !important; }',
     '  .homework-row { display: table-row !important; width: 100% !important; break-inside: avoid !important; page-break-inside: avoid !important; }',
-    '  .homework-bareme-cell, .homework-bareme-header { display: table-cell !important; width: 75px !important; min-width: 75px !important; max-width: 75px !important; }',
+    '  .homework-bareme-cell, .homework-bareme-header { display: table-cell !important; width: 84px !important; min-width: 84px !important; max-width: 84px !important; white-space: nowrap !important; }',
     '  .homework-content-cell, .homework-content-header { display: table-cell !important; width: auto !important; }',
     '  ' + (_isHomework ? '' : '.exercises-two-columns { column-count: 2 !important; display: block !important; width: 100% !important; }'),
     '  ' + (_isHomework ? '' : '.exercises-three-columns { column-count: 3 !important; display: block !important; width: 100% !important; }'),
@@ -4425,12 +4427,12 @@ export const openLessonPrintWindow = (lesson, settings = {}) => {
   }
 
   // Store the HTML so the print window can re-render if needed
-  try { localStorage.setItem('print_html_series', html); } catch(_) {}
+  try { localStorage.setItem('print_html_series', html); } catch (_) { }
 
   // Expose regeneration function so child window can request a new render
   window._regeneratePrintHTML = (childWin, newStyle) => {
     const newHtml = generateLessonHTML(lesson, { ...settings, style: newStyle });
-    try { localStorage.setItem('print_html_series', newHtml); } catch(_) {}
+    try { localStorage.setItem('print_html_series', newHtml); } catch (_) { }
     openHtmlPrintWindow(newHtml, { existingWindow: childWin });
   };
 

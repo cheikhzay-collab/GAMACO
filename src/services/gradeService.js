@@ -1,4 +1,5 @@
-import { validateExercisePoints, extractPointsFromText } from '../utils/scoreBalancingValidator';
+import { validateExercisePoints, extractPointsFromText } from '../utils/scoreBalancingValidator.js';
+import { buildUnifiedSectionText, HOMEWORK_POINTS_REGEX } from '../utils/mathEnvHelper.js';
 
 const API_BASE = '/api';
 
@@ -111,64 +112,123 @@ function updateLocalCache(item) {
 }
 
 /**
- * Automatically extracts the full points table (جدول النقط وسلم التنقيط) from homework sections.
- * Populates exercises, titles, exercise points, and sub-questions points.
+ * Parse inline question points from a section's unified text using the exact same rules
+ * as Homework rendering (`(0.75 pt)`, `(1.5 pts)`, `(1 ن)`, `1) (0.5)`).
  */
-export function extractPointsTableFromSections(sections, fallbackTotal = 20) {
+export function parseLiveQuestionPointsFromSection(sec) {
+  const rawBase = buildUnifiedSectionText(sec) || '';
+  const parts = String(rawBase).split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
+  const rawText = parts
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? part.replace(/\\n(?!(?:eq|ne|notin|nabla|nsubseteq|nsupseteq|nexists|nparallel|natural|nearrow|nwarrow|ni|not|neg)\b)/gi, '\n')
+        : part.replace(/\\n/g, '\n')
+    )
+    .join('')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+
+  const lines = rawText.split('\n');
+  const parenthesizedNumRegex = /^(\s*(?:\*\*)?(?:\d+|[a-zA-Z\u0623-\u064A])[.)]\s*(?:\*\*)?)\(([\d.,]+)\)/;
+  const questionPrefixRegex = /^\s*(?:\*\*)?(\d+\s*[.)]\s*[a-zA-Z\u0623-\u064A][.)]?|\d+[.)]|[a-zA-Z\u0623-\u064A][.)-])/;
+
+  const questions = [];
+  let sum = 0;
+
+  lines.forEach((rawLine) => {
+    const cleanLine = rawLine.trim();
+    if (!cleanLine) return;
+
+    let val = null;
+    const m = cleanLine.match(HOMEWORK_POINTS_REGEX);
+    if (m) {
+      val = parseFloat(m[1].replace(',', '.'));
+    } else {
+      const pm = cleanLine.match(parenthesizedNumRegex);
+      if (pm) {
+        val = parseFloat(pm[2].replace(',', '.'));
+      }
+    }
+
+    if (val !== null && !Number.isNaN(val) && val >= 0) {
+      sum += val;
+      const qMatch = cleanLine.match(questionPrefixRegex);
+      const qLabel = qMatch
+        ? qMatch[1].replace(/\*\*/g, '').replace(/[.)-]+$/, '').trim()
+        : `Q${questions.length + 1}`;
+      questions.push({
+        num: qLabel,
+        points: Math.round(val * 100) / 100,
+        desc: cleanLine.replace(HOMEWORK_POINTS_REGEX, '').replace(/\*\*/g, '').trim().slice(0, 120),
+      });
+    }
+  });
+
+  return {
+    sum: Math.round(sum * 100) / 100,
+    questions,
+  };
+}
+
+/**
+ * Automatically extracts the full points table (جدول النقط وسلم التنقيط) from homework sections.
+ * Prioritizes LIVE sum of inline question points so any edit recalculates immediately.
+ */
+export function extractPointsTableFromSections(sections) {
   if (!Array.isArray(sections) || sections.length === 0) return [];
 
   const table = [];
   sections.forEach((sec, idx) => {
-    // Only examine exercises or sections with points / activities
+    if (!sec) return;
     const rawTitle = sec.title || `Exercice ${idx + 1}`;
     const cleanTitle = rawTitle.replace(/\*\*/g, '').trim();
+    const liveParsed = parseLiveQuestionPointsFromSection(sec);
     const scoreBalance = validateExercisePoints(sec);
 
-    let secPoints = parseFloat(sec.points);
-    if (isNaN(secPoints) || secPoints <= 0) {
-      secPoints = scoreBalance.declaredPoints || scoreBalance.calculatedSum || 0;
-    }
+    // 1. Live sum of inline question points takes top priority (single source of truth!)
+    let secPoints = liveParsed.questions.length > 0 ? liveParsed.sum : 0;
 
-    // Try parsing points from section title e.g. "Exercice 1 (7.5 pts)"
+    // 2. Fallback to declared section points or title points ONLY when no inline question points exist
+    if (secPoints <= 0) {
+      const declared = parseFloat(String(sec.points ?? '').replace(',', '.'));
+      if (!Number.isNaN(declared) && declared > 0) {
+        secPoints = Math.round(declared * 100) / 100;
+      } else {
+        secPoints = scoreBalance.calculatedSum || scoreBalance.declaredPoints || 0;
+      }
+    }
     if (secPoints <= 0) {
       const titlePts = extractPointsFromText(rawTitle);
-      if (titlePts !== null) secPoints = titlePts;
+      if (titlePts !== null) secPoints = Math.round(titlePts * 100) / 100;
     }
 
-    const questions = (scoreBalance.subQuestions || []).map((sq, qIdx) => ({
-      num: sq.number || `${qIdx + 1}`,
-      points: sq.points || 0,
-      desc: sq.text ? sq.text.slice(0, 120).replace(/\*\*/g, '').trim() : ''
+    const questions = liveParsed.questions.length > 0
+      ? liveParsed.questions
+      : (scoreBalance.subQuestions || []).map((sq, qIdx) => ({
+          num: sq.number || `${qIdx + 1}`,
+          points: sq.points || 0,
+          desc: sq.text ? sq.text.slice(0, 120).replace(/\*\*/g, '').trim() : '',
+        }));
+
+    const subpoints = questions.map((q) => ({
+      question: q.num,
+      points: q.points,
     }));
-
-    // If subquestions weren't parsed but content has lines with bullets, parse them
-    if (questions.length === 0 && typeof sec.content === 'string') {
-      const lines = sec.content.split('\n');
-      lines.forEach((l, lIdx) => {
-        const pts = extractPointsFromText(l);
-        if (pts !== null) {
-          const match = l.match(/^(\*\*|\s)*(\d+|[a-zA-Z])[.)]/);
-          questions.push({
-            num: match ? match[2] : `${lIdx + 1}`,
-            points: pts,
-            desc: l.slice(0, 120).replace(/\*\*/g, '').trim()
-          });
-        }
-      });
-    }
 
     // Extract exercise display label
     let exerciseLabel = `Exercice ${idx + 1}`;
-    const exMatch = cleanTitle.match(/^(?:Exercice|تمرين)\s*(\d+|[a-zA-Z]+)?/i);
+    const exMatch = cleanTitle.match(/^(?:Exercice|تمرين)\s*([IVXLCDM]+|\d+|[a-zA-Z]+)?/i);
     if (exMatch && exMatch[1]) {
       exerciseLabel = `Exercice ${exMatch[1]}`;
     }
 
     table.push({
+      sectionId: sec.id || `sec-${idx}`,
       exercise: exerciseLabel,
       title: cleanTitle,
-      points: secPoints,
-      questions
+      points: Math.round(secPoints * 100) / 100,
+      questions,
+      subpoints,
     });
   });
 
