@@ -1,6 +1,9 @@
 -- ============================================================================
 -- L'CONQ / GAMACO — Complete Production MySQL Schema & Safe Migrations
--- Version: 2026.12.29 (All 15 Platform Tables · UTF8MB4 / InnoDB)
+-- Version: 2026.12.30 (All 15 Platform Tables · UTF8MB4 / InnoDB)
+-- Supports: QCM custom scoring (global + per-question points/wrongPenalty),
+--   Live Homework barème auto-sum, Section multi-column/table layouts,
+--   Olympiades, Devoir Prime, Note 142-08 planning, OMR v3, Smart QR Studio.
 -- Compatible with Hostinger MySQL 8 / MariaDB (Safe to re-run via phpMyAdmin)
 -- ============================================================================
 
