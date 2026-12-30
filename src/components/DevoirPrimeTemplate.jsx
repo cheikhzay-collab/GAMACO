@@ -815,104 +815,190 @@ export default function DevoirPrimeTemplate({
 
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* ── TOP STICKY CONTROL BAR ── */}
+      {/* ── TOP STICKY CONTROL BAR (Theme-Adaptive Light & Dark) ── */}
       <div
-        className="glass-panel no-print dp-control-bar"
+        className="no-print dp-control-bar"
         style={{
-          padding: '1rem 1.25rem',
-          borderRadius: '14px',
-          border: '1.5px solid rgba(245, 158, 11, 0.45)',
-          background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.94) 0%, rgba(30, 58, 138, 0.92) 100%)',
-          color: '#f8fafc',
+          padding: '0.95rem 1.15rem',
+          borderRadius: '16px',
+          border: '1px solid rgba(217, 119, 6, 0.35)',
+          background: 'var(--bg-card)',
+          boxShadow: 'var(--shadow-card)',
+          color: 'var(--text-main)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.85rem',
+          gap: '0.75rem',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+        {/* Row 1: Identity, Document Stats & Primary Save/Settings */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
             <span style={{
               background: 'linear-gradient(135deg, #f59e0b, #d97706)',
               color: '#fff',
-              padding: '0.25rem 0.75rem',
+              padding: '0.24rem 0.72rem',
               borderRadius: '99px',
               fontWeight: 900,
-              fontSize: '0.78rem',
-              letterSpacing: '0.5px',
+              fontSize: '0.74rem',
+              letterSpacing: '0.4px',
+              boxShadow: '0 2px 8px rgba(217, 119, 6, 0.28)',
             }}>
               ⭐ DEVOIR PRIME
             </span>
-            <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>
+            <span style={{ fontWeight: 850, fontSize: '0.98rem', color: 'var(--text-main)' }}>
               {meta.title}
             </span>
             <span style={{
-              fontSize: '0.75rem',
-              padding: '0.15rem 0.55rem',
+              fontSize: '0.74rem',
+              padding: '0.18rem 0.6rem',
               borderRadius: '99px',
-              background: 'rgba(255,255,255,0.12)',
-              color: '#e2e8f0',
-              fontWeight: 700,
+              background: 'var(--surface-2, var(--bg-glass))',
+              border: '1px solid var(--border)',
+              color: 'var(--text-muted)',
+              fontWeight: 750,
             }}>
               {totalPoints} pts • ~{estimatedPages} pages
             </span>
             {autoSaveState === 'saving' && (
               <span style={{
                 fontSize: '0.73rem',
-                padding: '0.15rem 0.6rem',
+                padding: '0.18rem 0.6rem',
                 borderRadius: '99px',
-                background: 'rgba(251, 191, 36, 0.2)',
-                color: '#fde68a',
-                fontWeight: 700,
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#b45309',
+                fontWeight: 750,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.3rem',
               }}>
-                <Loader2 size={11} className="spin" /> Enregistrement en base...
+                <Loader2 size={11} className="spin" /> Enregistrement...
               </span>
             )}
             {autoSaveState === 'saved' && (
               <span style={{
                 fontSize: '0.73rem',
-                padding: '0.15rem 0.6rem',
+                padding: '0.18rem 0.6rem',
                 borderRadius: '99px',
-                background: 'rgba(16, 185, 129, 0.22)',
-                color: '#6ee7b7',
+                background: 'rgba(16, 185, 129, 0.14)',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                color: '#047857',
                 fontWeight: 800,
               }}>
-                ✅ Enregistré
+                ✓ Enregistré
               </span>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {editable && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowSettings(!showSettings)}
+                style={{
+                  padding: '0.42rem 0.8rem',
+                  borderRadius: '9px',
+                  border: showSettings ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                  background: showSettings ? 'var(--violet-soft)' : 'var(--surface-2, var(--bg-glass))',
+                  color: showSettings ? 'var(--violet)' : 'var(--text-main)',
+                  fontWeight: 750,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                <Settings size={14} /> Paramètres d&apos;en-tête
+              </button>
+
+              {Boolean(lesson?.id) && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveClick(isConvertedPreview)}
+                  style={{
+                    padding: '0.42rem 0.9rem',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: saving ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.38rem',
+                    boxShadow: '0 4px 12px rgba(79, 70, 229, 0.28)',
+                  }}
+                >
+                  {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                  {isConvertedPreview ? 'Enregistrer en DEVOIR PRIME' : 'Enregistrer'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Row 2: View Toggle, Global Line Adjuster, Print Actions & AI Solver */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          paddingTop: '0.65rem',
+          borderTop: '1px solid var(--border)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             {/* Toggle Student vs Solutions Mode */}
             <button
               type="button"
               onClick={() => setShowSolutions(!showSolutions)}
               style={{
-                padding: '0.45rem 0.85rem',
+                padding: '0.42rem 0.82rem',
                 borderRadius: '9px',
-                border: '1px solid rgba(56, 189, 248, 0.45)',
-                background: showSolutions ? '#0284c7' : 'rgba(255,255,255,0.1)',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.8rem',
+                border: showSolutions ? '1px solid #0284c7' : '1px solid var(--border)',
+                background: showSolutions ? '#0284c7' : 'var(--surface-2, var(--bg-glass))',
+                color: showSolutions ? '#fff' : 'var(--text-main)',
+                fontWeight: 750,
+                fontSize: '0.78rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
+                gap: '0.38rem',
               }}
             >
-              {showSolutions ? <><Eye size={15} /> Corrigés visibles</> : <><EyeOff size={15} /> Copie élève (pointillés)</>}
+              {showSolutions ? <><Eye size={14} /> Corrigés visibles</> : <><EyeOff size={14} /> Copie élève (pointillés)</>}
             </button>
 
             {editable && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', background: 'rgba(255,255,255,0.08)', padding: '0.22rem 0.45rem', borderRadius: '9px', border: '1px solid rgba(255,255,255,0.18)' }} dir="rtl">
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#e2e8f0' }}>📏 الأسطر:</span>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                  background: 'var(--surface-2, var(--bg-glass))',
+                  padding: '0.22rem 0.45rem',
+                  borderRadius: '9px',
+                  border: '1px solid var(--border)',
+                }}
+                dir="rtl"
+              >
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-muted)', padding: '0 0.2rem' }}>📏 الأسطر:</span>
                 <button
                   type="button"
                   onClick={() => adjustAllLinesCount(1)}
-                  style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                  style={{
+                    padding: '0.22rem 0.52rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
                   title="إضافة سطر في جميع الأسئلة وحفظه تلقائياً"
                 >
                   + سطر للكل
@@ -920,34 +1006,45 @@ export default function DevoirPrimeTemplate({
                 <button
                   type="button"
                   onClick={() => adjustAllLinesCount(-1)}
-                  style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.25)', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                  style={{
+                    padding: '0.22rem 0.52rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
                   title="إنقاص سطر في جميع الأسئلة وحفظه تلقائياً"
                 >
                   − سطر للكل
                 </button>
               </div>
             )}
+          </div>
 
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             {/* Print Student Copy (Dotted lines ONLY) */}
             <button
               type="button"
               onClick={() => handleTriggerPrint(false)}
               style={{
-                padding: '0.45rem 0.85rem',
+                padding: '0.42rem 0.82rem',
                 borderRadius: '9px',
-                border: '1px solid rgba(255,255,255,0.28)',
-                background: 'rgba(255,255,255,0.12)',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.8rem',
+                border: '1px solid var(--border)',
+                background: 'var(--surface-2, var(--bg-glass))',
+                color: 'var(--text-main)',
+                fontWeight: 750,
+                fontSize: '0.78rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
+                gap: '0.38rem',
               }}
               title="Imprimer le sujet vierge avec lignes pointillées uniquement"
             >
-              <Printer size={15} /> Imprimer sans corrigé
+              <Printer size={14} /> Imprimer sans corrigé
             </button>
 
             {/* Print Teacher Corrigé Copy */}
@@ -955,120 +1052,78 @@ export default function DevoirPrimeTemplate({
               type="button"
               onClick={() => handleTriggerPrint(true)}
               style={{
-                padding: '0.45rem 0.85rem',
+                padding: '0.42rem 0.85rem',
                 borderRadius: '9px',
-                border: '1px solid rgba(52, 211, 153, 0.5)',
+                border: 'none',
                 background: 'linear-gradient(135deg, #10b981, #059669)',
                 color: '#fff',
                 fontWeight: 800,
-                fontSize: '0.8rem',
+                fontSize: '0.78rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.4rem',
+                gap: '0.38rem',
+                boxShadow: '0 3px 10px rgba(5, 150, 105, 0.25)',
               }}
               title="Imprimer le sujet avec corrigé détaillé"
             >
-              <Printer size={15} /> Imprimer avec corrigé
+              <Printer size={14} /> Imprimer avec corrigé
             </button>
 
             {editable && (
-              <>
-                <button
-                  type="button"
-                  disabled={solvingAll}
-                  onClick={handleSolveAllExercises}
-                  style={{
-                    padding: '0.45rem 0.85rem',
-                    borderRadius: '9px',
-                    border: '1px solid rgba(251, 191, 36, 0.6)',
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#fff',
-                    fontWeight: 800,
-                    fontSize: '0.8rem',
-                    cursor: solvingAll ? 'wait' : 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                  }}
-                >
-                  {solvingAll ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                  {solvingAll ? 'Résolution en cours...' : 'Tout résoudre (IA)'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowSettings(!showSettings)}
-                  style={{
-                    padding: '0.45rem 0.8rem',
-                    borderRadius: '9px',
-                    border: '1px solid rgba(255,255,255,0.28)',
-                    background: showSettings ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '0.8rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                  }}
-                >
-                  <Settings size={15} /> Paramètres d&apos;en-tête
-                </button>
-
-                {Boolean(lesson?.id) && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleSaveClick(isConvertedPreview)}
-                    style={{
-                      padding: '0.45rem 0.9rem',
-                      borderRadius: '9px',
-                      border: '1px solid rgba(167, 139, 250, 0.6)',
-                      background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-                      color: '#fff',
-                      fontWeight: 800,
-                      fontSize: '0.8rem',
-                      cursor: saving ? 'wait' : 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.4rem',
-                    }}
-                  >
-                    {saving ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
-                    {isConvertedPreview ? 'Enregistrer en DEVOIR PRIME' : 'Enregistrer'}
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                disabled={solvingAll}
+                onClick={handleSolveAllExercises}
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  color: '#fff',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: solvingAll ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.38rem',
+                  boxShadow: '0 3px 10px rgba(217, 119, 6, 0.26)',
+                }}
+              >
+                {solvingAll ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                {solvingAll ? 'Résolution en cours...' : 'Tout résoudre (IA)'}
+              </button>
             )}
           </div>
         </div>
 
         {/* Progress / Toast / Error */}
         {solvingStatus && (
-          <div style={{ fontSize: '0.82rem', color: '#fde68a', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ fontSize: '0.82rem', color: '#b45309', fontWeight: 750, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Loader2 size={14} className="spin" /> {solvingStatus}
           </div>
         )}
         {saveToast && (
-          <div style={{ fontSize: '0.82rem', color: '#6ee7b7', fontWeight: 800 }}>{saveToast}</div>
+          <div style={{ fontSize: '0.82rem', color: '#047857', fontWeight: 800 }}>{saveToast}</div>
         )}
         {errorMsg && (
-          <div style={{ fontSize: '0.82rem', color: '#fda4af', fontWeight: 700 }}>⚠️ {errorMsg}</div>
+          <div style={{ fontSize: '0.82rem', color: '#dc2626', fontWeight: 750 }}>⚠️ {errorMsg}</div>
         )}
 
         {/* Collapsible Header Metadata Editor */}
         {showSettings && editable && (
           <div style={{
-            marginTop: '0.25rem',
+            marginTop: '0.2rem',
             padding: '1rem',
-            borderRadius: '10px',
-            background: 'rgba(255,255,255,0.08)',
-            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: '12px',
+            background: 'var(--surface-2, var(--bg-glass))',
+            border: '1px solid var(--border)',
+            color: 'var(--text-main)',
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
             gap: '0.75rem',
             fontSize: '0.8rem',
+            fontWeight: 650,
           }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <span>Titre du document (Page 1 &amp; en-tête)</span>
@@ -1393,7 +1448,7 @@ export default function DevoirPrimeTemplate({
                 {/* Exercise Header */}
                 <div dir={isArabicEx ? 'rtl' : 'ltr'} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <div style={{ fontSize: '16px', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '4px', color: '#000', textAlign: isArabicEx ? 'right' : 'left' }}>
-                    {ex.title}{ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : ''} :
+                    {renderWithMath(ensureMathDelimiters(ex.title || ''))}{ex.points ? ` (${ex.points} ${isArabicEx ? 'نقط' : 'points'})` : ''} :
                   </div>
                   {editable && (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>

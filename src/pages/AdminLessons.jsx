@@ -260,9 +260,11 @@ export default function AdminLessons() {
   };
 
   useEffect(() => {
-    fetchLessonsList(false);
-    fetchClassesList();
-    fetchVitrineStatus();
+    const initTimer = setTimeout(() => {
+      fetchLessonsList(false);
+      fetchClassesList();
+      fetchVitrineStatus();
+    }, 0);
 
     const unsubscribe = queryCache.subscribe('lessons_all', (updated) => {
       if (Array.isArray(updated) && updated.length > 0) {
@@ -270,7 +272,10 @@ export default function AdminLessons() {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      clearTimeout(initTimer);
+      unsubscribe();
+    };
   }, []);
 
   // Close overflow action menu on outside click, Escape, or scroll (desktop popover only)
