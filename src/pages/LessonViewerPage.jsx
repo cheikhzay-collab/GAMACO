@@ -2277,8 +2277,8 @@ export default function LessonViewerPage({ publicMode = false }) {
           flex-direction: column;
           min-height: 80vh;
           box-shadow: var(--shadow-card);
-          overflow: hidden;
-          transition: all 0.3s ease;
+          overflow: visible;
+          transition: background-color 0.2s ease, border-color 0.2s ease;
         }
         
         .classic-view-active .sheet-container {
@@ -2296,8 +2296,8 @@ export default function LessonViewerPage({ publicMode = false }) {
           display: flex;
           flex-direction: column;
           gap: 2rem;
-          overflow-y: auto;
-          transition: all 0.3s ease;
+          overflow: visible;
+          transition: background-color 0.2s ease, border-color 0.2s ease;
         }
 
         .sections-list-container {
@@ -2310,55 +2310,47 @@ export default function LessonViewerPage({ publicMode = false }) {
         .exercises-one-column-layout {
           display: flex !important;
           flex-direction: column !important;
-          column-count: 1 !important;
-          column-rule: none !important;
           width: 100% !important;
+        }
+
+        .exercises-col-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 1.25rem;
+          min-width: 0;
         }
 
         @media (min-width: 1025px) {
           .exercises-one-column-layout {
-            display: block !important;
-            column-count: 1 !important;
-            column-rule: none !important;
+            display: flex !important;
+            flex-direction: column !important;
             width: 100% !important;
           }
 
+          /* True CSS Grid multi-column (eliminates Chromium column-count flicker/fade bug & sliced exercises!) */
           .exercises-two-columns-layout {
-            display: block !important;
-            column-count: 2 !important;
-            column-gap: 1.5rem !important;
-            column-rule: 1px solid var(--border) !important;
-            column-fill: balance !important;
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 1.5rem !important;
+            align-items: start !important;
             width: 100% !important;
           }
-          .classic-view-active .exercises-two-columns-layout {
-            column-rule: 1px solid rgba(0, 80, 134, 0.2) !important;
+          .exercises-two-columns-layout > .exercises-col-stack:not(:last-child) {
+            padding-inline-end: 1.25rem;
+            border-inline-end: 1px solid var(--border);
           }
-          .exercises-two-columns-layout > *,
+          .classic-view-active .exercises-two-columns-layout > .exercises-col-stack:not(:last-child) {
+            border-inline-end: 1px solid rgba(0, 80, 134, 0.2) !important;
+          }
           .exercises-two-columns-layout .exercise-wrapper,
           .exercises-two-columns-layout .exercise-body,
           .exercises-two-columns-layout .exercise-body-box {
-            margin-bottom: 1rem !important;
-            break-inside: auto !important;
-            page-break-inside: auto !important;
-            -webkit-column-break-inside: auto !important;
+            margin-bottom: 0.4rem !important;
           }
           .exercises-two-columns-layout .section-header-row,
           .exercises-two-columns-layout .exercise-banner,
           .exercises-two-columns-layout .modern-exercise-banner {
-            break-inside: avoid !important;
-            break-after: avoid !important;
-            page-break-after: avoid !important;
-            -webkit-column-break-after: avoid !important;
             margin-bottom: 0.65rem !important;
-          }
-          .exercises-two-columns-layout .list-item-row,
-          .exercises-two-columns-layout .exercise-item-row,
-          .exercises-two-columns-layout div[style*="display: flex"],
-          .exercises-two-columns-layout div[style*="display:flex"] {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-            -webkit-column-break-inside: avoid !important;
           }
           
           /* Prevent math formulas from overflowing two-column layouts */
@@ -2400,43 +2392,30 @@ export default function LessonViewerPage({ publicMode = false }) {
             word-break: break-word !important;
           }
 
-          /* 3-columns screen layout */
+          /* 3-columns screen layout (true CSS Grid — zero Chromium column-count flicker) */
           .exercises-three-columns-layout {
-            display: block !important;
-            column-count: 3 !important;
-            column-gap: 1.2rem !important;
-            column-rule: 1px solid var(--border) !important;
-            column-fill: balance !important;
+            display: grid !important;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            gap: 1.2rem !important;
+            align-items: start !important;
             width: 100% !important;
           }
-          .classic-view-active .exercises-three-columns-layout {
-            column-rule: 1px solid rgba(0, 80, 134, 0.2) !important;
+          .exercises-three-columns-layout > .exercises-col-stack:not(:last-child) {
+            padding-inline-end: 1rem;
+            border-inline-end: 1px solid var(--border);
           }
-          .exercises-three-columns-layout > *,
+          .classic-view-active .exercises-three-columns-layout > .exercises-col-stack:not(:last-child) {
+            border-inline-end: 1px solid rgba(0, 80, 134, 0.2) !important;
+          }
           .exercises-three-columns-layout .exercise-wrapper,
           .exercises-three-columns-layout .exercise-body,
           .exercises-three-columns-layout .exercise-body-box {
-            margin-bottom: 0.75rem !important;
-            break-inside: auto !important;
-            page-break-inside: auto !important;
-            -webkit-column-break-inside: auto !important;
+            margin-bottom: 0.4rem !important;
           }
           .exercises-three-columns-layout .section-header-row,
           .exercises-three-columns-layout .exercise-banner,
           .exercises-three-columns-layout .modern-exercise-banner {
-            break-inside: avoid !important;
-            break-after: avoid !important;
-            page-break-after: avoid !important;
-            -webkit-column-break-after: avoid !important;
             margin-bottom: 0.5rem !important;
-          }
-          .exercises-three-columns-layout .list-item-row,
-          .exercises-three-columns-layout .exercise-item-row,
-          .exercises-three-columns-layout div[style*="display: flex"],
-          .exercises-three-columns-layout div[style*="display:flex"] {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-            -webkit-column-break-inside: avoid !important;
           }
           .exercises-three-columns-layout .katex-display {
             max-width: 100% !important;
@@ -2869,7 +2848,7 @@ export default function LessonViewerPage({ publicMode = false }) {
           border-radius: 4px 8px 8px 4px;
           padding: 1.25rem;
           line-height: 1.7;
-          transition: all 0.3s ease;
+          transition: background-color 0.2s ease, border-color 0.2s ease;
         }
         
         .classic-view-active .exercise-body-box:not(.has-custom-bg) {
@@ -4512,7 +4491,8 @@ export default function LessonViewerPage({ publicMode = false }) {
                     </button>
                   )}
                 </div>
-              ) : sections.map((sec, idx) => {
+              ) : (() => {
+                const renderSectionNode = (sec, idx) => {
                 const secType = sec?.type || '';
                 const secTitleLower = (sec?.title || '').toLowerCase();
                 const isExplicitExercise = secType === 'exercise' || secType === 'application' || secTitleLower.startsWith('exercice') || secTitleLower.startsWith('application') || secTitleLower.startsWith('تمرين') || secTitleLower.startsWith('تطبيق');
@@ -4521,12 +4501,19 @@ export default function LessonViewerPage({ publicMode = false }) {
                   ? parseExerciseTitle(sec.title, idx, isArabic, sec.section_number)
                   : { number: '', label: '', prefix: '' };
 
-                // Decide whether to show section header row
+                // Decide whether to show section header row (skip redundant "Exercice 01" above "Exercice N° 01")
                 const prevSec = idx > 0 ? sections[idx - 1] : null;
-                const showSectionHeader = sec.section_header && (!prevSec || prevSec.section_header !== sec.section_header);
+                const rawSecHeader = String(sec.section_header || '').trim();
+                const isRedundantExHeader = !isTheory && !isDirectEdit && Boolean(
+                  rawSecHeader && (
+                    /^(?:exercice|application|activité|تمرين|تطبيق|نشاط)\s*(?:n[°º]?\s*)?\d*\s*$/i.test(rawSecHeader) ||
+                    rawSecHeader.toLowerCase() === String(sec.title || '').trim().toLowerCase()
+                  )
+                );
+                const showSectionHeader = Boolean(rawSecHeader && !isRedundantExHeader && (!prevSec || prevSec.section_header !== sec.section_header));
 
                 return (
-                  <div key={sec.id || idx} id={`lesson-sec-${idx}`} className="exercise-section-wrapper" style={{ display: 'block', width: '100%', marginBottom: '1.25rem', scrollMarginTop: '72px' }}>
+                  <div key={sec.id || idx} id={`lesson-sec-${idx}`} className="exercise-section-wrapper" style={{ display: 'block', width: '100%', marginBottom: (!isHomework && seriesColumns > 1) ? 0 : '1.25rem', scrollMarginTop: '72px' }}>
                     {(showSectionHeader || (isDirectEdit && sec.section_header !== undefined)) && sec.section_header !== undefined && (
                       <div
                         className="section-header-row"
@@ -5722,7 +5709,50 @@ export default function LessonViewerPage({ publicMode = false }) {
                     )}
                   </div>
                 );
-              })}
+                };
+
+                const activeColCount = !isHomework && !isMobile && (seriesColumns === 2 || seriesColumns === 3) && sections.length > 1
+                  ? seriesColumns
+                  : 1;
+
+                if (activeColCount === 1) {
+                  return sections.map((sec, idx) => renderSectionNode(sec, idx));
+                }
+
+                // Partition sections sequentially into balanced columns (preserves reading order & prevents sliced cards / Chromium flicker)
+                const weights = sections.map((s) => {
+                  const contentLen = String(s?.content || '').length;
+                  const itemsLen = Array.isArray(s?.items) ? s.items.length * 140 : 0;
+                  const solLen = visibleSolutions[s?.id] && s?.solution ? String(s.solution).length * 0.7 : 0;
+                  return Math.max(120, contentLen + itemsLen + solLen);
+                });
+                const totalWeight = weights.reduce((a, b) => a + b, 0);
+                const colBuckets = Array.from({ length: activeColCount }, () => []);
+                let curCol = 0;
+                let curWeight = 0;
+                const targetPerCol = totalWeight / activeColCount;
+
+                sections.forEach((sec, idx) => {
+                  const remainingItems = sections.length - idx;
+                  const remainingCols = activeColCount - curCol;
+                  if (
+                    curCol < activeColCount - 1 &&
+                    colBuckets[curCol].length > 0 &&
+                    (curWeight >= targetPerCol || remainingItems === remainingCols)
+                  ) {
+                    curCol += 1;
+                    curWeight = 0;
+                  }
+                  colBuckets[curCol].push({ sec, idx });
+                  curWeight += weights[idx];
+                });
+
+                return colBuckets.map((bucket, colIdx) => (
+                  <div key={`ex-col-${colIdx}`} className="exercises-col-stack">
+                    {bucket.map(({ sec, idx }) => renderSectionNode(sec, idx))}
+                  </div>
+                ));
+              })()}
             </div>
           </div>
         </div>
