@@ -36,12 +36,15 @@ import {
   Crown,
   Unlock,
   Loader2,
+  Scale,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { generateSubjectHTML, generateCorrectionHTML, generateEbookHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { generateAnswerSheet } from '../utils/generateAnswerSheet';
 import { getLevelDisplayName, mapLegacySchoolToLevel } from '../utils/levelHelpers';
 import ExamQuickPreviewDrawer from '../components/ExamQuickPreviewDrawer';
+import QcmScoringModal from '../components/QcmScoringModal';
+import { resolveExamScoring, formatScoringRule } from '../utils/qcmScoring';
 
 const PAGE_SIZE = 15;
 
@@ -256,6 +259,7 @@ export default function AdminExams() {
     loadExamQuestions,
     refreshExams,
     isRefreshingExams,
+    schoolBranding,
   } = useAuth();
   const navigate = useNavigate();
   const isMobile = useIsMobile(820);
@@ -268,6 +272,7 @@ export default function AdminExams() {
   const [deleteConfirmExam, setDeleteConfirmExam] = useState(null);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [previewExam, setPreviewExam] = useState(null);
+  const [scoringExam, setScoringExam] = useState(null);
 
   // Floating Portal Popover state: { type: 'omr' | 'more', exam, pos }
   const [floatingMenu, setFloatingMenu] = useState(null);
@@ -389,10 +394,12 @@ export default function AdminExams() {
   const handlePrintExamSubject = async (exam) => {
     try {
       const questions = await ensureExamQuestions(exam);
+      const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
       const html = await generateSubjectHTML(exam.name, exam.school, exam.year, questions, {
         examId: exam.id,
         schoolsList: schools,
         templateStyle: pdfStyle,
+        scoringRule,
       });
       openPrintWindow(html, 'sujet');
     } catch (err) {
@@ -403,9 +410,11 @@ export default function AdminExams() {
   const handlePrintExamCorrection = async (exam) => {
     try {
       const questions = await ensureExamQuestions(exam);
+      const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
       const html = generateCorrectionHTML(exam.name, exam.school, exam.year, questions, {
         schoolsList: schools,
         templateStyle: pdfStyle,
+        scoringRule,
       });
       openPrintWindow(html, 'corrigé');
     } catch (err) {
@@ -940,23 +949,54 @@ export default function AdminExams() {
           </div>
         </td>
 
-        {/* Questions Count */}
+        {/* Questions Count & Live Clickable Scoring Pill */}
         <td style={{ padding: '0.82rem 0.8rem', textAlign: 'center' }}>
-          <span
-            style={{
-              display: 'inline-block',
-              background: 'rgba(113, 109, 242, 0.09)',
-              color: 'var(--violet)',
-              border: '1px solid rgba(113, 109, 242, 0.22)',
-              borderRadius: 6,
-              padding: '0.2rem 0.52rem',
-              fontSize: '0.76rem',
-              fontWeight: 800,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {qCount} Q
-          </span>
+          <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <span
+              style={{
+                display: 'inline-block',
+                background: 'rgba(113, 109, 242, 0.09)',
+                color: 'var(--violet)',
+                border: '1px solid rgba(113, 109, 242, 0.22)',
+                borderRadius: 6,
+                padding: '0.18rem 0.5rem',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {qCount} Q
+            </span>
+            {(() => {
+              const sc = resolveExamScoring(exam, schoolBranding);
+              const isCustom = Boolean(exam.scoring);
+              return (
+                <button
+                  type="button"
+                  onClick={() => setScoringExam(exam)}
+                  title="Modifier la note par question et la pénalité d'erreur"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    padding: '0.14rem 0.44rem',
+                    borderRadius: 99,
+                    border: `1px solid ${isCustom ? 'rgba(16, 185, 129, 0.38)' : 'var(--border)'}`,
+                    background: isCustom ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-glass)',
+                    color: isCustom ? '#047857' : 'var(--text-muted)',
+                    fontSize: '0.65rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  <Scale size={10} />
+                  <span>{formatScoringRule(sc)}</span>
+                </button>
+              );
+            })()}
+          </div>
         </td>
 
         {/* Actions */}
@@ -1127,6 +1167,27 @@ export default function AdminExams() {
                 {diff}
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setScoringExam(exam)}
+              title="Modifier le barème (+pts / -pénalité)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                fontSize: '0.64rem',
+                background: exam.scoring ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-glass)',
+                color: exam.scoring ? '#047857' : 'var(--text-muted)',
+                border: `1px solid ${exam.scoring ? 'rgba(16, 185, 129, 0.35)' : 'var(--border)'}`,
+                borderRadius: 6,
+                padding: '0.14rem 0.46rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              <Scale size={10} />
+              <span>{formatScoringRule(resolveExamScoring(exam, schoolBranding))}</span>
+            </button>
           </div>
 
           <button
@@ -2534,6 +2595,19 @@ export default function AdminExams() {
                   <button
                     type="button"
                     onClick={() => {
+                      const target = floatingMenu.exam;
+                      setFloatingMenu(null);
+                      setScoringExam(target);
+                    }}
+                    className="menu-item-btn"
+                  >
+                    <Scale size={14} color="#059669" />
+                    <span>Barème &amp; pénalité ({formatScoringRule(resolveExamScoring(floatingMenu.exam, schoolBranding))})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       toggleArchiveExam(floatingMenu.exam.id);
                       setFloatingMenu(null);
                     }}
@@ -2577,6 +2651,19 @@ export default function AdminExams() {
           onDownloadOmr={handleDownloadOMR}
           onOpenScanner={handleOpenScanner}
           onEdit={(ex) => navigate(`/admin/exams/${ex.id}/edit`)}
+        />
+      )}
+
+      {/* ── QCM Scoring & Penalty Quick Config Modal ── */}
+      {scoringExam && (
+        <QcmScoringModal
+          exam={scoringExam}
+          schoolBranding={schoolBranding}
+          onClose={() => setScoringExam(null)}
+          onSave={async (nextScoring) => {
+            await updateExamDetails(scoringExam.id, { scoring: nextScoring });
+            showToast(`Barème mis à jour (${formatScoringRule(nextScoring, { includeEmpty: true })}) ✓`, 'success');
+          }}
         />
       )}
 

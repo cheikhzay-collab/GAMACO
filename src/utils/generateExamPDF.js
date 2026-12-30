@@ -2,6 +2,7 @@ import katex from 'katex';
 import QRCode from 'qrcode';
 import { getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 import { decodeHtmlEntities } from './security';
+import { resolveExamScoring, formatScoringRule } from './qcmScoring';
 
 export { decodeHtmlEntities };
 
@@ -2175,7 +2176,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
   const isPreview = Boolean(settings.isPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
-  const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
+  const scoringRule = settings.scoringRule || formatScoringRule(resolveExamScoring({ scoring: settings.scoring, school }));
   const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
@@ -3334,7 +3335,7 @@ printWhenReady();
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
   const isPreview = Boolean(settings.isPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
-  const scoringRule = settings.scoringRule || '+1 / -0,25 / 0';
+  const scoringRule = settings.scoringRule || formatScoringRule(resolveExamScoring({ scoring: settings.scoring, school }));
   const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
@@ -4761,7 +4762,11 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
   });
 
   const successRate = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-  const grade20 = total > 0 ? ((score.pts / total) * 20) : 0;
+  const maxScore = Number(score?.max ?? score?.total ?? total) || total || 1;
+  const grade20 = score?.note20 !== undefined
+    ? Number(score.note20)
+    : (maxScore > 0 ? Math.max(0, (Number(score?.pts ?? 0) / maxScore) * 20) : 0);
+  const reportScoringRule = settings.scoringRule || formatScoringRule(resolveExamScoring(exam));
 
   // Format Date
   const dateStr = new Date().toLocaleDateString('fr-FR', {
@@ -5034,6 +5039,7 @@ body {
         <div>
           <p style="margin: 0 0 4px 0; font-size: 9.5pt;"><strong>Examen :</strong> ${exam.name}</p>
           <p style="margin: 0 0 4px 0; font-size: 9.5pt;"><strong>Établissement / Concours :</strong> ${exam.school}${exam.year ? ` (${exam.year})` : ''}</p>
+          <p style="margin: 0 0 4px 0; font-size: 9.5pt;"><strong>Barème :</strong> ${reportScoringRule} · Score : ${Number(score?.pts ?? 0).toFixed(2).replace(/\.00$/, '')} / ${Number(maxScore).toFixed(2).replace(/\.00$/, '')} pts</p>
           <p style="margin: 0; font-size: 9.5pt;"><strong>Date de l'analyse :</strong> ${dateStr}</p>
         </div>
         <div class="score-box" style="margin: 0;">

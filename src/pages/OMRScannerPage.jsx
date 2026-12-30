@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, Camera, CheckCircle2, XCircle, AlertCircle,
   BrainCircuit, Zap, RotateCcw, Loader2, Check, TrendingUp, Printer, Home,
-  Sparkles, Crosshair, Filter, AlertTriangle, ZoomIn, ZoomOut, ListChecks, FileImage
+  Sparkles, Crosshair, Filter, AlertTriangle, ZoomIn, ZoomOut, ListChecks, FileImage, Scale
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -13,6 +13,13 @@ import {
   OMR_GEOMETRY,
 } from '../utils/OMRScanner';
 import { detectExamOptionCount } from '../utils/generateAnswerSheet';
+import {
+  resolveExamScoring,
+  scoreQcmAnswers,
+  formatScoringRule,
+  hasPerQuestionScoringOverrides,
+} from '../utils/qcmScoring';
+import QcmScoringModal from '../components/QcmScoringModal';
 import DiagnosticReport from '../components/DiagnosticReport';
 import { renderWithMath } from '../utils/mathRenderer';
 import SmartCameraScanner from '../components/SmartCameraScanner';
@@ -820,7 +827,7 @@ function ARCopyOverlay({ imagePreview, corrected }) {
 
 /* ── Main Global Scanner Page ────────────────────────────────────── */
 export default function OMRScannerPage() {
-  const { user, theme, mockExamHistory, updateCardProgress, saveMockExamResult, schoolBranding, exams, profName, profPhone, profSite, loadExamQuestions } = useAuth();
+  const { user, theme, mockExamHistory, updateCardProgress, saveMockExamResult, schoolBranding, exams, profName, profPhone, profSite, loadExamQuestions, updateExamDetails } = useAuth();
   const navigate = useNavigate();
 
   const isDark = theme === 'dark';
@@ -867,6 +874,7 @@ export default function OMRScannerPage() {
   const [verifyFilter, setVerifyFilter] = useState('all'); // 'all' | 'flagged' | 'empty'
   const [verifyMobileTab, setVerifyMobileTab] = useState('list'); // 'list' | 'sheet'
   const [showCornerAdjuster, setShowCornerAdjuster] = useState(false);
+  const [showScoringModal, setShowScoringModal] = useState(false);
   const [recalibrating, setRecalibrating] = useState(false);
   const [aiVerifying, setAiVerifying]   = useState(false);
   const [aiNotice, setAiNotice]         = useState('');
@@ -932,8 +940,8 @@ export default function OMRScannerPage() {
   const questions = activeExam?.questions || [];
   const Q = questions.length;
 
-  const brand = (activeExam ? schoolBranding[activeExam.school] : null) || { scoring: { correct: 1, wrong: -0.25, empty: 0 } };
-  const rules = brand.scoring || { correct: 1, wrong: -0.25, empty: 0 };
+  const rules = resolveExamScoring(activeExam, schoolBranding);
+  const hasCustomPerQuestion = hasPerQuestionScoringOverrides(activeExam);
 
 
   const handleFile = useCallback(async (file) => {
@@ -1064,38 +1072,12 @@ export default function OMRScannerPage() {
 
       // ── EXPRESS AUTO-SAVE FAST PATH (confidence ≥ 90% & zero ambiguous/double marks) ──
       if (isExpressCamera && localAmbiguous === 0 && avgConf >= 0.90 && loadedQuestions?.length > 0) {
-        const examBrand = schoolBranding[updatedExam.school] || { scoring: { correct: 1, wrong: -0.25, empty: 0 } };
-        const exRules = examBrand.scoring || { correct: 1, wrong: -0.25, empty: 0 };
-        let pts = 0;
-        let correctCount = 0;
-        let wrongCount = 0;
-        let emptyCount = 0;
-
-        const rows = loadedQuestions.map((q, idx) => {
-          const sc = results[idx];
-          const correct = q.correct_answer || q.answer;
-          const detected = sc?.answer ?? null;
-          let result;
-          if (detected === null) {
-            result = 'empty';
-            pts += exRules.empty;
-            emptyCount += 1;
-          } else if (detected === correct) {
-            result = 'correct';
-            pts += exRules.correct;
-            correctCount += 1;
-          } else {
-            result = 'wrong';
-            pts += exRules.wrong;
-            wrongCount += 1;
-          }
-          return { q: idx + 1, question: q.question, detected, correct, result, topic: q.topic || 'Général', coords: sc?.coords };
-        });
-
-        const totalQ = loadedQuestions.length;
-        const maxPossible = totalQ * exRules.correct;
-        const pct = maxPossible > 0 ? Math.max(0, Math.round((pts / maxPossible) * 100)) : 0;
-        const note20 = totalQ > 0 ? Math.max(0, (pts / totalQ) * 20) : 0;
+        const scored = scoreQcmAnswers(updatedExam, results, schoolBranding);
+        const { pts, max: maxScore, pct, note20, correctCount, wrongCount, emptyCount } = scored;
+        const rows = scored.rows.map((r, idx) => ({
+          ...r,
+          coords: results[idx]?.coords,
+        }));
         const recordId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
         saveMockExamResult({
@@ -1103,7 +1085,7 @@ export default function OMRScannerPage() {
           examName: updatedExam.name,
           school: updatedExam.school,
           score: pts,
-          maxScore: totalQ,
+          maxScore,
           correctCount,
           wrongCount,
           emptyCount,
@@ -1121,7 +1103,7 @@ export default function OMRScannerPage() {
                 if (allClasses.length > 0) targetClass = allClasses[0];
               }
               if (targetClass) {
-                await recordStudentExamGrade(targetClass.id, resolvedStudent.massarCode, updatedExam.name, pts, totalQ);
+                await recordStudentExamGrade(targetClass.id, resolvedStudent.massarCode, updatedExam.name, pts, maxScore);
               }
             } catch (err) {
               console.error('Express grade auto-assignment error:', err);
@@ -1138,7 +1120,7 @@ export default function OMRScannerPage() {
             className: resolvedStudent?.className || updatedExam.school || '',
             examName: updatedExam.name,
             pts,
-            max: totalQ,
+            max: maxScore,
             note20,
             correctCount,
             wrongCount,
@@ -1302,26 +1284,15 @@ export default function OMRScannerPage() {
 
   const handleConfirmVerify = () => {
     if (!activeExam) return;
-    let pts = 0, neg = 0;
-    const rows = questions.map((q, idx) => {
-      const sc = scanned[idx];
-      const correct = q.correct_answer || q.answer;
-      const detected = sc?.answer;
-      let result;
-      if (detected === null) {
-        result = 'empty'; pts += rules.empty;
-      } else if (detected === correct) {
-        result = 'correct'; pts += rules.correct;
-      } else {
-        result = 'wrong'; neg += Math.abs(rules.wrong); pts += rules.wrong;
-      }
-      return { q: idx + 1, question: q.question, detected, correct, result, topic: q.topic || 'Général', coords: sc?.coords };
-    });
-    
+    const scored = scoreQcmAnswers(activeExam, scanned, schoolBranding);
+    const { pts, neg, max: maxScore, pct, note20, correctCount, wrongCount, emptyCount } = scored;
+    const rows = scored.rows.map((r, idx) => ({
+      ...r,
+      coords: scanned[idx]?.coords,
+    }));
+
     setCorrected(rows);
-    const maxPossible = Q * rules.correct;
-    const pct = maxPossible > 0 ? Math.max(0, Math.round((pts / maxPossible) * 100)) : 0;
-    setScore({ pts, neg, max: Q, pct });
+    setScore({ pts, neg, max: maxScore, pct, note20, hasOverrides: scored.hasOverrides });
     setResultsTab('list');
 
     // Push to Spaced Repetition (SRS)
@@ -1330,22 +1301,12 @@ export default function OMRScannerPage() {
       updateCardProgress(id, row.result === 'correct' ? 4 : 0);
     });
 
-    // Save OMR exam results to student's mock history
-    let correctCount = 0;
-    let wrongCount = 0;
-    let emptyCount = 0;
-    rows.forEach(row => {
-      if (row.result === 'correct') correctCount++;
-      else if (row.result === 'wrong') wrongCount++;
-      else emptyCount++;
-    });
-
     saveMockExamResult({
       examId: activeExam.id,
       examName: activeExam.name,
       school: activeExam.school,
       score: pts,
-      maxScore: Q,
+      maxScore,
       correctCount,
       wrongCount,
       emptyCount,
@@ -1380,7 +1341,7 @@ export default function OMRScannerPage() {
           }
 
           if (targetClass) {
-            await recordStudentExamGrade(targetClass.id, scannedStudent.massarCode, activeExam.name, pts, Q);
+            await recordStudentExamGrade(targetClass.id, scannedStudent.massarCode, activeExam.name, pts, maxScore);
             setAssignedClassName(targetClass.name);
           }
         } catch (err) {
@@ -1390,7 +1351,6 @@ export default function OMRScannerPage() {
     }
 
     // Append to live Batch Class Session (for Item Analysis & Excel/PDF export)
-    const note20 = Q > 0 ? Math.max(0, (pts / Q) * 20) : 0;
     setSessionRecords((prev) => [
       {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1399,7 +1359,7 @@ export default function OMRScannerPage() {
         className: scannedStudent?.className || activeExam.school || '',
         examName: activeExam.name,
         pts,
-        max: Q,
+        max: maxScore,
         note20,
         correctCount,
         wrongCount,
@@ -1437,15 +1397,7 @@ export default function OMRScannerPage() {
   const emptyScanCount = scanned.filter(r => r.answer === null).length;
   const liveVerifyNote20 = (() => {
     if (!activeExam || !questions.length || !scanned.length) return null;
-    let pts = 0;
-    questions.forEach((q, idx) => {
-      const det = scanned[idx]?.answer ?? null;
-      const cor = q.correct_answer || q.answer;
-      if (det === null) pts += rules.empty;
-      else if (det === cor) pts += rules.correct;
-      else pts += rules.wrong;
-    });
-    return Math.max(0, (pts / questions.length) * 20);
+    return scoreQcmAnswers(activeExam, scanned, schoolBranding).note20;
   })();
   const wrongCount     = corrected.filter(r => r.result === 'wrong').length;
   const correctCount   = corrected.filter(r => r.result === 'correct').length;
@@ -2058,6 +2010,28 @@ export default function OMRScannerPage() {
                       <Crosshair size={13} />
                       <span>Ajuster 4 coins</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowScoringModal(true)}
+                      title="Modifier le barème de ce QCM (+points / pénalité d'erreur)"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.42rem 0.75rem',
+                        borderRadius: '9px',
+                        border: '1px solid rgba(99, 102, 241, 0.35)',
+                        background: 'rgba(99, 102, 241, 0.1)',
+                        color: 'var(--violet)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Scale size={13} />
+                      <span>{formatScoringRule(rules, { compact: true })}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -2438,7 +2412,7 @@ export default function OMRScannerPage() {
                         color: score.pct >= 70 ? 'var(--emerald)' : score.pct >= 50 ? 'var(--warning)' : 'var(--danger)',
                         lineHeight: 1
                       }}>
-                        {((score.pts / Q) * 20).toFixed(2)}
+                        {(score.note20 !== undefined ? score.note20 : ((score.pts / (score.max || Q || 1)) * 20)).toFixed(2)}
                       </span>
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontWeight: 600, marginTop: '2px' }}>
                         sur 20
@@ -2449,7 +2423,7 @@ export default function OMRScannerPage() {
                   {/* Score details */}
                   <div style={{ zIndex: 2 }}>
                     <p style={{ color: 'var(--text-main)', fontSize: '0.95rem', fontWeight: 800, margin: 0 }}>
-                      Score : {score.pts.toFixed(2)} / {Q} pts
+                      Score : {score.pts.toFixed(2)} / {Number(score.max ?? Q).toFixed(2).replace(/\.00$/, '')} pts
                     </p>
                     <p style={{ color: 'var(--text-subtle)', fontSize: '0.78rem', marginTop: '0.25rem', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
                       <span>Pénalités : -{score.neg.toFixed(2)} pts</span>
@@ -2567,6 +2541,11 @@ export default function OMRScannerPage() {
                         <span>Vide :</span>
                         <span>{rules.empty === 0 ? '0' : rules.empty} pt</span>
                       </div>
+                      {hasCustomPerQuestion && (
+                        <div style={{ fontSize: '0.68rem', color: 'var(--violet)', marginTop: '0.15rem' }}>
+                          • Pondérations par question actives
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2805,6 +2784,25 @@ export default function OMRScannerPage() {
           applying={recalibrating}
           onApply={handleApplyManualCorners}
           onClose={() => setShowCornerAdjuster(false)}
+        />
+      )}
+
+      {/* ── Live QCM Scoring Editor Modal ── */}
+      {showScoringModal && activeExam && (
+        <QcmScoringModal
+          exam={activeExam}
+          schoolBranding={schoolBranding}
+          onClose={() => setShowScoringModal(false)}
+          onSave={async (nextScoring) => {
+            setActiveExam((prev) => (prev ? { ...prev, scoring: nextScoring } : prev));
+            if (updateExamDetails && activeExam?.id) {
+              try {
+                await updateExamDetails(activeExam.id, { scoring: nextScoring });
+              } catch (err) {
+                console.warn('Could not persist exam scoring from OMR scanner:', err);
+              }
+            }
+          }}
         />
       )}
       <style>{`

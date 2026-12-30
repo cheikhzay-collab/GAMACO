@@ -28,6 +28,7 @@ import {
 } from '../services/qcmGeneratorService';
 import { normalizeLevel } from '../utils/levelHelpers';
 import { renderWithMath } from '../utils/mathRenderer';
+import { normalizeScoring, computeAutoScaleScoring } from '../utils/qcmScoring';
 import useIsMobile from '../hooks/useIsMobile';
 
 const LEVEL_LABELS = {
@@ -87,6 +88,8 @@ export default function GenerateQcmModal({
   const [difficulty, setDifficulty] = useState('Moyen');
   const [provider, setProvider] = useState('auto');
   const [customFocus, setCustomFocus] = useState('');
+  const [scoringCorrect, setScoringCorrect] = useState('1');
+  const [scoringWrong, setScoringWrong] = useState('0.25');
 
   const matchingClasses = useMemo(() => {
     const targetLvl = normalizeLevel(lesson?.level);
@@ -258,12 +261,20 @@ export default function GenerateQcmModal({
     try {
       const year = String(new Date().getFullYear());
       const finalName = examTitle.trim() || `QCM : ${lesson?.title || 'Révision'} (${questions.length} Questions)`;
+      const parsedWrongNum = Number(String(scoringWrong).replace(',', '.'));
+      const examScoring = normalizeScoring({
+        correct: scoringCorrect,
+        wrong: Number.isFinite(parsedWrongNum) && parsedWrongNum > 0 ? -Math.abs(parsedWrongNum) : 0,
+        empty: 0,
+        floorZero: true,
+      });
       await onSaveExam({
         name: finalName,
         school: targetSchool || defaultSchool,
         year,
         tier: 'freemium',
         difficulty,
+        scoring: examScoring,
         questions,
         level: lesson?.level,
       });
@@ -760,6 +771,39 @@ export default function GenerateQcmModal({
                       </span>
                     ))}
                   </div>
+                </div>
+
+                {/* Inline Barème Selector right in Review Step */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.72rem', fontWeight: 750 }}>
+                  <span style={{ color: '#047857' }}>+pts:</span>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0.25"
+                    value={scoringCorrect}
+                    onChange={(e) => setScoringCorrect(e.target.value)}
+                    style={{ width: 54, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontWeight: 800, textAlign: 'center', fontSize: '0.74rem' }}
+                  />
+                  <span style={{ color: '#dc2626' }}>−err:</span>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    value={scoringWrong}
+                    onChange={(e) => setScoringWrong(e.target.value)}
+                    style={{ width: 54, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontWeight: 800, textAlign: 'center', fontSize: '0.74rem' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const auto = computeAutoScaleScoring(questions.length || 10, 20, null);
+                      setScoringCorrect(String(auto.correct));
+                      setScoringWrong('0');
+                    }}
+                    style={{ padding: '2px 8px', borderRadius: 99, border: '1px solid rgba(16,185,129,0.35)', background: 'rgba(16,185,129,0.1)', color: '#047857', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    Auto /20
+                  </button>
                 </div>
 
                 <button

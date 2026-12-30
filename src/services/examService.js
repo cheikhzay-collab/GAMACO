@@ -5,6 +5,7 @@
 import { localDb } from '../lib/localDbClient';
 import { queryCache } from './queryCache';
 import { mapLegacySchoolToLevel } from '../utils/levelHelpers';
+import { normalizeScoring } from '../utils/qcmScoring';
 
 const STORAGE_KEY = 'lconq_exams_db';
 
@@ -67,6 +68,8 @@ const mapDBToExam = (row) => {
     level: determinedLevel,
     year: row.year,
     tier: row.tier || 'freemium',
+    ...(row.difficulty ? { difficulty: row.difficulty } : {}),
+    ...(row.scoring && typeof row.scoring === 'object' ? { scoring: normalizeScoring(row.scoring) } : {}),
     questions: Array.isArray(row.questions) ? row.questions : [],
     questionsCount: row.questions_count !== undefined 
       ? row.questions_count 
@@ -180,6 +183,7 @@ export const addExam = async (examData) => {
     year: examData.year,
     tier: examData.tier || 'freemium',
     ...(examData.difficulty ? { difficulty: examData.difficulty } : {}),
+    ...(examData.scoring && typeof examData.scoring === 'object' ? { scoring: normalizeScoring(examData.scoring) } : {}),
     questions: questionsList,
     questionsCount: questionsList.length,
     pdfUrl: examData.pdfUrl || null,
@@ -244,6 +248,7 @@ export const updateExam = async (examId, updates) => {
     ...(baseExam || { id: examId }),
     ...updates,
     id: examId,
+    ...(updates.scoring && typeof updates.scoring === 'object' ? { scoring: normalizeScoring(updates.scoring) } : {}),
     ...(determinedLevel !== undefined ? { level: determinedLevel } : {}),
     ...(Array.isArray(updates.questions) ? { questionsCount: updates.questions.length } : {}),
     updatedAt: now

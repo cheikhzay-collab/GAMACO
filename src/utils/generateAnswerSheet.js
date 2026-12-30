@@ -12,6 +12,7 @@
 import QRCode from 'qrcode';
 import { getLevelDisplayName } from './levelHelpers';
 import { decodeHtmlEntities } from './security';
+import { resolveExamScoring, formatScoringRule } from './qcmScoring';
 
 /**
  * Sanitizes strings for safe PDF filenames across OS and browsers.
@@ -223,10 +224,15 @@ export async function renderAnswerSheetPage(doc, exam, student = null, classObj 
   doc.setFontSize(cleanSchoolTitle.length > 26 ? 11.2 : cleanSchoolTitle.length > 18 ? 12.6 : 13.8);
   doc.text(cleanSchoolTitle, infoX, headerY + 13.4, { maxWidth: infoMaxW });
 
+  const resolvedRules = resolveExamScoring(exam);
+  const scoringShort = toLatinOnly(
+    formatScoringRule(resolvedRules, { compact: true }).replace(/−/g, '-'),
+    '+1 / -0,25'
+  );
   const metaLine = [
     cleanProfName ? `Prof. ${cleanProfName}` : null,
     cleanSubject,
-    `Barème : ${questions.length} Q`,
+    `Barème : ${questions.length} Q (${scoringShort})`,
   ]
     .filter(Boolean)
     .join('   ·   ');

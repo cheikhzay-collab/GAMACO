@@ -12,6 +12,7 @@ import MockExamResults from '../components/MockExamResults';
 import { getExamById } from '../services/examService';
 import { mapLegacySchoolToLevel } from '../utils/levelHelpers';
 import { getAllClasses, recordStudentExamGrade } from '../services/classService';
+import { scoreQcmAnswers, resolveExamScoring, formatScoringRule } from '../utils/qcmScoring';
 
 function renderOptionText(text) {
   return renderWithMath(text);
@@ -138,40 +139,20 @@ export default function MockExamMode() {
     if (isFinished && !hasSavedResult.current && currentExam) {
       hasSavedResult.current = true;
 
-      const brand = schoolBranding[currentExam.level || mapLegacySchoolToLevel(currentExam.school)] || { scoring: { correct: 1, wrong: -0.25, empty: 0 } };
-      const rules = brand.scoring || { correct: 1, wrong: -0.25, empty: 0 };
+      const scored = scoreQcmAnswers({ ...currentExam, questions }, answers, schoolBranding);
+      const { pts, max: maxScore, correctCount, wrongCount, emptyCount, pct } = scored;
 
-      let pts = 0;
-      let correctCount = 0;
-      let wrongCount = 0;
-      let emptyCount = 0;
-
-      questions.forEach(q => {
-        const ans = answers[q.id];
-        const isCorrect = ans === q.correct_answer;
-        if (isCorrect) {
-          pts += rules.correct;
-          correctCount++;
-        } else if (!ans) {
-          pts += rules.empty;
-          emptyCount++;
-        } else {
-          pts += rules.wrong;
-          wrongCount++;
-        }
-
-        // Save progress only for logged in users
-        if (!isGuest || user) {
-          updateCardProgress(q.id, isCorrect ? 4 : 0);
+      scored.rows.forEach((row, idx) => {
+        const q = questions[idx];
+        if (q && (!isGuest || user)) {
+          updateCardProgress(q.id, row.result === 'correct' ? 4 : 0);
         }
       });
-
-      const maxPossible = questions.length * rules.correct;
-      const pct = maxPossible > 0 ? Math.max(0, Math.round((pts / maxPossible) * 100)) : 0;
 
       if (isGuest && !user) {
         setGuestResults({
           score: pts,
+          maxScore,
           correctCount,
           wrongCount,
           emptyCount,
@@ -183,7 +164,7 @@ export default function MockExamMode() {
           examName: currentExam.name,
           school: currentExam.level || mapLegacySchoolToLevel(currentExam.school),
           score: pts,
-          maxScore: questions.length,
+          maxScore,
           correctCount,
           wrongCount,
           emptyCount,
@@ -206,7 +187,7 @@ export default function MockExamMode() {
               )
             );
             if (targetClass) {
-              recordStudentExamGrade(targetClass.id, studentCode, currentExam.name, pts, questions.length);
+              recordStudentExamGrade(targetClass.id, studentCode, currentExam.name, pts, maxScore);
             }
           }).catch(err => {
             console.warn('[MockExamMode] Could not auto-record grade to class:', err);
@@ -353,7 +334,7 @@ export default function MockExamMode() {
                     {ex.name}
                   </h3>
                   <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
-                    {ex.questionsCount || ex.questions?.length || 20} questions QCM • Barème officiel (-0.25 pt / erreur)
+                    {ex.questionsCount || ex.questions?.length || 20} questions QCM • Barème {formatScoringRule(resolveExamScoring(ex, schoolBranding), { compact: true })}
                   </p>
                 </div>
 

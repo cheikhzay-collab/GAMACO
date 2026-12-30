@@ -3,6 +3,7 @@ import { Trophy, CheckCircle2, XCircle, Lightbulb, ArrowLeft, TrendingUp, Zap, L
 import { useAuth } from '../context/AuthContext';
 import { renderWithMath } from '../utils/mathRenderer';
 import { generateStudentReportHTML, openPrintWindow } from '../utils/generateExamPDF';
+import { scoreQcmAnswers, resolveExamScoring, formatScoringRule } from '../utils/qcmScoring';
 import DiagnosticReport from './DiagnosticReport';
 
 const renderOptionText = (text) => renderWithMath(text);
@@ -13,41 +14,27 @@ const MockExamResults = React.memo(({ questions, answers, exam, onReturn, school
   const [tab, setTab] = useState('correction');
   const [shareToast, setShareToast] = useState(null);
 
-  const brand = useMemo(
-    () => schoolBranding[exam.school] || { scoring: { correct: 1, wrong: -0.25, empty: 0 } },
-    [schoolBranding, exam.school]
+  const rules = useMemo(
+    () => resolveExamScoring(exam, schoolBranding),
+    [exam, schoolBranding]
   );
-  const rules = useMemo(() => brand.scoring || { correct: 1, wrong: -0.25, empty: 0 }, [brand]);
 
-  const { score, pct, corrected } = useMemo(() => {
-    let pts = 0;
-    questions.forEach(q => {
-      const ans = answers[q.id];
-      if (ans === q.correct_answer) pts += rules.correct;
-      else if (!ans) pts += rules.empty;
-      else pts += rules.wrong;
-    });
-
-    const maxPossible = questions.length * rules.correct;
-    const computedPct = maxPossible > 0 ? Math.max(0, Math.round((pts / maxPossible) * 100)) : 0;
-
-    const computedCorrected = questions.map((q, idx) => ({
-      q: idx + 1,
-      question: q.question,
-      correct: q.correct_answer,
-      detected: answers[q.id] || null,
-      result: answers[q.id] === q.correct_answer ? 'correct' : 'wrong',
-      topic: q.topic || 'Général',
-    }));
-
-    return { score: pts, pct: computedPct, corrected: computedCorrected };
-  }, [questions, answers, rules]);
+  const { score, maxScore, pct, note20, corrected } = useMemo(() => {
+    const scored = scoreQcmAnswers({ ...exam, questions }, answers, schoolBranding);
+    return {
+      score: scored.pts,
+      maxScore: scored.max,
+      pct: scored.pct,
+      note20: scored.note20,
+      corrected: scored.rows,
+    };
+  }, [exam, questions, answers, schoolBranding]);
 
   // Share results via Web Share API or clipboard
   const handleShare = useCallback(async () => {
     const correctCount = corrected.filter(c => c.result === 'correct').length;
     const totalCount = corrected.length;
-    const shareText = `🏆 Résultat L'CONQ — ${exam.name}\n\n📊 Score: ${score}/${totalCount} (${pct}%)\n✅ Correctes: ${correctCount}\n❌ Incorrectes: ${totalCount - correctCount}\n\n🎯 Prêt pour le concours ? Rejoins-moi sur L'CONQ !\n🔗 www.lconq.ma`;
+    const shareText = `🏆 Résultat L'CONQ — ${exam.name}\n\n📊 Score: ${score}/${maxScore} (${pct}% · ${note20.toFixed(2)}/20)\n✅ Correctes: ${correctCount}\n❌ Incorrectes: ${totalCount - correctCount}\n\n🎯 Prêt pour le concours ? Rejoins-moi sur L'CONQ !\n🔗 www.lconq.ma`;
 
     if (navigator.share) {
       try {
@@ -72,14 +59,14 @@ const MockExamResults = React.memo(({ questions, answers, exam, onReturn, school
       }
     }
     setTimeout(() => setShareToast(null), 3000);
-  }, [corrected, exam.name, score, pct]);
+  }, [corrected, exam.name, score, maxScore, note20, pct]);
 
   // Download PDF report
   const handleDownloadPDF = useCallback(() => {
-    const scoreObj = { pts: score, total: questions.length };
+    const scoreObj = { pts: score, max: maxScore, total: maxScore, note20 };
     const html = generateStudentReportHTML(exam, scoreObj, corrected, {});
     openPrintWindow(html, `rapport-${exam.name}`);
-  }, [exam, score, questions.length, corrected]);
+  }, [exam, score, maxScore, note20, corrected]);
 
   return (
     <div className="mock-results-root animate-fade-in">
@@ -125,8 +112,12 @@ const MockExamResults = React.memo(({ questions, answers, exam, onReturn, school
 
         {/* Score */}
         <div className="mock-results-score">
-          {score}
-          <span className="mock-results-score-denom">/{questions.length}</span>
+          {Number(score).toFixed(2).replace(/\.00$/, '')}
+          <span className="mock-results-score-denom">/{Number(maxScore).toFixed(2).replace(/\.00$/, '')}</span>
+        </div>
+
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, marginTop: '-0.25rem' }}>
+          Note : <strong style={{ color: 'var(--text-main)' }}>{note20.toFixed(2)} / 20</strong> · Barème {formatScoringRule(rules, { compact: true })}
         </div>
 
         {/* % badge */}

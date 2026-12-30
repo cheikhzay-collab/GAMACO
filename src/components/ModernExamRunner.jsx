@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { useExamSession } from '../domain/hooks/useExamSession.js';
+import { resolveExamScoring } from '../utils/qcmScoring.js';
 import { 
   Clock, 
   Bookmark, 
@@ -102,6 +103,8 @@ export default function ModernExamRunner({ examId, initialExam = null, onFinish 
   if (isSubmitted && evaluation) {
     const isAdmis = evaluation.status === 'admis';
     const isRattrapage = evaluation.status === 'rattrapage';
+    const activeRules = evaluation.scoring || resolveExamScoring(exam);
+    const wrongLabel = activeRules.wrong === 0 ? '0 pt' : `${activeRules.wrong} pt`;
 
     return (
       <div className="w-full max-w-4xl mx-auto p-4 sm:p-6 space-y-8 animate-fadeIn">
@@ -123,7 +126,7 @@ export default function ModernExamRunner({ examId, initialExam = null, onFinish 
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-100">{exam.name}</h2>
               <p className="text-zinc-400 text-sm">
-                Barème officiel marocain : +1.00 pt par bonne réponse, -0.25 pt par erreur.
+                Barème appliqué : +{activeRules.correct} pt par bonne réponse, {wrongLabel} par erreur{activeRules.empty ? `, ${activeRules.empty} pt sans réponse` : ''}.
               </p>
             </div>
 
@@ -147,7 +150,7 @@ export default function ModernExamRunner({ examId, initialExam = null, onFinish 
               <div className="text-xl font-bold text-emerald-400 mt-0.5">{evaluation.correctCount}</div>
             </div>
             <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-center">
-              <div className="text-xs text-red-300">Erreurs (-0.25)</div>
+              <div className="text-xs text-red-300">Erreurs ({wrongLabel})</div>
               <div className="text-xl font-bold text-red-400 mt-0.5">{evaluation.incorrectCount}</div>
             </div>
             <div className="p-3.5 rounded-xl bg-zinc-800/40 border border-zinc-700/30 text-center">

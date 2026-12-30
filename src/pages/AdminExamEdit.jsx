@@ -8,12 +8,21 @@ import {
   CheckCircle2, Lightbulb, Zap, Upload, Trash2,
   Plus, Eye, Lock, Unlock, AlertCircle,
   ChevronLeft, ChevronRight, X, Layers, Download, FileUp,
-  ChevronUp, ChevronDown, Sparkles, Shuffle
+  ChevronUp, ChevronDown, Sparkles, Shuffle, Scale
 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
 import { uploadAsset } from '../services/storageService';
 import { getExamQuestionsOnly, addExam } from '../services/examService';
 import { getLevelDisplayName, mapLegacySchoolToLevel } from '../utils/levelHelpers';
+import {
+  DEFAULT_QCM_SCORING,
+  QCM_SCORING_PRESETS,
+  resolveExamScoring,
+  normalizeScoring,
+  computeAutoScaleScoring,
+  computeExamMaxScore,
+  formatScoringRule,
+} from '../utils/qcmScoring';
 import ExamVariantModal from '../components/ExamVariantModal';
 
 /* ─────────────────────────────────────────────────────────────
@@ -415,7 +424,7 @@ export default function AdminExamEdit() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { exams, updateExamDetails, schools } = useAuth();
+  const { exams, updateExamDetails, schools, schoolBranding } = useAuth();
   const isMobile = useIsMobile();
 
   const goBack = () => {
@@ -448,6 +457,7 @@ export default function AdminExamEdit() {
   const [editLevel, setEditLevel] = useState('');
   const [editYear, setEditYear] = useState('');
   const [editTier, setEditTier] = useState('freemium');
+  const [editScoring, setEditScoring] = useState(DEFAULT_QCM_SCORING);
   const [showVariantModal, setShowVariantModal] = useState(false);
 
   // Stable exam ID for effect dependency
@@ -467,7 +477,8 @@ export default function AdminExamEdit() {
     setEditLevel(prev => prev === exam.level ? prev : (exam.level || mapLegacySchoolToLevel(exam.school) || ''));
     setEditYear(prev => prev === exam.year ? prev : (exam.year || ''));
     setEditTier(prev => prev === exam.tier ? prev : (exam.tier || 'freemium'));
-  }, [exam]);
+    setEditScoring(resolveExamScoring(exam, schoolBranding));
+  }, [exam, schoolBranding]);
 
   // Load questions once per exam.
   // getAllExams() fetches from exams_metadata view which has NO questions column.
@@ -527,6 +538,7 @@ export default function AdminExamEdit() {
       level: editLevel,
       year: editYear,
       tier: editTier,
+      scoring: normalizeScoring(editScoring),
       questions: localQuestions,
     });
     setHasUnsaved(false);
@@ -1159,6 +1171,112 @@ Tu dois analyser la question et :
                 </>
               )}
             </div>
+
+            {/* ── Global QCM Scoring & Penalty Card ── */}
+            {(() => {
+              const normSc = normalizeScoring(editScoring);
+              const qCnt = localQuestions.length || exam?.questionsCount || 10;
+              const liveMax = computeExamMaxScore({ ...exam, scoring: normSc, questions: localQuestions }, schoolBranding);
+              const setSc = (patch) => {
+                setEditScoring((prev) => normalizeScoring({ ...prev, ...patch }));
+                markDirty();
+              };
+              return (
+                <div style={{ padding: '1rem 1.15rem', borderRadius: 14, border: '1px solid var(--border)', background: 'var(--bg-glass)', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Scale size={16} color="var(--violet)" />
+                      <span style={{ fontWeight: 850, fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                        Barème &amp; Pénalités du QCM
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 850, padding: '0.2rem 0.65rem', borderRadius: 99, background: liveMax === 20 ? 'rgba(16,185,129,0.14)' : 'var(--violet-soft)', color: liveMax === 20 ? '#047857' : 'var(--violet)' }}>
+                      {formatScoringRule(normSc, { includeEmpty: true })} · Total max : {liveMax} pts
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditScoring(computeAutoScaleScoring(qCnt, 20, null));
+                        markDirty();
+                      }}
+                      style={{ padding: '0.3rem 0.68rem', borderRadius: 99, border: '1px solid rgba(16,185,129,0.38)', background: 'rgba(16,185,129,0.1)', color: '#047857', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      ✨ Répartir sur 20 ({Math.round((20 / Math.max(1, qCnt)) * 100) / 100} / 0)
+                    </button>
+                    {QCM_SCORING_PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => { setEditScoring(p.scoring); markDirty(); }}
+                        style={{ padding: '0.3rem 0.65rem', borderRadius: 99, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {p.label} ({p.desc})
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: '0.35rem', color: '#047857', fontSize: '0.75rem', fontWeight: 800 }}>
+                        Bonne réponse (+ pts)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0.25"
+                        className="input-control"
+                        value={normSc.correct}
+                        onChange={(e) => setSc({ correct: e.target.value })}
+                        style={{ fontSize: '0.9rem', fontWeight: 800 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: '0.35rem', color: '#dc2626', fontSize: '0.75rem', fontWeight: 800 }}>
+                        Pénalité erreur (− pts)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.25"
+                        min="0"
+                        className="input-control"
+                        value={Math.abs(normSc.wrong)}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setSc({ wrong: Number.isFinite(v) && v > 0 ? -Math.abs(v) : 0 });
+                        }}
+                        style={{ fontSize: '0.9rem', fontWeight: 800 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: '0.35rem', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 800 }}>
+                        Sans réponse (pts)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.25"
+                        className="input-control"
+                        value={normSc.empty}
+                        onChange={(e) => setSc({ empty: e.target.value })}
+                        style={{ fontSize: '0.9rem', fontWeight: 800 }}
+                      />
+                    </div>
+                  </div>
+
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-main)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={normSc.floorZero !== false}
+                      onChange={(e) => setSc({ floorZero: e.target.checked })}
+                      style={{ width: 15, height: 15, accentColor: 'var(--violet)' }}
+                    />
+                    <span>Plancher minimum à 0 (jamais de note négative)</span>
+                  </label>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -1386,12 +1504,17 @@ Tu dois analyser la question et :
                     />
                   </section>
 
-                  {/* Section 2: Topic + Correct answer */}
+                  {/* Section 2: Topic + Correct answer + Per-Question Optional Points/Penalty */}
                   <section>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--violet)', marginBottom: '0.6rem' }}>
-                      <BrainCircuit size={13} /> 2 · Catégorie & Réponse
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: '0.6rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: '0.82rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--violet)' }}>
+                        <BrainCircuit size={13} /> 2 · Catégorie, Réponse &amp; Barème
+                      </div>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                        Défaut QCM : +{editScoring.correct} / {editScoring.wrong}
+                      </span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '1rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr 0.75fr 0.75fr', gap: '0.75rem' }}>
                       <div>
                         <label style={{ display: 'block', marginBottom: '0.45rem', color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 700 }}>Thème / Domaine</label>
                         <input
@@ -1414,6 +1537,37 @@ Tu dois analyser la question et :
                             return <option key={optId} value={optId}>Option {optId}</option>;
                           })}
                         </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '0.45rem', color: '#047857', fontSize: '0.76rem', fontWeight: 800 }}>Points (+)</label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0.25"
+                          value={q.points ?? ''}
+                          onChange={e => updateQField(selectedIdx, 'points', e.target.value === '' ? undefined : Number(e.target.value))}
+                          className="input-control"
+                          style={{ fontSize: '0.88rem', fontWeight: 800, padding: '0.7rem 0.65rem', textAlign: 'center' }}
+                          placeholder={String(editScoring.correct)}
+                          title="Laisser vide pour hériter du barème global"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: '0.45rem', color: '#dc2626', fontSize: '0.76rem', fontWeight: 800 }}>Pénalité (−)</label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0"
+                          value={q.wrongPenalty !== undefined && q.wrongPenalty !== null ? Math.abs(Number(q.wrongPenalty)) : ''}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            updateQField(selectedIdx, 'wrongPenalty', raw === '' ? undefined : -Math.abs(Number(raw)));
+                          }}
+                          className="input-control"
+                          style={{ fontSize: '0.88rem', fontWeight: 800, padding: '0.7rem 0.65rem', textAlign: 'center' }}
+                          placeholder={String(Math.abs(editScoring.wrong))}
+                          title="Montant retiré en cas d'erreur (0 = pas de pénalité, vide = défaut global)"
+                        />
                       </div>
                     </div>
                   </section>

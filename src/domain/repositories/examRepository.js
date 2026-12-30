@@ -8,6 +8,7 @@ import { FullExamSchema, ExamMetadataSchema, ExamScoreResultSchema } from '../sc
 import { Result } from '../core/Result.js';
 import { telemetry } from '../core/Telemetry.js';
 import { localDb } from '../../lib/localDbClient.js';
+import { scoreQcmAnswers } from '../../utils/qcmScoring.js';
 
 class ExamRepository {
   constructor() {
@@ -109,36 +110,22 @@ class ExamRepository {
     try {
       const questions = exam.questions || [];
       const total = questions.length;
-      let correctCount = 0;
-      let incorrectCount = 0;
-      let blankCount = 0;
-      let rawScore = 0;
+      const scored = scoreQcmAnswers(exam, studentAnswers);
       const topicBreakdown = {};
 
-      for (const q of questions) {
-        const topic = q.topic || 'Général';
+      for (const row of scored.rows) {
+        const topic = row.topic || 'Général';
         if (!topicBreakdown[topic]) {
           topicBreakdown[topic] = { total: 0, correct: 0, accuracy: 0 };
         }
         topicBreakdown[topic].total += 1;
-
-        const answer = studentAnswers[q.id];
-        if (!answer) {
-          blankCount += 1;
-        } else if (answer === q.correct_answer) {
-          correctCount += 1;
-          rawScore += (q.points || 1);
+        if (row.result === 'correct') {
           topicBreakdown[topic].correct += 1;
-        } else {
-          incorrectCount += 1;
-          rawScore -= (q.penalty || 0.25); // Penalization rule
         }
       }
 
-      // Safe bounds (score cannot be negative in overall grading)
-      const nonNegativeRaw = Math.max(0, rawScore);
-      const scaledScore = total > 0 ? Math.round((nonNegativeRaw / total) * 20 * 100) / 100 : 0;
-      const percentage = total > 0 ? Math.round((nonNegativeRaw / total) * 100) : 0;
+      const scaledScore = scored.note20;
+      const percentage = scored.pct;
 
       // Status determination (Moroccan thresholds)
       let status = 'ajourne';
@@ -154,15 +141,18 @@ class ExamRepository {
       const scorePayload = {
         examId: exam.id,
         totalQuestions: total,
-        answeredCount: correctCount + incorrectCount,
-        correctCount,
-        incorrectCount,
-        blankCount,
-        rawScore: Math.round(rawScore * 100) / 100,
+        answeredCount: scored.correctCount + scored.wrongCount,
+        correctCount: scored.correctCount,
+        incorrectCount: scored.wrongCount,
+        blankCount: scored.emptyCount,
+        rawScore: scored.pts,
+        maxScore: scored.max,
         scaledScore,
         percentage,
         status,
+        scoring: scored.rules,
         topicBreakdown,
+        durationSeconds,
       };
 
       const parsed = ExamScoreResultSchema.safeParse(scorePayload);
