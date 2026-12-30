@@ -177,6 +177,7 @@ const getFontFamilyStyle = (font) => {
     'Architects Daughter',
   ]);
   if (handwritten.has(font)) return `'${font}', 'Plus Jakarta Sans', cursive, serif`;
+  if (font === 'Cairo') return "'Cairo', 'Plus Jakarta Sans', sans-serif";
   if (font === 'Times New Roman') return "'Times New Roman', Times, serif";
   if (font === 'STIX Two Text') return "'STIX Two Text', serif";
   if (font === 'Inter') return "'Inter', 'Plus Jakarta Sans', sans-serif";
@@ -195,18 +196,27 @@ const buildBehaviorOverridesCSS = (pdfConf = {}) => {
   }
   if (pdfConf.forcePrintColors === false) {
     css += `
+      .ws-ex-pill, .cc-qnum, .cc-mast-badge, .cc-mast-qcm-pill, .cc-mast-level, .ws-doc-type-badge, .cov-topbar {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1.5px solid #0f172a !important;
+      }
+      .ws-ex-header, .ws-opt, .cc-opt, .cc-chip, .ws-tip-card, .ws-trick-card, .cc-sol-box, .cc-trick-box, .cc-masthead, .cc-answer-grid, .cov-kpi, .cov-rules, .cov-footer {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .cc-masthead, .cc-qcard {
+        border-color: #0f172a !important;
+        border-top-color: #0f172a !important;
+        border-left-color: #0f172a !important;
+        border-right-color: #0f172a !important;
+      }
+      .cc-masthead::after { display: none !important; }
+      .cc-mast-prof, .cc-chip svg, .cc-ans-chip b { color: #0f172a !important; }
       @media print {
         * {
           -webkit-print-color-adjust: economy !important;
           print-color-adjust: economy !important;
-        }
-        .ws-ex-pill, .cc-qnum, .cc-mast-badge, .ws-doc-type-badge, .cov-topbar {
-          background: #ffffff !important;
-          color: #0f172a !important;
-          border: 1.5px solid #0f172a !important;
-        }
-        .ws-ex-header, .ws-opt, .cc-opt, .ws-tip-card, .ws-trick-card, .cc-sol-box, .cc-trick-box, .cc-masthead, .cc-answer-grid, .cov-kpi, .cov-rules, .cov-footer {
-          background: #ffffff !important;
         }
       }
     `;
@@ -775,13 +785,19 @@ const getTemplateStyles = (style, fontSize = null) => {
         column-count: 2;
         column-gap: 0.42cm;
         column-rule: 0.6px solid #cbd5e1;
+        column-fill: balance;
       }
       .cc-flow-1col {
         display: flex;
         flex-direction: column;
         gap: 4px;
       }
-      @media (max-width: 640px) {
+      @media print {
+        .cc-flow-2col {
+          column-count: 2 !important;
+        }
+      }
+      @media screen and (max-width: 640px) {
         .cc-flow-2col { column-count: 1; }
       }
 
@@ -2301,13 +2317,13 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
-  const isPreview = Boolean(settings.isPreview);
+  const isPreview = Boolean(settings.isPreview || settings.isStudioPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
   const scoringRule = settings.scoringRule || formatScoringRule(resolveExamScoring({ scoring: settings.scoring, school }));
   const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
-  const shouldShowCover = isCompactMode ? false : showCover;
+  const shouldShowCover = settings.showCover !== undefined ? Boolean(settings.showCover) : (isCompactMode ? false : showCover);
 
   let schools = settings.schoolsList || ['ENSA', 'ENSAM', 'ENCG', 'Médecine / Pharmacie', 'INPT', 'INSEA'];
   if (school && !schools.some(s => s.toLowerCase() === school.toLowerCase())) {
@@ -3475,13 +3491,13 @@ printWhenReady();
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
   const isCompactMode = templateStyle === 'concours_compact' || templateStyle === 'compact_eco' || templateStyle === 'super_eco';
-  const isPreview = Boolean(settings.isPreview);
+  const isPreview = Boolean(settings.isPreview || settings.isStudioPreview);
   const layoutCols = settings.layoutColumns === 1 ? 1 : 2;
   const scoringRule = settings.scoringRule || formatScoringRule(resolveExamScoring({ scoring: settings.scoring, school }));
   const customDuration = settings.duration || `${Math.ceil(questions.length * 1.5)} min`;
   const calculatorAllowed = settings.calculatorAllowed;
   const templateCSS = getTemplateStyles(templateStyle, fontSizeCSS);
-  const shouldShowCover = isCompactMode ? false : showCover;
+  const shouldShowCover = settings.showCover !== undefined ? Boolean(settings.showCover) : (isCompactMode ? false : showCover);
 
   let schools = settings.schoolsList || ['ENSA', 'ENSAM', 'ENCG', 'Médecine / Pharmacie', 'INPT', 'INSEA'];
   if (school && !schools.some(s => s.toLowerCase() === school.toLowerCase())) {

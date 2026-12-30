@@ -8,7 +8,7 @@ import {
   CheckCircle2, Lightbulb, Zap, Upload, Trash2,
   Plus, Eye, Lock, Unlock, AlertCircle,
   ChevronLeft, ChevronRight, X, Layers, Download, FileUp,
-  ChevronUp, ChevronDown, Sparkles, Shuffle, Scale
+  ChevronUp, ChevronDown, Sparkles, Shuffle, Scale, Printer
 } from 'lucide-react';
 import { renderWithMath } from '../utils/mathRenderer';
 import { uploadAsset } from '../services/storageService';
@@ -24,6 +24,7 @@ import {
   formatScoringRule,
 } from '../utils/qcmScoring';
 import ExamVariantModal from '../components/ExamVariantModal';
+import QcmPrintStudioModal from '../components/QcmPrintStudioModal';
 
 /* ─────────────────────────────────────────────────────────────
    Tiny LaTeX toolbar
@@ -459,6 +460,7 @@ export default function AdminExamEdit() {
   const [editTier, setEditTier] = useState('freemium');
   const [editScoring, setEditScoring] = useState(DEFAULT_QCM_SCORING);
   const [showVariantModal, setShowVariantModal] = useState(false);
+  const [showPrintStudio, setShowPrintStudio] = useState(false);
 
   // Stable exam ID for effect dependency
   const examId = exam?.id;
@@ -1037,6 +1039,19 @@ Tu dois analyser la question et :
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setShowPrintStudio(true)}
+            title="Ouvrir le Studio d'impression PDF (modèles, polices, marges, barème)"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: isMobile ? '0.45rem 0.75rem' : '0.55rem 0.95rem', fontSize: isMobile ? '0.76rem' : '0.82rem', borderRadius: 10,
+              background: 'rgba(37, 99, 235, 0.12)',
+              color: '#2563eb', border: '1px solid rgba(37, 99, 235, 0.35)', fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            <Printer size={14} /> {isMobile ? 'PDF' : 'Studio PDF'}
+          </button>
           <button
             type="button"
             onClick={() => setShowVariantModal(true)}
@@ -1975,6 +1990,29 @@ Tu dois analyser la question et :
         setShowVariantModal(false);
       }}
     />
+
+    {/* Live QCM Print Studio Pro */}
+    {showPrintStudio && (
+      <QcmPrintStudioModal
+        exam={{
+          ...exam,
+          name: editName || exam?.name,
+          school: getLevelDisplayName(editLevel) || editSchool || exam?.school,
+          level: editLevel || exam?.level,
+          year: editYear || exam?.year,
+          tier: editTier || exam?.tier,
+          scoring: normalizeScoring(editScoring),
+          questions: localQuestions,
+        }}
+        initialMode="sujet"
+        schoolBranding={schoolBranding}
+        onClose={() => setShowPrintStudio(false)}
+        onUpdateScoring={async (_id, nextScoring) => {
+          setEditScoring(normalizeScoring(nextScoring));
+          markDirty();
+        }}
+      />
+    )}
 
     {/* ── MOBILE FLOATING QUICK-SAVE DOCK (Theme-Adaptive) ── */}
     {isMobile && (

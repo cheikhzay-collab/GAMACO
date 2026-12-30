@@ -41,8 +41,8 @@ const resolveResourceDocType = (l) => {
   if (raw === 'ebook') return 'ebook';
   return 'course';
 };
-import { generateSubjectHTML, generateCorrectionHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { generateAnswerSheet } from '../utils/generateAnswerSheet';
+import QcmPrintStudioModal from '../components/QcmPrintStudioModal';
 
 const MAIN_LEVELS = [
   {
@@ -199,6 +199,7 @@ export default function LevelsPage() {
   const sortBy = 'recent';
   const [lessonViewMode, setLessonViewMode] = useState('syllabus'); // 'syllabus' | 'cards' | 'list'
   const [showQrScanner, setShowQrScanner] = useState(false);
+  const [printStudioState, setPrintStudioState] = useState(null);
 
   const studentStats = useMemo(() => (typeof getStudentStats === 'function' ? getStudentStats() : {}), [getStudentStats]);
 
@@ -433,42 +434,27 @@ export default function LevelsPage() {
       return;
     }
 
-    const isMobile = window.innerWidth <= 768;
-    let win = null;
-    if (!isMobile) {
-      win = window.open('', '_blank');
-      if (win) {
-        win.document.write('<html><head><title>Génération du PDF...</title></head><body style="background:#09090b;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;margin:0;padding:20px;text-align:center;"><div><h3 style="margin:0 0 10px 0;">GAMA</h3><p style="margin:0;color:#a1a1aa;font-size:0.9rem;">Génération de votre document PDF en cours...</p></div></body></html>');
-      }
-    }
-
     try {
       let questions = exam.questions;
       if (!questions || questions.length === 0) {
         questions = await loadExamQuestions(exam.examId);
       }
-      const schoolsList = schools && schools.length > 0 ? schools : Array.from(new Set((exams || []).map(e => e.school))).filter(Boolean);
-
       const targetLevel = exam.level || exam.school || selectedBranchId || exam.title;
-      let html = '';
-      if (type === 'corrige') {
-        html = generateCorrectionHTML(exam.title, targetLevel, exam.year, questions || [], { examId: exam.examId, schoolsList, scoring: exam.scoring });
-      } else {
-        html = await generateSubjectHTML(exam.title, targetLevel, exam.year, questions || [], { examId: exam.examId, schoolsList, scoring: exam.scoring });
-      }
-
-      // Write to localStorage for PrintView / Mobile sync
-      localStorage.setItem('print_html', html);
-
-      if (isMobile) {
-        window.open(`/print?examId=${exam.examId}&type=${type}`, '_blank');
-      } else {
-        openPrintWindow(html, type, win);
-      }
+      setPrintStudioState({
+        exam: {
+          id: exam.examId,
+          name: exam.title,
+          level: targetLevel,
+          school: targetLevel,
+          year: exam.year,
+          scoring: exam.scoring,
+          questions: questions || [],
+        },
+        mode: type === 'corrige' ? 'corrige' : 'sujet',
+      });
     } catch (err) {
-      console.error('Failed to generate PDF:', err);
-      if (win) win.close();
-      alert('Erreur lors de la génération du PDF. Veuillez réessayer.');
+      console.error('Failed to open PDF print studio:', err);
+      alert('Erreur lors de la préparation du document PDF. Veuillez réessayer.');
     }
   };
 
@@ -1652,6 +1638,15 @@ export default function LevelsPage() {
       )}
 
       <StudentQrScannerModal isOpen={showQrScanner} onClose={() => setShowQrScanner(false)} />
+
+      {printStudioState && (
+        <QcmPrintStudioModal
+          exam={printStudioState.exam}
+          initialMode={printStudioState.mode}
+          schoolsList={schools && schools.length > 0 ? schools : []}
+          onClose={() => setPrintStudioState(null)}
+        />
+      )}
     </div>
   );
 }

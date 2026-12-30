@@ -39,11 +39,12 @@ import {
   Scale,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { generateSubjectHTML, generateCorrectionHTML, generateEbookHTML, openPrintWindow } from '../utils/generateExamPDF';
+import { generateEbookHTML, openPrintWindow } from '../utils/generateExamPDF';
 import { generateAnswerSheet } from '../utils/generateAnswerSheet';
 import { getLevelDisplayName, mapLegacySchoolToLevel } from '../utils/levelHelpers';
 import ExamQuickPreviewDrawer from '../components/ExamQuickPreviewDrawer';
 import QcmScoringModal from '../components/QcmScoringModal';
+import QcmPrintStudioModal from '../components/QcmPrintStudioModal';
 import { resolveExamScoring, formatScoringRule } from '../utils/qcmScoring';
 
 const PAGE_SIZE = 15;
@@ -273,6 +274,7 @@ export default function AdminExams() {
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [previewExam, setPreviewExam] = useState(null);
   const [scoringExam, setScoringExam] = useState(null);
+  const [printStudioState, setPrintStudioState] = useState(null); // { exam, mode: 'sujet' | 'corrige' }
 
   // Floating Portal Popover state: { type: 'omr' | 'more', exam, pos }
   const [floatingMenu, setFloatingMenu] = useState(null);
@@ -392,35 +394,26 @@ export default function AdminExams() {
   };
 
   const handlePrintExamSubject = async (exam) => {
+    setBusyActionId(exam.id);
     try {
       const questions = await ensureExamQuestions(exam);
-      const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
-      const resolvedTargetLevel = exam.level || exam.school;
-      const html = await generateSubjectHTML(exam.name, resolvedTargetLevel, exam.year, questions, {
-        examId: exam.id,
-        schoolsList: schools,
-        templateStyle: pdfStyle,
-        scoringRule,
-      });
-      openPrintWindow(html, 'sujet');
+      setPrintStudioState({ exam: { ...exam, questions }, mode: 'sujet' });
     } catch (err) {
       showToast(err?.message || 'Impossible de préparer le sujet PDF.', 'error');
+    } finally {
+      setBusyActionId(null);
     }
   };
 
   const handlePrintExamCorrection = async (exam) => {
+    setBusyActionId(exam.id);
     try {
       const questions = await ensureExamQuestions(exam);
-      const scoringRule = formatScoringRule(resolveExamScoring(exam, schoolBranding), { includeEmpty: true, frenchComma: true });
-      const resolvedTargetLevel = exam.level || exam.school;
-      const html = generateCorrectionHTML(exam.name, resolvedTargetLevel, exam.year, questions, {
-        schoolsList: schools,
-        templateStyle: pdfStyle,
-        scoringRule,
-      });
-      openPrintWindow(html, 'corrigé');
+      setPrintStudioState({ exam: { ...exam, questions }, mode: 'corrige' });
     } catch (err) {
       showToast(err?.message || 'Impossible de préparer le corrigé PDF.', 'error');
+    } finally {
+      setBusyActionId(null);
     }
   };
 
@@ -2831,6 +2824,24 @@ export default function AdminExams() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Live QCM Print Studio Pro Modal ── */}
+      {printStudioState && (
+        <QcmPrintStudioModal
+          exam={printStudioState.exam}
+          initialMode={printStudioState.mode}
+          schoolsList={schools}
+          schoolBranding={schoolBranding}
+          onClose={() => setPrintStudioState(null)}
+          onTemplateSaved={(nextTpl) => setPdfStyle(nextTpl)}
+          onUpdateScoring={async (examId, nextScoring) => {
+            await updateExamDetails(examId, { scoring: nextScoring });
+            setPrintStudioState((prev) =>
+              prev ? { ...prev, exam: { ...prev.exam, scoring: nextScoring } } : null
+            );
+          }}
+        />
       )}
     </div>
   );
