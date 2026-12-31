@@ -40,6 +40,7 @@ import { openCourseSummaryPrintWindow } from '../utils/generateCourseSummaryPDF'
 import { openEbookTemplatePrintWindow } from '../utils/generateEbookTemplatePDF';
 import { openDevoirPrimePrintWindow } from '../utils/generateDevoirPrimePDF';
 import { openCoursePrintWindow } from '../utils/generateCoursePDF';
+import { normalizeSectionLayout } from '../utils/sectionLayoutHelpers';
 
 import LessonEditorOutline from '../components/editor/LessonEditorOutline';
 import LessonEditorSettingsDrawer, { DOC_TYPES } from '../components/editor/LessonEditorSettingsDrawer';
@@ -193,6 +194,7 @@ export default function AdminLessonEdit() {
       sections: (customSections || []).map(s => ({
         id: s.id, title: s.title, type: s.type, points: s.points,
         section_header: s.section_header, content: s.content, solution: s.solution,
+        content_layout: normalizeSectionLayout(s),
         bgColor: s.bgColor, fontSize: s.fontSize, lineHeight: s.lineHeight,
         items: (s.items || []).map(it => ({
           type: it.type, url: it.url || it.src, alt: it.alt,
@@ -265,6 +267,8 @@ export default function AdminLessonEdit() {
               bgColor: sec.bgColor || sec.bg_color || 'transparent',
               fontSize: sec.fontSize || sec.font_size || '',
               lineHeight: sec.lineHeight || sec.line_height || '',
+              content_layout: normalizeSectionLayout(sec),
+              contentLayout: normalizeSectionLayout(sec),
               items: (sec.items || []).map(it => ({
                 ...it,
                 text: it?.text ? autoRepairMathText(it.text) : it?.text,
@@ -322,6 +326,8 @@ export default function AdminLessonEdit() {
         font_size: sec.fontSize || sec.font_size || '',
         lineHeight: sec.lineHeight || sec.line_height || '',
         line_height: sec.lineHeight || sec.line_height || '',
+        content_layout: normalizeSectionLayout(sec),
+        contentLayout: normalizeSectionLayout(sec),
         content: cleanedContent,
         solution: autoRepairMathText(sec.solution || ''),
         items: cleanedItems,
@@ -668,7 +674,14 @@ export default function AdminLessonEdit() {
   };
 
   const handleUpdateSection = (idx, field, val) => {
-    setSections(prev => prev.map((sec, i) => (i === idx ? { ...sec, [field]: val } : sec)));
+    setSections(prev => prev.map((sec, i) => {
+      if (i !== idx) return sec;
+      if (field === 'content_layout' || field === 'contentLayout') {
+        const norm = normalizeSectionLayout(val);
+        return { ...sec, content_layout: norm, contentLayout: norm };
+      }
+      return { ...sec, [field]: val };
+    }));
   };
 
   const handleMoveSection = (idx, dir) => {

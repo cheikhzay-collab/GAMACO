@@ -424,7 +424,7 @@ const renderMathWithSectionFigures = (text, section) => {
               key={`sg-${bIdx}`}
               style={{
                 display: 'grid',
-                gridTemplateColumns: `repeat(auto-fit, minmax(${colCount === 3 ? '160px' : '210px'}, 1fr))`,
+                gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
                 gap: isCards ? '0.45rem 0.6rem' : '0.3rem 1rem',
                 margin: '0.3rem 0 0.45rem',
                 direction: isArSec ? 'rtl' : 'ltr',

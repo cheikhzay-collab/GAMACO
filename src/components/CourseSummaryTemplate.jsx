@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { renderWithMath, SmartTableRenderer } from '../utils/mathRenderer';
+import { normalizeSectionLayout, partitionSmartLayoutBlocks } from '../utils/sectionLayoutHelpers';
 import { splitSummaryLevelTitle } from '../utils/levelHelpers';
 import { resolveDocumentQrPayload, generateStyledQrDataUrl } from '../utils/qrEngine';
 
@@ -1221,10 +1222,117 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
               {/* Section Content Blocks */}
               <div style={{ padding: '0 2px' }}>
                 {(() => {
+                  const secLayout = normalizeSectionLayout(sec);
                   const isTableLine = (l) => l.trim().startsWith('|') && l.trim().endsWith('|');
+                  const renderSingleSummaryLine = (line, lineKey, isBlockBullet = false, inSmartCell = false) => {
+                    const trimmed = String(line || '').trim();
+                    if (!trimmed) return null;
+
+                    const numMatch = trimmed.match(/^([•\-*]\s*)?(\*+)?(\(?[\d\u0660-\u0669]+[.)]\)?)(\*+)?\s*(.*)$/);
+                    let isBullet = false;
+                    let cleanLine = trimmed;
+
+                    if (numMatch && numMatch[3]) {
+                      isBullet = false;
+                      const numToken = numMatch[3];
+                      const restOfText = numMatch[5] || '';
+                      cleanLine = `**${numToken}** ${restOfText}`;
+                    } else {
+                      const hasBulletPrefix = /^([•]\s*|[-]\s+|\*(?!\*)\s+)/.test(trimmed);
+                      isBullet = hasBulletPrefix || isBlockBullet;
+                      cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
+                    }
+
+                    const isPureLtr = isArabic && !/[\u0600-\u06FF]/.test(cleanLine);
+                    const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
+                    const tallCls = hasTallMath ? ' cs-math-tall' : '';
+
+                    if (isBullet) {
+                      return (
+                        <div
+                          key={lineKey}
+                          className={`cs-bullet-item${tallCls}`}
+                          dir={isPureLtr ? 'ltr' : undefined}
+                          style={{ textAlign: isPureLtr ? 'right' : undefined, marginBottom: inSmartCell ? 0 : undefined }}
+                        >
+                          <span className="cs-bullet-dot">•</span>
+                          <span>{renderWithMath(formatMathInText(cleanLine))}</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={lineKey}
+                        className={`cs-text-line${tallCls}`}
+                        dir={isPureLtr ? 'ltr' : undefined}
+                        style={{ textAlign: isPureLtr ? 'right' : undefined, marginBottom: inSmartCell ? 0 : undefined }}
+                      >
+                        {renderWithMath(formatMathInText(cleanLine))}
+                      </div>
+                    );
+                  };
+
                   const renderTextLines = (lines, baseKey, isBlockBullet = false) => {
                     const elements = [];
                     let tableBuffer = [];
+                    let textBuffer = [];
+
+                    const flushText = () => {
+                      if (textBuffer.length === 0) return;
+                      const chunkIdx = elements.length;
+                      if (secLayout !== '1col' && textBuffer.length >= 2) {
+                        const smartBlocks = partitionSmartLayoutBlocks(textBuffer.join('\n'), secLayout);
+                        smartBlocks.forEach((sb, sbIdx) => {
+                          if (sb.kind === 'full') {
+                            elements.push(renderSingleSummaryLine(sb.line, `${baseKey}-sf-${chunkIdx}-${sbIdx}`, isBlockBullet));
+                          } else {
+                            const colCount = sb.layout === '3col' ? 3 : 2;
+                            const isCards = sb.layout === 'cards2';
+                            elements.push(
+                              <div
+                                key={`${baseKey}-sg-${chunkIdx}-${sbIdx}`}
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+                                  gap: isCards ? '5px 6px' : '3px 10px',
+                                  margin: '4px 0 6px',
+                                  direction: isArabic ? 'rtl' : 'ltr',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                {sb.lines.map((ln, lnIdx) => (
+                                  <div
+                                    key={lnIdx}
+                                    style={
+                                      isCards
+                                        ? {
+                                            background: '#f8fafc',
+                                            border: '1px solid #cbd5e1',
+                                            borderRadius: '6px',
+                                            padding: '4px 6px',
+                                            textAlign: 'center',
+                                            overflowWrap: 'anywhere',
+                                          }
+                                        : {
+                                            padding: '1px 2px',
+                                            overflowWrap: 'anywhere',
+                                          }
+                                    }
+                                  >
+                                    {renderSingleSummaryLine(ln, `${baseKey}-sc-${chunkIdx}-${sbIdx}-${lnIdx}`, isBlockBullet, true)}
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          }
+                        });
+                      } else {
+                        textBuffer.forEach((ln, lnIdx) => {
+                          elements.push(renderSingleSummaryLine(ln, `${baseKey}-l-${chunkIdx}-${lnIdx}`, isBlockBullet));
+                        });
+                      }
+                      textBuffer = [];
+                    };
 
                     const flushTable = () => {
                       if (tableBuffer.length > 0) {
@@ -1238,68 +1346,41 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                       }
                     };
 
-                    lines.forEach((line, lIdx) => {
+                    lines.forEach((line) => {
                       const trimmed = line.trim();
                       if (!trimmed) return;
                       if (isTableLine(trimmed)) {
+                        flushText();
                         tableBuffer.push(trimmed);
                         return;
                       }
                       flushTable();
-
-                      // Detect numbered item: e.g. "1)", "1.", "(1)", "*1)", "**1)**", "• 1)", "• *1)**", "- 1)", etc.
-                      const numMatch = trimmed.match(/^([•\-*]\s*)?(\*+)?(\(?[\d\u0660-\u0669]+[.)]\)?)(\*+)?\s*(.*)$/);
-                      let isBullet = false;
-                      let cleanLine = trimmed;
-
-                      if (numMatch && numMatch[3]) {
-                        // It's a numbered item: NEVER add a bullet dot, normalize asterisks into clean bold: **1)** text
-                        isBullet = false;
-                        const numToken = numMatch[3];
-                        const restOfText = numMatch[5] || '';
-                        cleanLine = `**${numToken}** ${restOfText}`;
-                      } else {
-                        // It's not a numbered item: check if it has a bullet prefix
-                        const hasBulletPrefix = /^([•]\s*|[-]\s+|\*(?!\*)\s+)/.test(trimmed);
-                        isBullet = hasBulletPrefix || isBlockBullet;
-                        cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
-                      }
-
-                      const isPureLtr = isArabic && !/[\u0600-\u06FF]/.test(cleanLine);
-                      const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
-                      const tallCls = hasTallMath ? ' cs-math-tall' : '';
-
-                      if (isBullet) {
-                        elements.push(
-                          <div
-                            key={`${baseKey}-l-${lIdx}`}
-                            className={`cs-bullet-item${tallCls}`}
-                            dir={isPureLtr ? 'ltr' : undefined}
-                            style={{ textAlign: isPureLtr ? 'right' : undefined }}
-                          >
-                            <span className="cs-bullet-dot">•</span>
-                            <span>{renderWithMath(formatMathInText(cleanLine))}</span>
-                          </div>
-                        );
-                      } else {
-                        elements.push(
-                          <div
-                            key={`${baseKey}-l-${lIdx}`}
-                            className={`cs-text-line${tallCls}`}
-                            dir={isPureLtr ? 'ltr' : undefined}
-                            style={{ textAlign: isPureLtr ? 'right' : undefined }}
-                          >
-                            {renderWithMath(formatMathInText(cleanLine))}
-                          </div>
-                        );
-                      }
+                      textBuffer.push(trimmed);
                     });
 
+                    flushText();
                     flushTable();
                     return elements;
                   };
 
-                  return blocks.map((block, bIdx) => {
+                  // Merge consecutive normal/bullet blocks when smart multi-column layout is enabled
+                  const effectiveBlocks = secLayout !== '1col'
+                    ? blocks.reduce((acc, blk) => {
+                        const isMergeable = blk.type === 'normal' || blk.type === 'bullet';
+                        const prev = acc[acc.length - 1];
+                        if (isMergeable && prev && (prev.type === 'normal' || prev.type === 'bullet')) {
+                          const prevText = prev.text || prev.content || '';
+                          const nextText = blk.text || blk.content || '';
+                          const joined = [prevText, nextText].filter(Boolean).join('\n');
+                          acc[acc.length - 1] = { ...prev, type: prev.type === 'bullet' && blk.type === 'bullet' ? 'bullet' : 'normal', text: joined, content: joined };
+                        } else {
+                          acc.push(blk);
+                        }
+                        return acc;
+                      }, [])
+                    : blocks;
+
+                  return effectiveBlocks.map((block, bIdx) => {
                     if (block.type === 'grid_items') {
                       const gList = block.grid_items || [];
                       if (!gList.length) return null;

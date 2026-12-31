@@ -58,7 +58,7 @@ function CourseSmartBody({ bodyBlocks, contentLayout = '1col', isArabic = false,
               key={`g-${bIdx}`}
               style={{
                 display: 'grid',
-                gridTemplateColumns: `repeat(auto-fit, minmax(${colCount === 3 ? '170px' : '220px'}, 1fr))`,
+                gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
                 gap: isCards ? '0.5rem 0.65rem' : '0.35rem 1.15rem',
                 margin: '0.35rem 0 0.5rem',
                 direction: isArabic ? 'rtl' : 'ltr',
@@ -71,20 +71,20 @@ function CourseSmartBody({ bodyBlocks, contentLayout = '1col', isArabic = false,
                   style={
                     isCards
                       ? {
-                          background: '#f8fafc',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '8px',
-                          padding: '0.45rem 0.65rem',
-                          textAlign: 'center',
-                          lineHeight: 1.6,
-                          wordBreak: 'break-word',
-                        }
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '0.45rem 0.65rem',
+                        textAlign: 'center',
+                        lineHeight: 1.6,
+                        wordBreak: 'break-word',
+                      }
                       : {
-                          padding: '0.15rem 0.25rem',
-                          lineHeight: 1.68,
-                          textAlign: isArabic ? 'right' : 'left',
-                          wordBreak: 'break-word',
-                        }
+                        padding: '0.15rem 0.25rem',
+                        lineHeight: 1.68,
+                        textAlign: isArabic ? 'right' : 'left',
+                        wordBreak: 'break-word',
+                      }
                   }
                 >
                   {renderWithMath(ln)}

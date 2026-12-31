@@ -1647,27 +1647,57 @@ export const generateLessonHTML = (lesson, settings = {}) => {
 
     if (isTheory) {
       // Theory/content subsection (skip auto-rendering images already placed inline via [[FIG:N]])
+      const secLayout = normalizeSectionLayout(sec);
+      const { showContent: showTheoryContent, showItems: showTheoryItems } = resolveSectionContentVsItems(sec);
       const unplacedItems = (sec.items || []).filter((item, itIdx) => !(item?.type === 'image' && isItemReferencedByCode(itIdx)));
-      const hasImageItem = unplacedItems.some(item => item.type === 'image');
+      const richUnplacedItems = unplacedItems.filter(it => it && (it.type === 'image' || it.type === 'table' || it.type === 'grid_items' || it.type === 'notation_grid' || it.table_data || it.table));
+      const itemsToRender = showTheoryItems ? unplacedItems : richUnplacedItems;
+      const hasImageItem = itemsToRender.some(item => item.type === 'image');
       let itemsHtml = '';
 
+      const renderItemsSequenceHtml = (list) => {
+        if (!Array.isArray(list) || list.length === 0) return '';
+        if (secLayout === '1col') {
+          return list.map((item) => renderItemHtml(item, secImageMap)).join('');
+        }
+        let out = '';
+        let plainTextBuf = [];
+        const flushPlain = () => {
+          if (plainTextBuf.length === 0) return;
+          out += renderSmartLayoutHtml(plainTextBuf.join('\n'), secLayout, renderMath, isArabic);
+          plainTextBuf = [];
+        };
+        list.forEach((item) => {
+          if (!item) return;
+          const isPlain = typeof item === 'string' || (!['image', 'table', 'grid_items', 'notation_grid', 'highlight_box'].includes(item.type) && !item.table_data && !item.table);
+          if (isPlain) {
+            const t = typeof item === 'string' ? item : (item.text || item.content || '');
+            if (t.trim()) plainTextBuf.push(t.trim());
+          } else {
+            flushPlain();
+            out += renderItemHtml(item, secImageMap);
+          }
+        });
+        flushPlain();
+        return out;
+      };
+
+      const contentHtml = (showTheoryContent && sec.content)
+        ? renderMathWithFigures(sec.content, secImageMap, renderItemHtml, secLayout)
+        : '';
+
       if (hasImageItem) {
-        const imageItem = unplacedItems.find(item => item.type === 'image');
-        const nonImageItems = unplacedItems.filter(item => item.type !== 'image');
+        const imageItem = itemsToRender.find(item => item.type === 'image');
+        const nonImageItems = itemsToRender.filter(item => item.type !== 'image');
         const widthPct = imageItem.width_pct || 80;
         const align = imageItem.align || 'center';
 
-        if (nonImageItems.length === 0 || align === 'center' || widthPct >= 70) {
+        if ((nonImageItems.length === 0 && !contentHtml) || align === 'center' || widthPct >= 70) {
           // Full-width / Centered Figure Block
-          unplacedItems.forEach((item) => {
-            itemsHtml += renderItemHtml(item, secImageMap);
-          });
+          itemsHtml = contentHtml + renderItemsSequenceHtml(itemsToRender);
         } else {
           // Side-by-Side layout for small side images (widthPct < 70)
-          let nonImageHtml = '';
-          nonImageItems.forEach((item) => {
-            nonImageHtml += renderItemHtml(item, secImageMap);
-          });
+          const nonImageHtml = contentHtml + renderItemsSequenceHtml(nonImageItems);
 
           const rawUrl = (imageItem.url || '').trim();
           const altText = imageItem.alt || imageItem.description || '';
@@ -1710,12 +1740,10 @@ export const generateLessonHTML = (lesson, settings = {}) => {
             </div>`;
         }
       } else {
-        unplacedItems.forEach((item) => {
-          itemsHtml += renderItemHtml(item, secImageMap);
-        });
+        itemsHtml = contentHtml + renderItemsSequenceHtml(itemsToRender);
       }
       if (!itemsHtml && sec.content) {
-        itemsHtml = renderMathWithFigures(sec.content, secImageMap, renderItemHtml, normalizeSectionLayout(sec));
+        itemsHtml = renderMathWithFigures(sec.content, secImageMap, renderItemHtml, secLayout);
       }
 
       const type = sec.type || 'content';
@@ -1886,10 +1914,16 @@ export const generateLessonHTML = (lesson, settings = {}) => {
           exBodyContentHtml += renderMathWithFigures(contentPart ? contentPart.cleanedText : sec.content, secImageMap, renderItemHtml, normalizeSectionLayout(sec));
         }
         if (showExItems && Array.isArray(sec.items)) {
-          exBodyContentHtml += sec.items
-            .filter(it => it && it.type !== 'image' && it.type !== 'table' && it.type !== 'grid_items' && it.type !== 'notation_grid')
-            .map(it => renderItemHtml(typeof it === 'string' ? { type: 'text', text: it } : it, secImageMap))
-            .join('');
+          const exPlainItems = sec.items.filter(it => it && it.type !== 'image' && it.type !== 'table' && it.type !== 'grid_items' && it.type !== 'notation_grid');
+          const exSecLayout = normalizeSectionLayout(sec);
+          if (exSecLayout !== '1col' && exPlainItems.length >= 2) {
+            const joinedExText = exPlainItems.map(it => (typeof it === 'string' ? it : (it.text || it.content || ''))).filter(Boolean).join('\n');
+            exBodyContentHtml += renderSmartLayoutHtml(joinedExText, exSecLayout, renderMath, isArabic);
+          } else {
+            exBodyContentHtml += exPlainItems
+              .map(it => renderItemHtml(typeof it === 'string' ? { type: 'text', text: it } : it, secImageMap))
+              .join('');
+          }
         }
         if (combinedSideHtml) exBodyContentHtml += '<div style="clear:both;"></div>';
 

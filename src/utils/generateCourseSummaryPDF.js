@@ -5,6 +5,7 @@ import katex from 'katex';
 import { buildPdfDocumentTitle, openHtmlPrintWindow, splitSummaryLevelTitle } from './levelHelpers.js';
 import { normalizeMathEnvironments, resolveSectionContentVsItems } from './mathEnvHelper.js';
 import { resolveDocumentQrPayload, generateStyledQrDataUrl } from './qrEngine.js';
+import { normalizeSectionLayout, renderSmartLayoutHtml } from './sectionLayoutHelpers.js';
 
 const LATEX_COMMAND_RE = /\\(?:boxed|lim|frac|dfrac|left|right|cdot|sqrt|sum|int|prod|infty|to|ln|log|exp|sin|cos|tan|arcsin|arccos|arctan|alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|mathbb|mathcal|mathbf|mathrm|text|vec|hat|bar|tilde|overline|underline|widehat|widetilde|dot|ddot|pm|mp|times|div|cap|cup|in|notin|subset|supset|leq|geq|le|ge|neq|approx|equiv|sim|forall|exists|partial|nabla|rightarrow|leftarrow|Rightarrow|Leftarrow|Leftrightarrow|iff|implies|quad|qquad|ell|Re|Im|max|min|sup|inf|det|dim|ker|rank|mod|circ|bullet|star|oplus|otimes|begin|end)\b/;
 
@@ -400,7 +401,74 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
       ? `<span class="cs-points-badge" style="margin-${isArabic ? 'right' : 'left'}: auto;">(${sec.points} ${isArabic ? 'ن' : 'pts'})</span>`
       : '';
 
+    const secLayout = normalizeSectionLayout(sec);
     let bodyHtml = '';
+
+    const renderSummarySingleLineHtml = (rawLine) => {
+      const trimmed = String(rawLine || '').trim();
+      if (!trimmed) return '';
+      const numMatch = trimmed.match(/^([•\-*]\s*)?(\*+)?(\(?[\d\u0660-\u0669]+[.)]\)?)(\*+)?\s*(.*)$/);
+      let isBullet = false;
+      let cleanLine = trimmed;
+
+      if (numMatch && numMatch[3]) {
+        isBullet = false;
+        const numToken = numMatch[3];
+        const restOfText = numMatch[5] || '';
+        cleanLine = `**${numToken}** ${restOfText}`;
+      } else {
+        const hasBulletPrefix = /^([•]\s*|[-]\s+|\*(?!\*)\s+)/.test(trimmed);
+        isBullet = hasBulletPrefix;
+        cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
+      }
+
+      const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
+      const tallCls = hasTallMath ? ' cs-math-tall' : '';
+      const formatted = renderLatexToHtml(escapeHtml(cleanLine));
+      if (isBullet) {
+        return `<div class="cs-bullet-item${tallCls}"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`;
+      }
+      return `<div class="cs-text-line${tallCls}">${formatted}</div>`;
+    };
+
+    const renderSummaryTextBlockHtml = (rawText) => {
+      const lines = String(rawText || '').split('\n');
+      const isTableLine = (l) => l.trim().startsWith('|') && l.trim().endsWith('|');
+      let out = '';
+      let textBuf = [];
+      let tableBuf = [];
+
+      const flushTextBuf = () => {
+        if (textBuf.length === 0) return;
+        if (secLayout !== '1col' && textBuf.length >= 2) {
+          out += renderSmartLayoutHtml(textBuf.join('\n'), secLayout, renderSummarySingleLineHtml, isArabic);
+        } else {
+          out += textBuf.map(renderSummarySingleLineHtml).filter(Boolean).join('');
+        }
+        textBuf = [];
+      };
+      const flushTableBuf = () => {
+        if (tableBuf.length > 0) {
+          out += renderMarkdownTableHtml(tableBuf);
+          tableBuf = [];
+        }
+      };
+
+      lines.forEach(l => {
+        const t = l.trim();
+        if (!t) return;
+        if (isTableLine(t)) {
+          flushTextBuf();
+          tableBuf.push(t);
+        } else {
+          flushTableBuf();
+          textBuf.push(t);
+        }
+      });
+      flushTextBuf();
+      flushTableBuf();
+      return out;
+    };
 
     // Accent Sub-Badge for Key Rules / Definitions
     if (sec.accent_text) {
@@ -412,10 +480,18 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
     let itemsTextAccumulator = '';
 
     if (items.length > 0) {
+      let plainItemBuffer = [];
+      const flushPlainItemBuffer = () => {
+        if (plainItemBuffer.length === 0) return;
+        bodyHtml += renderSummaryTextBlockHtml(plainItemBuffer.join('\n'));
+        plainItemBuffer = [];
+      };
+
       items.forEach(it => {
         if (!it) return;
 
         if (it.type === 'grid_items' || Array.isArray(it.grid_items)) {
+          flushPlainItemBuffer();
           const gList = it.grid_items || it.items || [];
           const cols = it.cols || 2;
           const gridItemsHtml = gList.map(gItem => {
@@ -430,6 +506,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
         }
 
         if (it.type === 'table' || it.table || it.table_data) {
+          flushPlainItemBuffer();
           const tbl = it.table || it.table_data || it.data || it.text || '';
           if (typeof tbl === 'string') {
             bodyHtml += renderMarkdownTableHtml(tbl.split('\n'));
@@ -442,6 +519,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
         }
 
         if (it.type === 'image' || it.url || it.svg_code) {
+          flushPlainItemBuffer();
           if (it.svg_code) {
             bodyHtml += `<div style="margin: 6px 0; text-align: center;">${it.svg_code}</div>`;
           } else if (it.url) {
@@ -451,6 +529,7 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
         }
 
         if (it.type === 'notation_grid') {
+          flushPlainItemBuffer();
           const colsHtml = (it.notation_columns || []).map(col => {
             const blocksHtml = (col.math_blocks || []).map(mb => `<div style="margin: 2px 0;">${renderLatexToHtml(escapeHtml(mb))}</div>`).join('');
             return `<div style="flex: 1; padding: 4px 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px;"><strong style="font-size: 0.82rem; color: #005086; display: block; margin-bottom: 2px;">${escapeHtml(col.title || '')}</strong>${blocksHtml}</div>`;
@@ -461,60 +540,18 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
 
         const text = typeof it === 'string' ? it : (it.text || it.content || '');
         itemsTextAccumulator += ' ' + text;
-        const lines = text.split('\n');
-        const isTableLine = (l) => l.trim().startsWith('|') && l.trim().endsWith('|');
-        const hasTable = lines.filter(isTableLine).length >= 1;
+        const isHighlight = typeof it === 'object' && (it.type === 'example' || it.type === 'highlight_box' || it.is_highlight || it.is_example || /^(exemple|exemples|مثال|أمثلة)\s*:/i.test(text.trim()));
 
-        if (hasTable) {
-          const tableLines = [];
-          const nonTableLines = [];
-          lines.forEach(l => {
-            if (isTableLine(l)) tableLines.push(l);
-            else if (l.trim()) nonTableLines.push(l);
-          });
-          if (nonTableLines.length > 0) {
-            bodyHtml += `<div class="cs-text-line">${renderLatexToHtml(escapeHtml(nonTableLines.join(' ')))}</div>`;
-          }
-          if (tableLines.length > 0) {
-            bodyHtml += renderMarkdownTableHtml(tableLines);
-          }
+        if (isHighlight) {
+          flushPlainItemBuffer();
+          bodyHtml += `<div class="cs-yellow-box">${renderSummaryTextBlockHtml(text)}</div>`;
+        } else if (secLayout !== '1col') {
+          plainItemBuffer.push(text);
         } else {
-          const isHighlight = it.type === 'example' || it.type === 'highlight_box' || it.is_highlight || it.is_example || /^(exemple|exemples|مثال|أمثلة)\s*:/i.test(text.trim());
-          const renderedLines = lines.map(l => {
-            const trimmed = l.trim();
-            if (!trimmed) return '';
-
-            const numMatch = trimmed.match(/^([•\-*]\s*)?(\*+)?(\(?[\d\u0660-\u0669]+[.)]\)?)(\*+)?\s*(.*)$/);
-            let isBullet = false;
-            let cleanLine = trimmed;
-
-            if (numMatch && numMatch[3]) {
-              isBullet = false;
-              const numToken = numMatch[3];
-              const restOfText = numMatch[5] || '';
-              cleanLine = `**${numToken}** ${restOfText}`;
-            } else {
-              const hasBulletPrefix = /^([•]\s*|[-]\s+|\*(?!\*)\s+)/.test(trimmed);
-              isBullet = hasBulletPrefix;
-              cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
-            }
-
-            const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
-            const tallCls = hasTallMath ? ' cs-math-tall' : '';
-            const formatted = renderLatexToHtml(escapeHtml(cleanLine));
-            if (isBullet) {
-              return `<div class="cs-bullet-item${tallCls}"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`;
-            }
-            return `<div class="cs-text-line${tallCls}">${formatted}</div>`;
-          }).filter(Boolean).join('');
-
-          if (isHighlight) {
-            bodyHtml += `<div class="cs-yellow-box">${renderedLines}</div>`;
-          } else {
-            bodyHtml += renderedLines;
-          }
+          bodyHtml += renderSummaryTextBlockHtml(text);
         }
       });
+      flushPlainItemBuffer();
     }
 
     // If section has raw content that is not represented in items, render it as well
@@ -533,11 +570,16 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
           tableLines = [];
         }
         if (normalLines.length > 0) {
-          bodyHtml += normalLines.join('');
+          bodyHtml += secLayout !== '1col' && normalLines.length >= 2
+            ? renderSmartLayoutHtml(normalLines.join('\n'), secLayout, renderSummarySingleLineHtml, isArabic)
+            : normalLines.map(renderSummarySingleLineHtml).filter(Boolean).join('');
           normalLines = [];
         }
         if (highlightLines.length > 0) {
-          bodyHtml += `<div class="cs-yellow-box">${highlightLines.join('')}</div>`;
+          const hlInner = secLayout !== '1col' && highlightLines.length >= 2
+            ? renderSmartLayoutHtml(highlightLines.join('\n'), secLayout, renderSummarySingleLineHtml, isArabic)
+            : highlightLines.map(renderSummarySingleLineHtml).filter(Boolean).join('');
+          bodyHtml += `<div class="cs-yellow-box">${hlInner}</div>`;
           highlightLines = [];
           inHighlight = false;
         }
@@ -561,32 +603,10 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
           inHighlight = true;
         }
 
-        const numMatch = trimmed.match(/^([•\-*]\s*)?(\*+)?(\(?[\d\u0660-\u0669]+[.)]\)?)(\*+)?\s*(.*)$/);
-        let isBullet = false;
-        let cleanLine = trimmed;
-
-        if (numMatch && numMatch[3]) {
-          isBullet = false;
-          const numToken = numMatch[3];
-          const restOfText = numMatch[5] || '';
-          cleanLine = `**${numToken}** ${restOfText}`;
-        } else {
-          const hasBulletPrefix = /^([•]\s*|[-]\s+|\*(?!\*)\s+)/.test(trimmed);
-          isBullet = hasBulletPrefix;
-          cleanLine = trimmed.replace(/^([•]\s*|[-]\s+|\*(?!\*)\s+)/, '');
-        }
-
-        const hasTallMath = /\\(?:frac|dfrac|sqrt|sum|int|prod|begin)\b/.test(cleanLine);
-        const tallCls = hasTallMath ? ' cs-math-tall' : '';
-        const formatted = renderLatexToHtml(escapeHtml(cleanLine));
-        const lineHtml = isBullet
-          ? `<div class="cs-bullet-item${tallCls}"><span class="cs-bullet-dot">•</span> <span>${formatted}</span></div>`
-          : `<div class="cs-text-line${tallCls}">${formatted}</div>`;
-
         if (inHighlight) {
-          highlightLines.push(lineHtml);
+          highlightLines.push(trimmed);
         } else {
-          normalLines.push(lineHtml);
+          normalLines.push(trimmed);
         }
       });
 
