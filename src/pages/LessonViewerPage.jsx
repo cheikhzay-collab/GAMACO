@@ -4,7 +4,8 @@ import {
   ArrowLeft, Download, Check, X, Eye, EyeOff, Edit,
   BookOpen, Calendar, User, Phone, CheckCircle, AlertCircle,
   Calculator, BookOpenCheck, Loader, FileText, ChevronLeft, ChevronRight,
-  Target, Moon, Sun, ListFilter, Lightbulb, ZoomIn, ZoomOut, Settings, Layers, Palette, Type, CheckCheck
+  Target, Moon, Sun, ListFilter, Lightbulb, ZoomIn, ZoomOut, Settings, Layers, Palette, Type, CheckCheck,
+  Award, PenTool, BarChart3
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import useIsMobile from '../hooks/useIsMobile';
@@ -3590,428 +3591,456 @@ export default function LessonViewerPage({ publicMode = false }) {
           /* Markdown headings rendered by renderWithMath */
           .sheet-body div[style*='#005086'] { color: #005086 !important; }
         }
+
+        /* ── Premium Studio Command Bar (LessonViewerPage) ── */
+        .lv-studio-dock {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 0.65rem 0.85rem;
+          padding: 0.55rem 0.75rem;
+          margin-bottom: 1.35rem;
+          border-radius: 16px;
+          background: var(--bg-card);
+          border: 1px solid var(--border);
+          box-shadow: 0 4px 20px -8px rgba(15, 23, 42, 0.1);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+        }
+        .lv-dock-group {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.45rem;
+          min-width: 0;
+        }
+        .lv-dock-divider {
+          width: 1px;
+          height: 22px;
+          background: var(--border);
+          margin: 0 0.15rem;
+          flex-shrink: 0;
+        }
+        .lv-seg-tray {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          padding: 3px;
+          border-radius: 11px;
+          background: var(--surface-2, rgba(148, 163, 184, 0.12));
+          border: 1px solid var(--border);
+          max-width: 100%;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        .lv-seg-tray::-webkit-scrollbar { display: none; }
+        .lv-seg-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.32rem;
+          padding: 0.36rem 0.68rem;
+          border: none;
+          border-radius: 8px;
+          background: transparent;
+          color: var(--text-muted);
+          font-size: 0.76rem;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: all 0.16s ease;
+        }
+        .lv-seg-btn:hover {
+          color: var(--text-main);
+          background: rgba(148, 163, 184, 0.12);
+        }
+        .lv-seg-btn.is-active {
+          color: #ffffff;
+          background: linear-gradient(135deg, #005086, #0284c7);
+          box-shadow: 0 2px 8px -2px rgba(0, 80, 134, 0.45);
+        }
+        .lv-seg-btn.is-active-synthese {
+          color: #ffffff;
+          background: linear-gradient(135deg, #1e3a8a, #2563eb);
+          box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.45);
+        }
+        .lv-seg-btn.is-active-olympiades {
+          color: #fef3c7;
+          background: linear-gradient(135deg, #0f172a, #b8860b);
+          box-shadow: 0 2px 8px -2px rgba(184, 134, 11, 0.45);
+        }
+        .lv-seg-btn.is-active-prime {
+          color: #ffffff;
+          background: linear-gradient(135deg, #d97706, #f59e0b);
+          box-shadow: 0 2px 8px -2px rgba(217, 119, 6, 0.45);
+        }
+        .lv-dock-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.36rem;
+          height: 34px;
+          padding: 0 0.72rem;
+          border-radius: 10px;
+          border: 1px solid var(--border);
+          background: var(--bg-card);
+          color: var(--text-main);
+          font-size: 0.77rem;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: all 0.16s ease;
+        }
+        .lv-dock-btn:hover {
+          border-color: rgba(2, 132, 199, 0.45);
+          background: var(--surface-2, rgba(148, 163, 184, 0.1));
+        }
+        .lv-dock-icon-btn {
+          width: 34px;
+          padding: 0;
+        }
+        .lv-dock-cta {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.4rem;
+          height: 34px;
+          padding: 0 0.95rem;
+          border-radius: 10px;
+          border: none;
+          background: linear-gradient(135deg, #005086, #0284c7);
+          color: #ffffff;
+          font-size: 0.79rem;
+          font-weight: 800;
+          white-space: nowrap;
+          cursor: pointer;
+          box-shadow: 0 4px 12px -3px rgba(0, 80, 134, 0.45);
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .lv-dock-cta:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 6px 16px -3px rgba(0, 80, 134, 0.55);
+        }
+        .lv-dock-cta:disabled {
+          opacity: 0.65;
+          cursor: not-allowed;
+        }
+        @media (max-width: 768px) {
+          .lv-studio-dock {
+            padding: 0.5rem;
+            border-radius: 14px;
+            gap: 0.5rem;
+          }
+          .lv-dock-divider { display: none; }
+          .lv-dock-group { width: 100%; justify-content: space-between; }
+          .lv-seg-tray { flex: 1; }
+        }
       `}</style>
 
-      {/* ── Action Header (No Print) ── */}
-      <div className="no-print" style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '1.5rem',
-        flexWrap: 'wrap',
-        gap: '1rem'
-      }}>
-        <button
-          onClick={goBack}
-          className="btn-outline"
-          style={{
-            padding: '0.45rem 0.9rem', fontSize: '0.8rem', fontWeight: 700, borderRadius: '99px',
-            display: 'inline-flex', alignItems: 'center', gap: '0.4rem', border: '1px solid var(--border)'
-          }}
-        >
-          <ArrowLeft size={15} /> {publicMode ? "Accueil" : "Retour"}
-        </button>
+      {/* ── Studio Command Bar (No Print) ── */}
+      {(() => {
+        const activeTemplateMode = viewOlympiadesMode
+          ? 'olympiades'
+          : viewSyntheseMode
+            ? 'synthese'
+            : viewDevoirPrimeMode
+              ? 'devoir_prime'
+              : (isEbook && viewEbookMode)
+                ? 'ebook'
+                : (!isEbook && viewSummaryMode)
+                  ? 'summary'
+                  : 'standard';
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        const selectTemplateMode = (mode) => {
+          setViewSummaryMode(mode === 'summary');
+          setViewEbookMode(mode === 'ebook');
+          setViewSyntheseMode(mode === 'synthese');
+          setViewOlympiadesMode(mode === 'olympiades');
+          setViewDevoirPrimeMode(mode === 'devoir_prime');
+        };
 
-          {/* Column Count Selector for E-Book (defaults to 3 Cols) */}
-          {isEbook && viewEbookMode && (
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: 'var(--bg-card, rgba(255, 255, 255, 0.08))',
-              border: '1px solid var(--border)',
-              borderRadius: '99px',
-              padding: '2px',
-              gap: '2px'
-            }}>
-              {[
-                { val: 1, label: '1 Col' },
-                { val: 2, label: '2 Cols' },
-                { val: 3, label: '3 Cols' }
-              ].map(opt => (
+        const showSyntheseOption = (isSynthese || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook;
+        const showOlympiadesOption = (isOlympiades || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook;
+        const showDevoirPrimeOption = Boolean(isDevoirPrime || isHomework || isNat || lesson?.docType === 'national');
+        const showEbookCols = isEbook && viewEbookMode;
+        const showStandardCols = !isEbook && !isHomework && !viewSyntheseMode && !viewOlympiadesMode && !viewDevoirPrimeMode;
+        const activeColVal = showEbookCols ? ebookColumns : (viewSummaryMode ? summaryColumns : seriesColumns);
+
+        return (
+          <div className="no-print lv-studio-dock">
+            {/* LEFT ZONE: Back + Unified Template Switcher */}
+            <div className="lv-dock-group">
+              <button
+                type="button"
+                onClick={goBack}
+                className="lv-dock-btn"
+                title={publicMode ? 'Retour à l’accueil' : 'Retour à la liste'}
+              >
+                <ArrowLeft size={15} />
+                <span>{publicMode ? 'Accueil' : 'Retour'}</span>
+              </button>
+
+              <span className="lv-dock-divider" aria-hidden="true" />
+
+              {/* Unified Template Mode Segmented Switcher */}
+              <div className="lv-seg-tray" role="tablist" aria-label="Modèle d'affichage">
                 <button
-                  key={opt.val}
                   type="button"
-                  onClick={() => setEbookColumns(opt.val)}
-                  style={{
-                    background: ebookColumns === opt.val ? 'linear-gradient(135deg, #003865, #005086)' : 'transparent',
-                    color: ebookColumns === opt.val ? '#ffffff' : 'var(--text-main)',
-                    border: 'none',
-                    borderRadius: '99px',
-                    padding: '0.35rem 0.65rem',
-                    fontSize: '0.74rem',
-                    fontWeight: ebookColumns === opt.val ? 800 : 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
+                  role="tab"
+                  aria-selected={activeTemplateMode === 'standard'}
+                  onClick={() => selectTemplateMode('standard')}
+                  className={`lv-seg-btn${activeTemplateMode === 'standard' ? ' is-active' : ''}`}
+                  title="Vue standard du document"
                 >
-                  {opt.label}
+                  <FileText size={13} />
+                  <span>Standard</span>
                 </button>
-              ))}
-            </div>
-          )}
 
-          {/* Column Count Selector for Summary, Lessons and Exercise Series (never for homework or ebook) */}
-          {!isEbook && !isHomework && (
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: 'var(--bg-card, rgba(255, 255, 255, 0.08))',
-              border: '1px solid var(--border)',
-              borderRadius: '99px',
-              padding: '2px',
-              gap: '2px'
-            }}>
-              {[
-                { val: 1, label: '1 Col' },
-                { val: 2, label: '2 Cols' },
-                { val: 3, label: '3 Cols' }
-              ].map(opt => {
-                const activeColVal = viewSummaryMode ? summaryColumns : seriesColumns;
-                return (
+                {isEbook ? (
                   <button
-                    key={opt.val}
                     type="button"
-                    onClick={() => viewSummaryMode ? setSummaryColumns(opt.val) : handleSetSeriesColumns(opt.val)}
-                    style={{
-                      background: activeColVal === opt.val ? 'linear-gradient(135deg, #005086, #007cc6)' : 'transparent',
-                      color: activeColVal === opt.val ? '#ffffff' : 'var(--text-main)',
-                      border: 'none',
-                      borderRadius: '99px',
-                      padding: '0.35rem 0.65rem',
-                      fontSize: '0.74rem',
-                      fontWeight: activeColVal === opt.val ? 800 : 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
+                    role="tab"
+                    aria-selected={activeTemplateMode === 'ebook'}
+                    onClick={() => selectTemplateMode('ebook')}
+                    className={`lv-seg-btn${activeTemplateMode === 'ebook' ? ' is-active' : ''}`}
+                    title="Afficher le Modèle E-Book"
                   >
-                    {opt.label}
+                    <BookOpen size={13} />
+                    <span>E-Book</span>
                   </button>
-                );
-              })}
+                ) : (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTemplateMode === 'summary'}
+                    onClick={() => selectTemplateMode('summary')}
+                    className={`lv-seg-btn${activeTemplateMode === 'summary' ? ' is-active' : ''}`}
+                    title="Afficher en Modèle Résumé (colonnes)"
+                  >
+                    <Eye size={13} />
+                    <span>Résumé</span>
+                  </button>
+                )}
+
+                {showSyntheseOption && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTemplateMode === 'synthese'}
+                    onClick={() => selectTemplateMode('synthese')}
+                    className={`lv-seg-btn${activeTemplateMode === 'synthese' ? ' is-active-synthese' : ''}`}
+                    title="Format Exercice de Synthèse manuscrit (1 exercice par fiche + corrigé séparé)"
+                  >
+                    <PenTool size={13} />
+                    <span>Synthèse</span>
+                  </button>
+                )}
+
+                {showOlympiadesOption && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTemplateMode === 'olympiades'}
+                    onClick={() => selectTemplateMode('olympiades')}
+                    className={`lv-seg-btn${activeTemplateMode === 'olympiades' ? ' is-active-olympiades' : ''}`}
+                    title="Format Prestige Olympiades (Excellence Or)"
+                  >
+                    <Award size={13} />
+                    <span>Olympiades</span>
+                  </button>
+                )}
+
+                {showDevoirPrimeOption && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTemplateMode === 'devoir_prime'}
+                    onClick={() => selectTemplateMode('devoir_prime')}
+                    className={`lv-seg-btn${activeTemplateMode === 'devoir_prime' ? ' is-active-prime' : ''}`}
+                    title="Format officiel DEVOIR PRIME (barème, lignes d'écriture et corrigé)"
+                  >
+                    <Sparkles size={13} />
+                    <span>{(isNat || lesson?.docType === 'national') ? 'Prime National' : 'Devoir Prime'}</span>
+                  </button>
+                )}
+              </div>
             </div>
-          )}
 
-          {/* Modèle E-Book vs Modèle Résumé (keeps old documents completely untouched) */}
-          {isEbook ? (
-            <button
-              onClick={() => setViewEbookMode(!viewEbookMode)}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                background: viewEbookMode ? 'linear-gradient(135deg, #003865, #005086)' : 'transparent',
-                color: viewEbookMode ? '#ffffff' : 'var(--text-main)',
-                borderColor: viewEbookMode ? '#005086' : 'var(--border)',
-                transition: 'all 0.2s ease',
-                cursor: 'pointer'
-              }}
-              title={viewEbookMode ? 'Revenir à la vue standard' : 'Afficher le Modèle E-Book (3 Colonnes)'}
-            >
-              {viewEbookMode ? (
-                <><FileText size={14} /> Vue Standard</>
-              ) : (
-                <><BookOpen size={14} /> Modèle E-Book</>
+            {/* RIGHT ZONE: Columns + Tools + Primary Actions */}
+            <div className="lv-dock-group">
+              {/* Compact Column Count Segmented Control */}
+              {(showEbookCols || showStandardCols) && (
+                <div className="lv-seg-tray" aria-label="Nombre de colonnes">
+                  {[
+                    { val: 1, label: '1 Col' },
+                    { val: 2, label: '2 Cols' },
+                    { val: 3, label: '3 Cols' }
+                  ].map(opt => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => {
+                        if (showEbookCols) setEbookColumns(opt.val);
+                        else if (viewSummaryMode) setSummaryColumns(opt.val);
+                        else handleSetSeriesColumns(opt.val);
+                      }}
+                      className={`lv-seg-btn${activeColVal === opt.val ? ' is-active' : ''}`}
+                      style={{ padding: '0.32rem 0.56rem', fontSize: '0.73rem' }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               )}
-            </button>
-          ) : (
-            <button
-              onClick={() => setViewSummaryMode(!viewSummaryMode)}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                background: viewSummaryMode ? 'linear-gradient(135deg, #0284c7, #0070ba)' : 'transparent',
-                color: viewSummaryMode ? '#ffffff' : 'var(--text-main)',
-                borderColor: viewSummaryMode ? '#0284c7' : 'var(--border)',
-                transition: 'all 0.2s ease',
-                cursor: 'pointer'
-              }}
-              title={viewSummaryMode ? 'Revenir à la vue standard' : 'Afficher en Modèle Résumé (3 Colonnes)'}
-            >
-              {viewSummaryMode ? (
-                <><FileText size={14} /> Vue Standard</>
-              ) : (
-                <><Eye size={14} /> Modèle Résumé</>
+
+              {/* Compact Barème Status Pill */}
+              {(isHomework || activePointsTable.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setShowGradesTable(!showGradesTable)}
+                  className="lv-dock-btn"
+                  style={{
+                    background: showGradesTable
+                      ? 'linear-gradient(135deg, #0ea5e9, #0284c7)'
+                      : isPointsBalanced
+                        ? 'rgba(16, 185, 129, 0.08)'
+                        : isPointsOver
+                          ? 'rgba(239, 68, 68, 0.08)'
+                          : 'rgba(245, 158, 11, 0.09)',
+                    color: showGradesTable
+                      ? '#ffffff'
+                      : isPointsBalanced
+                        ? '#059669'
+                        : isPointsOver
+                          ? '#dc2626'
+                          : '#b45309',
+                    borderColor: showGradesTable
+                      ? '#0284c7'
+                      : isPointsBalanced
+                        ? 'rgba(16, 185, 129, 0.35)'
+                        : isPointsOver
+                          ? 'rgba(239, 68, 68, 0.35)'
+                          : 'rgba(245, 158, 11, 0.38)',
+                  }}
+                  title="Afficher / masquer la grille et le barème des points"
+                >
+                  <BarChart3 size={14} />
+                  <span>
+                    {activePointsSum.toFixed(2).replace(/\.00$/, '')}/{displayTotalPointsDenom} pts
+                  </span>
+                  <span
+                    style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      background: showGradesTable
+                        ? '#ffffff'
+                        : isPointsBalanced
+                          ? '#10b981'
+                          : isPointsOver
+                            ? '#ef4444'
+                            : '#f59e0b',
+                    }}
+                  />
+                </button>
               )}
-            </button>
-          )}
 
-          {(isSynthese || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !viewSyntheseMode;
-                setViewSyntheseMode(next);
-                if (next) {
-                  setViewSummaryMode(false);
-                  setViewDevoirPrimeMode(false);
-                  setViewEbookMode(false);
-                }
-              }}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                background: viewSyntheseMode ? 'linear-gradient(135deg, #1e3a8a, #2563eb)' : 'rgba(37, 99, 235, 0.08)',
-                color: viewSyntheseMode ? '#ffffff' : '#1d4ed8',
-                borderColor: '#2563eb',
-                transition: 'all 0.15s ease',
-                cursor: 'pointer'
-              }}
-              title="Afficher au format Exercice de Synthèse manuscrit (1 exercice par fiche + corrigé séparé)"
-            >
-              {viewSyntheseMode ? '📄 Vue Standard' : '✍️ Modèle Synthèse'}
-            </button>
-          )}
+              {/* Solutions Toggle Pill */}
+              <button
+                type="button"
+                onClick={handleToggleSolutions}
+                className="lv-dock-btn"
+                style={{
+                  background: includeSolutionsInPdf ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-card)',
+                  color: includeSolutionsInPdf ? '#059669' : 'var(--text-muted)',
+                  borderColor: includeSolutionsInPdf ? 'rgba(16, 185, 129, 0.38)' : 'var(--border)',
+                }}
+                title={includeSolutionsInPdf ? 'Solutions incluses dans l’affichage et le PDF' : 'Solutions masquées (cliquer pour activer)'}
+              >
+                {includeSolutionsInPdf ? <Check size={14} strokeWidth={2.6} /> : <X size={14} strokeWidth={2.4} />}
+                <span>Solutions</span>
+              </button>
 
-          {(isOlympiades || lesson?.docType === 'exercises' || content?.doc_type === 'exercises') && !isEbook && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !viewOlympiadesMode;
-                setViewOlympiadesMode(next);
-                if (next) {
-                  setViewSummaryMode(false);
-                  setViewSyntheseMode(false);
-                  setViewDevoirPrimeMode(false);
-                }
-              }}
-              className="btn-secondary"
-              style={{
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                background: viewOlympiadesMode ? 'linear-gradient(135deg, #0f172a, #b8860b)' : 'rgba(212, 175, 55, 0.12)',
-                color: viewOlympiadesMode ? '#fef3c7' : '#92660a',
-                borderColor: '#c9a227',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {viewOlympiadesMode ? '📄 Vue Standard' : '🏆 Modèle Olympiades'}
-            </button>
-          )}
+              {/* Compact Night Reading Icon Toggle */}
+              <button
+                type="button"
+                onClick={() => setNightPaperOverride(isNightReading ? 'paper' : 'night')}
+                className="lv-dock-btn lv-dock-icon-btn"
+                style={{
+                  background: isNightReading ? 'var(--violet-soft)' : 'var(--bg-card)',
+                  color: isNightReading ? 'var(--violet)' : 'var(--text-main)',
+                  borderColor: isNightReading ? 'var(--violet)' : 'var(--border)',
+                }}
+                aria-label={isNightReading ? 'Papier clair' : 'Lecture nuit'}
+                title={isNightReading ? 'Basculer vers fond papier clair' : 'Activer la lecture nocturne douce'}
+              >
+                {isNightReading ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
 
-          {/* DEVOIR PRIME toggle / converter button (for DEVOIR PRIME, National Exams and all homeworks) */}
-          {(isDevoirPrime || isHomework || isNat || lesson?.docType === 'national') && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !viewDevoirPrimeMode;
-                setViewDevoirPrimeMode(next);
-                if (next) {
-                  setViewSummaryMode(false);
-                  setViewEbookMode(false);
-                }
-              }}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                background: viewDevoirPrimeMode ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'rgba(245, 158, 11, 0.1)',
-                color: viewDevoirPrimeMode ? '#ffffff' : '#d97706',
-                borderColor: '#f59e0b',
-                transition: 'all 0.15s ease',
-                cursor: 'pointer'
-              }}
-              title="Afficher ou convertir le devoir / examen au format DEVOIR PRIME (barème + lignes d'écriture + corrigé synthétique + impression officielle)"
-            >
-              {viewDevoirPrimeMode ? '📄 Vue Classique' : (isNat || lesson?.docType === 'national' ? '⭐ Modèle DEVOIR PRIME National' : '⭐ DEVOIR PRIME')}
-            </button>
-          )}
+              <span className="lv-dock-divider" aria-hidden="true" />
 
-          {/* Grille / Barème des Points toggle button for homework */}
-          {(isHomework || activePointsTable.length > 0) && (
-            <button
-              type="button"
-              onClick={() => setShowGradesTable(!showGradesTable)}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.85rem',
-                borderRadius: '99px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                background: showGradesTable ? 'linear-gradient(135deg, #0ea5e9, #0284c7)' : 'transparent',
-                color: showGradesTable ? '#ffffff' : '#0284c7',
-                borderColor: showGradesTable ? '#0284c7' : 'rgba(14, 165, 233, 0.4)',
-                transition: 'all 0.15s ease',
-                cursor: 'pointer'
-              }}
-              title="Afficher la grille et le barème des points"
-            >
-              📊 Barème ({activePointsSum.toFixed(2).replace(/\.00$/, '')} / {displayTotalPointsDenom} pts)
-              {isPointsBalanced ? ' ✓' : isPointsOver ? ` (+${pointsDelta})` : ` (${pointsDelta})`}
-            </button>
-          )}
+              {publicMode && !user && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="lv-dock-btn"
+                  style={{ borderColor: 'var(--violet)', color: 'var(--violet)' }}
+                >
+                  Se connecter
+                </button>
+              )}
 
-          {/* Option d'impression des solutions (Avec / Sans Solutions) */}
-          <button
-            type="button"
-            onClick={handleToggleSolutions}
-            className="btn-outline"
-            style={{
-              padding: '0.45rem 0.85rem',
-              borderRadius: '99px',
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              background: includeSolutionsInPdf ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
-              color: includeSolutionsInPdf ? '#059669' : 'var(--text-muted)',
-              borderColor: includeSolutionsInPdf ? 'rgba(16, 185, 129, 0.4)' : 'var(--border)',
-              transition: 'all 0.15s ease',
-              cursor: 'pointer'
-            }}
-            title={includeSolutionsInPdf ? 'Solutions incluses dans le PDF et l\'impression' : 'Solutions exclues (sans solutions)'}
-          >
-            {includeSolutionsInPdf ? (
-              <><Check size={14} strokeWidth={2.5} /> Avec Solutions</>
-            ) : (
-              <><X size={14} strokeWidth={2.5} /> Sans Solutions</>
-            )}
-          </button>
+              {/* Student Completion Pill */}
+              {user && user.role !== 'admin' && (
+                <button
+                  type="button"
+                  onClick={handleToggleLessonCompleted}
+                  className="lv-dock-btn"
+                  style={{
+                    background: lessonCompleted ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                    color: lessonCompleted ? 'var(--emerald)' : 'var(--text-main)',
+                    borderColor: lessonCompleted ? 'var(--emerald)' : 'var(--border)',
+                  }}
+                  title="Suivre ma progression dans ce chapitre"
+                >
+                  <CheckCheck size={15} />
+                  <span>{lessonCompleted ? 'Terminé' : 'Marquer terminé'}</span>
+                </button>
+              )}
 
-          {/* Night Reading Paper Toggle */}
-          <button
-            type="button"
-            onClick={() => setNightPaperOverride(isNightReading ? 'paper' : 'night')}
-            className="btn-outline"
-            style={{
-              padding: '0.45rem 0.85rem',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              borderRadius: '99px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              background: isNightReading ? 'var(--violet-soft)' : 'var(--bg-card)',
-              color: isNightReading ? 'var(--violet)' : 'var(--text-main)',
-              borderColor: isNightReading ? 'var(--violet)' : 'var(--border)',
-              cursor: 'pointer'
-            }}
-            title={isNightReading ? 'Basculer vers fond papier clair' : 'Activer la lecture nocturne douce'}
-          >
-            {isNightReading ? <><Sun size={14} /> Papier clair</> : <><Moon size={14} /> Lecture nuit</>}
-          </button>
+              {/* Admin Edit Button */}
+              {user?.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/admin/lessons/${id}/edit`, { state: { from: window.location.pathname } })}
+                  className="lv-dock-btn"
+                  title="Ouvrir dans l'éditeur"
+                >
+                  <Edit size={14} />
+                  <span>Éditer</span>
+                </button>
+              )}
 
-          {/* PDF Download button */}
-          {(!publicMode || lesson?.publicSettings?.allowPublicPdf !== false) && (
-            <button
-              onClick={handleExportPDF}
-              disabled={isExporting}
-              className="btn"
-              style={{
-                padding: '0.45rem 1rem',
-                fontSize: '0.8rem',
-                fontWeight: 800,
-                borderRadius: '99px',
-                background: 'linear-gradient(135deg, #005086, #007cc6)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                cursor: isExporting ? 'not-allowed' : 'pointer'
-              }}
-              title={viewSummaryMode ? 'Télécharger PDF (3 Colonnes)' : 'Télécharger PDF'}
-            >
-              {isExporting
-                ? <><Loader size={15} style={{ animation: 'spin 1s linear infinite' }} /> Export...</>
-                : <><Download size={15} /> Télécharger PDF</>}
-            </button>
-          )}
-
-          {publicMode && !user && (
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                borderRadius: '99px',
-                borderColor: 'var(--violet)',
-                color: 'var(--violet)',
-              }}
-            >
-              Se connecter
-            </button>
-          )}
-
-          {/* Student Completion Pill */}
-          {user && user.role !== 'admin' && (
-            <button
-              type="button"
-              onClick={handleToggleLessonCompleted}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                borderRadius: '99px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                background: lessonCompleted ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
-                color: lessonCompleted ? 'var(--emerald)' : 'var(--text-main)',
-                borderColor: lessonCompleted ? 'var(--emerald)' : 'var(--border)',
-                cursor: 'pointer'
-              }}
-              title="Suivre ma progression dans ce chapitre"
-            >
-              <CheckCheck size={15} />
-              {lessonCompleted ? 'Terminé ✓' : 'Marquer terminé'}
-            </button>
-          )}
-
-          {/* Edit button */}
-          {user?.role === 'admin' && (
-            <button
-              onClick={() => navigate(`/admin/lessons/${id}/edit`, { state: { from: window.location.pathname } })}
-              className="btn-outline"
-              style={{
-                padding: '0.45rem 0.9rem',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                borderRadius: '99px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                border: '1px solid var(--border)'
-              }}
-            >
-              <Edit size={15} /> Éditer
-            </button>
-          )}
-        </div>
-      </div>
+              {/* Primary CTA: Download PDF */}
+              {(!publicMode || lesson?.publicSettings?.allowPublicPdf !== false) && (
+                <button
+                  type="button"
+                  onClick={handleExportPDF}
+                  disabled={isExporting}
+                  className="lv-dock-cta"
+                  title={viewSummaryMode ? 'Télécharger PDF (Modèle Résumé)' : 'Télécharger / Imprimer en PDF'}
+                >
+                  {isExporting ? (
+                    <><Loader size={14} style={{ animation: 'spin 1s linear infinite' }} /><span>Export...</span></>
+                  ) : (
+                    <><Download size={14} /><span>PDF</span></>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── OLYMPIADES / DEVOIR PRIME / SYNTHÈSE TEMPLATE VIEW MODE ── */}
       {viewOlympiadesMode && !isDirectEdit ? (
