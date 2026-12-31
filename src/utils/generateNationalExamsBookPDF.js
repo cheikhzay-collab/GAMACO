@@ -9,12 +9,12 @@
  *  - Official Ministry format or Royal DEVOIR PRIME format
  */
 
-import QRCode from 'qrcode';
 import { detectExerciseDomains, isNationalExamMetaSection, NATIONAL_EXAM_DOMAINS, normalizeNationalExam } from './nationalExamHelpers.js';
 import { getGlobalPrimeSettings } from './devoirPrimeHelpers.js';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
 import { buildNationalExamBookEntry, NE_SHARED_BOOK_CSS } from './generateNationalExamPDF.js';
 import { buildDevoirPrimeBookEntry, DP_SHARED_BOOK_CSS } from './generateDevoirPrimePDF.js';
+import { getCachedQrSettings, resolvePublicQrOrigin, generateStyledQrDataUrl } from './qrEngine.js';
 
 // Helper to escape HTML safely
 const esc = (str) => String(str || '')
@@ -66,14 +66,18 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
   const maxYear = years.length > 0 ? Math.max(...years) : 2026;
   const yearsRangeStr = minYear === maxYear ? `${minYear}` : `${minYear} – ${maxYear}`;
 
-  // Generate QR Code for digital solutions access
+  // Generate QR Code for digital solutions access via unified QR Studio engine
   let qrCodeDataUrl = '';
   try {
-    qrCodeDataUrl = await QRCode.toDataURL(window.location.origin + '/national-exams', {
-      width: 130,
-      margin: 1,
-      color: { dark: '#005086', light: '#ffffff' }
-    });
+    const qrSettings = getCachedQrSettings();
+    if (qrSettings.routingRules?.national !== 'disabled') {
+      const origin = resolvePublicQrOrigin(qrSettings);
+      qrCodeDataUrl = await generateStyledQrDataUrl(`${origin}/national-exams`, {
+        qrSettings,
+        width: 130,
+        allowFrame: true
+      });
+    }
   } catch {
     qrCodeDataUrl = '';
   }
@@ -141,7 +145,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
     .join('');
 
   const barcodeCode = `978-9920-${String(minYear).slice(-2)}${String(maxYear).slice(-2)}-${String(totalExercises).padStart(2, '0')}`;
-  const barcodeBars = [2,1,2,3,1,1,2,1,3,2,1,2,1,1,3,1,2,2,1,3,1,2,1,1,2,3,1,2,1,2,1,3,2,1,2];
+  const barcodeBars = [2, 1, 2, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1, 1, 2, 3, 1, 2, 1, 2, 1, 3, 2, 1, 2];
   let bx = 2;
   const barcodeRects = barcodeBars.map((w, idx) => {
     const rect = idx % 2 === 0 ? `<rect x="${bx}" y="2" width="${w * 1.4}" height="34" fill="#0b2c52"/>` : '';
@@ -1212,8 +1216,8 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
           ${isThematic ? `
             <div class="cover-thematic-pill">
               ${coverIsArabic
-                ? `🎯 مصنف موضوعاتي : ${esc(selectedDomainObj.labelAr)}`
-                : `🎯 Cahier Thématique : ${esc(selectedDomainObj.labelFr)}`}
+          ? `🎯 مصنف موضوعاتي : ${esc(selectedDomainObj.labelAr)}`
+          : `🎯 Cahier Thématique : ${esc(selectedDomainObj.labelFr)}`}
             </div>
           ` : ''}
 
@@ -1262,8 +1266,8 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
             </div>
             <div style="font-size:0.76rem; color:${showSolutions ? '#059669' : '#0369a1'}; font-weight:800; margin-top:4px;">
               ${coverIsArabic
-                ? (showSolutions ? '✓ مصحوب بالحلول النموذجية المفصلة وسلم التنقيط' : '• مواضيع الامتحانات الرسمية للتدريب الفعلي')
-                : (showSolutions ? '✓ Avec corrigés détaillés &amp; barème officiel' : '• Sujets officiels d\'entraînement')}
+        ? (showSolutions ? '✓ مصحوب بالحلول النموذجية المفصلة وسلم التنقيط' : '• مواضيع الامتحانات الرسمية للتدريب الفعلي')
+        : (showSolutions ? '✓ Avec corrigés détaillés &amp; barème officiel' : '• Sujets officiels d\'entraînement')}
             </div>
           </div>
         </div>
@@ -1323,19 +1327,19 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
         <!-- Chapter Cards -->
         <div class="index-cards-list">
           ${processedExams.map((exam, idx) => {
-            const numStr = String(idx + 1).padStart(2, '0');
-            const isRatt = exam.isRattrapage || /rattrapage|استدراك/i.test(`${exam.session} ${exam.title}`);
-            const entryTitle = coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title);
-            const entryBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
-            const exTotalPts = getExamTotalPoints(exam);
-            const doms = exam.domains.map(dId => {
-              const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
-              return dObj
-                ? `<span class="index-domain-tag" style="color:${dObj.color}; border-color:${dObj.color}38; background:${dObj.color}10;">${dObj.icon} ${esc(coverIsArabic ? dObj.labelAr : dObj.labelFr)}</span>`
-                : '';
-            }).join('');
+          const numStr = String(idx + 1).padStart(2, '0');
+          const isRatt = exam.isRattrapage || /rattrapage|استدراك/i.test(`${exam.session} ${exam.title}`);
+          const entryTitle = coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title);
+          const entryBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
+          const exTotalPts = getExamTotalPoints(exam);
+          const doms = exam.domains.map(dId => {
+            const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dId);
+            return dObj
+              ? `<span class="index-domain-tag" style="color:${dObj.color}; border-color:${dObj.color}38; background:${dObj.color}10;">${dObj.icon} ${esc(coverIsArabic ? dObj.labelAr : dObj.labelFr)}</span>`
+              : '';
+          }).join('');
 
-            return `
+          return `
               <div class="index-entry-card">
                 <div class="index-entry-numbox" dir="ltr">
                   <div class="index-entry-num">N° ${numStr}</div>
@@ -1367,7 +1371,7 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
                 </div>
               </div>
             `;
-          }).join('')}
+        }).join('')}
         </div>
       </div>
 
@@ -1384,15 +1388,15 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
        3. EXAMS & EXERCISES BODY
        ═══════════════════════════════════════════════════════════════════ -->
   ${processedExams.map((exam, exIdx) => {
-    const exNumStr = String(exIdx + 1).padStart(2, '0');
-    const totalExamsStr = String(processedExams.length).padStart(2, '0');
-    const examTotalPts = getExamTotalPoints(exam);
-    const isRatt = exam.isRattrapage || /rattrapage|استدراك/i.test(`${exam.session} ${exam.title}`);
-    const heroTitle = coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title);
-    const heroSub = coverIsArabic ? (exam.titleFr || exam.sessionFr) : (exam.session || exam.sessionFr);
-    const heroBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
+          const exNumStr = String(exIdx + 1).padStart(2, '0');
+          const totalExamsStr = String(processedExams.length).padStart(2, '0');
+          const examTotalPts = getExamTotalPoints(exam);
+          const isRatt = exam.isRattrapage || /rattrapage|استدراك/i.test(`${exam.session} ${exam.title}`);
+          const heroTitle = coverIsArabic ? (exam.title || exam.titleFr) : (exam.titleFr || exam.title);
+          const heroSub = coverIsArabic ? (exam.titleFr || exam.sessionFr) : (exam.session || exam.sessionFr);
+          const heroBranch = coverIsArabic ? (exam.branch || exam.branchFr) : (exam.branchFr || exam.branch);
 
-    const dividerHtml = includeExamDivider ? `
+          const dividerHtml = includeExamDivider ? `
       <div class="book-exam-divider-page" data-divider-exam-idx="${exIdx}" id="divider-${exam.id}">
         <div class="cover-spine-bar"></div>
         <div class="cover-spine-gold"></div>
@@ -1459,17 +1463,17 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
               </div>
               <div class="divider-toc-grid" dir="ltr">
                 ${exam.sections.map((sec, sIdx) => {
-                  const sTitle = (sec.title || `Exercice ${sIdx + 1}`).replace(/\*\*/g, '').trim();
-                  const dIds = detectExerciseDomains(sec, exam);
-                  const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dIds[0]);
-                  const pts = sec.points || sec.title?.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)?.[1] || '';
-                  return `<div class="divider-toc-item">
+            const sTitle = (sec.title || `Exercice ${sIdx + 1}`).replace(/\*\*/g, '').trim();
+            const dIds = detectExerciseDomains(sec, exam);
+            const dObj = NATIONAL_EXAM_DOMAINS.find(d => d.id === dIds[0]);
+            const pts = sec.points || sec.title?.match(/\((\d+(?:[.,]\d+)?)\s*(?:pt|pts|ن)\)/i)?.[1] || '';
+            return `<div class="divider-toc-item">
                     <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                       ${dObj ? dObj.icon : '📘'} ${esc(sTitle)}
                     </span>
                     ${pts ? `<span style="background:#eef4fb; color:#005086; padding:1px 6px; border-radius:99px; font-size:0.7rem; flex-shrink:0;">${esc(pts)} pts</span>` : ''}
                   </div>`;
-                }).join('')}
+          }).join('')}
               </div>
             </div>
           </div>
@@ -1483,11 +1487,11 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
       </div>
     ` : '';
 
-    return `
+          return `
       ${dividerHtml}
       <div class="book-exam-pages-root" data-exam-idx="${exIdx}" data-layout="${layoutMode}" id="exam-${exam.id}"></div>
     `;
-  }).join('')}
+        }).join('')}
 
   ${includeBackCover ? `
   <!-- ═══════════════════════════════════════════════════════════════════
@@ -1524,8 +1528,8 @@ export async function generateNationalExamsBookHTML(rawExams, options = {}) {
             ${coverIsArabic ? '📘 حول هذا المصنف التربوي' : '📘 À propos de cet ouvrage'}
           </div>
           ${coverIsArabic
-            ? `يُعدّ هذا المصنف مرجعاً شاملاً وموثوقاً للتحضير الجيد لامتحان البكالوريا في مادة الرياضيات (${esc(branch)}). يضمّ مواضيع رسمية منتقاة (${yearsRangeStr}) مع سلم التنقيط المعتمد وتوزيع منهجي يغطي كافة المكونات الرسمية لتمكين المترشح من ضبط المنهجية واكتساب الدقة والسرعة يوم الامتحان.`
-            : `Conçu selon les orientations pédagogiques officielles du Baccalauréat Marocain (<span dir="auto" style="unicode-bidi:isolate; font-weight:700;">${esc(branch)}</span>), ce recueil rassemble les sujets nationaux (<span dir="ltr" style="unicode-bidi:isolate;">${yearsRangeStr}</span>) accompagnés du barème détaillé et d'une classification rigoureuse par composantes officielles afin de maîtriser chaque compétence le jour J.`}
+        ? `يُعدّ هذا المصنف مرجعاً شاملاً وموثوقاً للتحضير الجيد لامتحان البكالوريا في مادة الرياضيات (${esc(branch)}). يضمّ مواضيع رسمية منتقاة (${yearsRangeStr}) مع سلم التنقيط المعتمد وتوزيع منهجي يغطي كافة المكونات الرسمية لتمكين المترشح من ضبط المنهجية واكتساب الدقة والسرعة يوم الامتحان.`
+        : `Conçu selon les orientations pédagogiques officielles du Baccalauréat Marocain (<span dir="auto" style="unicode-bidi:isolate; font-weight:700;">${esc(branch)}</span>), ce recueil rassemble les sujets nationaux (<span dir="ltr" style="unicode-bidi:isolate;">${yearsRangeStr}</span>) accompagnés du barème détaillé et d'une classification rigoureuse par composantes officielles afin de maîtriser chaque compétence le jour J.`}
         </div>
 
         <div>

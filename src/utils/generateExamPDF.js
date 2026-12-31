@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { getLevelDisplayName, buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers';
 import { decodeHtmlEntities } from './security';
 import { resolveExamScoring, formatScoringRule } from './qcmScoring';
+import { resolvePublicQrOrigin, generateStyledQrSvgDataUrl } from './qrEngine';
 
 export { decodeHtmlEntities };
 
@@ -2304,7 +2305,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
   let profName = settings.profName || '';
   let profSchool = settings.profSchool || '';
   let profPhone = settings.profPhone || '';
-  let profSite = settings.profSite || 'www.lconq.ma';
+  let profSite = settings.profSite || 'lconq.com';
   const globalAcademicYear = (typeof window !== 'undefined' && window.localStorage)
     ? (localStorage.getItem('profAcademicYear') || localStorage.getItem('academicYear') || '')
     : '';
@@ -2345,7 +2346,7 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     if (!profName) profName = localStorage.getItem('profName') || '';
     if (!profSchool) profSchool = localStorage.getItem('profSchool') || '';
     if (!profPhone) profPhone = localStorage.getItem('profPhone') || '';
-    if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
+    if (!profSite) profSite = localStorage.getItem('profSite') || 'lconq.com';
   }
 
   const teacherDisplay = formatTeacherLabel(profName, isArabic);
@@ -2369,7 +2370,13 @@ export const generateSubjectHTML = async (examTitle, school, year, questions, se
     });
   } catch (err) {
     console.error('Failed to generate local QR Code:', err);
-    premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
+    premiumQrUrl = generateStyledQrSvgDataUrl(premiumQrPayload, {
+      darkColor: '#000000',
+      lightColor: '#FFFFFF',
+      errorCorrectionLevel: 'H',
+      margin: 4,
+      allowFrame: false
+    });
   }
 
 
@@ -3478,7 +3485,7 @@ printWhenReady();
   let profName = settings.profName || '';
   let profSchool = settings.profSchool || '';
   let profPhone = settings.profPhone || '';
-  let profSite = settings.profSite || 'www.lconq.ma';
+  let profSite = settings.profSite || 'lconq.com';
   const globalAcademicYear = (typeof window !== 'undefined' && window.localStorage)
     ? (localStorage.getItem('profAcademicYear') || localStorage.getItem('academicYear') || '')
     : '';
@@ -3519,16 +3526,22 @@ printWhenReady();
     if (!profName) profName = localStorage.getItem('profName') || '';
     if (!profSchool) profSchool = localStorage.getItem('profSchool') || '';
     if (!profPhone) profPhone = localStorage.getItem('profPhone') || '';
-    if (!profSite) profSite = localStorage.getItem('profSite') || 'www.lconq.ma';
+    if (!profSite) profSite = localStorage.getItem('profSite') || 'lconq.com';
   }
 
   const teacherDisplay = formatTeacherLabel(profName, isArabic);
   const schoolDisplay = profSchool || (isArabic ? 'المؤسسة التعليمية' : 'Établissement Scolaire');
   const compactTitle = formatCompactExamTitle(cleanTitle, isArabic);
 
-  const siteUrl = profSite;
-  const premiumQrPayload = profSite ? profSite : 'https://lconq.ma';
-  const premiumQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(premiumQrPayload)}&ecc=H&margin=4`;
+  const qrOrigin = resolvePublicQrOrigin();
+  const siteUrl = (!profSite || /lconq\.ma/i.test(profSite)) ? qrOrigin.replace(/^https?:\/\//, '') : profSite;
+  const premiumQrPayload = (!profSite || /lconq\.ma/i.test(profSite))
+    ? qrOrigin
+    : (/^https?:\/\//i.test(profSite) ? profSite : `https://${profSite}`);
+  const premiumQrUrl = generateStyledQrSvgDataUrl(premiumQrPayload, {
+    errorCorrectionLevel: 'H',
+    allowFrame: false
+  });
   const copyrightLine = profName
     ? `© ${new Date().getFullYear()} L'CONQ × ${profName}. Tous droits réservés.`
     : `© ${new Date().getFullYear()} L'CONQ. Tous droits réservés.`;
@@ -4276,7 +4289,7 @@ printWhenReady();
     startPage = 1,
     profName = '',
     profPhone = '',
-    profSite = 'www.lconq.ma',
+    profSite = 'lconq.com',
   } = settings;
 
   const templateStyle = pdfConf.templateStyle || 'classic_latex';
@@ -4300,7 +4313,7 @@ printWhenReady();
   const total = questionsWithSource.length;
   const sources = [...new Set(questionsWithSource.map(q => q._source || 'Inconnu'))];
   const year = new Date().getFullYear();
-  const siteUrl = profSite || 'www.lconq.ma';
+  const siteUrl = (!profSite || /lconq\.ma/i.test(profSite)) ? 'lconq.com' : profSite;
   const copyrightLine = profName
     ? `© ${year} L'CONQ × ${profName}. Tous droits réservés.`
     : `© ${year} L'CONQ. Tous droits réservés.`;
@@ -4918,7 +4931,7 @@ export const generateStudentReportHTML = (exam, score, corrected, settings = {})
   const pdfConf = getPdfSettings(settings);
   const fontFamilyCSS = getFontFamilyStyle(pdfConf.fontFamily);
   const {
-    profSite = 'www.lconq.ma',
+    profSite = 'lconq.com',
   } = settings;
 
   const total = corrected.length;
@@ -5316,10 +5329,10 @@ export const generateCompilationEbookHTML = (config, examsData, settings = {}) =
     showTricks = true,
     profName = '',
     profPhone = '',
-    profSite = 'www.lconq.ma',
+    profSite = 'lconq.com',
   } = config;
 
-  const siteUrl = profSite || 'www.lconq.ma';
+  const siteUrl = (!profSite || /lconq\.ma/i.test(profSite)) ? 'lconq.com' : profSite;
   const copyrightLine = profName
     ? `© ${new Date().getFullYear()} L'CONQ × ${profName}. Tous droits réservés.`
     : `© ${new Date().getFullYear()} L'CONQ. Tous droits réservés.`;

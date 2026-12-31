@@ -2633,6 +2633,52 @@ export const handleApiRequest = async (req, res, next) => {
     };
   };
 
+  const loadWhatsAppSettings = async () => {
+    let raw = readDataFile('config.json', {})?.whatsapp_settings || null;
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query("SELECT value FROM tbl_config WHERE key_name = 'whatsapp_settings' LIMIT 1");
+        if (rows.length > 0) {
+          raw = safeJsonParse(rows[0].value, raw);
+        }
+      } catch (_) { }
+    }
+    return raw && typeof raw === 'object' ? raw : {};
+  };
+
+  const normalizeQrDocTypeServer = (docType = 'course') => {
+    const dt = String(docType || '').toLowerCase().trim();
+    if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_surveille' || dt === 'ds') return 'devoir_prime';
+    if (dt === 'summary' || dt === 'cours' || dt === 'resume') return 'course';
+    if (dt === 'concours' || dt === 'bac' || dt === 'exam_national') return 'national';
+    if (dt === 'serie' || dt === 'exercices') return 'exercises';
+    return dt || 'course';
+  };
+
+  const buildShortQrCodeServer = ({ docType = 'doc', lessonId = '', code = '', exIdx = null, qIdx = null } = {}) => {
+    const canonicalType = normalizeQrDocTypeServer(docType);
+    const prefixMap = {
+      course: 'cr',
+      exercises: 'ex',
+      exercice_synthese: 'syn',
+      olympiades: 'oly',
+      devoir_prime: 'dp',
+      national: 'nat',
+      ebook: 'eb',
+      custom: 'q'
+    };
+    const prefix = prefixMap[canonicalType] || prefixMap[docType] || 'qr';
+    const rawSeed = String(lessonId || code || 'item')
+      .toLowerCase()
+      .replace(/^mock-l-/, '')
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 8) || 'doc';
+    const suffix = (exIdx !== null && exIdx !== undefined)
+      ? `-e${Number(exIdx) + 1}${qIdx !== null && qIdx !== undefined ? `q${Number(qIdx) + 1}` : ''}`
+      : '';
+    return `${prefix}-${rawSeed}${suffix}`.slice(0, 48);
+  };
+
   const mapQrDbRow = (r) => {
     const extra = safeJsonParse(r.data, {});
     return {
@@ -2869,28 +2915,68 @@ export const handleApiRequest = async (req, res, next) => {
     try {
       const callerSess = getRequestSession(req);
       const isAdminCaller = callerSess?.role === 'admin';
-      const [settings, branding] = await Promise.all([loadQrSettings(), getPublicBranding()]);
-      const record = await findQrLinkByCodeOrId(code);
+      const [settings, branding, waCfg] = await Promise.all([
+        loadQrSettings(),
+        getPublicBranding(),
+        loadWhatsAppSettings()
+      ]);
+      let record = await findQrLinkByCodeOrId(code);
 
       const fallbackLessonId = parsedUrl.searchParams.get('l') || parsedUrl.searchParams.get('lessonId') || parsedUrl.searchParams.get('id') || '';
       const fallbackEx = parsedUrl.searchParams.get('e') || parsedUrl.searchParams.get('ex') || '';
       const fallbackQ = parsedUrl.searchParams.get('q') || '';
       const pinAttempt = parsedUrl.searchParams.get('pin') || '';
+      const noCount = Boolean(parsedUrl.searchParams.get('noCount'));
 
       if (!record && !fallbackLessonId) {
         return sendJSON(res, 404, { status: 'not_found', error: 'Ce lien QR est introuvable ou a été supprimé.' });
       }
 
-      if (record && !parsedUrl.searchParams.get('noCount')) {
+      const targetLessonIdInitial = record?.lessonId || fallbackLessonId;
+      let hydratedLesson = null;
+      if (targetLessonIdInitial) {
+        hydratedLesson = await loadHydratedLessonById(targetLessonIdInitial);
+      }
+
+      // Auto-register scanned document QR links on first scan so scans, confused feedback & locks work seamlessly
+      if (!record && hydratedLesson) {
+        const lessonDocType = normalizeQrDocTypeServer(
+          hydratedLesson.docType || hydratedLesson.doc_type || hydratedLesson.type || 'exercises'
+        );
+        const configuredRule = settings.routingRules?.[lessonDocType] || 'solution';
+        const qRef = fallbackEx ? `ex${fallbackEx}${fallbackQ ? `_q${fallbackQ}` : ''}` : '';
+        if (!noCount && code && code !== 'solve') {
+          try {
+            record = await upsertQrLinkRecord({
+              shortCode: code,
+              title: hydratedLesson.title || 'Document',
+              docType: lessonDocType,
+              level: hydratedLesson.level || '',
+              lessonId: hydratedLesson.id || fallbackLessonId,
+              questionRef: qRef,
+              destinationType: configuredRule === 'disabled' ? 'solution' : configuredRule,
+              mode: 'active',
+              isActive: configuredRule !== 'disabled'
+            });
+          } catch (_) { /* ignore auto-register race */ }
+        }
+      }
+
+      if (record && !noCount) {
         await incrementQrField(record, 'scan');
       }
+
+      const fallbackCanonicalDocType = normalizeQrDocTypeServer(
+        hydratedLesson?.docType || hydratedLesson?.doc_type || hydratedLesson?.type || 'exercises'
+      );
+      const fallbackRule = settings.routingRules?.[fallbackCanonicalDocType] || 'solution';
 
       const safeLink = record ? {
         id: record.id,
         shortCode: record.shortCode,
-        title: record.title,
+        title: (record.title && record.title !== 'Exercice interactif') ? record.title : (hydratedLesson?.title || record.title || 'Document'),
         docType: record.docType,
-        level: record.level,
+        level: record.level || hydratedLesson?.level || '',
         lessonId: record.lessonId,
         questionRef: record.questionRef,
         destinationType: record.destinationType,
@@ -2902,16 +2988,21 @@ export const handleApiRequest = async (req, res, next) => {
         notes: record.notes || ''
       } : {
         shortCode: code,
-        title: 'Exercice interactif',
-        docType: 'exercises',
+        title: hydratedLesson?.title || 'Document interactif',
+        docType: fallbackCanonicalDocType,
+        level: hydratedLesson?.level || '',
         lessonId: fallbackLessonId,
         questionRef: fallbackEx ? `ex${fallbackEx}${fallbackQ ? `_q${fallbackQ}` : ''}` : '',
-        destinationType: 'solution',
+        destinationType: fallbackRule === 'disabled' ? 'solution' : fallbackRule,
         mode: 'active',
-        isActive: true
+        isActive: fallbackRule !== 'disabled'
       };
 
       const bypassLock = isAdminCaller && parsedUrl.searchParams.get('preview') === '1';
+
+      if (!bypassLock && !safeLink.isActive) {
+        return sendJSON(res, 200, { status: 'disabled', link: safeLink, branding });
+      }
 
       if (record && !bypassLock) {
         if (!record.isActive) {
@@ -2933,28 +3024,35 @@ export const handleApiRequest = async (req, res, next) => {
         }
       }
 
+      const waPhone = waCfg?.phoneNumber || branding.profPhone || '';
+
       if (safeLink.destinationType === 'whatsapp' && !safeLink.targetUrl) {
-        const fileCfg = readDataFile('config.json', {});
-        const waPhoneRaw = fileCfg?.whatsapp_settings?.phoneNumber || branding.profPhone || '';
-        const digits = String(waPhoneRaw).replace(/[^\d]/g, '');
+        const digits = String(waPhone).replace(/[^\d]/g, '');
         const waDigits = digits.startsWith('0') && digits.length === 10 ? `212${digits.slice(1)}` : digits;
-        const msg = `Bonjour Professeur, je souhaite consulter la correction de "${safeLink.title}".`;
+        const rawTpl = settings.waMessageTemplate || waCfg?.message || 'Bonjour Professeur, je souhaite consulter la correction de "{title}" ({level}).';
+        const msg = String(rawTpl)
+          .replace(/\{title\}/gi, safeLink.title || 'ce document')
+          .replace(/\{level\}/gi, safeLink.level || '')
+          .replace(/\(\s*\)/g, '')
+          .trim();
         const redirectUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}` : '';
-        return sendJSON(res, 200, { status: 'ready', redirectUrl, link: safeLink, branding, settings });
+        return sendJSON(res, 200, { status: 'ready', redirectUrl, link: safeLink, branding: { ...branding, profPhone: waPhone }, settings });
       }
 
       if (['url', 'video', 'whatsapp'].includes(safeLink.destinationType) && safeLink.targetUrl) {
-        return sendJSON(res, 200, { status: 'ready', redirectUrl: safeLink.targetUrl, link: safeLink, branding, settings });
+        return sendJSON(res, 200, { status: 'ready', redirectUrl: safeLink.targetUrl, link: safeLink, branding: { ...branding, profPhone: waPhone }, settings });
       }
 
       const targetLessonId = safeLink.lessonId || fallbackLessonId;
       let solverData = null;
       let isPubliclyApproved = false;
       if (targetLessonId) {
-        const lesson = await loadHydratedLessonById(targetLessonId);
+        const lesson = hydratedLesson || await loadHydratedLessonById(targetLessonId);
         if (lesson) {
           solverData = extractLessonSolverPayload(lesson, safeLink.questionRef, record || {});
-          if (!safeLink.title && lesson.title) safeLink.title = lesson.title;
+          if ((!safeLink.title || safeLink.title === 'Exercice interactif' || safeLink.title === 'Document interactif') && lesson.title) {
+            safeLink.title = lesson.title;
+          }
           if (!safeLink.level && lesson.level) safeLink.level = lesson.level;
         }
         if (isMySqlActive) {
@@ -2966,8 +3064,6 @@ export const handleApiRequest = async (req, res, next) => {
         }
       }
 
-      const fileCfg = readDataFile('config.json', {});
-      const waPhone = fileCfg?.whatsapp_settings?.phoneNumber || branding.profPhone || '';
       return sendJSON(res, 200, {
         status: 'ready',
         link: safeLink,
@@ -3914,6 +4010,79 @@ export const handleApiRequest = async (req, res, next) => {
         }
       }
       return sendJSON(res, 200, { success: true, updatedCount, baseDomain: targetOrigin });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/admin/qr-sync-documents' && req.method === 'POST') {
+    try {
+      const [existingLinks, settings] = await Promise.all([loadAllQrLinks(), loadQrSettings()]);
+      let allLessons = [];
+      if (isMySqlActive) {
+        const [rows] = await dbPool.query('SELECT id, title, level, doc_type, data FROM tbl_lessons ORDER BY updated_at DESC').catch(() => [[]]);
+        allLessons = rows.map(r => {
+          const parsed = safeJsonParse(r.data, {});
+          return {
+            id: r.id,
+            title: r.title || parsed?.title || 'Document',
+            level: r.level || parsed?.level || '',
+            docType: r.doc_type || parsed?.docType || parsed?.doc_type || parsed?.type || 'course'
+          };
+        });
+      } else {
+        allLessons = readDataFile('lessons.json', []).map(l => ({
+          id: l.id,
+          title: l.title || 'Document',
+          level: l.level || '',
+          docType: l.docType || l.doc_type || l.type || 'course'
+        }));
+      }
+
+      const existingByLessonRoot = new Set(
+        existingLinks
+          .filter(l => l.lessonId && !l.questionRef)
+          .map(l => String(l.lessonId))
+      );
+      const existingByCode = new Set(
+        existingLinks.map(l => String(l.shortCode || '').toLowerCase())
+      );
+
+      let createdCount = 0;
+      let skippedCount = 0;
+
+      for (const lesson of allLessons) {
+        if (!lesson?.id) continue;
+        const canonicalDocType = normalizeQrDocTypeServer(lesson.docType);
+        const shortCode = buildShortQrCodeServer({ docType: canonicalDocType, lessonId: lesson.id });
+        if (existingByLessonRoot.has(String(lesson.id)) || existingByCode.has(shortCode.toLowerCase())) {
+          skippedCount++;
+          continue;
+        }
+        const rule = settings.routingRules?.[canonicalDocType] || 'solution';
+        await upsertQrLinkRecord({
+          shortCode,
+          title: lesson.title || 'Document',
+          docType: canonicalDocType,
+          level: lesson.level || '',
+          lessonId: lesson.id,
+          questionRef: '',
+          destinationType: rule === 'disabled' ? 'solution' : rule,
+          mode: 'active',
+          isActive: rule !== 'disabled'
+        });
+        existingByLessonRoot.add(String(lesson.id));
+        existingByCode.add(shortCode.toLowerCase());
+        createdCount++;
+      }
+
+      return sendJSON(res, 200, {
+        success: true,
+        createdCount,
+        skippedCount,
+        totalDocuments: allLessons.length,
+        totalLinks: existingLinks.length + createdCount
+      });
     } catch (err) {
       return sendJSON(res, 500, { error: err.message });
     }

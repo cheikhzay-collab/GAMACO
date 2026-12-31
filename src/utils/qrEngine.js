@@ -161,9 +161,22 @@ export function buildWhatsAppQrUrl({ phone = '', message = '', title = '', level
 }
 
 /**
+ * Normalise un type de document vers sa clé canonique dans les règles de routage QR Studio.
+ */
+export function normalizeQrDocType(docType = 'course') {
+  const dt = String(docType || '').toLowerCase().trim();
+  if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_surveille' || dt === 'ds') return 'devoir_prime';
+  if (dt === 'summary' || dt === 'cours' || dt === 'resume') return 'course';
+  if (dt === 'concours' || dt === 'bac' || dt === 'exam_national') return 'national';
+  if (dt === 'serie' || dt === 'exercices') return 'exercises';
+  return dt || 'course';
+}
+
+/**
  * Construit un slug court déterministe et lisible pour un document ou une question.
  */
 export function buildShortQrCode({ docType = 'doc', lessonId = '', code = '', exIdx = null, qIdx = null } = {}) {
+  const canonicalType = normalizeQrDocType(docType);
   const prefixMap = {
     course: 'cr',
     exercises: 'ex',
@@ -174,7 +187,7 @@ export function buildShortQrCode({ docType = 'doc', lessonId = '', code = '', ex
     ebook: 'eb',
     custom: 'q'
   };
-  const prefix = prefixMap[docType] || 'qr';
+  const prefix = prefixMap[canonicalType] || prefixMap[docType] || 'qr';
   const rawSeed = String(lessonId || code || 'item')
     .toLowerCase()
     .replace(/^mock-l-/, '')
@@ -208,7 +221,8 @@ export function resolveDocumentQrPayload({
 } = {}) {
   const settings = qrSettings ? mergeQrSettings(qrSettings) : getCachedQrSettings();
   const origin = resolvePublicQrOrigin(settings);
-  const rule = settings.routingRules?.[docType] || 'solution';
+  const canonicalDocType = normalizeQrDocType(docType);
+  const rule = settings.routingRules?.[canonicalDocType] || settings.routingRules?.[docType] || 'solution';
 
   if (rule === 'disabled') return '';
 
@@ -352,4 +366,54 @@ export async function generateStyledQrSvg(payload, options = {}) {
       light: options.lightColor || st.lightColor || '#ffffff'
     }
   });
+}
+
+/**
+ * Génère de façon SYNCHRONE un QR Code vectoriel SVG (data:image/svg+xml) stylisé
+ * selon les réglages QR Studio (couleurs, marge, correction d'erreur et cadre CTA optionnel).
+ * Idéal pour les générateurs PDF synchrones (generateLessonHTML, generateCorrectionHTML) sans appel réseau externe.
+ */
+export function generateStyledQrSvgDataUrl(payload, options = {}) {
+  if (!payload || !String(payload).trim()) return '';
+  try {
+    const settings = options.qrSettings ? mergeQrSettings(options.qrSettings) : getCachedQrSettings();
+    const st = settings.style || {};
+    const margin = options.margin !== undefined ? Math.max(0, Number(options.margin)) : Math.max(0, Number(st.margin ?? 1));
+    const dark = options.darkColor || st.darkColor || '#005086';
+    const light = options.lightColor || st.lightColor || '#ffffff';
+    const showFrame = options.allowFrame !== false && Boolean(options.showFrame ?? st.showFrame);
+    const frameText = String(options.frameText ?? st.frameText ?? '').trim().slice(0, 14);
+    const ecc = options.errorCorrectionLevel || (showFrame ? 'H' : (st.ecc || 'M'));
+
+    const qr = QRCode.create(String(payload), { errorCorrectionLevel: ecc });
+    const size = qr.modules.size;
+    const total = size + margin * 2;
+    const bannerModules = (showFrame && frameText && !options.compact) ? Math.max(5, Math.round(size * 0.22)) : 0;
+    const totalH = total + bannerModules;
+
+    let pathD = '';
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (qr.modules.get(r, c)) {
+          pathD += `M${c + margin},${r + margin}h1v1h-1z`;
+        }
+      }
+    }
+
+    const escXml = (v) => String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    const bannerSvg = bannerModules > 0
+      ? `<rect x="${margin}" y="${total - 0.3}" width="${size}" height="${bannerModules - 0.6}" rx="1.2" fill="${escXml(dark)}"/>` +
+        `<text x="${total / 2}" y="${total - 0.3 + (bannerModules - 0.6) / 2}" fill="${escXml(light)}" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="${(bannerModules * 0.56).toFixed(2)}" text-anchor="middle" dominant-baseline="central">${escXml(frameText)}</text>`
+      : '';
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${totalH}" shape-rendering="crispEdges"><rect width="${total}" height="${totalH}" fill="${escXml(light)}"/><path d="${pathD}" fill="${escXml(dark)}"/>${bannerSvg}</svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  } catch {
+    return '';
+  }
 }

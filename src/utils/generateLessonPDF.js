@@ -11,6 +11,7 @@ import {
 } from './mathEnvHelper.js';
 import { openNationalExamPrintWindow } from './generateNationalExamPDF.js';
 import { openCourseSummaryPrintWindow } from './generateCourseSummaryPDF.js';
+import { resolveDocumentQrPayload, generateStyledQrSvgDataUrl } from './qrEngine.js';
 import { normalizeSectionLayout, renderSmartLayoutHtml } from './sectionLayoutHelpers.js';
 import {
   getSectionImageEntries,
@@ -1391,8 +1392,28 @@ export const generateLessonHTML = (lesson, settings = {}) => {
     : `Bonjour Professeur, je souhaite avoir les solutions de : ${title}`;
 
   const finalWaMessage = customWaMessage || defaultWaMessage;
-  const qrData = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(finalWaMessage)}`;
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrData)}&color=005086&bgcolor=ffffff`;
+  const qrDocType = isHomework
+    ? 'devoir_prime'
+    : isExercises
+      ? 'exercises'
+      : isConcours
+        ? 'national'
+        : 'course';
+  const qrData = resolveDocumentQrPayload({
+    docType: qrDocType,
+    lesson,
+    header,
+    title,
+    level: levelText,
+    phone: rawTargetPhone || cleanWaPhone,
+    customMessage: finalWaMessage
+  });
+  const qrImageUrl = qrData
+    ? generateStyledQrSvgDataUrl(qrData, { allowFrame: false })
+    : '';
+  const qrLinkTitle = qrData.startsWith('https://wa.me')
+    ? (isArabic ? 'فتح واتساب' : 'Ouvrir WhatsApp')
+    : (isArabic ? 'فتح الحل التفاعلي على L\'CONQ' : 'Ouvrir la solution interactive L\'CONQ');
   const docTypeFilename = isHomework
     ? (isArabic ? 'فرض محروس' : 'Devoir Surveille')
     : isExercises
@@ -3927,14 +3948,14 @@ html[dir="rtl"] .homework-content-cell {
       ${levelText ? `<div class="modern-level-box"><span class="modern-level-label">${isArabic ? 'المستوى' : 'Niveau'}</span><strong class="modern-level-val">${esc(levelText)}</strong></div>` : ''}
       ${schools.length > 1 ? `<div class="modern-subschool">${esc(schools[1])}</div>` : ''}
     </div>
-    <div class="modern-header-col modern-header-qr">
-      <a href="${qrData}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; cursor:pointer;" title="Ouvrir WhatsApp">
+    ${qrImageUrl ? `<div class="modern-header-col modern-header-qr">
+      <a href="${esc(qrData)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; cursor:pointer;" title="${esc(qrLinkTitle)}">
         <div class="modern-qr-box">
-          <img src="${qrImageUrl}" class="modern-qr-img" alt="QR Solution WhatsApp" />
+          <img src="${qrImageUrl}" class="modern-qr-img" alt="QR Code L'CONQ" />
         </div>
         <span class="modern-qr-text">${isArabic ? 'امسح للحل' : 'SOLUTION'}</span>
       </a>
-    </div>
+    </div>` : ''}
   </div>
 
   <!-- CLASSIC ORIGINAL HEADER: exercises and homework -->
@@ -3952,14 +3973,14 @@ html[dir="rtl"] .homework-content-cell {
       ${levelText ? `<div class="header-info-row"><span class="info-label">${isArabic ? 'المستوى' : 'Niveau'} :</span><strong class="info-val-level">${esc(levelText)}</strong></div>` : ''}
       ${schools.length > 1 ? `<div class="header-info-row"><span class="info-label">${isArabic ? 'المؤسسة' : 'Lycée'} :</span><span class="info-val">${esc(schools[1])}</span></div>` : ''}
     </div>
-    <div class="hcell h-page">
-      <a href="${qrData}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; cursor:pointer;" title="Ouvrir WhatsApp">
+    ${qrImageUrl ? `<div class="hcell h-page">
+      <a href="${esc(qrData)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; cursor:pointer;" title="${esc(qrLinkTitle)}">
         <div class="qr-wrapper">
-          <img src="${qrImageUrl}" class="qr-img" alt="QR WhatsApp" />
+          <img src="${qrImageUrl}" class="qr-img" alt="QR Code L'CONQ" />
         </div>
         <span class="qr-label">${isArabic ? 'التصحيح' : 'Solution'}</span>
       </a>
-    </div>
+    </div>` : ''}
   </div>
   ` : `
   <!-- CLASSIC HEADER: lessons / courses -->

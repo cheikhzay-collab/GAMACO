@@ -14,6 +14,7 @@ import {
   QR_DOC_TYPE_META,
   getDefaultQrSettings,
   mergeQrSettings,
+  normalizeQrDocType,
   getQrContrastRatio,
   resolvePublicQrOrigin,
   buildShortQrCode,
@@ -23,6 +24,7 @@ import {
 import {
   getAdminQrLinks,
   upsertAdminQrLink,
+  syncAllDocumentsQrLinks,
   updateAdminQrLink,
   deleteAdminQrLink,
   saveQrSettingsConfig,
@@ -62,12 +64,12 @@ export default function QrStudioTab() {
   const [subTab, setSubTab] = useState('links'); // links | routing | studio | custom
   const [loading, setLoading] = useState(true);
   const [links, setLinks] = useState([]);
-  const [stats, setStats] = useState({ totalLinks: 0, totalScans: 0, totalConfused: 0, lockedCount: 0 });
   const [settings, setSettings] = useState(() => getDefaultQrSettings());
   const [lessons, setLessons] = useState([]);
   const [toast, setToast] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [migrating, setMigrating] = useState(false);
+  const [syncingDocs, setSyncingDocs] = useState(false);
 
   // Filters & Inline Link Editor
   const [searchTerm, setSearchTerm] = useState('');
@@ -117,7 +119,6 @@ export default function QrStudioTab() {
         getAllLessons().catch(() => [])
       ]);
       setLinks(Array.isArray(qrRes?.links) ? qrRes.links : []);
-      setStats(qrRes?.stats || { totalLinks: 0, totalScans: 0, totalConfused: 0, lockedCount: 0 });
       if (qrRes?.settings) setSettings(mergeQrSettings(qrRes.settings));
       setLessons(Array.isArray(lessonsList) ? lessonsList : []);
     } catch (err) {
@@ -183,7 +184,33 @@ export default function QrStudioTab() {
     });
   }, [links, searchTerm, filterMode]);
 
+  const stats = useMemo(() => ({
+    totalLinks: links.filter(l => l.isActive !== false).length,
+    totalScans: links.reduce((sum, l) => sum + Number(l.scanCount || 0), 0),
+    totalConfused: links.reduce((sum, l) => sum + Number(l.confusedCount || 0), 0),
+    lockedCount: links.filter(l => l.mode === 'locked' || l.mode === 'scheduled' || l.mode === 'pin').length
+  }), [links]);
+
   const activeOrigin = resolvePublicQrOrigin(settings);
+
+  const handleSyncAllDocuments = async () => {
+    setSyncingDocs(true);
+    try {
+      const res = await syncAllDocumentsQrLinks();
+      await loadWorkspace(true);
+      const created = Number(res?.createdCount || 0);
+      const totalDocs = Number(res?.totalDocuments || 0);
+      showNotice(
+        created > 0
+          ? `✅ ${created} nouvelle(s) fiche(s) synchronisée(s) sur ${totalDocs} documents de la plateforme !`
+          : `✅ Tous les ${totalDocs} documents de la plateforme sont déjà synchronisés !`
+      );
+    } catch (err) {
+      showNotice(err.message || 'Erreur lors de la synchronisation des documents');
+    } finally {
+      setSyncingDocs(false);
+    }
+  };
 
   const handleSaveSettings = async () => {
     setSavingSettings(true);
@@ -238,7 +265,8 @@ export default function QrStudioTab() {
     if (!lesson) return;
     setBulkGenerating(true);
     try {
-      const docType = lesson.docType || lesson.doc_type || 'exercises';
+      const rawDocType = lesson.docType || lesson.doc_type || 'exercises';
+      const docType = normalizeQrDocType(rawDocType);
       const batch = [{
         shortCode: buildShortQrCode({ docType, lessonId: lesson.id }),
         title: lesson.title || 'Document',
@@ -246,7 +274,9 @@ export default function QrStudioTab() {
         level: lesson.level || '',
         lessonId: lesson.id,
         questionRef: '',
-        destinationType: settings.routingRules?.[docType] || 'solution',
+        destinationType: settings.routingRules?.[docType] === 'disabled'
+          ? 'solution'
+          : (settings.routingRules?.[docType] || 'solution'),
         mode: 'active'
       }];
 
@@ -404,6 +434,21 @@ export default function QrStudioTab() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            disabled={syncingDocs}
+            onClick={handleSyncAllDocuments}
+            className="btn-outline"
+            style={{
+              padding: '0.45rem 0.85rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700,
+              display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+              borderColor: 'rgba(16, 185, 129, 0.45)', color: '#059669'
+            }}
+            title="Créer automatiquement un lien QR intelligent pour chaque document de la plateforme qui n'en a pas encore"
+          >
+            {syncingDocs ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+            <span>{syncingDocs ? 'Synchronisation...' : `Synchroniser les fiches (${lessons.length})`}</span>
+          </button>
           <button
             type="button"
             onClick={() => loadWorkspace(true)}
@@ -796,7 +841,12 @@ export default function QrStudioTab() {
                     checked={Boolean(settings.useSmartLinks)}
                     onChange={e => setSettings(prev => ({ ...prev, useSmartLinks: e.target.checked }))}
                   />
-                  <span>Activer les liens courts intelligents (`lconq.com/q/...`)</span>
+                  <span>
+                    Activer les liens courts intelligents{' '}
+                    <code style={{ fontSize: '0.74rem', padding: '0.1rem 0.35rem', borderRadius: '6px', background: 'var(--surface-2)', color: 'var(--violet)' }}>
+                      {activeOrigin.replace(/^https?:\/\//, '')}/q/...
+                    </code>
+                  </span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
                   <input
@@ -1071,7 +1121,12 @@ export default function QrStudioTab() {
                 checked={customQr.trackShortLink}
                 onChange={e => setCustomQr(p => ({ ...p, trackShortLink: e.target.checked }))}
               />
-              <span>Enregistrer comme lien court suivi (`{activeOrigin}/q/...`)</span>
+              <span>
+                Enregistrer comme lien court suivi{' '}
+                <code style={{ fontSize: '0.74rem', padding: '0.1rem 0.35rem', borderRadius: '6px', background: 'var(--surface-2)', color: 'var(--violet)' }}>
+                  {activeOrigin}/q/...
+                </code>
+              </span>
             </label>
             {customQr.trackShortLink && (
               <div>

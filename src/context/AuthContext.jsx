@@ -3,6 +3,7 @@ import { onAuthChange, loginWithEmail, logoutUser, registerStudent, getCurrentSe
 import { updateUserDoc, deleteUser, getAllUsers } from '../services/userService';
 import { getAllExams, addExam as dbAddExam, updateExam as dbUpdateExam, deleteExam as dbDeleteExam, toggleExamStatus as dbToggleExamStatus, toggleArchiveExam as dbToggleArchiveExam, getExamQuestionsOnly } from '../services/examService';
 import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig, getAcademicSeasonsConfig, saveAcademicSeasonsConfig, getAnnualPlanningConfig } from '../services/schoolService';
+import { getQrSettingsConfig } from '../services/qrService';
 import {
   normalizeSeasonsRegistry,
   detectCurrentAcademicPeriod,
@@ -1768,7 +1769,8 @@ export function AuthProvider({ children }) {
           getPlansConfig({ forceRefresh: true }),
           getAcademicSeasonsConfig({ forceRefresh: true }),
           getAnnualPlanningConfig({ forceRefresh: false }),
-          getAllExams()
+          getAllExams(),
+          getQrSettingsConfig({ forceRefresh: true })
         ]);
 
         const schoolsConfig = schoolsConfigRes.status === 'fulfilled' ? schoolsConfigRes.value : null;

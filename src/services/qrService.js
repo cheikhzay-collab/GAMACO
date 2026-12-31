@@ -8,11 +8,39 @@ import { getDefaultQrSettings, mergeQrSettings, saveQrSettingsCache } from '../u
 const QR_SETTINGS_CACHE_KEY = 'config_qr_settings';
 const QR_LINKS_CACHE_KEY = 'admin_qr_links';
 
+const buildAuthHeaders = (extra = {}) => {
+  const headers = { ...extra };
+  try {
+    const token = typeof window !== 'undefined' && window.localStorage
+      ? window.localStorage.getItem('auth_token')
+      : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch { /* ignore */ }
+  return headers;
+};
+
+const qrAdminFetch = async (url, options = {}) => {
+  const res = await fetch(url, {
+    credentials: 'include',
+    cache: 'no-store',
+    ...options,
+    headers: buildAuthHeaders({
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {})
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Erreur HTTP ${res.status}`);
+  }
+  return data;
+};
+
 export const getQrSettingsConfig = async (options = {}) => {
   const { forceRefresh = false } = options;
   return queryCache.fetchWithCache(QR_SETTINGS_CACHE_KEY, async () => {
     try {
-      const cfg = await localDb.config.getAll();
+      const cfg = await localDb.get('/config', { fresh: forceRefresh });
       const merged = mergeQrSettings(cfg?.qr_settings || getDefaultQrSettings());
       saveQrSettingsCache(merged);
       return merged;
@@ -30,23 +58,19 @@ export const saveQrSettingsConfig = async (settings) => {
   const merged = mergeQrSettings(settings);
   saveQrSettingsCache(merged);
   queryCache.invalidate(QR_SETTINGS_CACHE_KEY);
-  const res = await fetch('/api/admin/qr-settings', {
+  const data = await qrAdminFetch('/api/admin/qr-settings', {
     method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(merged)
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde des paramètres QR');
-  return data.settings || merged;
+  const finalSettings = mergeQrSettings(data.settings || merged);
+  saveQrSettingsCache(finalSettings);
+  return finalSettings;
 };
 
 export const getAdminQrLinks = async (options = {}) => {
   const { forceRefresh = false } = options;
   return queryCache.fetchWithCache(QR_LINKS_CACHE_KEY, async () => {
-    const res = await fetch('/api/admin/qr-links', { credentials: 'include' });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Erreur de chargement des liens QR');
+    const data = await qrAdminFetch('/api/admin/qr-links');
     if (data.settings) saveQrSettingsCache(data.settings);
     return data;
   }, {
@@ -58,52 +82,44 @@ export const getAdminQrLinks = async (options = {}) => {
 
 export const upsertAdminQrLink = async (payload) => {
   queryCache.invalidate(QR_LINKS_CACHE_KEY);
-  const res = await fetch('/api/admin/qr-links', {
+  return qrAdminFetch('/api/admin/qr-links', {
     method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur lors de l’enregistrement du lien QR');
-  return data;
+};
+
+export const syncAllDocumentsQrLinks = async () => {
+  queryCache.invalidate(QR_LINKS_CACHE_KEY);
+  return qrAdminFetch('/api/admin/qr-sync-documents', {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
 };
 
 export const updateAdminQrLink = async (idOrCode, patch) => {
   queryCache.invalidate(QR_LINKS_CACHE_KEY);
-  const res = await fetch(`/api/admin/qr-links/${encodeURIComponent(idOrCode)}`, {
+  const data = await qrAdminFetch(`/api/admin/qr-links/${encodeURIComponent(idOrCode)}`, {
     method: 'PUT',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch)
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur lors de la mise à jour');
   return data.link;
 };
 
 export const deleteAdminQrLink = async (idOrCode) => {
   queryCache.invalidate(QR_LINKS_CACHE_KEY);
-  const res = await fetch(`/api/admin/qr-links/${encodeURIComponent(idOrCode)}`, {
-    method: 'DELETE',
-    credentials: 'include'
+  await qrAdminFetch(`/api/admin/qr-links/${encodeURIComponent(idOrCode)}`, {
+    method: 'DELETE'
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
   return true;
 };
 
 export const migrateLegacyQrUrls = async () => {
   queryCache.invalidate(QR_LINKS_CACHE_KEY);
   queryCache.invalidate(QR_SETTINGS_CACHE_KEY);
-  const res = await fetch('/api/admin/qr-migrate-legacy', {
+  return qrAdminFetch('/api/admin/qr-migrate-legacy', {
     method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' }
+    body: JSON.stringify({})
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Erreur lors de la migration');
-  return data;
 };
 
 export const fetchPublicQrPayload = async (code, query = {}) => {
@@ -115,7 +131,8 @@ export const fetchPublicQrPayload = async (code, query = {}) => {
   });
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   const res = await fetch(`/api/public/qr/${encodeURIComponent(code)}${suffix}`, {
-    credentials: 'include'
+    credentials: 'include',
+    headers: buildAuthHeaders()
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok && !data.status) {
