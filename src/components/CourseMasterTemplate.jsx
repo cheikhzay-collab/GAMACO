@@ -127,14 +127,15 @@ function CourseRichItem({ item, isArabic }) {
   if (item.type === 'image') {
     const align = item.align || 'center';
     const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
-    const widthPct = Math.min(100, Math.max(25, Number(item.width_pct) || 75));
+    const widthPct = Math.min(100, Math.max(20, Number(item.width_pct) || 75));
     const isRedundantAlt = !item.alt || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(item.alt.trim());
     return (
       <div style={{ display: 'flex', justifyContent: justify, margin: '0.85rem 0', width: '100%' }}>
         <figure
           style={{
             margin: 0,
-            maxWidth: `${widthPct}%`,
+            width: `${widthPct}%`,
+            maxWidth: '100%',
             padding: '0.5rem',
             background: '#ffffff',
             border: '1px solid #e2e8f0',

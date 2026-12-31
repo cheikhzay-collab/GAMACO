@@ -520,10 +520,14 @@ export const generateCourseSummaryHTML = (data, qrDataUrl = '', options = {}) =>
 
         if (it.type === 'image' || it.url || it.svg_code) {
           flushPlainItemBuffer();
+          const widthPct = Math.min(100, Math.max(20, Number(it.width_pct) || 85));
+          const align = it.align || 'center';
+          const altText = (it.alt || it.description || '').trim();
+          const isRedundantAlt = !altText || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|dessin|شكل(\s*هندسي)?)$/i.test(altText);
           if (it.svg_code) {
-            bodyHtml += `<div style="margin: 6px 0; text-align: center;">${it.svg_code}</div>`;
+            bodyHtml += `<div style="margin: 6px 0; text-align: ${align};"><div style="display: inline-block; width: ${widthPct}%; max-width: 100%;">${it.svg_code}</div></div>`;
           } else if (it.url) {
-            bodyHtml += `<div style="margin: 6px 0; text-align: center;"><img src="${escapeHtml(it.url)}" alt="${escapeHtml(it.alt || '')}" style="max-width: 100%; max-height: 200px; object-fit: contain; border-radius: 4px; border: 1px solid #e2e8f0;" /></div>`;
+            bodyHtml += `<div style="margin: 6px 0; text-align: ${align};"><div style="display: inline-block; width: ${widthPct}%; max-width: 100%;"><img src="${escapeHtml(it.url)}" alt="${escapeHtml(altText)}" style="width: 100%; max-width: 100%; height: auto; display: block; object-fit: contain; border-radius: 4px; border: 1px solid #e2e8f0;" />${!isRedundantAlt ? `<div style="font-size: 0.72rem; color: #64748b; margin-top: 2px; text-align: center;">${renderLatexToHtml(escapeHtml(altText))}</div>` : ''}</div></div>`;
           }
           return;
         }

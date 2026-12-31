@@ -206,7 +206,9 @@ const parseSectionBlocks = (section) => {
           url: it.url,
           alt: it.alt || it.description || '',
           svg_code: it.svg_code,
-          width_pct: it.width_pct
+          width_pct: it.width_pct,
+          align: it.align || 'center',
+          position: it.position || ''
         });
         return;
       }
@@ -1421,20 +1423,31 @@ export default function CourseSummaryTemplate({ data, printable = false, columns
                     }
 
                     if (block.type === 'image') {
+                      const widthPct = Math.min(100, Math.max(20, Number(block.width_pct) || 85));
+                      const align = block.align || 'center';
+                      const isRedundantAlt = !block.alt || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|dessin|شكل(\s*هندسي)?)$/i.test(String(block.alt).trim());
                       if (block.svg_code) {
                         return (
-                          <div key={`b-${bIdx}`} style={{ margin: '6px 0', textAlign: 'center' }} dangerouslySetInnerHTML={{ __html: block.svg_code }} />
+                          <div key={`b-${bIdx}`} style={{ margin: '6px 0', textAlign: align }}>
+                            <div style={{ display: 'inline-block', width: `${widthPct}%`, maxWidth: '100%' }} dangerouslySetInnerHTML={{ __html: block.svg_code }} />
+                          </div>
                         );
                       }
                       if (!block.url) return null;
                       return (
-                        <div key={`b-${bIdx}`} style={{ margin: '6px 0', textAlign: 'center' }}>
-                          <img
-                            src={block.url}
-                            alt={block.alt || 'Figure'}
-                            style={{ maxWidth: '100%', maxHeight: '200px', objectFit: 'contain', borderRadius: '4px', border: '1px solid #e2e8f0' }}
-                          />
-                          {block.alt && <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>{renderWithMath(block.alt)}</div>}
+                        <div key={`b-${bIdx}`} style={{ margin: '6px 0', textAlign: align }}>
+                          <div style={{ display: 'inline-block', width: `${widthPct}%`, maxWidth: '100%' }}>
+                            <img
+                              src={block.url}
+                              alt={block.alt || 'Figure'}
+                              style={{ width: '100%', maxWidth: '100%', height: 'auto', display: 'block', objectFit: 'contain', borderRadius: '4px', border: '1px solid #e2e8f0' }}
+                            />
+                            {!isRedundantAlt && (
+                              <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px', textAlign: 'center' }}>
+                                {renderWithMath(block.alt)}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       );
                     }

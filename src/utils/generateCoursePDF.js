@@ -88,11 +88,11 @@ function renderRichItemHtml(item, isArabic) {
   if (!item) return '';
   if (item.type === 'image') {
     const align = item.align || 'center';
-    const widthPct = Math.min(100, Math.max(25, Number(item.width_pct) || 75));
+    const widthPct = Math.min(100, Math.max(20, Number(item.width_pct) || 75));
     const isRedundantAlt = !item.alt || /^(figure(\s*g[ée]om[ée]trique)?|figure|image|photo|شكل(\s*هندسي)?)$/i.test(item.alt.trim());
     return `
       <figure class="course-figure" style="text-align:${align};">
-        <div class="course-figure-inner" style="max-width:${widthPct}%;">
+        <div class="course-figure-inner" style="width:${widthPct}%;max-width:100%;">
           <img src="${esc(item.url)}" alt="${esc(item.alt || 'Figure')}" />
           ${!isRedundantAlt ? `<figcaption>${renderCourseHtmlText(item.alt)}</figcaption>` : ''}
         </div>

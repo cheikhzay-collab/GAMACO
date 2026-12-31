@@ -396,8 +396,8 @@ const renderInlineFigureNode = (imgItem, key, asRowSide = false) => {
 
   return (
     <div key={key} style={{ display: 'flex', flexDirection: 'column', alignItems: justifyMap[align] || 'center', margin: '0.75rem 0', width: '100%' }}>
-      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.6rem', maxWidth: `${widthPct}%`, minWidth: '180px', display: 'inline-flex', flexDirection: 'column', alignItems: 'center', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
-        <img src={rawUrl} alt={altText || 'Figure'} style={{ width: '100%', maxHeight: '380px', borderRadius: '8px', objectFit: 'contain', display: 'block' }} />
+      <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '12px', padding: '0.6rem', width: `${widthPct}%`, maxWidth: '100%', display: 'inline-flex', flexDirection: 'column', alignItems: 'center', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
+        <img src={rawUrl} alt={altText || 'Figure'} style={{ width: '100%', height: 'auto', borderRadius: '8px', objectFit: 'contain', display: 'block' }} />
         {altText && <div style={{ marginTop: '0.4rem', fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center' }}>{renderWithMath(altText)}</div>}
       </div>
     </div>
@@ -5161,8 +5161,8 @@ export default function LessonViewerPage({ publicMode = false }) {
                                       display: 'inline-flex',
                                       flexDirection: 'column',
                                       alignItems: 'center',
-                                      maxWidth: `${widthPct}%`,
-                                      minWidth: '260px'
+                                      width: `${widthPct}%`,
+                                      maxWidth: '100%'
                                     }}
                                   >
                                     {isInvalidUrl ? (
@@ -5176,7 +5176,7 @@ export default function LessonViewerPage({ publicMode = false }) {
                                         alt={altText || 'Figure'}
                                         style={{
                                           width: '100%',
-                                          maxHeight: '400px',
+                                          height: 'auto',
                                           borderRadius: '10px',
                                           display: 'block',
                                           objectFit: 'contain',

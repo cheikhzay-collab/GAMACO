@@ -1536,18 +1536,18 @@ export const generateLessonHTML = (lesson, settings = {}) => {
         }
         if (isModernPro) {
           return `<div class="modern-figure-wrapper" style="text-align:${textAlign};margin:0.35rem 0;">
-            <div style="display:inline-block;padding:4px;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.03);max-width:${widthPct}%;">
+            <div style="display:inline-block;padding:4px;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.03);width:${widthPct}%;max-width:100%;">
               <img src="${esc(rawUrl)}" alt="${esc(altText)}"
-                style="width:100%;max-width:100%;border-radius:6px;object-fit:contain;display:block;"
+                style="width:100%;max-width:100%;height:auto;border-radius:6px;object-fit:contain;display:block;"
               />
               ${(!isRedundantAlt) ? `<div style="font-size:0.75rem;font-weight:600;color:#64748b;margin-top:0.25rem;text-align:center">${renderMath(altText)}</div>` : ''}
             </div>
           </div>`;
         } else {
           return `<div style="text-align:${textAlign};margin:0.75rem 0">
-            <div style="display:inline-block;padding:0.6rem;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.05);max-width:${widthPct}%;">
+            <div style="display:inline-block;padding:0.6rem;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.05);width:${widthPct}%;max-width:100%;">
               <img src="${esc(rawUrl)}" alt="${esc(altText)}"
-                style="width:100%;max-width:100%;border-radius:8px;object-fit:contain;"
+                style="width:100%;max-width:100%;height:auto;border-radius:8px;object-fit:contain;display:block;"
               />
               ${altText ? `<div style="font-size:0.8rem;font-weight:700;color:#475569;margin-top:0.4rem;text-align:center">${renderMath(altText)}</div>` : ''}
             </div>
@@ -1720,10 +1720,10 @@ export const generateLessonHTML = (lesson, settings = {}) => {
               </div>`;
           } else {
             imgHtml = `
-              <div class="side-image-wrapper" style="min-width:220px; max-width:420px; flex-shrink:0; text-align:center;">
+              <div class="side-image-wrapper" style="width:${widthPct}%; max-width:100%; flex-shrink:0; text-align:center;">
                 <div style="padding:0.6rem;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,0.05)">
                   <img src="${esc(imageItem.url)}" alt="${esc(altText)}"
-                    style="width:100%; max-width:100%; border-radius:8px; object-fit:contain;"
+                    style="width:100%; max-width:100%; height:auto; display:block; border-radius:8px; object-fit:contain;"
                   />
                   ${altText ? `<div style="font-size:0.8rem; font-weight:700; color:#475569; margin-top:0.35rem">${renderMath(altText)}</div>` : ''}
                 </div>
