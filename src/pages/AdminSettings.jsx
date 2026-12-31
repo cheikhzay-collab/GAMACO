@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail, QrCode } from 'lucide-react';
+import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail, QrCode, ArrowLeft, Stethoscope } from 'lucide-react';
 import QrStudioTab from '../components/QrStudioTab';
 import AcademicSeasonsTab from '../components/AcademicSeasonsTab';
 import { getAllClasses } from '../services/classService';
+import { matchesAcademicSeason } from '../utils/academicSeason';
 import { localDb } from '../lib/localDbClient';
 import {
   DEFAULT_EXAM_SYSTEM_PROMPT,
@@ -29,6 +31,8 @@ import {
   getWhatsAppSettingsConfig,
   getSchoolHolidaysConfig, 
   saveSchoolHolidaysConfig, 
+  getTeacherAbsencesConfig,
+  saveTeacherAbsencesConfig,
   getTeacherScheduleConfig, 
   saveTeacherScheduleConfig, 
   getLogbookStyleConfig, 
@@ -85,8 +89,12 @@ export default function AdminSettings() {
     updatePdfSettingsConfig,
     updateOmrScannerSettingsConfig,
     whatsappSettings,
-    updateWhatsAppSettingsConfig
+    updateWhatsAppSettingsConfig,
+    activeSeason,
+    primaryActiveSeasonId
   } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState(() => {
     try {
       const t = new URLSearchParams(window.location.search).get('tab');
@@ -96,8 +104,33 @@ export default function AdminSettings() {
     } catch {}
     return 'general';
   });
+  const [logbookSubTab, setLogbookSubTab] = useState(() => {
+    try {
+      const sub = new URLSearchParams(window.location.search).get('sub');
+      if (sub && ['timetable', 'holidays', 'absences', 'style'].includes(sub)) return sub;
+    } catch {}
+    return 'timetable';
+  });
+
+  // Sync activeTab & logbook sub-tab reactively when navigating via ?tab=...
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const t = params.get('tab');
+    if (t && ['general', 'seasons', 'backup_omr', 'whatsapp', 'pdf', 'qr_hub', 'flashcards', 'apis', 'logbook'].includes(t)) {
+      setActiveTab(t);
+    }
+    const sub = params.get('sub');
+    if (sub && ['timetable', 'holidays', 'absences', 'style'].includes(sub)) {
+      setLogbookSubTab(sub);
+    }
+  }, [location.search]);
+
   const [profileSubTab, setProfileSubTab] = useState('contact');
   const [classes, setClasses] = useState([]);
+  const seasonClasses = useMemo(
+    () => classes.filter((c) => matchesAcademicSeason(c.academicYear, activeSeason, primaryActiveSeasonId)),
+    [classes, activeSeason, primaryActiveSeasonId]
+  );
 
   // Tab active indicator animation
   const tabBarRef = useRef(null);
@@ -1300,6 +1333,15 @@ export default function AdminSettings() {
     catch { return []; }
   });
 
+  const [logbookAbsences, setLogbookAbsences] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('teacher_absences') || '[]'); }
+    catch { return []; }
+  });
+  const [newAbsType, setNewAbsType] = useState('Maladie');
+  const [newAbsReason, setNewAbsReason] = useState('');
+  const [newAbsStart, setNewAbsStart] = useState('');
+  const [newAbsEnd, setNewAbsEnd] = useState('');
+
   const [logbookArFont, setLogbookArFont] = useState(() => localStorage.getItem('logbook_ar_font') || 'UKIJ Merdane');
   const [logbookFrFont, setLogbookFrFont] = useState(() => localStorage.getItem('logbook_fr_font') || 'Outfit');
   const [logbookFontSize, setLogbookFontSize] = useState(() => localStorage.getItem('logbook_font_size') || '0.8rem');
@@ -1308,7 +1350,6 @@ export default function AdminSettings() {
   const [logbookColorChapter, setLogbookColorChapter] = useState(() => localStorage.getItem('logbook_color_chapter') || '#0f172a');
   const [logbookColorAxis, setLogbookColorAxis] = useState(() => localStorage.getItem('logbook_color_axis') || '#2563eb');
   const [logbookColorExercise, setLogbookColorExercise] = useState(() => localStorage.getItem('logbook_color_exercise') || '#d97706');
-  const [logbookSubTab, setLogbookSubTab] = useState('timetable');
   const [logbookSaved, setLogbookSaved] = useState(false);
   const [isSavingLogbook, setIsSavingLogbook] = useState(false);
 
@@ -1323,23 +1364,32 @@ export default function AdminSettings() {
   const [editingHolStart, setEditingHolStart] = useState('');
   const [editingHolEnd, setEditingHolEnd] = useState('');
 
-  // Fetch remote schedule, holidays, and style configuration from cloud on mount
+  // Fetch remote schedule, holidays, absences, and style configuration in ONE parallel batch
   useEffect(() => {
-    getSchoolHolidaysConfig({ forceRefresh: true }).then(cloudHols => {
+    let active = true;
+    Promise.allSettled([
+      getSchoolHolidaysConfig({ forceRefresh: true }),
+      getTeacherScheduleConfig({ forceRefresh: true }),
+      getTeacherAbsencesConfig({ forceRefresh: true }),
+      getLogbookStyleConfig({ forceRefresh: true }),
+    ]).then(([holRes, schedRes, absRes, styleRes]) => {
+      if (!active) return;
+      const cloudHols = holRes.status === 'fulfilled' ? holRes.value : null;
       if (Array.isArray(cloudHols) && cloudHols.length > 0) {
         setLogbookHolidays(cloudHols);
         try { localStorage.setItem('school_holidays', JSON.stringify(cloudHols)); } catch (_) {}
       }
-    }).catch(() => {});
-
-    getTeacherScheduleConfig({ forceRefresh: true }).then(cloudSched => {
+      const cloudSched = schedRes.status === 'fulfilled' ? schedRes.value : null;
       if (cloudSched && typeof cloudSched === 'object' && Object.keys(cloudSched).length > 0) {
         setLogbookSchedule(cloudSched);
         try { localStorage.setItem('teacher_schedule_current', JSON.stringify(cloudSched)); } catch (_) {}
       }
-    }).catch(() => {});
-
-    getLogbookStyleConfig({ forceRefresh: true }).then(cloudStyle => {
+      const cloudAbs = absRes.status === 'fulfilled' ? absRes.value : null;
+      if (Array.isArray(cloudAbs)) {
+        setLogbookAbsences(cloudAbs);
+        try { localStorage.setItem('teacher_absences', JSON.stringify(cloudAbs)); } catch (_) {}
+      }
+      const cloudStyle = styleRes.status === 'fulfilled' ? styleRes.value : null;
       if (cloudStyle && typeof cloudStyle === 'object') {
         if (cloudStyle.arFont) { setLogbookArFont(cloudStyle.arFont); localStorage.setItem('logbook_ar_font', cloudStyle.arFont); }
         if (cloudStyle.frFont) { setLogbookFrFont(cloudStyle.frFont); localStorage.setItem('logbook_fr_font', cloudStyle.frFont); }
@@ -1350,7 +1400,8 @@ export default function AdminSettings() {
         if (cloudStyle.colorAxis) { setLogbookColorAxis(cloudStyle.colorAxis); localStorage.setItem('logbook_color_axis', cloudStyle.colorAxis); }
         if (cloudStyle.colorExercise) { setLogbookColorExercise(cloudStyle.colorExercise); localStorage.setItem('logbook_color_exercise', cloudStyle.colorExercise); }
       }
-    }).catch(() => {});
+    });
+    return () => { active = false; };
   }, []);
 
   const holidaysMountedRef = useRef(false);
@@ -1383,13 +1434,39 @@ export default function AdminSettings() {
     if (editingHolId === id) setEditingHolId(null);
   };
 
+  const addAbsence = () => {
+    if (!newAbsStart || !newAbsEnd) return;
+    const item = {
+      id: `abs-${Date.now()}`,
+      type: newAbsType,
+      reason: newAbsReason.trim(),
+      startDate: newAbsStart,
+      endDate: newAbsEnd,
+    };
+    const next = [...logbookAbsences, item];
+    setLogbookAbsences(next);
+    try { localStorage.setItem('teacher_absences', JSON.stringify(next)); } catch {}
+    saveTeacherAbsencesConfig(next).catch(err => console.warn('[AdminSettings] Error syncing absences:', err));
+    setNewAbsReason('');
+    setNewAbsStart('');
+    setNewAbsEnd('');
+  };
+
+  const removeAbsence = (id) => {
+    const next = logbookAbsences.filter(a => a.id !== id);
+    setLogbookAbsences(next);
+    try { localStorage.setItem('teacher_absences', JSON.stringify(next)); } catch {}
+    saveTeacherAbsencesConfig(next).catch(err => console.warn('[AdminSettings] Error syncing absences:', err));
+  };
+
   const loadMoroccanOfficialHolidays = () => {
+    const seasonSlug = String(activeSeason || '2026/2027').replace('/', '-');
     if (logbookHolidays.length > 0) {
-      if (!window.confirm('Voulez-vous ajouter la liste officielle des vacances scolaires du Maroc à votre liste actuelle ?')) {
+      if (!window.confirm(`Voulez-vous ajouter la liste officielle des vacances scolaires du Maroc (${activeSeason || '2026/2027'}) à votre liste actuelle ?`)) {
         return;
       }
     }
-    const officialHols = getOfficialMoroccanHolidays('2026-2027');
+    const officialHols = getOfficialMoroccanHolidays(seasonSlug);
     setLogbookHolidays(prev => {
       const existingKeys = new Set(prev.map(p => `${p.label}-${p.startDate}`));
       const fresh = officialHols.filter(o => !existingKeys.has(`${o.label}-${o.startDate}`));
@@ -1526,11 +1603,12 @@ export default function AdminSettings() {
     e.target.value = '';
   };
 
-  const saveLogbookSettings = async () => {
+  const saveLogbookSettings = async (returnToLogbook = false) => {
     setIsSavingLogbook(true);
     try {
       localStorage.setItem('teacher_schedule_current', JSON.stringify(logbookSchedule));
       localStorage.setItem('school_holidays', JSON.stringify(logbookHolidays));
+      localStorage.setItem('teacher_absences', JSON.stringify(logbookAbsences));
       localStorage.setItem('logbook_ar_font', logbookArFont);
       localStorage.setItem('logbook_fr_font', logbookFrFont);
       localStorage.setItem('logbook_font_size', logbookFontSize);
@@ -1540,10 +1618,11 @@ export default function AdminSettings() {
       localStorage.setItem('logbook_color_axis', logbookColorAxis);
       localStorage.setItem('logbook_color_exercise', logbookColorExercise);
 
-      // Persist to Cloud Database (Supabase & Companion DB)
+      // Persist to Cloud Database (MySQL /api/config) in parallel
       await Promise.allSettled([
         saveTeacherScheduleConfig(logbookSchedule),
         saveSchoolHolidaysConfig(logbookHolidays),
+        saveTeacherAbsencesConfig(logbookAbsences),
         saveLogbookStyleConfig({
           arFont: logbookArFont,
           frFont: logbookFrFont,
@@ -1558,6 +1637,9 @@ export default function AdminSettings() {
 
       setLogbookSaved(true);
       setTimeout(() => setLogbookSaved(false), 3000);
+      if (returnToLogbook) {
+        navigate('/admin/logbook');
+      }
     } catch (err) {
       console.error('[AdminSettings] Error saving logbook settings:', err);
     } finally {
@@ -5833,19 +5915,47 @@ export default function AdminSettings() {
           {/* ── LOGBOOK TAB ── */}
           {activeTab === 'logbook' && (
             <div className="bento-card">
-              <h2 className="settings-title">
-                <BookOpen size={22} className="text-[var(--violet)]" /> Cahier de Textes
-              </h2>
-              <p className="settings-desc">
-                Configurez votre emploi du temps hebdomadaire, les vacances scolaires et le style d&apos;impression du cahier de textes.
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                <div>
+                  <h2 className="settings-title" style={{ marginBottom: '0.25rem' }}>
+                    <BookOpen size={22} className="text-[var(--violet)]" /> Cahier de Textes
+                    {activeSeason && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 9px', borderRadius: 999, background: 'var(--violet-soft)', color: 'var(--violet)', marginLeft: '0.45rem' }}>
+                        {activeSeason}
+                      </span>
+                    )}
+                  </h2>
+                  <p className="settings-desc" style={{ marginBottom: 0 }}>
+                    Configurez votre emploi du temps hebdomadaire, les vacances scolaires, vos absences et le style d&apos;impression du cahier de textes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/logbook')}
+                  className="btn-outline"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.48rem 0.9rem',
+                    borderRadius: '10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ArrowLeft size={14} />
+                  <span>Retour au Cahier de Textes</span>
+                </button>
+              </div>
 
               {/* Sub-tabs - Segmented Control style */}
-              <div className="logbook-subtabs-bar">
+              <div className="logbook-subtabs-bar" style={{ marginTop: '0.85rem' }}>
                 {[
                   { id: 'timetable', label: 'Emploi du temps', icon: Calendar },
-                  { id: 'holidays',  label: 'Vacances scolaires', icon: Palmtree },
-                  { id: 'style',    label: 'Style du PDF', icon: Sliders },
+                  { id: 'holidays',  label: `Vacances (${logbookHolidays.length})`, icon: Palmtree },
+                  { id: 'absences',  label: `Absences (${logbookAbsences.length})`, icon: Stethoscope },
+                  { id: 'style',     label: 'Style & Polices', icon: Sliders },
                 ].map(st => (
                   <button
                     key={st.id}
@@ -5932,9 +6042,12 @@ export default function AdminSettings() {
                                           }}
                                         >
                                           <option value="">-- Libre --</option>
-                                          {classes.map(c => (
+                                          {(seasonClasses.length > 0 ? seasonClasses : classes).map(c => (
                                             <option key={c.id} value={c.name} style={{ color: 'var(--text-main)', background: 'var(--bg-card)' }}>{c.name}</option>
                                           ))}
+                                          {cell.classId && !(seasonClasses.length > 0 ? seasonClasses : classes).some(c => c.name === cell.classId || c.id === cell.classId) && (
+                                            <option value={cell.classId} style={{ color: 'var(--text-main)', background: 'var(--bg-card)' }}>{cell.classId}</option>
+                                          )}
                                         </select>
                                       </>
                                     ) : (
@@ -5948,7 +6061,7 @@ export default function AdminSettings() {
                                           onChange={e => handleLogbookScheduleChange(key, 'classId', e.target.value)}
                                         >
                                           <option value="">+ Ajouter</option>
-                                          {classes.map(c => (
+                                          {(seasonClasses.length > 0 ? seasonClasses : classes).map(c => (
                                             <option key={c.id} value={c.name}>{c.name}</option>
                                           ))}
                                         </select>
@@ -6290,8 +6403,77 @@ export default function AdminSettings() {
                 </div>
               )}
 
+              {/* Absences & Congés Subtab */}
+              {logbookSubTab === 'absences' && (
+                <div className="flex flex-col gap-4">
+                  <p className="text-xs text-[var(--text-subtle)]">
+                    Déclarez vos périodes d&apos;absence ou de formation pour les exclure automatiquement des alertes de séances en retard dans le cahier de textes :
+                  </p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.6rem', alignItems: 'end', padding: '0.85rem', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--bg-glass)' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>Type</span>
+                      <select className="input-control" value={newAbsType} onChange={e => setNewAbsType(e.target.value)}>
+                        <option value="Maladie">Congé maladie</option>
+                        <option value="Formation">Formation / Rencontre pédagogique</option>
+                        <option value="Autorisation">Autorisation d&apos;absence</option>
+                        <option value="Autre">Autre motif</option>
+                      </select>
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>Motif (optionnel)</span>
+                      <input type="text" className="input-control" placeholder="Ex: Inspection, stage..." value={newAbsReason} onChange={e => setNewAbsReason(e.target.value)} />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>Date début</span>
+                      <input type="date" className="input-control" value={newAbsStart} onChange={e => setNewAbsStart(e.target.value)} />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>Date fin</span>
+                      <input type="date" className="input-control" value={newAbsEnd} onChange={e => setNewAbsEnd(e.target.value)} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={addAbsence}
+                      disabled={!newAbsStart || !newAbsEnd}
+                      className="btn"
+                      style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                    >
+                      <Plus size={14} /> Ajouter
+                    </button>
+                  </div>
+
+                  {logbookAbsences.length === 0 ? (
+                    <div style={{ padding: '1.5rem', textAlign: 'center', borderRadius: '12px', border: '1px dashed var(--border)', color: 'var(--text-subtle)', fontSize: '0.82rem' }}>
+                      Aucune absence enregistrée pour le moment.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                      {logbookAbsences.map(a => (
+                        <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.65rem 0.9rem', borderRadius: '11px', border: '1px solid var(--border)', background: 'var(--bg-glass)' }}>
+                          <div>
+                            <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>{a.type}</strong>
+                            {a.reason && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '0.45rem' }}>({a.reason})</span>}
+                            <div style={{ fontSize: '0.73rem', color: 'var(--text-subtle)', marginTop: 2 }}>
+                              Du {a.startDate} au {a.endDate}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeAbsence(a.id)}
+                            title="Supprimer cette absence"
+                            style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: 'var(--danger)', borderRadius: '8px', padding: '0.35rem 0.5rem', cursor: 'pointer', display: 'inline-flex' }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Action Save */}
-              <div className="flex items-center gap-4 mt-8 pt-6 border-t border-[var(--border)]" style={{ justifyContent: 'flex-end' }}>
+              <div className="flex items-center gap-3 mt-8 pt-6 border-t border-[var(--border)] flex-wrap" style={{ justifyContent: 'flex-end' }}>
                 {logbookSaved && (
                   <div className="save-badge">
                     <CheckCircle2 size={14} /> Enregistré avec succès !
@@ -6300,10 +6482,10 @@ export default function AdminSettings() {
                 <button
                   type="button"
                   disabled={isSavingLogbook}
-                  onClick={saveLogbookSettings}
-                  className="btn"
+                  onClick={() => saveLogbookSettings(false)}
+                  className="btn-outline"
                   style={{
-                    padding: '0.55rem 1.5rem',
+                    padding: '0.55rem 1.25rem',
                     borderRadius: '10px',
                     fontSize: '0.78rem',
                     fontWeight: 700,
@@ -6314,14 +6496,28 @@ export default function AdminSettings() {
                     cursor: isSavingLogbook ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  {isSavingLogbook ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Enregistrement...</span>
-                    </>
-                  ) : (
-                    'Enregistrer'
-                  )}
+                  {isSavingLogbook ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  <span>Enregistrer</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingLogbook}
+                  onClick={() => saveLogbookSettings(true)}
+                  className="btn"
+                  style={{
+                    padding: '0.55rem 1.35rem',
+                    borderRadius: '10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    opacity: isSavingLogbook ? 0.7 : 1,
+                    cursor: isSavingLogbook ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {isSavingLogbook ? <Loader2 size={14} className="animate-spin" /> : <ArrowLeft size={14} />}
+                  <span>Enregistrer &amp; Retour au Cahier</span>
                 </button>
               </div>
             </div>
