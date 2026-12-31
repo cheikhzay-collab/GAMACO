@@ -136,7 +136,7 @@ export default function AdminAnnualPlanning() {
   const { activeSeason, setSelectedSeason, saveSeasonDates } = useAuth();
 
   // ── Core View Controls ──
-  const [lang, setLang] = useState('ar');
+  const [lang, setLang] = useState('fr');
   const [activeTab, setActiveTab] = useState('annual'); // 'annual' | 'exams' | 'holidays'
   const [cycleFilter, setCycleFilter] = useState('all'); // 'all' | 'tc' | '1bac' | '2bac'
   const [trackId, setTrackId] = useState(() => {
