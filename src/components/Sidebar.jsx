@@ -26,7 +26,7 @@ function getMobileRouteMeta(pathname) {
   if (pathname.startsWith('/admin/ai-')) return { title: 'Générateur IA', isRoot: false };
   if (pathname === '/admin/exams') return { title: 'Banque QCM', isRoot: false };
   if (pathname.startsWith('/admin/exams/')) return { title: 'Édition examen', isRoot: false };
-  if (pathname === '/admin/ebooks') return { title: 'E-Books', isRoot: false };
+  if (pathname === '/admin/ebooks') return { title: 'Atelier & Idées', isRoot: false };
   if (pathname === '/admin/upload') return { title: 'Upload QCM', isRoot: false };
   if (pathname === '/admin/self-learning') return { title: 'Auto-Formation', isRoot: false };
   if (pathname === '/admin/settings') return { title: 'Paramètres', isRoot: false };
@@ -46,8 +46,8 @@ const SidebarNavItem = ({ to, icon: Icon, label, collapsed, badge, badgeTone = '
     badgeTone === 'emerald'
       ? { background: 'rgba(16, 185, 129, 0.16)', color: 'var(--emerald)', border: '1px solid rgba(16, 185, 129, 0.35)' }
       : badgeTone === 'violet'
-      ? { background: 'var(--violet-soft)', color: 'var(--violet)', border: '1px solid rgba(99, 102, 241, 0.3)' }
-      : { background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', boxShadow: '0 2px 6px rgba(245,158,11,0.25)' };
+        ? { background: 'var(--violet-soft)', color: 'var(--violet)', border: '1px solid rgba(99, 102, 241, 0.3)' }
+        : { background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', boxShadow: '0 2px 6px rgba(245,158,11,0.25)' };
 
   return (
     <NavLink
@@ -117,7 +117,7 @@ export default function Sidebar() {
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;
-      try { localStorage.setItem('sidebar_collapsed', next ? '1' : '0'); } catch {}
+      try { localStorage.setItem('sidebar_collapsed', next ? '1' : '0'); } catch { }
       return next;
     });
   };
@@ -159,36 +159,36 @@ export default function Sidebar() {
 
   const handleLogout = () => { logout(); navigate('/login'); };
   const isStudent = user?.role === 'student';
-  const isAdmin   = user?.role === 'admin' || user?.role === 'prof' || user?.role === 'teacher';
+  const isAdmin = user?.role === 'admin' || user?.role === 'prof' || user?.role === 'teacher';
 
   const adminSections = [
     {
       title: 'Pilotage',
       items: [
-        { to: '/admin/dashboard',     icon: LayoutDashboard, label: 'Tableau de bord' },
-        { to: '/admin/home-showcase', icon: Globe,           label: 'Page d’accueil'  },
+        { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Tableau de bord' },
+        { to: '/admin/home-showcase', icon: Globe, label: 'Page d’accueil' },
       ],
     },
     {
       title: 'Pédagogie & Classes',
       items: [
-        { to: '/admin/classes',         icon: Users,         label: 'Classes'          },
-        { to: '/admin/annual-planning', icon: CalendarDays,  label: 'Planification',   badge: '142-08', badgeTone: 'emerald' },
-        { to: '/admin/logbook',         icon: ClipboardList, label: 'Cahier de textes' },
-        { to: '/admin/lessons',         icon: FileText,      label: 'Fiches de cours'  },
-        { to: '/levels',                icon: Layers,        label: 'Niveaux'          },
+        { to: '/admin/classes', icon: Users, label: 'Classes' },
+        { to: '/admin/annual-planning', icon: CalendarDays, label: 'Planification', badge: '142-08', badgeTone: 'emerald' },
+        { to: '/admin/logbook', icon: ClipboardList, label: 'Cahier de textes' },
+        { to: '/admin/lessons', icon: FileText, label: 'Fiches de cours' },
+        { to: '/levels', icon: Layers, label: 'Niveaux' },
       ],
     },
     {
       title: 'Examens & Outils IA',
       items: [
-        { to: '/admin/national-exams', icon: Award,        label: 'Examens Nationaux', badge: '2 Bac', badgeTone: 'amber' },
-        { to: '/admin/exams',          icon: GraduationCap, label: 'Banque QCM'       },
-        { to: '/admin/upload',         icon: FileUp,       label: 'Upload QCM'       },
-        { to: '/admin/ai-generator',   icon: Sparkles,     label: 'Générateur IA'    },
-        { to: '/admin/ebooks',         icon: BookMarked,   label: 'E-Books'          },
-        { to: '/admin/self-learning',  icon: BrainCircuit, label: 'Auto-Formation'   },
-        { to: '/scanner',              icon: Camera,       label: 'Scanner OMR'      },
+        { to: '/admin/national-exams', icon: Award, label: 'Examens Nationaux', badge: '2 Bac', badgeTone: 'amber' },
+        { to: '/admin/exams', icon: GraduationCap, label: 'Banque QCM' },
+        { to: '/admin/upload', icon: FileUp, label: 'Upload QCM' },
+        { to: '/admin/ai-generator', icon: Sparkles, label: 'Générateur IA' },
+        { to: '/admin/ebooks', icon: BookMarked, label: 'Atelier & Idées', badge: '2e Cerveau', badgeTone: 'violet' },
+        { to: '/admin/self-learning', icon: BrainCircuit, label: 'Auto-Formation' },
+        { to: '/scanner', icon: Camera, label: 'Scanner OMR' },
       ],
     },
     {
@@ -228,9 +228,9 @@ export default function Sidebar() {
           label: 'Révision SRS',
           ...(dueTodayCount > 0 ? { badge: dueTodayCount, badgeTone: 'emerald' } : {}),
         },
-        { to: '/exam',    icon: Zap,    label: 'Examen Blanc' },
-        { to: '/scanner', icon: Camera, label: 'Scanner OMR'  },
-        { to: '/ranking', icon: Trophy, label: 'Classement'   },
+        { to: '/exam', icon: Zap, label: 'Examen Blanc' },
+        { to: '/scanner', icon: Camera, label: 'Scanner OMR' },
+        { to: '/ranking', icon: Trophy, label: 'Classement' },
         ...(!is2BacOrUnset
           ? [{ to: '/national-exams', icon: Award, label: 'Annales Bac', badge: '2 Bac', badgeTone: 'amber' }]
           : []),
@@ -242,9 +242,9 @@ export default function Sidebar() {
     {
       title: 'Découvrir',
       items: [
-        { to: '/national-exams', icon: Award,  label: 'Examens Nationaux', badge: '2 Bac', badgeTone: 'amber' },
-        { to: '/levels',         icon: Layers, label: 'Niveaux & Cours'   },
-        { to: '/scanner',        icon: Camera, label: 'Scanner OMR'       },
+        { to: '/national-exams', icon: Award, label: 'Examens Nationaux', badge: '2 Bac', badgeTone: 'amber' },
+        { to: '/levels', icon: Layers, label: 'Niveaux & Cours' },
+        { to: '/scanner', icon: Camera, label: 'Scanner OMR' },
       ],
     },
   ];
@@ -303,7 +303,7 @@ export default function Sidebar() {
 
       {/* Vertical Fixed Sidebar */}
       <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}${mobileOpen ? ' sidebar--mobile-open' : ''}`}>
-        
+
         {/* Sidebar Header: Logo & Collapse Button */}
         <div className="sidebar__header">
           <div className="sidebar__logo" onClick={() => navigate(isAdmin ? '/admin/dashboard' : '/dashboard')} title="L'CONQ">

@@ -1,624 +1,1406 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+// src/pages/AdminEbooks.jsx
+// Second Cerveau & Atelier Pédagogique du Professeur (L'CONQ) :
+// Capture Éclair (Voix FR/AR + LaTeX + Photo tableau IA), Labo Feynman/Approfondissement/Activité,
+// Graphe de Connaissances (style Obsidian), Flashback Readwise, Journal de Formation & Pont direct vers Fiches/Livret PDF.
+
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Sparkles, Mic, MicOff, Camera, Plus, Search, Pin, Trash2,
+  Network, Target, Layers, Printer, Rocket, Brain, CheckCircle2,
+  X, Loader2, Eye, Edit3, Flame, CheckSquare, Square, Link2, ExternalLink
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, RefreshCw, Download, Settings, ChevronDown, ChevronUp, BookMarked, Layers, FileText, Eye } from 'lucide-react';
-import { generateEbookHTML, openPrintWindow, generateCompilationEbookHTML } from '../utils/generateExamPDF';
-import { getExamQuestionsOnly } from '../services/examService';
+import useIsMobile from '../hooks/useIsMobile';
+import { renderWithMath } from '../utils/mathRenderer';
+import { getAllLessons } from '../services/lessonService';
+import {
+  BRAIN_CARD_KINDS,
+  getKindMeta,
+  getBrainItems,
+  createBrainItem,
+  updateBrainItem,
+  deleteBrainItem,
+  runBrainAiAction,
+  extractBrainCardFromImage,
+  convertBrainCardsToLesson,
+  computeWritingStreak,
+  pickDailyFlashbacks,
+} from '../services/teacherBrainService';
+import { openBrainBookPrintWindow } from '../utils/generateBrainBookPDF';
+import BrainKnowledgeGraph from '../components/brain/BrainKnowledgeGraph';
+import BrainFormationGoals from '../components/brain/BrainFormationGoals';
+import LegacyQcmEbookCompiler from '../components/brain/LegacyQcmEbookCompiler';
 
-const SETTINGS_KEY = 'ebookSettings';
+const LEVEL_OPTIONS = [
+  { id: '', label: 'Tous niveaux' },
+  { id: 'common_core_sci', label: 'Tronc Commun Sci' },
+  { id: 'common_core_arts', label: 'Tronc Commun Lettres' },
+  { id: '1bac_se', label: '1ère Bac SE' },
+  { id: '1bac_sm', label: '1ère Bac SM' },
+  { id: '2bac_pc', label: '2ème Bac PC / SVT' },
+  { id: '2bac_sm', label: '2ème Bac SM' },
+  { id: 'olympiades', label: 'Olympiades / CPGE' },
+];
 
-const defaultSettings = () => ({
-  showCover: true,
-  showTricks: true,
-  showPageNumbers: true,
-  startPage: 1,
-  questionsPerPage: 3,  // Estimate only (for page count display)
-});
-
-const loadSettings = () => {
-  try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch { return {}; }
-};
-const saveSettings = (data) => localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
-
-// Estimated page count (cover=1 + content pages)
-const estimatePages = (qCount, qPerPage, hasCover) =>
-  (hasCover ? 1 : 0) + Math.max(1, Math.ceil(qCount / Math.max(1, qPerPage)));
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)');
-    const handler = (e) => setIsMobile(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
-  return isMobile;
-}
+const QUICK_SNIPPETS = [
+  { label: '$...$', text: '$x$' },
+  { label: '$$...$$', text: '\n$$\n\n$$\n' },
+  { label: 'a/b', text: '$\\frac{a}{b}$' },
+  { label: '∀', text: '$\\forall x \\in \\mathbb{R},\\ $' },
+  { label: '⇒', text: '$\\implies$' },
+  { label: '#Tag', text: ' #Analyse' },
+  { label: '[[Lien]]', text: ' [[Titre d’une idée]]' },
+];
 
 export default function AdminEbooks() {
-  const { exams, profName, profPhone, profSite } = useAuth();
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
-  
-  // UI Tabs State
-  const [activeTab, setActiveTab] = useState('topics'); // 'topics' | 'compilations'
-  
-  // Tab 1 (Topics) State
-  const [allSettings, setAllSettings] = useState(loadSettings);
-  const [expanded, setExpanded] = useState(null);  // which topic is expanded
-  const [generated, setGenerated] = useState({});   // { topic: timestamp }
+  const { profName, profPhone, profAcademicYear } = useAuth();
 
-  // Tab 2 (Compilations) State
-  const [compTitle, setCompTitle] = useState("CONCOURS D'ACCÈS AUX GRANDES ÉCOLES");
-  const [compSubtitle, setCompSubtitle] = useState("ARCHIVES & CORRECTIONS DÉTAILLÉES");
-  const [schoolOrder, setSchoolOrder] = useState([]);
-  const [selectedExams, setSelectedExams] = useState({}); // { [school]: [examId, ...] }
-  
-  const [incCover, setIncCover] = useState(true);
-  const [incTOC, setIncTOC] = useState(true);
-  const [incSubject, setIncSubject] = useState(true);
-  const [incOMR, setIncOMR] = useState(true);
-  const [incCorrection, setIncCorrection] = useState(true);
-  const [incTricks, setIncTricks] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [activeTab, setActiveTab] = useState('atelier'); // atelier | graph | formation | compiler
+  const [items, setItems] = useState([]);
+  const [lessons, setLessons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState('');
 
-  // Extract available schools dynamically
-  const availableSchools = useMemo(() => {
-    return [...new Set(exams.filter(e => e.isArchived !== true).map(e => e.school))].filter(Boolean).sort();
-  }, [exams]);
+  // Quick Capture State
+  const [capKind, setCapKind] = useState('idea');
+  const [capTitle, setCapTitle] = useState('');
+  const [capContent, setCapContent] = useState('');
+  const [capTags, setCapTags] = useState('');
+  const [capLevel, setCapLevel] = useState('');
+  const [capLessonId, setCapLessonId] = useState('');
+  const [capSourceRef, setCapSourceRef] = useState('');
+  const [capPreview, setCapPreview] = useState(false);
+  const [savingCapture, setSavingCapture] = useState(false);
 
-  // Keep schoolOrder synchronized with availableSchools
+  // Voice Dictation (Web Speech API)
+  const [isListening, setIsListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState('fr-FR');
+  const recognitionRef = useRef(null);
+  const captureTextareaRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const [extractingImage, setExtractingImage] = useState(false);
+
+  // Filters & Selection
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterKind, setFilterKind] = useState('all'); // all | pinned | idea | astuce | erreur | lecture | exercice
+  const [activeTagFilter, setActiveTagFilter] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+
+  // Active Card Studio Modal (Edit + AI Lab)
+  const [activeCard, setActiveCard] = useState(null);
+  const [editMode, setEditMode] = useState(false);
+  const [editDraft, setEditDraft] = useState({ title: '', content: '', kind: 'idea', level: '', tags: '', sourceRef: '', lessonId: '' });
+  const [aiBusyMode, setAiBusyMode] = useState('');
+  const [converting, setConverting] = useState(false);
+
+  const showNotice = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? '' : prev)), 4000);
+  }, []);
+
+  const loadAll = useCallback(async (force = false) => {
+    setLoading(true);
+    try {
+      const [brainList, lessonsList] = await Promise.all([
+        getBrainItems({ forceRefresh: force }),
+        getAllLessons().catch(() => []),
+      ]);
+      setItems(Array.isArray(brainList) ? brainList : []);
+      setLessons(Array.isArray(lessonsList) ? lessonsList : []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    setSchoolOrder(prev => {
-      const filteredPrev = prev.filter(s => availableSchools.includes(s));
-      const newSchools = availableSchools.filter(s => !filteredPrev.includes(s));
-      return [...filteredPrev, ...newSchools];
-    });
-  }, [availableSchools]);
+    loadAll(false);
+    return () => {
+      try { recognitionRef.current?.stop(); } catch { /* ignore */ }
+    };
+  }, [loadAll]);
 
-  // Build topic map from all exams (Tab 1)
-  const topicMap = useMemo(() => {
-    const map = {};
-    exams.filter(exam => exam.isArchived !== true).forEach(exam => {
-      (exam.questions || []).forEach(q => {
-        const t = q.subject || q.topic || 'Général';
-        if (!map[t]) map[t] = [];
-        map[t].push({ ...q, _source: exam.name, _year: exam.year });
-      });
-    });
-    return map;
-  }, [exams]);
+  const noteCards = useMemo(() => items.filter((i) => i.kind !== 'goal'), [items]);
+  const formationGoals = useMemo(() => items.filter((i) => i.kind === 'goal'), [items]);
 
-  const topics = useMemo(() =>
-    Object.entries(topicMap).sort((a, b) => b[1].length - a[1].length),
-    [topicMap]
+  const streakDays = useMemo(() => computeWritingStreak(items), [items]);
+  const flashbackCount = useMemo(() => pickDailyFlashbacks(noteCards, 3).length, [noteCards]);
+  const publishedCount = useMemo(
+    () => noteCards.filter((c) => Boolean(c.convertedLessonId) || c.status === 'published').length,
+    [noteCards]
   );
 
-  const totalQ = useMemo(() => Object.values(topicMap).reduce((s, a) => s + a.length, 0), [topicMap]);
-  const totalSources = useMemo(() => new Set(exams.filter(e => e.isArchived !== true).map(e => e.name)).size, [exams]);
-
-  const getSettings = useCallback((topic) => ({ ...defaultSettings(), ...(allSettings[topic] || {}) }), [allSettings]);
-
-  const updateSetting = (topic, key, value) => {
-    const next = { ...allSettings, [topic]: { ...getSettings(topic), [key]: value } };
-    setAllSettings(next);
-    saveSettings(next);
-  };
-
-  const handleGenerate = useCallback((topic, questions) => {
-    const s = getSettings(topic);
-    // Inject branding from AdminSettings (localStorage)
-    s.profName  = profName  || '';
-    s.profPhone = profPhone || '';
-    s.profSite  = profSite  || 'www.lconq.ma';
-    const html = generateEbookHTML(topic, questions, s);
-    openPrintWindow(html, `ebook-${topic}`);
-    setGenerated(prev => ({ ...prev, [topic]: Date.now() }));
-  }, [getSettings, profName, profPhone, profSite]);
-
-  // Compilation ordering & selection handlers
-  const moveSchool = (index, direction) => {
-    const nextOrder = [...schoolOrder];
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= nextOrder.length) return;
-    
-    const temp = nextOrder[index];
-    nextOrder[index] = nextOrder[targetIndex];
-    nextOrder[targetIndex] = temp;
-    setSchoolOrder(nextOrder);
-  };
-
-  const toggleSchoolActive = (school) => {
-    setSelectedExams(prev => {
-      const next = { ...prev };
-      if (next[school]) {
-        delete next[school];
-      } else {
-        const schoolExams = exams.filter(e => e.school === school && e.isArchived !== true).map(e => e.id);
-        next[school] = schoolExams;
-      }
-      return next;
+  const allTags = useMemo(() => {
+    const counts = new Map();
+    noteCards.forEach((c) => {
+      (c.tags || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
     });
-  };
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 14);
+  }, [noteCards]);
 
-  const toggleExamSelected = (school, examId) => {
-    setSelectedExams(prev => {
-      const next = { ...prev };
-      const currentList = next[school] || [];
-      if (currentList.includes(examId)) {
-        next[school] = currentList.filter(id => id !== examId);
-        if (next[school].length === 0) {
-          delete next[school];
-        }
-      } else {
-        next[school] = [...currentList, examId];
+  const filteredCards = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return noteCards.filter((c) => {
+      if (filterKind === 'pinned' && !c.isPinned) return false;
+      if (filterKind !== 'all' && filterKind !== 'pinned' && c.kind !== filterKind) return false;
+      if (activeTagFilter && !(c.tags || []).some((t) => t.toLowerCase() === activeTagFilter.toLowerCase())) {
+        return false;
       }
-      return next;
+      if (!q) return true;
+      return (
+        String(c.title || '').toLowerCase().includes(q) ||
+        String(c.content || '').toLowerCase().includes(q) ||
+        String(c.sourceRef || '').toLowerCase().includes(q) ||
+        (c.tags || []).some((t) => t.toLowerCase().includes(q))
+      );
     });
-  };
+  }, [noteCards, searchTerm, filterKind, activeTagFilter]);
 
-  const handleGenerateCompilation = async () => {
-    const activeSchools = schoolOrder.filter(s => selectedExams[s] && selectedExams[s].length > 0);
-    if (activeSchools.length === 0) {
-      alert("Veuillez sélectionner au moins une école et un concours.");
+  // ── Voice Dictation Handler ──
+  const toggleVoiceDictation = () => {
+    if (isListening) {
+      try { recognitionRef.current?.stop(); } catch { /* ignore */ }
+      setIsListening(false);
       return;
     }
-
-    setIsGenerating(true);
-    try {
-      const allSelectedExamIds = [];
-      activeSchools.forEach(s => {
-        allSelectedExamIds.push(...(selectedExams[s] || []));
-      });
-
-      // Fetch all questions for the selected exams in parallel
-      const questionsPromises = allSelectedExamIds.map(async (examId) => {
-        const questions = await getExamQuestionsOnly(examId);
-        return { examId, questions };
-      });
-
-      const results = await Promise.all(questionsPromises);
-      const questionsMap = {};
-      results.forEach(res => {
-        questionsMap[res.examId] = res.questions;
-      });
-
-      // Construct full exams data list with questions injected
-      const compiledExams = exams.map(e => {
-        if (allSelectedExamIds.includes(e.id)) {
-          return { ...e, questions: questionsMap[e.id] || [] };
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showNotice('Dictée vocale non supportée sur ce navigateur (utilisez Chrome / Edge).');
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = voiceLang;
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          transcript += `${event.results[i][0].transcript} `;
         }
-        return e;
+      }
+      if (transcript.trim()) {
+        setCapContent((prev) => (prev ? `${prev.trimEnd()} ${transcript.trim()}` : transcript.trim()));
+      }
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    rec.start();
+    setIsListening(true);
+    showNotice(`🎙️ Dictée vocale active (${voiceLang === 'ar-MA' ? 'العربية' : 'Français'})... Parlez librement !`);
+  };
+
+  // ── Image / Whiteboard AI Extraction ──
+  const handleImageFile = async (file) => {
+    if (!file) return;
+    setExtractingImage(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
       });
-
-      // Generate PDF
-      const config = {
-        title: compTitle,
-        subtitle: compSubtitle,
-        selectedSchools: activeSchools,
-        selectedExams: selectedExams,
-        schoolOrder: activeSchools,
-        includeCover: incCover,
-        includeTOC: incTOC,
-        includeSubject: incSubject,
-        includeOMR: incOMR,
-        includeCorrection: incCorrection,
-        showTricks: incTricks,
-        profName: profName || '',
-        profPhone: profPhone || '',
-        profSite: profSite || 'www.lconq.ma',
-      };
-
-      const html = generateCompilationEbookHTML(config, compiledExams, {
-        profName,
-        profPhone,
-        profSite
-      });
-
-      openPrintWindow(html, `compilation-${compTitle.toLowerCase().replace(/\s+/g, '-')}`);
+      const extracted = await extractBrainCardFromImage(dataUrl);
+      if (extracted.title && !capTitle.trim()) setCapTitle(extracted.title);
+      if (extracted.kind) setCapKind(extracted.kind);
+      if (extracted.content) {
+        setCapContent((prev) => (prev ? `${prev}\n\n${extracted.content}` : extracted.content));
+      }
+      if (extracted.tags?.length) {
+        setCapTags((prev) => {
+          const existing = prev.split(',').map((s) => s.trim()).filter(Boolean);
+          return Array.from(new Set([...existing, ...extracted.tags])).join(', ');
+        });
+      }
+      showNotice('✨ Brouillon / tableau converti en note LaTeX avec succès !');
     } catch (err) {
-      console.error("Failed to generate compilation ebook:", err);
-      alert("Une erreur est survenue lors de la génération du livre.");
+      showNotice(err.message || 'Impossible de lire cette image avec l’IA.');
     } finally {
-      setIsGenerating(false);
+      setExtractingImage(false);
     }
   };
 
-  const fmtDate = (ts) => ts
-    ? new Date(ts).toLocaleString('fr-MA', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-    : null;
+  const handleCapturePaste = (e) => {
+    const clipboardItems = e.clipboardData?.items;
+    if (!clipboardItems) return;
+    for (const ci of clipboardItems) {
+      if (ci.type && ci.type.startsWith('image/')) {
+        const file = ci.getAsFile();
+        if (file) {
+          e.preventDefault();
+          handleImageFile(file);
+          return;
+        }
+      }
+    }
+  };
 
-  const badge = (color, bg, text) => (
-    <span style={{ background: bg, color, padding: '0.15rem 0.55rem', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, border: `1px solid ${color}22`, display: 'inline-block' }}>
-      {text}
-    </span>
+  const insertQuickSnippet = (snippet) => {
+    const el = captureTextareaRef.current;
+    if (!el) {
+      setCapContent((prev) => prev + snippet);
+      return;
+    }
+    const start = el.selectionStart ?? capContent.length;
+    const end = el.selectionEnd ?? capContent.length;
+    const next = capContent.slice(0, start) + snippet + capContent.slice(end);
+    setCapContent(next);
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + snippet.length, start + snippet.length);
+    }, 10);
+  };
+
+  const handleSaveCapture = async (e) => {
+    if (e) e.preventDefault();
+    if (!capTitle.trim() && !capContent.trim()) return;
+    setSavingCapture(true);
+    try {
+      const matchedLesson = lessons.find((l) => l.id === capLessonId);
+      const extraTags = capTags.split(',').map((t) => t.trim()).filter(Boolean);
+      const created = await createBrainItem({
+        kind: capKind,
+        title: capTitle.trim() || capContent.trim().split('\n')[0].slice(0, 70),
+        content: capContent.trim(),
+        tags: extraTags,
+        level: capLevel || matchedLesson?.level || '',
+        lessonId: capLessonId || '',
+        lessonTitle: matchedLesson?.title || '',
+        sourceRef: capSourceRef.trim(),
+      });
+      setItems((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
+      setCapTitle('');
+      setCapContent('');
+      setCapTags('');
+      setCapSourceRef('');
+      setCapLessonId('');
+      showNotice('⚡ Idée capturée dans votre Second Cerveau !');
+    } catch (err) {
+      showNotice(err.message || 'Erreur lors de la sauvegarde.');
+    } finally {
+      setSavingCapture(false);
+    }
+  };
+
+  const openCardStudio = (card, startEditing = false) => {
+    setActiveCard(card);
+    setEditMode(startEditing);
+    setEditDraft({
+      title: card.title || '',
+      content: card.content || '',
+      kind: card.kind || 'idea',
+      level: card.level || '',
+      tags: (card.tags || []).join(', '),
+      sourceRef: card.sourceRef || '',
+      lessonId: card.lessonId || '',
+    });
+  };
+
+  const handleSaveCardEdit = async () => {
+    if (!activeCard) return;
+    const matchedLesson = lessons.find((l) => l.id === editDraft.lessonId);
+    const updated = await updateBrainItem(activeCard.id, {
+      title: editDraft.title.trim() || 'Note sans titre',
+      content: editDraft.content,
+      kind: editDraft.kind,
+      level: editDraft.level,
+      tags: editDraft.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      sourceRef: editDraft.sourceRef.trim(),
+      lessonId: editDraft.lessonId || '',
+      lessonTitle: matchedLesson?.title || '',
+    });
+    if (updated) {
+      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      setActiveCard(updated);
+      setEditMode(false);
+      showNotice('✅ Carte mise à jour !');
+    }
+  };
+
+  const handleRunAiLab = async (card, mode) => {
+    setAiBusyMode(mode);
+    try {
+      const insight = await runBrainAiAction(card, mode);
+      const nextInsights = [insight, ...(card.aiInsights || [])];
+      const updated = await updateBrainItem(card.id, { aiInsights: nextInsights });
+      if (updated) {
+        setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        setActiveCard((cur) => (cur?.id === updated.id ? updated : cur));
+      }
+      showNotice(`✨ ${insight.label} généré et sauvegardé !`);
+    } catch (err) {
+      showNotice(err.message || 'Erreur lors de la génération IA.');
+    } finally {
+      setAiBusyMode('');
+    }
+  };
+
+  const handleTogglePin = async (card) => {
+    const updated = await updateBrainItem(card.id, { isPinned: !card.isPinned });
+    if (updated) {
+      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      if (activeCard?.id === updated.id) setActiveCard(updated);
+    }
+  };
+
+  const handleMarkReviewed = async (card) => {
+    const updated = await updateBrainItem(card.id, {
+      reviewCount: Number(card.reviewCount || 0) + 1,
+      lastReviewedAt: new Date().toISOString(),
+    });
+    if (updated) {
+      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      if (activeCard?.id === updated.id) setActiveCard(updated);
+      showNotice('✓ Carte marquée comme révisée aujourd’hui !');
+    }
+  };
+
+  const handleDeleteCard = async (id) => {
+    if (!window.confirm('Supprimer cette carte définitivement ?')) return;
+    await deleteBrainItem(id);
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
+    if (activeCard?.id === id) setActiveCard(null);
+    showNotice('🗑️ Carte supprimée.');
+  };
+
+  const toggleSelectCard = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handlePrintBook = (cardsToPrint, customTitle = '') => {
+    const list = cardsToPrint?.length ? cardsToPrint : filteredCards;
+    if (list.length === 0) {
+      showNotice('Aucune carte à imprimer.');
+      return;
+    }
+    openBrainBookPrintWindow(list, {
+      bookTitle: customTitle || (activeTagFilter ? `Carnet #${activeTagFilter}` : "Carnet d'Idées & Astuces du Professeur"),
+      profName: profName || 'Professeur de Mathématiques',
+      academicYear: profAcademicYear || '2026 / 2027',
+      includeAiInsights: true,
+    });
+  };
+
+  const handleConvertToLesson = async (cardsToConvert) => {
+    const list = Array.isArray(cardsToConvert) ? cardsToConvert : [cardsToConvert];
+    if (list.length === 0) return;
+    setConverting(true);
+    try {
+      const { lessonId } = await convertBrainCardsToLesson(list, {
+        profName,
+        profPhone,
+        docType: list.every((c) => c.kind === 'exercice') ? 'exercises' : 'course',
+      });
+      await loadAll(true);
+      setSelectedIds([]);
+      if (lessonId) {
+        showNotice('🚀 Fiche créée dans L’CONQ ! Ouverture de l’éditeur...');
+        navigate(`/admin/lessons/${lessonId}/edit`);
+      } else {
+        showNotice('🚀 Fiche créée dans votre bibliothèque de cours !');
+      }
+    } catch (err) {
+      showNotice(err.message || 'Erreur lors de la conversion en fiche.');
+    } finally {
+      setConverting(false);
+    }
+  };
+
+  // Goal handlers
+  const handleCreateGoal = async (goalPayload) => {
+    const created = await createBrainItem(goalPayload);
+    setItems((prev) => [created, ...prev]);
+    showNotice('🎯 Nouveau parcours de formation ajouté !');
+  };
+
+  const handleUpdateGoal = async (id, patch) => {
+    const updated = await updateBrainItem(id, patch);
+    if (updated) setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+  };
+
+  const handleDeleteGoal = async (id) => {
+    await deleteBrainItem(id);
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    showNotice('Parcours supprimé.');
+  };
+
+  const handleQuickNoteForGoal = (goal) => {
+    setCapKind('lecture');
+    setCapSourceRef(goal.title || '');
+    setCapTags(goal.title ? goal.title.split(/\s+/).slice(0, 2).join('_').replace(/[^A-Za-zÀ-ÿ0-9_\u0600-\u06FF]/g, '') : 'Formation');
+    setActiveTab('atelier');
+    setTimeout(() => captureTextareaRef.current?.focus(), 60);
+  };
+
+  const TABS = [
+    { id: 'atelier', label: 'Atelier & Capture', icon: Sparkles, count: noteCards.length },
+    { id: 'graph', label: 'Graphe & Flashback', icon: Network, count: flashbackCount },
+    { id: 'formation', label: 'Journal de Formation', icon: Target, count: formationGoals.length },
+    { id: 'compiler', label: 'Compilateur QCM', icon: Layers, count: null },
+  ];
+
+  const selectedCardsList = useMemo(
+    () => noteCards.filter((c) => selectedIds.includes(c.id)),
+    [noteCards, selectedIds]
   );
 
   return (
-    <div className="animate-fade-in" style={{ maxWidth: 1100, margin: '0 auto', paddingBottom: '3rem' }}>
-
-      {/* ── Header ── */}
-      <header style={{ marginBottom: '2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+    <div className="animate-fade-in" style={{ maxWidth: '1220px', margin: '0 auto', paddingBottom: '3.5rem', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+      {/* ── Hero Header Banner ── */}
+      <div
+        style={{
+          padding: isMobile ? '1.1rem' : '1.35rem 1.55rem',
+          borderRadius: '20px',
+          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, rgba(14, 165, 233, 0.1) 55%, rgba(16, 185, 129, 0.09) 100%)',
+          border: '1px solid rgba(99, 102, 241, 0.24)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+          <div
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 10px 24px -8px rgba(79, 70, 229, 0.55)',
+              flexShrink: 0,
+            }}
+          >
+            <Brain size={25} />
+          </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem' }}>
-              <div style={{ width: 40, height: 40, borderRadius: '12px', background: 'linear-gradient(135deg, var(--violet), var(--emerald))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <BookMarked size={22} color="#fff" />
-              </div>
-              <h1 style={{ fontSize: '1.75rem', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>Bibliothèque E-Books</h1>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', margin: 0 }}>
-              Générez des guides PDF et des compilations d'annales officielles
+            <h1 style={{ margin: 0, fontSize: isMobile ? '1.25rem' : '1.55rem', fontWeight: 900, letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
+              Second Cerveau &amp; Atelier du Prof
+            </h1>
+            <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              Capturez vos intuitions à la voix ou en photo, affinez vos preuves avec l’IA et transformez vos idées en cours ou en livrets PDF.
             </p>
           </div>
         </div>
 
-        {/* Stats bar */}
-        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
-          {[
-            { icon: <Layers size={18} />, val: topics.length, lbl: 'Domaines disponibles', clr: '#7c3aed', bg: 'rgba(124,58,237,0.08)' },
-            { icon: <FileText size={18} />, val: totalQ, lbl: 'Questions compilées', clr: '#1a56db', bg: 'rgba(30,86,219,0.08)' },
-            { icon: <BookOpen size={18} />, val: totalSources, lbl: 'Concours sources', clr: 'var(--emerald)', bg: 'rgba(16,185,129,0.08)' },
-            { icon: <Download size={18} />, val: Object.keys(generated).length, lbl: 'E-Books générés (session)', clr: 'var(--warning)', bg: 'rgba(245,158,11,0.08)' },
-          ].map((s, i) => (
-            <div key={i} style={{ flex: '1 1 180px', background: s.bg, border: `1px solid ${s.clr}33`, borderRadius: 12, padding: '0.9rem 1.2rem', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ color: s.clr }}>{s.icon}</span>
-              <div>
-                <div style={{ fontSize: '1.6rem', fontWeight: 900, color: s.clr, lineHeight: 1 }}>{s.val}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 3 }}>{s.lbl}</div>
-              </div>
-            </div>
-          ))}
+        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => handlePrintBook(selectedCardsList.length > 0 ? selectedCardsList : filteredCards)}
+            className="btn-outline"
+            style={{ padding: '0.5rem 0.9rem', borderRadius: '11px', fontSize: '0.79rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+          >
+            <Printer size={15} />
+            <span>
+              {selectedCardsList.length > 0
+                ? `Publier Carnet PDF (${selectedCardsList.length})`
+                : 'Imprimer Carnet PDF'}
+            </span>
+          </button>
         </div>
-      </header>
-
-      {/* ── Tabs Selector ── */}
-      <div style={{ display: 'flex', gap: '1rem', borderBottom: '1px solid var(--border)', marginBottom: '1.5rem', paddingBottom: '0.2rem' }}>
-        <button 
-          onClick={() => setActiveTab('topics')}
-          style={{ 
-            background: 'none', 
-            border: 'none', 
-            borderBottom: activeTab === 'topics' ? '3px solid var(--violet)' : '3px solid transparent', 
-            color: activeTab === 'topics' ? 'var(--text-main)' : 'var(--text-muted)', 
-            padding: '0.5rem 1rem', 
-            cursor: 'pointer', 
-            fontWeight: 700, 
-            fontSize: '0.92rem',
-            transition: 'all 0.2s'
-          }}
-        >
-          Livres thématiques (Par Domaines)
-        </button>
-        <button 
-          onClick={() => setActiveTab('compilations')}
-          style={{ 
-            background: 'none', 
-            border: 'none', 
-            borderBottom: activeTab === 'compilations' ? '3px solid var(--violet)' : '3px solid transparent', 
-            color: activeTab === 'compilations' ? 'var(--text-main)' : 'var(--text-muted)', 
-            padding: '0.5rem 1rem', 
-            cursor: 'pointer', 
-            fontWeight: 700, 
-            fontSize: '0.92rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            transition: 'all 0.2s'
-          }}
-        >
-          <Layers size={16} />
-          Générateur de Compilations (Livres complets)
-        </button>
       </div>
 
-      {/* ── Tab Content ── */}
-      {activeTab === 'topics' ? (
-        topics.length === 0 ? (
-          <div className="glass-panel" style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <BookOpen size={48} style={{ margin: '0 auto 1rem', opacity: 0.3 }} />
-            <p style={{ fontSize: '1rem' }}>Aucun domaine trouvé.</p>
-            <p style={{ fontSize: '0.82rem', marginTop: 6 }}>Importez des examens via <strong>Import IA</strong> ou <strong>Upload CSV</strong> pour générer des e-books.</p>
+      {/* ── Live KPI Strip ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.75rem' }}>
+        {[
+          { label: 'Cartes & Idées', val: noteCards.length, icon: Sparkles, color: '#6366f1' },
+          { label: 'Série active (Streak)', val: `${streakDays} j`, icon: Flame, color: '#f59e0b' },
+          { label: 'Transformées en fiches', val: publishedCount, icon: Rocket, color: '#10b981' },
+          { label: 'Parcours de formation', val: formationGoals.length, icon: Target, color: '#0ea5e9' },
+        ].map((k) => (
+          <div
+            key={k.label}
+            className="glass-panel"
+            style={{
+              padding: '0.85rem 1rem',
+              borderRadius: '14px',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: `${k.color}18`, color: k.color, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <k.icon size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, lineHeight: 1.1, color: 'var(--text-main)' }}>{k.val}</div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 650, color: 'var(--text-muted)', marginTop: '0.12rem' }}>{k.label}</div>
+            </div>
           </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))', gap: '1rem' }}>
-            {topics.map(([topic, questions]) => {
-              const s = getSettings(topic);
-              const sources = [...new Set(questions.map(q => q._source))];
-              const estPages = estimatePages(questions.length, s.questionsPerPage, s.showCover);
-              const isExpanded = expanded === topic;
-              const lastGen = fmtDate(generated[topic]);
+        ))}
+      </div>
 
-              return (
-                <div key={topic} className="glass-panel" style={{ padding: 0, overflow: 'hidden', border: isExpanded ? '1px solid var(--violet)' : '1px solid var(--border)', transition: 'border-color 0.2s' }}>
+      {toast && (
+        <div
+          style={{
+            padding: '0.7rem 1rem',
+            borderRadius: '12px',
+            background: 'rgba(16, 185, 129, 0.14)',
+            border: '1px solid rgba(16, 185, 129, 0.35)',
+            color: '#059669',
+            fontWeight: 750,
+            fontSize: '0.83rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+          }}
+        >
+          <CheckCircle2 size={16} />
+          <span>{toast}</span>
+        </div>
+      )}
 
-                  {/* Card Header */}
-                  <div style={{ padding: '1.1rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: '1rem', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <BookOpen size={15} style={{ color: 'var(--violet)', flexShrink: 0 }} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{topic}</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          {badge('#1a56db', 'rgba(30,86,219,0.1)', `${questions.length} questions`)}
-                          {badge('var(--emerald)', 'rgba(16,185,129,0.1)', `${sources.length} concours`)}
-                          {badge('#7c3aed', 'rgba(124,58,237,0.1)', `~${estPages} pages`)}
-                        </div>
-                      </div>
+      {/* ── Main Tabs Bar ── */}
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', borderBottom: '1px solid var(--border)', paddingBottom: '0.65rem' }}>
+        {TABS.map((t) => {
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              style={{
+                border: active ? '1px solid var(--violet)' : '1px solid var(--border)',
+                background: active ? 'var(--violet-soft)' : 'var(--bg-card)',
+                color: active ? 'var(--violet)' : 'var(--text-muted)',
+                borderRadius: '11px',
+                padding: '0.5rem 0.95rem',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+              }}
+            >
+              <t.icon size={15} />
+              <span>{t.label}</span>
+              {t.count !== null && (
+                <span style={{ fontSize: '0.7rem', padding: '0.08rem 0.45rem', borderRadius: '99px', background: active ? 'var(--violet)' : 'var(--surface-2)', color: active ? '#fff' : 'var(--text-muted)' }}>
+                  {t.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-                      {/* Settings toggle */}
-                      <button onClick={() => setExpanded(isExpanded ? null : topic)}
-                        style={{ background: isExpanded ? 'rgba(124,58,237,0.1)' : 'var(--bg-glass)', border: `1px solid ${isExpanded ? 'var(--violet)' : 'var(--border)'}`, borderRadius: 8, padding: '0.35rem 0.5rem', cursor: 'pointer', color: isExpanded ? 'var(--violet)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700, flexShrink: 0 }}>
-                        <Settings size={13} />
-                        {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                      </button>
-                    </div>
-
-                    {/* Sources */}
-                    <div style={{ marginTop: '0.6rem', fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                      {sources.slice(0, 3).join(' · ')}{sources.length > 3 ? ` +${sources.length - 3}` : ''}
-                    </div>
-                  </div>
-
-                  {/* ── Settings Panel ── */}
-                  {isExpanded && (
-                    <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', background: 'rgba(124,58,237,0.03)' }}>
-                      <p style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--violet)', marginBottom: '0.85rem' }}>⚙ Paramètres du livre</p>
-
-                      {/* Questions per page */}
-                      <div style={{ marginBottom: '0.85rem' }}>
-                        <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                          Questions par page (estimation)
-                          <strong className="text-main">{s.questionsPerPage} Q/page</strong>
-                        </label>
-                        <input type="range" min={1} max={6} value={s.questionsPerPage}
-                          onChange={e => updateSetting(topic, 'questionsPerPage', +e.target.value)}
-                          style={{ width: '100%', accentColor: 'var(--violet)' }} />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                          <span>Détaillé (1)</span><span>Compact (6)</span>
-                        </div>
-                      </div>
-
-                      {/* Start page */}
-                      <div style={{ marginBottom: '0.85rem' }}>
-                        <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                          Numéro de la 1ère page
-                          <strong className="text-main">Page {s.startPage}</strong>
-                        </label>
-                        <input type="number" min={1} max={999} value={s.startPage}
-                          onChange={e => updateSetting(topic, 'startPage', Math.max(1, +e.target.value))}
-                          style={{ width: '100%', padding: '0.45rem 0.7rem', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', fontSize: '0.85rem', outline: 'none' }} />
-                      </div>
-
-                      {/* Toggles */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        {[
-                          { key: 'showCover', label: '📖 Page de couverture', val: s.showCover },
-                          { key: 'showTricks', label: '⚡ Section Coup de Grâce', val: s.showTricks },
-                          { key: 'showPageNumbers', label: '🔢 Numérotation des pages', val: s.showPageNumbers },
-                        ].map(opt => (
-                          <label key={opt.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', cursor: 'pointer', padding: '0.3rem 0' }}>
-                            <span className="text-muted">{opt.label}</span>
-                            <div onClick={() => updateSetting(topic, opt.key, !opt.val)}
-                              style={{ width: 36, height: 20, borderRadius: 10, background: opt.val ? 'var(--violet)' : 'var(--border)', position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0 }}>
-                              <div style={{ position: 'absolute', top: 3, left: opt.val ? 18 : 3, width: 14, height: 14, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
-                            </div>
-                          </label>
-                        ))}
-                      </div>
-
-                      {/* Estimated pages summary */}
-                      <div style={{ marginTop: '0.85rem', padding: '0.6rem 0.85rem', borderRadius: 8, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.15)', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        📐 Estimation : <strong className="text-violet">~{estPages} pages</strong>
-                        {s.showCover ? ' (dont 1 couverture)' : ''}
-                        · Commence à la page <strong className="text-violet">{s.startPage}</strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Card Footer — Generate */}
-                  <div style={{ padding: '0.85rem 1.25rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                    {lastGen && (
-                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', flex: 1 }}>
-                        ✓ Généré {lastGen}
-                      </span>
-                    )}
-                    <button onClick={() => handleGenerate(topic, questions)}
-                      style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '0.55rem 1rem', borderRadius: 9, border: 'none', background: 'linear-gradient(135deg,#7c3aed,#6366f1)', color: '#fff', fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', boxShadow: '0 4px 14px rgba(124,58,237,0.35)', transition: 'transform 0.15s' }}
-                      onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-                      onMouseLeave={e => e.currentTarget.style.transform = 'none'}>
-                      {generated[topic] ? <RefreshCw size={13} /> : <Download size={13} />}
-                      {generated[topic] ? 'Regénérer' : 'Générer PDF'}
+      {/* ══════════════════ TAB 1: ATELIER & CAPTURE ══════════════════ */}
+      {activeTab === 'atelier' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+          {/* ⚡ Capture Éclair Studio Box */}
+          <form
+            onSubmit={handleSaveCapture}
+            onPaste={handleCapturePaste}
+            className="glass-panel"
+            style={{
+              padding: isMobile ? '1rem' : '1.25rem',
+              borderRadius: '18px',
+              border: '1px solid rgba(99, 102, 241, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.8rem',
+            }}
+          >
+            {/* Row 1: Kind Pills + Voice & Vision Tools */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {BRAIN_CARD_KINDS.map((k) => {
+                  const selected = capKind === k.id;
+                  return (
+                    <button
+                      key={k.id}
+                      type="button"
+                      onClick={() => setCapKind(k.id)}
+                      style={{
+                        border: `1px solid ${selected ? k.color : 'var(--border)'}`,
+                        background: selected ? k.bg : 'transparent',
+                        color: selected ? k.color : 'var(--text-muted)',
+                        borderRadius: '99px',
+                        padding: '0.32rem 0.72rem',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {k.icon} {k.short}
                     </button>
+                  );
+                })}
+              </div>
 
-                    <button onClick={() => handleGenerate(topic, questions)}
-                      title="Aperçu"
-                      style={{ padding: '0.55rem 0.6rem', borderRadius: 9, border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}>
-                      <Eye size={14} />
-                    </button>
-                  </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <select
+                  value={voiceLang}
+                  onChange={(e) => setVoiceLang(e.target.value)}
+                  className="input-control"
+                  style={{ padding: '0.32rem 0.5rem', borderRadius: '8px', fontSize: '0.73rem', fontWeight: 700 }}
+                  title="Langue de dictée vocale"
+                >
+                  <option value="fr-FR">FR</option>
+                  <option value="ar-MA">AR</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={toggleVoiceDictation}
+                  style={{
+                    border: `1px solid ${isListening ? '#ef4444' : 'var(--border)'}`,
+                    background: isListening ? 'rgba(239, 68, 68, 0.14)' : 'var(--bg-card)',
+                    color: isListening ? '#ef4444' : 'var(--text-main)',
+                    borderRadius: '9px',
+                    padding: '0.36rem 0.7rem',
+                    fontSize: '0.75rem',
+                    fontWeight: 750,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  {isListening ? <MicOff size={14} /> : <Mic size={14} />}
+                  <span>{isListening ? 'Arrêter' : 'Dicter'}</span>
+                </button>
+
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleImageFile(f);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={extractingImage}
+                  onClick={() => imageInputRef.current?.click()}
+                  className="btn-outline"
+                  style={{ padding: '0.36rem 0.7rem', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                  title="Importer ou coller (Ctrl+V) une photo de tableau / brouillon papier"
+                >
+                  {extractingImage ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+                  <span>{extractingImage ? 'Lecture IA...' : 'Photo / Tableau'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCapPreview((p) => !p)}
+                  className="btn-outline"
+                  style={{ padding: '0.36rem 0.7rem', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: capPreview ? 'var(--violet)' : undefined }}
+                >
+                  <Eye size={14} />
+                  <span>KaTeX</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Title + Quick LaTeX Chips */}
+            <input
+              type="text"
+              className="input-control"
+              value={capTitle}
+              onChange={(e) => setCapTitle(e.target.value)}
+              placeholder="Titre court de votre idée, astuce, erreur observée ou lecture..."
+              style={{ width: '100%', padding: '0.55rem 0.8rem', borderRadius: '11px', fontSize: '0.9rem', fontWeight: 750 }}
+            />
+
+            <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+              {QUICK_SNIPPETS.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => insertQuickSnippet(s.text)}
+                  style={{
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    color: 'var(--text-main)',
+                    borderRadius: '7px',
+                    padding: '0.18rem 0.5rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 750,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Row 3: Editor / Live Preview */}
+            <div style={{ display: 'grid', gridTemplateColumns: capPreview && !isMobile ? '1fr 1fr' : '1fr', gap: '0.75rem' }}>
+              <textarea
+                ref={captureTextareaRef}
+                className="input-control"
+                rows={4}
+                value={capContent}
+                onChange={(e) => setCapContent(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleSaveCapture(e);
+                }}
+                placeholder="Déversez librement votre pensée ici... Utilisez $...$ pour les maths, #Analyse pour classer, [[Autre idée]] pour relier, ou collez (Ctrl+V) une photo de brouillon !"
+                style={{ width: '100%', padding: '0.65rem 0.8rem', borderRadius: '11px', fontSize: '0.86rem', lineHeight: 1.6, resize: 'vertical' }}
+              />
+              {capPreview && (
+                <div
+                  dir={/[\u0600-\u06FF]/.test(capContent) ? 'rtl' : 'ltr'}
+                  style={{
+                    padding: '0.75rem 0.9rem',
+                    borderRadius: '11px',
+                    background: 'var(--bg-card)',
+                    border: '1px dashed var(--violet)',
+                    fontSize: '0.88rem',
+                    lineHeight: 1.65,
+                    minHeight: '105px',
+                  }}
+                >
+                  {capContent ? renderWithMath(capContent) : <span style={{ color: 'var(--text-muted)' }}>Aperçu KaTeX en direct...</span>}
                 </div>
-              );
-            })}
+              )}
+            </div>
+
+            {/* Row 4: Metadata + Save CTA */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+              <select
+                className="input-control"
+                value={capLevel}
+                onChange={(e) => setCapLevel(e.target.value)}
+                style={{ padding: '0.42rem 0.65rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              >
+                {LEVEL_OPTIONS.map((l) => (
+                  <option key={l.id} value={l.id}>{l.label}</option>
+                ))}
+              </select>
+
+              <select
+                className="input-control"
+                value={capLessonId}
+                onChange={(e) => setCapLessonId(e.target.value)}
+                style={{ padding: '0.42rem 0.65rem', borderRadius: '9px', fontSize: '0.77rem', maxWidth: '230px' }}
+              >
+                <option value="">🔗 Lier à une fiche (optionnel)</option>
+                {lessons.slice(0, 80).map((l) => (
+                  <option key={l.id} value={l.id}>{l.title}</option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                className="input-control"
+                value={capTags}
+                onChange={(e) => setCapTags(e.target.value)}
+                placeholder="Tags (ex: Analyse, Erreurs, 2Bac)"
+                style={{ flex: '1 1 160px', padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              />
+
+              <input
+                type="text"
+                className="input-control"
+                value={capSourceRef}
+                onChange={(e) => setCapSourceRef(e.target.value)}
+                placeholder="Source / Livre (optionnel)"
+                style={{ flex: '1 1 150px', padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              />
+
+              <button
+                type="submit"
+                disabled={savingCapture || (!capTitle.trim() && !capContent.trim())}
+                className="btn"
+                style={{
+                  marginLeft: 'auto',
+                  padding: '0.52rem 1.15rem',
+                  borderRadius: '10px',
+                  fontSize: '0.82rem',
+                  fontWeight: 850,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                }}
+              >
+                <Plus size={16} />
+                <span>{savingCapture ? 'Enregistrement...' : 'Capturer (Ctrl+↵)'}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* ── Filter & Selection Bar ── */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flex: '1 1 320px' }}>
+              <div style={{ position: 'relative', flex: '1 1 210px', maxWidth: '300px' }}>
+                <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  className="input-control"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Rechercher une idée, formule, tag..."
+                  style={{ width: '100%', padding: '0.45rem 0.75rem 0.45rem 2.1rem', borderRadius: '10px', fontSize: '0.8rem' }}
+                />
+              </div>
+
+              {[
+                { id: 'all', label: 'Tout' },
+                { id: 'pinned', label: '📌 Épinglées' },
+                ...BRAIN_CARD_KINDS.map((k) => ({ id: k.id, label: `${k.icon} ${k.short}` })),
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilterKind(f.id)}
+                  style={{
+                    border: filterKind === f.id ? '1px solid var(--violet)' : '1px solid var(--border)',
+                    background: filterKind === f.id ? 'var(--violet-soft)' : 'var(--bg-card)',
+                    color: filterKind === f.id ? 'var(--violet)' : 'var(--text-muted)',
+                    borderRadius: '99px',
+                    padding: '0.32rem 0.7rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 750,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+
+              {activeTagFilter && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTagFilter('')}
+                  style={{
+                    border: '1px solid var(--violet)',
+                    background: 'var(--violet)',
+                    color: '#fff',
+                    borderRadius: '99px',
+                    padding: '0.3rem 0.7rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                  }}
+                >
+                  <span>#{activeTagFilter}</span>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={converting}
+                  onClick={() => handleConvertToLesson(selectedCardsList)}
+                  style={{
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: '#fff',
+                    borderRadius: '10px',
+                    padding: '0.45rem 0.85rem',
+                    fontSize: '0.77rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <Rocket size={14} />
+                  <span>{converting ? 'Création...' : `Transformer en Fiche (${selectedIds.length})`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="btn-outline"
+                  style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700 }}
+                >
+                  Annuler sélection
+                </button>
+              </div>
+            )}
           </div>
-        )
-      ) : (
-        /* ── Compilation Generator UI ── */
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(450px, 1fr))', gap: '1.5rem', marginTop: '1rem' }}>
-          
-          {/* Left Panel: Structure selection */}
-          <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', color: 'var(--violet)' }}>
-              1. Structure et Ordre du Livre
-            </h3>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Sélectionnez les écoles à inclure dans le livre et déterminez leur ordre d'apparition. Cochez ensuite les concours à inclure.
-            </p>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {schoolOrder.map((school, idx) => {
-                const schoolExams = exams.filter(e => e.school === school && e.isArchived !== true).sort((a, b) => (b.year || '').toString().localeCompare((a.year || '').toString()) || (a.name || '').localeCompare(b.name || ''));
-                const isSchoolActive = !!selectedExams[school];
-                const activeCount = selectedExams[school]?.length || 0;
-                
+
+          {/* Tag Quick Ribbon */}
+          {allTags.length > 0 && (
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              {allTags.map(([tag, cnt]) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setActiveTagFilter((prev) => (prev === tag ? '' : tag))}
+                  style={{
+                    border: '1px solid var(--border)',
+                    background: activeTagFilter === tag ? 'var(--violet-soft)' : 'var(--surface-2)',
+                    color: activeTagFilter === tag ? 'var(--violet)' : 'var(--text-muted)',
+                    borderRadius: '8px',
+                    padding: '0.16rem 0.52rem',
+                    fontSize: '0.71rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  #{tag} <span style={{ opacity: 0.65 }}>({cnt})</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* ── Cards Grid ── */}
+          {loading ? (
+            <div className="glass-panel" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 0.5rem' }} />
+              Chargement de votre Second Cerveau...
+            </div>
+          ) : filteredCards.length === 0 ? (
+            <div className="glass-panel" style={{ padding: '3.2rem 1.5rem', borderRadius: '18px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <Brain size={44} style={{ margin: '0 auto 0.75rem', opacity: 0.35, color: 'var(--violet)' }} />
+              <div style={{ fontWeight: 850, fontSize: '1rem', color: 'var(--text-main)' }}>
+                {noteCards.length === 0
+                  ? 'Votre Second Cerveau attend votre première idée !'
+                  : 'Aucune carte ne correspond à ce filtre.'}
+              </div>
+              <p style={{ fontSize: '0.83rem', maxWidth: '470px', margin: '0.45rem auto 0' }}>
+                Notez une astuce mathématique, dictez une erreur d’élèves observée aujourd’hui ou collez une photo de tableau dans la boîte ci-dessus.
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 315px), 1fr))', gap: '0.95rem' }}>
+              {filteredCards.map((card) => {
+                const meta = getKindMeta(card.kind);
+                const isSelected = selectedIds.includes(card.id);
+                const isAr = /[\u0600-\u06FF]/.test(`${card.title || ''} ${card.content || ''}`);
+                const aiCount = Array.isArray(card.aiInsights) ? card.aiInsights.length : 0;
+
                 return (
-                  <div key={school} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '0.75rem', background: isSchoolActive ? 'rgba(124, 58, 237, 0.03)' : 'transparent' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem' }}>
-                        <input 
-                          type="checkbox" 
-                          checked={isSchoolActive} 
-                          onChange={() => toggleSchoolActive(school)}
-                          style={{ accentColor: 'var(--violet)', width: 16, height: 16 }}
-                        />
-                        <span>{school}</span>
-                        {isSchoolActive && (
-                          <span style={{ fontSize: '0.7rem', background: 'var(--violet)', color: '#fff', padding: '2px 8px', borderRadius: 10 }}>
-                            {activeCount} concours
+                  <div
+                    key={card.id}
+                    className="glass-panel"
+                    style={{
+                      padding: '1rem 1.1rem',
+                      borderRadius: '16px',
+                      border: isSelected ? '2px solid var(--violet)' : `1px solid ${card.isPinned ? meta.border : 'var(--border)'}`,
+                      borderTop: `3.5px solid ${meta.color}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.6rem',
+                      transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                    }}
+                  >
+                    {/* Card Header */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectCard(card.id)}
+                          style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', color: isSelected ? 'var(--violet)' : 'var(--text-muted)', display: 'flex' }}
+                          title="Sélectionner pour livret PDF ou conversion en fiche"
+                        >
+                          {isSelected ? <CheckSquare size={16} /> : <Square size={16} />}
+                        </button>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '0.16rem 0.52rem', borderRadius: '99px', background: meta.bg, color: meta.color }}>
+                          {meta.icon} {meta.short}
+                        </span>
+                        {aiCount > 0 && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.15rem 0.48rem', borderRadius: '99px', background: 'rgba(99,102,241,0.12)', color: 'var(--violet)' }}>
+                            ✨ {aiCount} IA
                           </span>
                         )}
-                      </label>
-                      
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <button 
-                          onClick={() => moveSchool(idx, -1)} 
-                          disabled={idx === 0}
-                          style={{ padding: '2px 6px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', borderRadius: 4, cursor: idx === 0 ? 'not-allowed' : 'pointer', opacity: idx === 0 ? 0.3 : 1 }}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePin(card)}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: card.isPinned ? '#f59e0b' : 'var(--text-muted)', padding: '0.2rem' }}
+                          title={card.isPinned ? 'Désépingler' : 'Épingler'}
                         >
-                          ▲
+                          <Pin size={14} />
                         </button>
-                        <button 
-                          onClick={() => moveSchool(idx, 1)} 
-                          disabled={idx === schoolOrder.length - 1}
-                          style={{ padding: '2px 6px', border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', borderRadius: 4, cursor: idx === schoolOrder.length - 1 ? 'not-allowed' : 'pointer', opacity: idx === schoolOrder.length - 1 ? 0.3 : 1 }}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCard(card.id)}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.2rem' }}
+                          title="Supprimer"
                         >
-                          ▼
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
-                    
-                    {isSchoolActive && (
-                      <div style={{ marginTop: '0.75rem', paddingLeft: '1.25rem', borderLeft: '2px solid var(--violet)', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: '6px' }}>
-                        {schoolExams.map(exam => {
-                          const isExamChecked = selectedExams[school]?.includes(exam.id);
-                          return (
-                            <label key={exam.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer', color: isExamChecked ? 'var(--text-main)' : 'var(--text-muted)' }}>
-                              <input 
-                                type="checkbox" 
-                                checked={isExamChecked}
-                                onChange={() => toggleExamSelected(school, exam.id)}
-                                style={{ accentColor: 'var(--violet)' }}
-                              />
-                              <span>{exam.year || exam.name}</span>
-                            </label>
-                          );
-                        })}
+
+                    {/* Title & KaTeX Body */}
+                    <div
+                      dir={isAr ? 'rtl' : 'ltr'}
+                      onClick={() => openCardStudio(card, false)}
+                      style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1 }}
+                    >
+                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 850, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                        {card.title || 'Note sans titre'}
+                      </h3>
+                      <div style={{ fontSize: '0.83rem', color: 'var(--text-muted)', lineHeight: 1.6, maxHeight: '132px', overflow: 'hidden' }}>
+                        {renderWithMath((card.content || '').slice(0, 280))}
+                      </div>
+                    </div>
+
+                    {/* Linked Lesson / Source / Tags */}
+                    {(card.lessonTitle || card.convertedLessonId || (card.tags && card.tags.length > 0)) && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingTop: '0.3rem', borderTop: '1px dashed var(--border)' }}>
+                        {card.lessonId && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/lessons/${card.lessonId}`)}
+                            style={{ border: 'none', background: 'transparent', padding: 0, color: '#0284c7', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', textAlign: 'left' }}
+                          >
+                            <Link2 size={12} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              Liée à : {card.lessonTitle || 'Fiche de cours'}
+                            </span>
+                          </button>
+                        )}
+                        {card.convertedLessonId && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/admin/lessons/${card.convertedLessonId}/edit`)}
+                            style={{ border: 'none', background: 'transparent', padding: 0, color: '#059669', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', textAlign: 'left' }}
+                          >
+                            <ExternalLink size={12} />
+                            <span>Ouvrir la fiche publiée</span>
+                          </button>
+                        )}
+                        {card.tags?.length > 0 && (
+                          <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                            {card.tags.slice(0, 5).map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => setActiveTagFilter(t)}
+                                style={{ border: 'none', background: 'var(--surface-2)', color: 'var(--violet)', borderRadius: '6px', padding: '0.12rem 0.45rem', fontSize: '0.69rem', fontWeight: 750, cursor: 'pointer' }}
+                              >
+                                #{t}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
+
+                    {/* Card Footer Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', paddingTop: '0.4rem', borderTop: '1px solid var(--border)' }}>
+                      <button
+                        type="button"
+                        onClick={() => openCardStudio(card, false)}
+                        style={{
+                          flex: 1,
+                          border: '1px solid rgba(99,102,241,0.35)',
+                          background: 'rgba(99,102,241,0.1)',
+                          color: 'var(--violet)',
+                          borderRadius: '9px',
+                          padding: '0.38rem 0.65rem',
+                          fontSize: '0.75rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.35rem',
+                        }}
+                      >
+                        <Sparkles size={13} />
+                        <span>Ouvrir &amp; Labo IA</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={converting}
+                        onClick={() => handleConvertToLesson([card])}
+                        className="btn-outline"
+                        style={{ padding: '0.38rem 0.6rem', borderRadius: '9px', fontSize: '0.74rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                        title="Transformer directement en fiche de cours dans L'CONQ"
+                      >
+                        <Rocket size={13} />
+                        <span>Fiche</span>
+                      </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
-          </div>
-          
-          {/* Right Panel: Configurations & Actions */}
-          <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', color: 'var(--violet)' }}>
-              2. Personnalisation &amp; Impression
-            </h3>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Titre du Livre
-                </label>
-                <input 
-                  type="text" 
-                  value={compTitle} 
-                  onChange={e => setCompTitle(e.target.value)}
-                  style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', fontSize: '0.88rem', outline: 'none' }}
-                />
+          )}
+        </div>
+      )}
+
+      {/* ══════════════════ TAB 2: GRAPHE & FLASHBACK ══════════════════ */}
+      {activeTab === 'graph' && (
+        <BrainKnowledgeGraph
+          cards={noteCards}
+          onSelectCard={(card) => openCardStudio(card, false)}
+          onMarkReviewed={handleMarkReviewed}
+          onFilterTag={(tag) => {
+            setActiveTagFilter(tag);
+            setActiveTab('atelier');
+          }}
+        />
+      )}
+
+      {/* ══════════════════ TAB 3: JOURNAL DE FORMATION ══════════════════ */}
+      {activeTab === 'formation' && (
+        <BrainFormationGoals
+          goals={formationGoals}
+          onCreateGoal={handleCreateGoal}
+          onUpdateGoal={handleUpdateGoal}
+          onDeleteGoal={handleDeleteGoal}
+          onQuickNoteForGoal={handleQuickNoteForGoal}
+        />
+      )}
+
+      {/* ══════════════════ TAB 4: LEGACY QCM E-BOOK COMPILER ══════════════════ */}
+      {activeTab === 'compiler' && <LegacyQcmEbookCompiler isMobile={isMobile} />}
+
+      {/* ══════════════════ CARD STUDIO & AI LAB MODAL ══════════════════ */}
+      {activeCard && (
+        <div
+          onClick={() => setActiveCard(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: isMobile ? '0.6rem' : '1.5rem',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '820px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              borderRadius: '20px',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              padding: isMobile ? '1rem' : '1.45rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+              boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.45)',
+            }}
+          >
+            {/* Modal Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 850, padding: '0.2rem 0.65rem', borderRadius: '99px', background: getKindMeta(activeCard.kind).bg, color: getKindMeta(activeCard.kind).color }}>
+                  {getKindMeta(activeCard.kind).icon} {getKindMeta(activeCard.kind).label}
+                </span>
+                {activeCard.level && (
+                  <span style={{ fontSize: '0.73rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '99px', background: 'var(--surface-2)', color: 'var(--text-muted)' }}>
+                    {activeCard.level}
+                  </span>
+                )}
               </div>
-              
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                  Sous-titre / Description
-                </label>
-                <input 
-                  type="text" 
-                  value={compSubtitle} 
-                  onChange={e => setCompSubtitle(e.target.value)}
-                  style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-glass)', color: 'var(--text-main)', fontSize: '0.88rem', outline: 'none' }}
-                />
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setEditMode((e) => !e)}
+                  className="btn-outline"
+                  style={{ padding: '0.35rem 0.7rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                >
+                  <Edit3 size={13} />
+                  <span>{editMode ? 'Aperçu' : 'Modifier'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrintBook([activeCard], activeCard.title)}
+                  className="btn-outline"
+                  style={{ padding: '0.35rem 0.7rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                >
+                  <Printer size={13} />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveCard(null)}
+                  style={{ border: '1px solid var(--border)', background: 'var(--surface-2)', borderRadius: '9px', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-main)' }}
+                >
+                  <X size={16} />
+                </button>
               </div>
             </div>
-            
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-              <p style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--violet)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                📖 Options d'Inclusion
-              </p>
-              
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.5rem' }}>
+
+            {/* Body: View vs Edit */}
+            {editMode ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                <input
+                  type="text"
+                  className="input-control"
+                  value={editDraft.title}
+                  onChange={(e) => setEditDraft((p) => ({ ...p, title: e.target.value }))}
+                  style={{ padding: '0.55rem 0.8rem', borderRadius: '10px', fontWeight: 800, fontSize: '0.95rem' }}
+                />
+                <textarea
+                  className="input-control"
+                  rows={6}
+                  value={editDraft.content}
+                  onChange={(e) => setEditDraft((p) => ({ ...p, content: e.target.value }))}
+                  style={{ padding: '0.65rem 0.8rem', borderRadius: '10px', fontSize: '0.88rem', lineHeight: 1.65 }}
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.55rem' }}>
+                  <select className="input-control" value={editDraft.kind} onChange={(e) => setEditDraft((p) => ({ ...p, kind: e.target.value }))} style={{ padding: '0.45rem', borderRadius: '9px' }}>
+                    {BRAIN_CARD_KINDS.map((k) => <option key={k.id} value={k.id}>{k.icon} {k.label}</option>)}
+                  </select>
+                  <select className="input-control" value={editDraft.level} onChange={(e) => setEditDraft((p) => ({ ...p, level: e.target.value }))} style={{ padding: '0.45rem', borderRadius: '9px' }}>
+                    {LEVEL_OPTIONS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                  <input type="text" className="input-control" value={editDraft.tags} onChange={(e) => setEditDraft((p) => ({ ...p, tags: e.target.value }))} placeholder="Tags séparés par virgules" style={{ padding: '0.45rem 0.65rem', borderRadius: '9px' }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                  <button type="button" onClick={() => setEditMode(false)} className="btn-outline" style={{ padding: '0.45rem 0.9rem', borderRadius: '9px' }}>Annuler</button>
+                  <button type="button" onClick={handleSaveCardEdit} className="btn" style={{ padding: '0.45rem 1.1rem', borderRadius: '9px', fontWeight: 800 }}>Enregistrer</button>
+                </div>
+              </div>
+            ) : (
+              <div dir={/[\u0600-\u06FF]/.test(`${activeCard.title || ''} ${activeCard.content || ''}`) ? 'rtl' : 'ltr'} style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 900, color: 'var(--text-main)' }}>
+                  {activeCard.title || 'Note sans titre'}
+                </h2>
+                <div style={{ fontSize: '0.94rem', lineHeight: 1.75, color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
+                  {renderWithMath(activeCard.content || '')}
+                </div>
+                {activeCard.sourceRef && (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    📚 Source : <strong>{activeCard.sourceRef}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── AI Lab Action Strip (Feynman / Deepen / Activity) ── */}
+            <div
+              style={{
+                padding: '0.95rem 1.05rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, rgba(99,102,241,0.09), rgba(14,165,233,0.07))',
+                border: '1px solid rgba(99,102,241,0.22)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem',
+              }}
+            >
+              <div style={{ fontSize: '0.8rem', fontWeight: 850, color: 'var(--violet)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Sparkles size={15} />
+                <span>Laboratoire Didactique IA — Développer cette pensée</span>
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 {[
-                  { label: 'Page de Couverture principale', val: incCover, set: setIncCover },
-                  { label: 'Sommaire (Fohros)', val: incTOC, set: setIncTOC },
-                  { label: 'Sujets des Concours (Mawdo3)', val: incSubject, set: setIncSubject },
-                  { label: "Grilles OMR d'entraînement (Vides)", val: incOMR, set: setIncOMR },
-                  { label: 'Corrigés et Solutions (Tasshih)', val: incCorrection, set: setIncCorrection },
-                  { label: 'Section Coup de Grâce', val: incTricks, set: setIncTricks },
-                ].map(opt => (
-                  <label key={opt.label} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', cursor: 'pointer', padding: '0.2rem 0' }}>
-                    <input 
-                      type="checkbox" 
-                      checked={opt.val} 
-                      onChange={() => opt.set(!opt.val)}
-                      style={{ accentColor: 'var(--violet)', width: 15, height: 15 }}
-                    />
-                    <span>{opt.label}</span>
-                  </label>
+                  { id: 'feynman', label: '🧠 Miroir de Feynman (Rigueur & Contre-exemple)' },
+                  { id: 'deepen', label: '🔬 Approfondir (CPGE / Olympiades)' },
+                  { id: 'activity', label: '📝 Transformer en Activité de Classe' },
+                ].map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    disabled={Boolean(aiBusyMode)}
+                    onClick={() => handleRunAiLab(activeCard, btn.id)}
+                    style={{
+                      border: '1px solid rgba(99,102,241,0.35)',
+                      background: aiBusyMode === btn.id ? 'var(--violet)' : 'var(--bg-card)',
+                      color: aiBusyMode === btn.id ? '#fff' : 'var(--text-main)',
+                      borderRadius: '10px',
+                      padding: '0.48rem 0.85rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 750,
+                      cursor: aiBusyMode ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    {aiBusyMode === btn.id && <Loader2 size={13} className="animate-spin" />}
+                    <span>{btn.label}</span>
+                  </button>
                 ))}
               </div>
             </div>
-            
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', background: 'rgba(124, 58, 237, 0.05)', padding: '0.6rem 0.8rem', borderRadius: 8, border: '1px solid rgba(124, 58, 237, 0.1)' }}>
-                ℹ️ Les informations de contact (Nom, Téléphone, Site) configurées dans les paramètres généraux seront injectées pour le branding.
+
+            {/* Saved AI Insights */}
+            {Array.isArray(activeCard.aiInsights) && activeCard.aiInsights.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                {activeCard.aiInsights.map((ins) => (
+                  <div
+                    key={ins.id}
+                    dir={/[\u0600-\u06FF]/.test(ins.content || '') ? 'rtl' : 'ltr'}
+                    style={{
+                      padding: '0.95rem 1.05rem',
+                      borderRadius: '14px',
+                      background: 'var(--bg-glass)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 850, color: 'var(--violet)' }}>
+                        ✨ {ins.label}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextIns = (activeCard.aiInsights || []).filter((x) => x.id !== ins.id);
+                          const upd = await updateBrainItem(activeCard.id, { aiInsights: nextIns });
+                          if (upd) {
+                            setItems((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+                            setActiveCard(upd);
+                          }
+                        }}
+                        style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.72rem' }}
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '0.88rem', lineHeight: 1.7, color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
+                      {renderWithMath(ins.content || '')}
+                    </div>
+                  </div>
+                ))}
               </div>
-              
-              <button 
-                onClick={handleGenerateCompilation}
-                disabled={isGenerating}
-                style={{ 
-                  width: '100%', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center', 
-                  gap: 8, 
-                  padding: '0.75rem 1.25rem', 
-                  borderRadius: 9, 
-                  border: 'none', 
-                  background: 'linear-gradient(135deg, var(--violet), var(--emerald))', 
-                  color: '#fff', 
-                  fontWeight: 800, 
-                  fontSize: '0.9rem', 
-                  cursor: isGenerating ? 'not-allowed' : 'pointer', 
-                  boxShadow: '0 4px 14px rgba(124,58,237,0.35)', 
-                  transition: 'transform 0.15s',
-                  marginTop: '0.5rem'
-                }}
-                onMouseEnter={e => !isGenerating && (e.currentTarget.style.transform = 'translateY(-1px)')}
-                onMouseLeave={e => !isGenerating && (e.currentTarget.style.transform = 'none')}
+            )}
+
+            {/* Modal Footer: Bridge Actions */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem', borderTop: '1px solid var(--border)', paddingTop: '0.85rem' }}>
+              <button
+                type="button"
+                onClick={() => handleMarkReviewed(activeCard)}
+                className="btn-outline"
+                style={{ padding: '0.45rem 0.9rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 750, color: '#059669', borderColor: 'rgba(16,185,129,0.4)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
               >
-                {isGenerating ? (
-                  <>
-                    <RefreshCw size={16} className="animate-spin" />
-                    Génération du livre en cours...
-                  </>
-                ) : (
-                  <>
-                    <Download size={16} />
-                    Générer la Compilation PDF
-                  </>
-                )}
+                <CheckCircle2 size={14} />
+                <span>Marquer révisée ({Number(activeCard.reviewCount || 0)})</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={converting}
+                onClick={() => handleConvertToLesson([activeCard])}
+                className="btn"
+                style={{ padding: '0.52rem 1.15rem', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 850, display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+              >
+                <Rocket size={15} />
+                <span>{converting ? 'Création en cours...' : 'Créer une Fiche de Cours L’CONQ'}</span>
               </button>
             </div>
           </div>

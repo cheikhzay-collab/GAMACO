@@ -242,3 +242,22 @@ CREATE TABLE IF NOT EXISTS tbl_qr_links (
   INDEX idx_qr_mode (mode, is_active),
   INDEX idx_qr_scans (scan_count)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 16. Teacher Second Brain & Didactic Atelier (Ideas, Astuces, Erreurs, Lectures & Formation Goals)
+CREATE TABLE IF NOT EXISTS tbl_teacher_brain (
+  id VARCHAR(64) PRIMARY KEY,
+  kind VARCHAR(32) NOT NULL DEFAULT 'idea',
+  title VARCHAR(255) DEFAULT '',
+  level VARCHAR(100) DEFAULT '',
+  lesson_id VARCHAR(64) DEFAULT '',
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  is_pinned TINYINT(1) NOT NULL DEFAULT 0,
+  review_count INT NOT NULL DEFAULT 0,
+  last_reviewed_at DATETIME DEFAULT NULL,
+  data LONGTEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_brain_kind (kind, status),
+  INDEX idx_brain_lesson (lesson_id),
+  INDEX idx_brain_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

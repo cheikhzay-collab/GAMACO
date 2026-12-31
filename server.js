@@ -855,6 +855,26 @@ const initMySQL = async () => {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS tbl_teacher_brain (
+        id VARCHAR(64) PRIMARY KEY,
+        kind VARCHAR(32) NOT NULL DEFAULT 'idea',
+        title VARCHAR(255) DEFAULT '',
+        level VARCHAR(100) DEFAULT '',
+        lesson_id VARCHAR(64) DEFAULT '',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        is_pinned TINYINT(1) NOT NULL DEFAULT 0,
+        review_count INT NOT NULL DEFAULT 0,
+        last_reviewed_at DATETIME DEFAULT NULL,
+        data LONGTEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_brain_kind (kind, status),
+        INDEX idx_brain_lesson (lesson_id),
+        INDEX idx_brain_updated (updated_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     // Run safe column migrations to upgrade existing tables without dropping data
     const safeAlters = [
       // tbl_lessons
@@ -4088,6 +4108,147 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
+  // ── Admin Teacher Second Brain & Didactic Atelier (/api/admin/teacher-brain) ──
+  const mapBrainDbRow = (r) => {
+    const extra = safeJsonParse(r.data, {});
+    return {
+      ...(extra && typeof extra === 'object' ? extra : {}),
+      id: r.id,
+      kind: r.kind || extra?.kind || 'idea',
+      title: r.title || extra?.title || '',
+      level: r.level || extra?.level || '',
+      lessonId: r.lesson_id || extra?.lessonId || '',
+      status: r.status || extra?.status || 'active',
+      isPinned: Boolean(r.is_pinned ?? extra?.isPinned),
+      reviewCount: Number(r.review_count ?? extra?.reviewCount ?? 0),
+      lastReviewedAt: r.last_reviewed_at ? new Date(r.last_reviewed_at).toISOString() : (extra?.lastReviewedAt || null),
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : (extra?.createdAt || new Date().toISOString()),
+      updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : (extra?.updatedAt || new Date().toISOString()),
+    };
+  };
+
+  const loadAllBrainItems = async () => {
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT * FROM tbl_teacher_brain ORDER BY is_pinned DESC, updated_at DESC');
+        const list = rows.map(mapBrainDbRow);
+        writeDataFile('teacher_brain.json', list);
+        return list;
+      } catch (_) { }
+    }
+    return readDataFile('teacher_brain.json', []);
+  };
+
+  const upsertBrainItem = async (input) => {
+    const now = new Date().toISOString();
+    const list = readDataFile('teacher_brain.json', []);
+    const existing = input?.id ? list.find(x => x.id === input.id) : null;
+    const id = String(input?.id || `br_${crypto.randomBytes(6).toString('hex')}`).slice(0, 64);
+    const cleanTags = Array.isArray(input?.tags)
+      ? Array.from(new Set(input.tags.map(t => String(t || '').trim().replace(/^#/, '')).filter(Boolean))).slice(0, 16)
+      : (Array.isArray(existing?.tags) ? existing.tags : []);
+    const cleanLinks = Array.isArray(input?.links)
+      ? Array.from(new Set(input.links.map(l => String(l || '').trim()).filter(Boolean))).slice(0, 24)
+      : (Array.isArray(existing?.links) ? existing.links : []);
+    const record = {
+      ...(existing || {}),
+      ...(input || {}),
+      id,
+      kind: String(input?.kind ?? existing?.kind ?? 'idea').slice(0, 32),
+      title: String(input?.title ?? existing?.title ?? '').slice(0, 255),
+      content: String(input?.content ?? existing?.content ?? ''),
+      level: String(input?.level ?? existing?.level ?? '').slice(0, 100),
+      lessonId: String(input?.lessonId ?? existing?.lessonId ?? '').slice(0, 64),
+      lessonTitle: String(input?.lessonTitle ?? existing?.lessonTitle ?? '').slice(0, 255),
+      convertedLessonId: String(input?.convertedLessonId ?? existing?.convertedLessonId ?? '').slice(0, 64),
+      status: String(input?.status ?? existing?.status ?? 'active').slice(0, 32),
+      isPinned: input?.isPinned !== undefined ? Boolean(input.isPinned) : Boolean(existing?.isPinned),
+      reviewCount: input?.reviewCount !== undefined ? Number(input.reviewCount || 0) : Number(existing?.reviewCount || 0),
+      lastReviewedAt: input?.lastReviewedAt !== undefined ? input.lastReviewedAt : (existing?.lastReviewedAt || null),
+      tags: cleanTags,
+      links: cleanLinks,
+      aiInsights: Array.isArray(input?.aiInsights) ? input.aiInsights : (Array.isArray(existing?.aiInsights) ? existing.aiInsights : []),
+      sourceRef: String(input?.sourceRef ?? existing?.sourceRef ?? '').slice(0, 255),
+      progress: input?.progress !== undefined ? Math.max(0, Math.min(100, Number(input.progress) || 0)) : Number(existing?.progress || 0),
+      milestones: Array.isArray(input?.milestones) ? input.milestones : (Array.isArray(existing?.milestones) ? existing.milestones : []),
+      createdAt: existing?.createdAt || input?.createdAt || now,
+      updatedAt: now,
+    };
+
+    if (isMySqlActive) {
+      const reviewedSql = record.lastReviewedAt ? new Date(record.lastReviewedAt) : null;
+      await dbPool.query(
+        `INSERT INTO tbl_teacher_brain
+         (id, kind, title, level, lesson_id, status, is_pinned, review_count, last_reviewed_at, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           kind = VALUES(kind), title = VALUES(title), level = VALUES(level),
+           lesson_id = VALUES(lesson_id), status = VALUES(status),
+           is_pinned = VALUES(is_pinned), review_count = VALUES(review_count),
+           last_reviewed_at = VALUES(last_reviewed_at), data = VALUES(data), updated_at = NOW()`,
+        [
+          record.id, record.kind, record.title, record.level, record.lessonId,
+          record.status, record.isPinned ? 1 : 0, record.reviewCount,
+          reviewedSql && !Number.isNaN(reviewedSql.getTime()) ? reviewedSql : null,
+          JSON.stringify(record)
+        ]
+      );
+    }
+
+    const idx = list.findIndex(x => x.id === record.id);
+    if (idx >= 0) list[idx] = record;
+    else list.unshift(record);
+    writeDataFile('teacher_brain.json', list);
+    return record;
+  };
+
+  if (pathname === '/api/admin/teacher-brain') {
+    if (req.method === 'GET') {
+      try {
+        const items = await loadAllBrainItems();
+        return sendJSON(res, 200, { items });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+    if (req.method === 'POST') {
+      try {
+        const body = await getBody(req);
+        const saved = await upsertBrainItem(body || {});
+        return sendJSON(res, 200, { success: true, item: saved });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+  }
+
+  if (pathname.startsWith('/api/admin/teacher-brain/')) {
+    const itemId = decodeURIComponent(pathname.slice('/api/admin/teacher-brain/'.length)).trim();
+    if (req.method === 'PUT') {
+      try {
+        const body = await getBody(req);
+        const all = await loadAllBrainItems();
+        const existing = all.find(x => x.id === itemId);
+        const saved = await upsertBrainItem({ ...(existing || {}), ...(body || {}), id: itemId });
+        return sendJSON(res, 200, { success: true, item: saved });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+    if (req.method === 'DELETE') {
+      try {
+        if (isMySqlActive) {
+          await dbPool.query('DELETE FROM tbl_teacher_brain WHERE id = ?', [itemId]).catch(() => { });
+        }
+        const list = readDataFile('teacher_brain.json', []).filter(x => x.id !== itemId);
+        writeDataFile('teacher_brain.json', list);
+        return sendJSON(res, 200, { success: true });
+      } catch (err) {
+        return sendJSON(res, 500, { error: err.message });
+      }
+    }
+  }
+
   // Admin reset/set password for a specific class student
   if (pathname === '/api/admin/reset-student-password' && req.method === 'POST') {
     if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
@@ -5575,7 +5736,7 @@ export const handleApiRequest = async (req, res, next) => {
           'tbl_lessons', 'tbl_classes', 'tbl_logbook', 'tbl_exams',
           'tbl_users', 'tbl_grades', 'tbl_devoir_prime', 'tbl_solutions',
           'tbl_self_learning', 'tbl_home_showcase', 'tbl_official_chapters',
-          'tbl_home_settings', 'tbl_qr_links', 'tbl_config', 'tbl_assets'
+          'tbl_home_settings', 'tbl_qr_links', 'tbl_teacher_brain', 'tbl_config', 'tbl_assets'
         ];
         for (const t of tblNames) {
           try {
@@ -5956,7 +6117,8 @@ export const handleApiRequest = async (req, res, next) => {
         tbl_home_showcase: ['lesson_id', 'level', 'chapter_key', 'category', 'is_approved', 'is_featured', 'display_order'],
         tbl_official_chapters: ['chapter_key', 'level', 'num', 'semester', 'title_fr', 'title_ar'],
         tbl_home_settings: ['id', 'hero_title', 'hero_title_ar', 'show_solutions_public', 'allow_public_pdf'],
-        tbl_qr_links: ['id', 'short_code', 'title', 'doc_type', 'level', 'lesson_id', 'destination_type', 'mode', 'is_active', 'scan_count', 'data']
+        tbl_qr_links: ['id', 'short_code', 'title', 'doc_type', 'level', 'lesson_id', 'destination_type', 'mode', 'is_active', 'scan_count', 'data'],
+        tbl_teacher_brain: ['id', 'kind', 'title', 'level', 'lesson_id', 'status', 'is_pinned', 'review_count', 'data']
       };
       const expectedTables = Object.keys(expectedSchema);
       const report = {};
