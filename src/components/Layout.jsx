@@ -37,7 +37,7 @@ const LayoutLoadingFallback = () => (
 );
 
 export default function Layout() {
-  const { user, loading, upgradedPlan, setUpgradedPlan, isOnline } = useAuth();
+  const { user, loading, upgradedPlan, setUpgradedPlan, isOnline, isArchiveSeason, activeSeason, primaryActiveSeasonId, returnToActiveSeason } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const isMobile = useIsMobile(1024);
@@ -188,6 +188,43 @@ export default function Layout() {
           }}>
             <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--danger)', animation: 'pulseOffline 1.5s infinite' }} />
             <span>Mode hors ligne — Vos révisions sont enregistrées localement et seront synchronisées au retour de la connexion.</span>
+          </div>
+        )}
+        {/* Archive Season Guard Banner */}
+        {user?.role === 'admin' && isArchiveSeason && (
+          <div style={{
+            background: 'linear-gradient(90deg, rgba(245, 158, 11, 0.14), rgba(217, 119, 6, 0.08))',
+            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            padding: '0.5rem 1rem',
+            color: '#b45309',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: '0.65rem',
+            position: 'sticky',
+            top: 0,
+            zIndex: 95,
+          }}>
+            <span>📦 Mode Archive : vous consultez la saison scolaire <strong>{activeSeason}</strong> (saison active : {primaryActiveSeasonId})</span>
+            <button
+              type="button"
+              onClick={returnToActiveSeason}
+              style={{
+                padding: '0.24rem 0.7rem',
+                borderRadius: '999px',
+                border: 'none',
+                background: '#d97706',
+                color: '#fff',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              Revenir à {primaryActiveSeasonId}
+            </button>
           </div>
         )}
         <Suspense fallback={<LayoutLoadingFallback />}>

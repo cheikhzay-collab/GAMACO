@@ -59,7 +59,10 @@ export default function AdminClassDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, refreshAdminData } = useAuth();
+  const { user, refreshAdminData, activeSemester } = useAuth();
+  const [gradeSemesterFilter, setGradeSemesterFilter] = useState(() =>
+    activeSemester === 'S1' || activeSemester === 'S2' ? activeSemester : 'all'
+  );
 
   const getLevelLabel = (lvlId) => {
     const found = SYSTEM_LEVELS.find(l => l.id === lvlId);
@@ -1155,11 +1158,10 @@ export default function AdminClassDetail() {
     try {
       const colName = newColumnName.trim();
       if (columnType === 'homework') {
-        const homeworkData = classObj.homework || {};
+        const homeworkData = { ...(classObj.homework || {}) };
         // Initialize for all students
         students.forEach(s => {
-          if (!homeworkData[s.id]) homeworkData[s.id] = {};
-          homeworkData[s.id][colName] = false;
+          homeworkData[s.id] = { ...(homeworkData[s.id] || {}), [colName]: false };
         });
         await updateClass(id, { homework: homeworkData });
       } else {
@@ -1170,13 +1172,15 @@ export default function AdminClassDetail() {
           return;
         }
         controlsList.push(colName);
-        const gradesData = classObj.grades || {};
+        const gradesData = { ...(classObj.grades || {}) };
         students.forEach(s => {
-          if (!gradesData[s.id]) gradesData[s.id] = {};
-          gradesData[s.id][colName] = null;
+          gradesData[s.id] = { ...(gradesData[s.id] || {}), [colName]: null };
         });
+        const targetSem = gradeSemesterFilter === 'S2' ? 'S2' : (gradeSemesterFilter === 'S1' ? 'S1' : (activeSemester === 'S2' ? 'S2' : 'S1'));
+        const nextControlSemesters = { ...(classObj.controlSemesters || {}), [colName]: targetSem };
         await updateClass(id, {
           controls: controlsList,
+          controlSemesters: nextControlSemesters,
           grades: gradesData
         });
       }
@@ -2328,17 +2332,95 @@ export default function AdminClassDetail() {
         </div>
       )}
 
-      {/* Tab 3: Grades Tracker */}
-      {activeTab === 'grades' && (
-        isMobile ? (
+      {/* Tab 3: Grades Tracker (S1 / S2 / Bilan Annuel) */}
+      {activeTab === 'grades' && (() => {
+        const getControlSemester = (colName) => {
+          const saved = classObj?.controlSemesters?.[colName];
+          if (saved === 'S1' || saved === 'S2') return saved;
+          const lower = String(colName || '').toLowerCase();
+          if (/\bs2\b|semestre\s*2|دورة\s*2|الأسدوس\s*2|الأسدس\s*2/i.test(lower)) return 'S2';
+          return 'S1';
+        };
+        const allControls = classObj.controls || [];
+        const s1Controls = allControls.filter((c) => getControlSemester(c) === 'S1');
+        const s2Controls = allControls.filter((c) => getControlSemester(c) === 'S2');
+        const visibleControls =
+          gradeSemesterFilter === 'S1'
+            ? s1Controls
+            : gradeSemesterFilter === 'S2'
+              ? s2Controls
+              : allControls;
+
+        const computeStudentAverage = (studentGrades, cols) => {
+          const vals = cols
+            .map((c) => studentGrades[c])
+            .filter((v) => v !== null && v !== undefined && !isNaN(v));
+          if (vals.length === 0) return null;
+          return Number((vals.reduce((a, b) => a + Number(b), 0) / vals.length).toFixed(2));
+        };
+
+        return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          {/* Semester Filter Bar (S1 / S2 / Annuel) */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', gap: '3px', flexWrap: 'wrap' }}>
+              {[
+                { id: 'S1', label: `1er Semestre (S1)`, count: s1Controls.length },
+                { id: 'S2', label: `2ème Semestre (S2)`, count: s2Controls.length },
+                { id: 'all', label: `Bilan Annuel`, count: allControls.length },
+              ].map((tabItem) => {
+                const isActive = gradeSemesterFilter === tabItem.id;
+                return (
+                  <button
+                    key={tabItem.id}
+                    type="button"
+                    onClick={() => setGradeSemesterFilter(tabItem.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.4rem 0.78rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      background: isActive ? 'var(--violet)' : 'transparent',
+                      color: isActive ? '#fff' : 'var(--text-muted)',
+                      transition: 'all 0.16s ease',
+                    }}
+                  >
+                    <span>{tabItem.label}</span>
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--surface-2)',
+                      color: isActive ? '#fff' : 'var(--text-subtle)',
+                    }}>
+                      {tabItem.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              {gradeSemesterFilter === 'all'
+                ? 'Moyenne annuelle calculée sur l’ensemble des contrôles'
+                : `Nouveau contrôle ajouté automatiquement dans ${gradeSemesterFilter}`}
+            </span>
+          </div>
+
+        {isMobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {students.length > 0 && (classObj.controls || []).length > 0 && (
+            {students.length > 0 && visibleControls.length > 0 && (
               <div className="glass-panel" style={{ padding: '0.85rem 1rem', display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--violet)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <TrendingUp size={15} /> Moyennes :
+                  <TrendingUp size={15} /> Moyennes ({gradeSemesterFilter === 'all' ? 'Annuel' : gradeSemesterFilter}) :
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                  {(classObj.controls || []).map((col, idx) => {
+                  {visibleControls.map((col, idx) => {
                     const stat = controlStats[col];
                     return (
                       <span key={idx} style={{ fontSize: '0.74rem', fontWeight: 700, padding: '0.25rem 0.55rem', borderRadius: '8px', background: 'var(--violet-soft)', color: 'var(--violet)' }}>
@@ -2362,18 +2444,26 @@ export default function AdminClassDetail() {
                 classObj.grades?.[studentKey] ||
                 classObj.grades?.[emailPrefix] ||
                 {};
+              const avgVal = computeStudentAverage(studentGrades, visibleControls);
               return (
                 <div key={s.id} className="glass-panel" style={{ padding: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                  <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.92rem' }}>
-                    {String(s.studentNumber ?? s.numero ?? (sIdx + 1)).padStart(2, '0')} • {s.name}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--text-main)', fontSize: '0.92rem' }}>
+                      {String(s.studentNumber ?? s.numero ?? (sIdx + 1)).padStart(2, '0')} • {s.name}
+                    </div>
+                    {avgVal !== null && (
+                      <span style={{ fontSize: '0.75rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: avgVal >= 10 ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)', color: avgVal >= 10 ? 'var(--emerald)' : 'var(--danger)' }}>
+                        Moy. {avgVal}/20
+                      </span>
+                    )}
                   </div>
-                  {(classObj.controls || []).length === 0 ? (
+                  {visibleControls.length === 0 ? (
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>
-                      Aucun contrôle enregistré. Utilisez « Ajouter un contrôle ».
+                      Aucun contrôle enregistré pour {gradeSemesterFilter === 'all' ? 'cette classe' : gradeSemesterFilter}. Utilisez « Ajouter un contrôle ».
                     </div>
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: '0.5rem' }}>
-                      {(classObj.controls || []).map((col, idx) => {
+                      {visibleControls.map((col, idx) => {
                         const grade = studentGrades[col];
                         const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
                         return (
@@ -2424,39 +2514,50 @@ export default function AdminClassDetail() {
                 <thead>
                   <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--border)' }}>
                     <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', minWidth: '220px' }}>Élève</th>
-                    {(classObj.controls || []).map((col, idx) => (
+                    {visibleControls.map((col, idx) => (
                       <th key={idx} style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center', minWidth: '150px' }}>
-                        {col}
+                        <span>{col}</span>
+                        {gradeSemesterFilter === 'all' && (
+                          <span style={{ display: 'inline-block', marginLeft: 5, fontSize: '0.62rem', padding: '1px 5px', borderRadius: 99, background: getControlSemester(col) === 'S2' ? 'rgba(16,185,129,0.14)' : 'var(--violet-soft)', color: getControlSemester(col) === 'S2' ? 'var(--emerald)' : 'var(--violet)' }}>
+                            {getControlSemester(col)}
+                          </span>
+                        )}
                       </th>
                     ))}
-                    {(classObj.controls || []).length === 0 && (
-                      <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Aucun contrôle enregistré</th>
+                    {visibleControls.length > 0 && (
+                      <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--violet)', textTransform: 'uppercase', textAlign: 'center', minWidth: '120px' }}>
+                        Moy. {gradeSemesterFilter === 'all' ? 'Annuelle' : gradeSemesterFilter}
+                      </th>
+                    )}
+                    {visibleControls.length === 0 && (
+                      <th style={{ padding: '1rem 1.25rem', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-subtle)', fontStyle: 'italic' }}>Aucun contrôle enregistré ({gradeSemesterFilter === 'all' ? 'S1+S2' : gradeSemesterFilter})</th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={(classObj.controls || []).length + 1} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      <td colSpan={visibleControls.length + 2} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                         <FileSpreadsheet size={36} style={{ margin: '0 auto 0.75rem', opacity: 0.3, display: 'block' }} />
                         <p style={{ margin: 0, fontWeight: 600 }}>Aucun élève trouvé.</p>
                       </td>
                     </tr>
-                  ) : filteredStudents.map(s => (
+                  ) : filteredStudents.map(s => {
+                    const studentKey = s.id?.toUpperCase();
+                    const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
+                    const rowGrades = classObj.grades?.[s.id] ||
+                      (s.massarCode && classObj.grades?.[s.massarCode]) ||
+                      classObj.grades?.[studentKey] ||
+                      classObj.grades?.[emailPrefix] ||
+                      {};
+                    const rowAvg = computeStudentAverage(rowGrades, visibleControls);
+                    return (
                     <tr key={s.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '1rem 1.25rem', fontWeight: 700, color: 'var(--text-main)', fontSize: '0.88rem' }}>
                         {s.name}
                       </td>
-                      {(classObj.controls || []).map((col, idx) => {
-                        // Fetch grades by s.id, uppercase ID, or email prefix
-                        const studentKey = s.id?.toUpperCase();
-                        const emailPrefix = s.email?.split('@')[0]?.toUpperCase();
-                        const studentGrades = classObj.grades?.[s.id] ||
-                          (s.massarCode && classObj.grades?.[s.massarCode]) ||
-                          classObj.grades?.[studentKey] ||
-                          classObj.grades?.[emailPrefix] ||
-                          {};
-                        const grade = studentGrades[col];
+                      {visibleControls.map((col, idx) => {
+                        const grade = rowGrades[col];
 
                         const isEditing = editingCell?.massarCode === s.id && editingCell?.controlName === col;
 
@@ -2510,23 +2611,29 @@ export default function AdminClassDetail() {
                           </td>
                         );
                       })}
+                      {visibleControls.length > 0 && (
+                        <td style={{ padding: '0.8rem 1rem', textAlign: 'center', fontWeight: 800, color: rowAvg === null ? 'var(--text-subtle)' : rowAvg >= 10 ? 'var(--emerald)' : 'var(--danger)' }}>
+                          {rowAvg !== null ? `${rowAvg} / 20` : '—'}
+                        </td>
+                      )}
                     </tr>
-                  ))}
-                  {(classObj.controls || []).length === 0 && (
+                  );
+                  })}
+                  {visibleControls.length === 0 && (
                     <tr>
                       <td colSpan={2} style={{ padding: '1.5rem', color: 'var(--text-subtle)', fontStyle: 'italic', fontSize: '0.85rem', textAlign: 'center' }}>
-                        Cliquez sur "Ajouter un contrôle" en haut à droite pour commencer à saisir les notes.
+                        Cliquez sur "Ajouter un contrôle" en haut à droite pour saisir des notes dans {gradeSemesterFilter === 'all' ? 'cette classe' : gradeSemesterFilter}.
                       </td>
                     </tr>
                   )}
 
                   {/* Stats Row 1: Average */}
-                  {students.length > 0 && (classObj.controls || []).length > 0 && (
+                  {students.length > 0 && visibleControls.length > 0 && (
                     <tr style={{ background: 'rgba(99, 102, 241, 0.03)', borderTop: '2px solid var(--border)' }}>
                       <td style={{ padding: '1rem 1.25rem', fontWeight: 800, color: 'var(--violet)' }}>
                         Moyenne de Classe
                       </td>
-                      {(classObj.controls || []).map((col, idx) => {
+                      {visibleControls.map((col, idx) => {
                         const stat = controlStats[col];
                         return (
                           <td key={idx} style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: 800, color: 'var(--violet)' }}>
@@ -2538,16 +2645,17 @@ export default function AdminClassDetail() {
                           </td>
                         );
                       })}
+                      <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: 800, color: 'var(--violet)' }}>—</td>
                     </tr>
                   )}
 
                   {/* Stats Row 2: Min / Max */}
-                  {students.length > 0 && (classObj.controls || []).length > 0 && (
+                  {students.length > 0 && visibleControls.length > 0 && (
                     <tr style={{ background: 'rgba(255,255,255,0.01)', borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '0.8rem 1.25rem', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.82rem' }}>
                         Notes Min / Max
                       </td>
-                      {(classObj.controls || []).map((col, idx) => {
+                      {visibleControls.map((col, idx) => {
                         const stat = controlStats[col];
                         return (
                           <td key={idx} style={{ padding: '0.8rem 1.25rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
@@ -2555,14 +2663,17 @@ export default function AdminClassDetail() {
                           </td>
                         );
                       })}
+                      <td style={{ padding: '0.8rem 1.25rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.82rem' }}>—</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        )
-      )}
+        )}
+        </div>
+        );
+      })()}
 
       {/* Tab 4: Interactive Programme Studio (Periodic Distribution 142-08, Drag&Drop, Inline Insert, Doc Linker & Manual Completion) */}
       {activeTab === 'program' && (

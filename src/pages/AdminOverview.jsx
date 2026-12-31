@@ -13,6 +13,7 @@ import { getLogbookEntries } from '../services/logbookService';
 import { getAllUsers } from '../services/userService';
 import { getSchoolHolidaysConfig, getAnnualPlanningConfig, getTeacherScheduleConfig } from '../services/schoolService';
 import { getWeeklyPlanningDigest } from '../utils/annualPlanningEngine';
+import { matchesAcademicSeason, formatSemesterLabel } from '../utils/academicSeason';
 import { getMergedDaySessions } from '../utils/scheduleHelpers';
 import { MEMO_142_TRACKS } from '../utils/moroccanEvaluationMemo142';
 import SectionErrorBoundary from '../components/SectionErrorBoundary';
@@ -244,7 +245,15 @@ function StatCard({ label, value, sub, Icon, accentColor, accentBg, glowColor, o
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────────
 
 export default function AdminOverview() {
-  const { user, exams } = useAuth();
+  const {
+    user,
+    exams,
+    activeSeason,
+    primaryActiveSeasonId,
+    activeSemester,
+    semesterMode,
+    currentAcademicPeriod,
+  } = useAuth();
   const navigate = useNavigate();
   const isMobile = useIsMobile(900);
 
@@ -286,32 +295,42 @@ export default function AdminOverview() {
     fetchData();
   }, []);
 
+  // Season-scoped classes & logbook entries (zero legacy data loss)
+  const seasonClasses = useMemo(
+    () => classes.filter((c) => matchesAcademicSeason(c.academicYear, activeSeason, primaryActiveSeasonId)),
+    [classes, activeSeason, primaryActiveSeasonId]
+  );
+  const seasonLogbookEntries = useMemo(
+    () => logbookEntries.filter((e) => matchesAcademicSeason(e.academicYear, activeSeason, primaryActiveSeasonId)),
+    [logbookEntries, activeSeason, primaryActiveSeasonId]
+  );
+
   // Derived stats
   const totalLessons = lessons.length;
   const totalExams = exams?.length || 0;
   const totalQuestions = useMemo(() => (exams || []).reduce((acc, e) => acc + (e.questions?.length || 0), 0), [exams]);
-  const totalClasses = classes.length;
+  const totalClasses = seasonClasses.length;
   const totalStudents = useMemo(() => {
-    return classes.reduce((sum, cls) => sum + (cls.students?.length || 0), 0);
-  }, [classes]);
+    return seasonClasses.reduce((sum, cls) => sum + (cls.students?.length || 0), 0);
+  }, [seasonClasses]);
 
   // Current month logbook entries
   const now = new Date();
   const currentMonthEntries = useMemo(() => {
     const month = now.getMonth();
     const year = now.getFullYear();
-    return logbookEntries.filter(e => {
+    return seasonLogbookEntries.filter(e => {
       const d = new Date(e.date);
       return d.getMonth() === month && d.getFullYear() === year;
     });
-  }, [logbookEntries, now]);
+  }, [seasonLogbookEntries, now]);
 
   // Recent 4 logbook entries (balanced column height)
   const recentEntries = useMemo(() => {
-    return [...logbookEntries]
+    return [...seasonLogbookEntries]
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .slice(0, 4);
-  }, [logbookEntries]);
+  }, [seasonLogbookEntries]);
 
   // Today's date formatted in French
   const todayStr = `${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
@@ -319,7 +338,7 @@ export default function AdminOverview() {
   // Per-level breakdown
   const levelBreakdown = useMemo(() => {
     return SYSTEM_LEVELS.map(level => {
-      const levelClasses = classes.filter(c => c.level === level.id);
+      const levelClasses = seasonClasses.filter(c => c.level === level.id);
       const levelLessons = lessons.filter(l => {
         const ll = l.level || l.content?.level;
         return ll === level.id;
@@ -334,7 +353,7 @@ export default function AdminOverview() {
         examCount: levelExams.length,
       };
     }).filter(l => l.classCount > 0 || l.lessonCount > 0 || l.examCount > 0);
-  }, [classes, lessons, exams]);
+  }, [seasonClasses, lessons, exams]);
 
   const profName = useMemo(() => localStorage.getItem('profName') || user?.name || 'Professeur', [user]);
   const profSchool = useMemo(() => localStorage.getItem('profSchool') || '', []);
@@ -343,30 +362,31 @@ export default function AdminOverview() {
   // Today's entries for News Ticker
   const todayEntries = useMemo(() => {
     const todayYMD = new Date().toISOString().split('T')[0];
-    return logbookEntries.filter(e => {
+    return seasonLogbookEntries.filter(e => {
       if (!e.date) return false;
       const dYMD = new Date(e.date).toISOString().split('T')[0];
       return dYMD === todayYMD;
     });
-  }, [logbookEntries]);
+  }, [seasonLogbookEntries]);
 
   // Weekly Memo 142-08 Milestones Digest across the teacher's active levels
   const weeklyDigest = useMemo(() => {
     const validIds = new Set(MEMO_142_TRACKS.map(t => t.id));
-    const activeTrackIds = classes
+    const activeTrackIds = seasonClasses
       .map(c => c.level)
       .filter(lvl => lvl && validIds.has(lvl));
     return getWeeklyPlanningDigest({
+      academicYear: activeSeason,
       trackIds: activeTrackIds.length > 0 ? activeTrackIds : ['common_core_sci', '1bac_sci', '2bac_pc_svt'],
       holidays: schoolHolidays,
       planningConfig,
     });
-  }, [classes, schoolHolidays, planningConfig]);
+  }, [seasonClasses, activeSeason, schoolHolidays, planningConfig]);
 
   // Smart "Séances du jour" Ticker powered by Emploi du temps + Logbook + Holidays + Next teaching day fallback
   const tickerState = useMemo(
-    () => computeDashboardTickerState({ teacherSchedule, classes, todayEntries, schoolHolidays, weeklyDigest }),
-    [teacherSchedule, classes, todayEntries, schoolHolidays, weeklyDigest]
+    () => computeDashboardTickerState({ teacherSchedule, classes: seasonClasses, todayEntries, schoolHolidays, weeklyDigest }),
+    [teacherSchedule, seasonClasses, todayEntries, schoolHolidays, weeklyDigest]
   );
 
   return (
@@ -394,6 +414,33 @@ export default function AdminOverview() {
                 <p className="dash-hero__subtitle">
                   <Calendar size={13} style={{ flexShrink: 0 }} />
                   <span>{todayStr}</span>
+                  {activeSeason && (
+                    <span
+                      onClick={() => navigate('/admin/settings?tab=seasons')}
+                      title="Gérer les saisons scolaires et semestres"
+                      style={{
+                        marginLeft: '0.4rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '2px 9px',
+                        borderRadius: '999px',
+                        background: activeSemester === 'S2' ? 'rgba(16, 185, 129, 0.12)' : 'var(--violet-soft)',
+                        color: activeSemester === 'S2' ? 'var(--emerald)' : 'var(--violet)',
+                        border: `1px solid ${activeSemester === 'S2' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.28)'}`,
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>{activeSeason}</span>
+                      <span>·</span>
+                      <span>{formatSemesterLabel(activeSemester, 'fr')}</span>
+                      {semesterMode === 'auto' && currentAcademicPeriod?.isWithinSeason && (
+                        <span>· Sem. {currentAcademicPeriod.weekInSemester}/{currentAcademicPeriod.totalWeeksInSemester} ({currentAcademicPeriod.progressPct}%)</span>
+                      )}
+                    </span>
+                  )}
                   {profSchool && (
                     <>
                       <span style={{ margin: '0 0.3rem', opacity: 0.6 }}>•</span>

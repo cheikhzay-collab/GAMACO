@@ -2,7 +2,15 @@ import React, { createContext, useState, useContext, useEffect, useCallback, use
 import { onAuthChange, loginWithEmail, logoutUser, registerStudent, getCurrentSessionUser } from '../services/authService';
 import { updateUserDoc, deleteUser, getAllUsers } from '../services/userService';
 import { getAllExams, addExam as dbAddExam, updateExam as dbUpdateExam, deleteExam as dbDeleteExam, toggleExamStatus as dbToggleExamStatus, toggleArchiveExam as dbToggleArchiveExam, getExamQuestionsOnly } from '../services/examService';
-import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig } from '../services/schoolService';
+import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig, getAcademicSeasonsConfig, saveAcademicSeasonsConfig, getAnnualPlanningConfig } from '../services/schoolService';
+import {
+  normalizeSeasonsRegistry,
+  detectCurrentAcademicPeriod,
+  resolveEffectiveSemester,
+  buildDefaultSeasonRecord,
+  normalizeAcademicYear,
+  getCalendarAcademicYear,
+} from '../utils/academicSeason';
 
 import { sanitizeInputString, validatePhoneNumber } from '../utils/security';
 import { mapLegacySchoolToLevel, doesResourceMatchStudentLevel } from '../utils/levelHelpers';
@@ -459,7 +467,7 @@ export function AuthProvider({ children }) {
   const [profSubject, setProfSubject] = useState(() => localStorage.getItem('profSubject') || 'Mathématiques');
   const [profSOM, setProfSOM] = useState(() => localStorage.getItem('profSOM') || '');
   const [profEmail, setProfEmail] = useState(() => localStorage.getItem('profEmail') || '');
-  const [profAcademicYear, setProfAcademicYear] = useState(() => localStorage.getItem('profAcademicYear') || '2025/2026');
+  const [profAcademicYear, setProfAcademicYear] = useState(() => localStorage.getItem('profAcademicYear') || getCalendarAcademicYear());
   const [profCity, setProfCity] = useState(() => localStorage.getItem('profCity') || '');
   const [profSite, setProfSite] = useState(() => localStorage.getItem('profSite') || 'www.lconq.ma');
   const [bankName, setBankName] = useState(() => localStorage.getItem('bankName') || 'CIH Bank (Maroc)');
@@ -467,6 +475,171 @@ export function AuthProvider({ children }) {
   const [bankBeneficiary, setBankBeneficiary] = useState(() => localStorage.getItem('bankBeneficiary') || "L'CONQ SARL");
   const [facebookPixelId, setFacebookPixelId] = useState(() => localStorage.getItem('facebook_pixel_id') || '');
   const [ministryLogo, setMinistryLogo] = useState(() => localStorage.getItem('ministryLogo') || '');
+
+  // ── Unified Academic Seasons & Semesters Operating System ──
+  const [seasonsRegistry, setSeasonsRegistry] = useState(() => {
+    try {
+      const raw = localStorage.getItem('lconq_academic_seasons_v1');
+      const parsed = raw ? JSON.parse(raw) : null;
+      return normalizeSeasonsRegistry(parsed, localStorage.getItem('profAcademicYear') || '');
+    } catch {
+      return normalizeSeasonsRegistry(null, localStorage.getItem('profAcademicYear') || '');
+    }
+  });
+  const [selectedSeasonId, setSelectedSeasonId] = useState(() => {
+    try {
+      const saved = normalizeAcademicYear(localStorage.getItem('lconq_selected_season') || '');
+      if (saved) return saved;
+    } catch {}
+    return normalizeAcademicYear(localStorage.getItem('profAcademicYear') || '') || getCalendarAcademicYear();
+  });
+  const [semesterMode, setSemesterModeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lconq_semester_mode');
+      if (saved === 'auto' || saved === 'S1' || saved === 'S2' || saved === 'all') return saved;
+    } catch {}
+    return 'auto';
+  });
+
+  const primaryActiveSeasonId = seasonsRegistry.activeSeasonId;
+  const activeSeason = seasonsRegistry.seasons[selectedSeasonId] ? selectedSeasonId : primaryActiveSeasonId;
+  const activeSeasonRecord = useMemo(
+    () => seasonsRegistry.seasons[activeSeason] || buildDefaultSeasonRecord(activeSeason),
+    [seasonsRegistry, activeSeason]
+  );
+  const isArchiveSeason = activeSeason !== primaryActiveSeasonId;
+  const currentAcademicPeriod = useMemo(
+    () => detectCurrentAcademicPeriod(activeSeasonRecord),
+    [activeSeasonRecord]
+  );
+  const activeSemester = useMemo(
+    () => resolveEffectiveSemester(semesterMode, activeSeasonRecord),
+    [semesterMode, activeSeasonRecord]
+  );
+
+  // Keep profAcademicYear & localStorage synced to activeSeason for PDF headers & legacy helpers
+  useEffect(() => {
+    if (!activeSeason) return;
+    try {
+      localStorage.setItem('lconq_selected_season', activeSeason);
+      localStorage.setItem('profAcademicYear', activeSeason);
+    } catch {}
+  }, [activeSeason]);
+
+  const setSelectedSeason = useCallback((yearId) => {
+    const norm = normalizeAcademicYear(yearId);
+    if (!norm) return;
+    setSeasonsRegistry((prev) => {
+      if (prev.seasons[norm]) return prev;
+      return normalizeSeasonsRegistry(
+        {
+          activeSeasonId: prev.activeSeasonId,
+          seasons: { ...prev.seasons, [norm]: buildDefaultSeasonRecord(norm, { status: norm < prev.activeSeasonId ? 'archived' : 'upcoming' }) },
+        },
+        prev.activeSeasonId
+      );
+    });
+    setSelectedSeasonId(norm);
+    setProfAcademicYear(norm);
+    try {
+      localStorage.setItem('lconq_selected_season', norm);
+      localStorage.setItem('profAcademicYear', norm);
+    } catch {}
+  }, []);
+
+  const setSemesterMode = useCallback((mode) => {
+    const valid = mode === 'S1' || mode === 'S2' || mode === 'all' ? mode : 'auto';
+    setSemesterModeState(valid);
+    try {
+      localStorage.setItem('lconq_semester_mode', valid);
+    } catch {}
+  }, []);
+
+  const returnToActiveSeason = useCallback(() => {
+    setSelectedSeasonId(primaryActiveSeasonId);
+    setProfAcademicYear(primaryActiveSeasonId);
+    try {
+      localStorage.setItem('lconq_selected_season', primaryActiveSeasonId);
+      localStorage.setItem('profAcademicYear', primaryActiveSeasonId);
+    } catch {}
+  }, [primaryActiveSeasonId]);
+
+  const saveSeasonDates = useCallback(async (yearId, patch = {}) => {
+    const norm = normalizeAcademicYear(yearId) || activeSeason;
+    let nextPayload = null;
+    setSeasonsRegistry((prev) => {
+      const existing = prev.seasons[norm] || buildDefaultSeasonRecord(norm);
+      const updatedSeason = buildDefaultSeasonRecord(norm, { ...existing, ...patch });
+      const next = normalizeSeasonsRegistry(
+        {
+          activeSeasonId: prev.activeSeasonId,
+          seasons: { ...prev.seasons, [norm]: updatedSeason },
+        },
+        prev.activeSeasonId
+      );
+      nextPayload = { activeSeasonId: next.activeSeasonId, seasons: next.seasons };
+      return next;
+    });
+    if (nextPayload) {
+      await saveAcademicSeasonsConfig(nextPayload).catch((err) => {
+        console.warn('[Season] Failed to persist season dates:', err);
+      });
+    }
+    return nextPayload;
+  }, [activeSeason]);
+
+  const activateAcademicSeason = useCallback(async (yearId, seasonOverrides = {}) => {
+    const norm = normalizeAcademicYear(yearId);
+    if (!norm) throw new Error('Format d’année scolaire invalide (ex: 2026/2027).');
+
+    const nowIso = new Date().toISOString();
+    let nextPayload = null;
+    setSeasonsRegistry((prev) => {
+      const updatedMap = { ...prev.seasons };
+      // Archive previous active season if different
+      if (prev.activeSeasonId && prev.activeSeasonId !== norm && updatedMap[prev.activeSeasonId]) {
+        updatedMap[prev.activeSeasonId] = {
+          ...updatedMap[prev.activeSeasonId],
+          status: 'archived',
+          archivedAt: updatedMap[prev.activeSeasonId].archivedAt || nowIso,
+        };
+      }
+      const baseRecord = updatedMap[norm] || buildDefaultSeasonRecord(norm);
+      updatedMap[norm] = buildDefaultSeasonRecord(norm, {
+        ...baseRecord,
+        ...seasonOverrides,
+        status: 'active',
+        createdAt: baseRecord.createdAt || nowIso,
+      });
+      const next = normalizeSeasonsRegistry(
+        { activeSeasonId: norm, seasons: updatedMap },
+        norm
+      );
+      nextPayload = { activeSeasonId: next.activeSeasonId, seasons: next.seasons };
+      return next;
+    });
+
+    setSelectedSeasonId(norm);
+    setProfAcademicYear(norm);
+    setSemesterModeState('auto');
+    try {
+      localStorage.setItem('lconq_selected_season', norm);
+      localStorage.setItem('lconq_semester_mode', 'auto');
+      localStorage.setItem('profAcademicYear', norm);
+    } catch {}
+
+    if (nextPayload) {
+      await saveAcademicSeasonsConfig(nextPayload);
+    }
+    // Keep branding.profAcademicYear synchronized on server too
+    try {
+      const currentBrand = await getBrandingConfig({ forceRefresh: false });
+      await saveBrandingConfig({ ...(currentBrand || {}), profAcademicYear: norm });
+    } catch (err) {
+      console.warn('[Season] Could not sync profAcademicYear to branding:', err);
+    }
+    return nextPayload;
+  }, []);
 
   const updateBrandingConfig = async (branding) => {
     const name = sanitizeInputString(branding.profName || '').trim();
@@ -1582,6 +1755,8 @@ export function AuthProvider({ children }) {
           omrScannerConfigRes,
           whatsappConfigRes,
           plansConfigRes,
+          seasonsConfigRes,
+          annualPlanningRes,
           fbExamsRes
         ] = await Promise.allSettled([
           getSchoolsConfig({ forceRefresh: true }),
@@ -1591,6 +1766,8 @@ export function AuthProvider({ children }) {
           getOmrScannerSettingsConfig({ forceRefresh: true }),
           getWhatsAppSettingsConfig({ forceRefresh: true }),
           getPlansConfig({ forceRefresh: true }),
+          getAcademicSeasonsConfig({ forceRefresh: true }),
+          getAnnualPlanningConfig({ forceRefresh: false }),
           getAllExams()
         ]);
 
@@ -1601,7 +1778,21 @@ export function AuthProvider({ children }) {
         const omrScannerConfig = omrScannerConfigRes.status === 'fulfilled' ? omrScannerConfigRes.value : null;
         const whatsappConfig = whatsappConfigRes.status === 'fulfilled' ? whatsappConfigRes.value : null;
         const plansConfig = plansConfigRes.status === 'fulfilled' ? plansConfigRes.value : null;
+        const seasonsConfig = seasonsConfigRes.status === 'fulfilled' ? seasonsConfigRes.value : null;
+        const annualPlanningCfg = annualPlanningRes.status === 'fulfilled' ? annualPlanningRes.value : null;
         const fbExams = fbExamsRes.status === 'fulfilled' ? fbExamsRes.value : null;
+
+        // Hydrate unified Academic Seasons Registry (syncs with branding + Note 142-08 dates)
+        const hydratedRegistry = normalizeSeasonsRegistry(
+          seasonsConfig,
+          brandConfig?.profAcademicYear || localStorage.getItem('profAcademicYear') || '',
+          annualPlanningCfg
+        );
+        setSeasonsRegistry(hydratedRegistry);
+        const savedSelected = normalizeAcademicYear(localStorage.getItem('lconq_selected_season') || '');
+        if (!savedSelected || !hydratedRegistry.seasons[savedSelected]) {
+          setSelectedSeasonId(hydratedRegistry.activeSeasonId);
+        }
 
         // Process Schools Config
         if (schoolsConfig && schoolsConfig.schools && schoolsConfig.schools.length > 0) {
@@ -1898,6 +2089,7 @@ export function AuthProvider({ children }) {
       trackDownload,
       loading,
       profName, profPhone, profSchool, profDirection, profAcademy, profSubject, profSOM, profEmail, profAcademicYear, profCity, profSite, bankName, bankRIB, bankBeneficiary, facebookPixelId, ministryLogo, updateBrandingConfig, updateFlashcardSettingsConfig, updatePdfSettingsConfig, updateOmrScannerSettingsConfig,
+      seasonsRegistry, primaryActiveSeasonId, activeSeason, activeSeasonRecord, isArchiveSeason, semesterMode, activeSemester, currentAcademicPeriod, setSelectedSeason, setSemesterMode, returnToActiveSeason, saveSeasonDates, activateAcademicSeason,
       whatsappSettings, updateWhatsAppSettingsConfig,
       upgradedPlan, setUpgradedPlan,
       isOnline,

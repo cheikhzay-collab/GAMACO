@@ -404,15 +404,24 @@ export const addClass = async (classData) => {
       ? classData.program
       : (levelKey && Array.isArray(levelPrograms[levelKey]) ? levelPrograms[levelKey] : []);
 
+  const resolvedYear =
+    classData.academicYear ||
+    classData.academic_year ||
+    (typeof window !== 'undefined' && window.localStorage
+      ? (localStorage.getItem('lconq_selected_season') || localStorage.getItem('profAcademicYear') || '')
+      : '');
+
   const newClass = {
     id,
     name: classData.name,
     level: classData.level || '',
+    academicYear: resolvedYear,
     students: classData.students || [],
     studentCount: (classData.students || []).length,
     competitions: classData.competitions || [],
     competitionGrades: classData.competitionGrades || {},
     controls: classData.controls || [],
+    controlSemesters: classData.controlSemesters || {},
     grades: classData.grades || {},
     homework: classData.homework || {},
     language: classData.language || 'fr',

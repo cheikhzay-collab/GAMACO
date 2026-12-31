@@ -650,6 +650,7 @@ const initMySQL = async () => {
       CREATE TABLE IF NOT EXISTS tbl_classes (
         id VARCHAR(64) PRIMARY KEY,
         name TEXT,
+        academic_year VARCHAR(16) DEFAULT '',
         data LONGTEXT NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -661,12 +662,15 @@ const initMySQL = async () => {
         id VARCHAR(128) PRIMARY KEY,
         class_id VARCHAR(128),
         entry_date VARCHAR(20),
+        academic_year VARCHAR(16) DEFAULT '',
+        semester VARCHAR(8) DEFAULT '',
         data LONGTEXT NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_logbook_class (class_id),
         INDEX idx_logbook_date (entry_date),
-        INDEX idx_logbook_class_date (class_id, entry_date)
+        INDEX idx_logbook_class_date (class_id, entry_date),
+        INDEX idx_logbook_season (academic_year, semester)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
@@ -712,11 +716,14 @@ const initMySQL = async () => {
         title TEXT,
         doc_type VARCHAR(50) DEFAULT 'homework',
         total_points DECIMAL(6,2) DEFAULT 20.00,
+        academic_year VARCHAR(16) DEFAULT '',
+        semester VARCHAR(8) DEFAULT '',
         data LONGTEXT NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_grades_lesson (lesson_id),
-        INDEX idx_grades_class (class_id)
+        INDEX idx_grades_class (class_id),
+        INDEX idx_grades_season (academic_year, semester)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
@@ -863,11 +870,14 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_lessons MODIFY COLUMN data LONGTEXT NOT NULL",
       // tbl_classes
       "ALTER TABLE tbl_classes ADD COLUMN name TEXT",
+      "ALTER TABLE tbl_classes ADD COLUMN academic_year VARCHAR(16) DEFAULT ''",
       "ALTER TABLE tbl_classes MODIFY COLUMN name TEXT",
       "ALTER TABLE tbl_classes MODIFY COLUMN data LONGTEXT NOT NULL",
       // tbl_logbook
       "ALTER TABLE tbl_logbook ADD COLUMN class_id VARCHAR(128)",
       "ALTER TABLE tbl_logbook ADD COLUMN entry_date VARCHAR(20)",
+      "ALTER TABLE tbl_logbook ADD COLUMN academic_year VARCHAR(16) DEFAULT ''",
+      "ALTER TABLE tbl_logbook ADD COLUMN semester VARCHAR(8) DEFAULT ''",
       "ALTER TABLE tbl_logbook MODIFY COLUMN id VARCHAR(128) NOT NULL",
       "ALTER TABLE tbl_logbook MODIFY COLUMN class_id VARCHAR(128)",
       "ALTER TABLE tbl_logbook MODIFY COLUMN data LONGTEXT NOT NULL",
@@ -896,6 +906,8 @@ const initMySQL = async () => {
       "ALTER TABLE tbl_grades ADD COLUMN title TEXT",
       "ALTER TABLE tbl_grades ADD COLUMN doc_type VARCHAR(64) DEFAULT 'homework'",
       "ALTER TABLE tbl_grades ADD COLUMN total_points DECIMAL(6,2) DEFAULT 20.00",
+      "ALTER TABLE tbl_grades ADD COLUMN academic_year VARCHAR(16) DEFAULT ''",
+      "ALTER TABLE tbl_grades ADD COLUMN semester VARCHAR(8) DEFAULT ''",
       "ALTER TABLE tbl_grades MODIFY COLUMN doc_type VARCHAR(64) DEFAULT 'homework'",
       "ALTER TABLE tbl_grades MODIFY COLUMN data LONGTEXT NOT NULL",
       // tbl_devoir_prime
@@ -952,12 +964,15 @@ const initMySQL = async () => {
       ['tbl_exams', 'idx_exams_level', 'level'],
       ['tbl_exams', 'idx_exams_updated', 'updated_at'],
       ['tbl_classes', 'idx_classes_updated', 'updated_at'],
+      ['tbl_classes', 'idx_classes_season', 'academic_year'],
       ['tbl_logbook', 'idx_logbook_class', 'class_id'],
       ['tbl_logbook', 'idx_logbook_date', 'entry_date'],
       ['tbl_logbook', 'idx_logbook_class_date', 'class_id, entry_date'],
+      ['tbl_logbook', 'idx_logbook_season', 'academic_year, semester'],
       ['tbl_users', 'idx_users_role', 'role'],
       ['tbl_users', 'idx_users_updated', 'updated_at'],
       ['tbl_grades', 'idx_grades_updated', 'updated_at'],
+      ['tbl_grades', 'idx_grades_season', 'academic_year, semester'],
       ['tbl_devoir_prime', 'idx_dp_updated', 'updated_at'],
       ['tbl_solutions', 'idx_sol_updated', 'updated_at'],
       ['tbl_self_learning', 'idx_sl_updated', 'updated_at'],
@@ -4611,10 +4626,23 @@ export const handleApiRequest = async (req, res, next) => {
         }
 
         if (isMySqlActive) {
-          await dbPool.query(
-            'INSERT INTO tbl_classes (id, name, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), data = VALUES(data), updated_at = NOW()',
-            [cls.id, cls.name || '', JSON.stringify(cls)]
-          );
+          const clsYear = String(cls.academicYear || cls.academic_year || '').trim().slice(0, 16);
+          try {
+            await dbPool.query(
+              'INSERT INTO tbl_classes (id, name, academic_year, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), academic_year = VALUES(academic_year), data = VALUES(data), updated_at = NOW()',
+              [cls.id, cls.name || '', clsYear, JSON.stringify(cls)]
+            );
+          } catch (sqlErr) {
+            if (sqlErr?.code === 'ER_BAD_FIELD_ERROR') {
+              await dbPool.query("ALTER TABLE tbl_classes ADD COLUMN academic_year VARCHAR(16) DEFAULT ''").catch(() => { });
+              await dbPool.query(
+                'INSERT INTO tbl_classes (id, name, academic_year, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), academic_year = VALUES(academic_year), data = VALUES(data), updated_at = NOW()',
+                [cls.id, cls.name || '', clsYear, JSON.stringify(cls)]
+              );
+            } else {
+              throw sqlErr;
+            }
+          }
         }
         if (fileIdx > -1) classes[fileIdx] = cls;
         else classes.unshift(cls);
@@ -4732,7 +4760,14 @@ export const handleApiRequest = async (req, res, next) => {
               createdAt: raw.createdAt || now,
               updatedAt: raw.updatedAt || now
             };
-            batchSqlRows.push([entry.id, entry.classId || entry.class_id || null, entry.date || null, JSON.stringify(entry)]);
+            batchSqlRows.push([
+              entry.id,
+              entry.classId || entry.class_id || null,
+              entry.date || null,
+              String(entry.academicYear || entry.academic_year || '').trim().slice(0, 16),
+              String(entry.semester || '').trim().slice(0, 8),
+              JSON.stringify(entry)
+            ]);
             fileMap.set(entry.id, entry);
             savedEntries.push(entry);
           }
@@ -4743,7 +4778,7 @@ export const handleApiRequest = async (req, res, next) => {
               for (let i = 0; i < batchSqlRows.length; i += 150) {
                 const slice = batchSqlRows.slice(i, i + 150);
                 await conn.query(
-                  'INSERT INTO tbl_logbook (id, class_id, entry_date, data) VALUES ? ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), data = VALUES(data), updated_at = NOW()',
+                  'INSERT INTO tbl_logbook (id, class_id, entry_date, academic_year, semester, data) VALUES ? ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), academic_year = VALUES(academic_year), semester = VALUES(semester), data = VALUES(data), updated_at = NOW()',
                   [slice]
                 );
               }
@@ -4765,9 +4800,11 @@ export const handleApiRequest = async (req, res, next) => {
         };
 
         if (isMySqlActive) {
+          const entryYear = String(entry.academicYear || entry.academic_year || '').trim().slice(0, 16);
+          const entrySem = String(entry.semester || '').trim().slice(0, 8);
           await dbPool.query(
-            'INSERT INTO tbl_logbook (id, class_id, entry_date, data) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), data = VALUES(data), updated_at = NOW()',
-            [entry.id, entry.classId || entry.class_id || null, entry.date || null, JSON.stringify(entry)]
+            'INSERT INTO tbl_logbook (id, class_id, entry_date, academic_year, semester, data) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE class_id = VALUES(class_id), entry_date = VALUES(entry_date), academic_year = VALUES(academic_year), semester = VALUES(semester), data = VALUES(data), updated_at = NOW()',
+            [entry.id, entry.classId || entry.class_id || null, entry.date || null, entryYear, entrySem, JSON.stringify(entry)]
           );
         }
 
@@ -4873,11 +4910,13 @@ export const handleApiRequest = async (req, res, next) => {
         const title = gradePayload.title || '';
         const docType = gradePayload.docType || gradePayload.doc_type || 'homework';
         const totalPoints = parseFloat(gradePayload.totalPoints || gradePayload.total_points) || 20;
+        const gradeYear = String(gradePayload.academicYear || gradePayload.academic_year || '').trim().slice(0, 16);
+        const gradeSem = String(gradePayload.semester || '').trim().slice(0, 8);
 
         if (isMySqlActive) {
           await dbPool.query(
-            'INSERT INTO tbl_grades (id, lesson_id, exam_id, class_id, title, doc_type, total_points, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE lesson_id = VALUES(lesson_id), exam_id = VALUES(exam_id), class_id = VALUES(class_id), title = VALUES(title), doc_type = VALUES(doc_type), total_points = VALUES(total_points), data = VALUES(data), updated_at = NOW()',
-            [gradePayload.id, lessonId, examId, classId, title, docType, totalPoints, JSON.stringify(gradePayload)]
+            'INSERT INTO tbl_grades (id, lesson_id, exam_id, class_id, title, doc_type, total_points, academic_year, semester, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE lesson_id = VALUES(lesson_id), exam_id = VALUES(exam_id), class_id = VALUES(class_id), title = VALUES(title), doc_type = VALUES(doc_type), total_points = VALUES(total_points), academic_year = VALUES(academic_year), semester = VALUES(semester), data = VALUES(data), updated_at = NOW()',
+            [gradePayload.id, lessonId, examId, classId, title, docType, totalPoints, gradeYear, gradeSem, JSON.stringify(gradePayload)]
           );
         }
 
@@ -5736,12 +5775,12 @@ export const handleApiRequest = async (req, res, next) => {
       const expectedSchema = {
         tbl_exams: ['id', 'title', 'level', 'data', 'updated_at'],
         tbl_lessons: ['id', 'title', 'subject', 'level', 'doc_type', 'total_points', 'data', 'updated_at'],
-        tbl_classes: ['id', 'name', 'data', 'updated_at'],
-        tbl_logbook: ['id', 'class_id', 'entry_date', 'data', 'updated_at'],
+        tbl_classes: ['id', 'name', 'academic_year', 'data', 'updated_at'],
+        tbl_logbook: ['id', 'class_id', 'entry_date', 'academic_year', 'semester', 'data', 'updated_at'],
         tbl_users: ['id', 'email', 'password', 'role', 'tier', 'data'],
         tbl_config: ['key_name', 'value'],
         tbl_assets: ['asset_path', 'data', 'mime_type'],
-        tbl_grades: ['id', 'lesson_id', 'exam_id', 'class_id', 'title', 'doc_type', 'total_points', 'data'],
+        tbl_grades: ['id', 'lesson_id', 'exam_id', 'class_id', 'title', 'doc_type', 'total_points', 'academic_year', 'semester', 'data'],
         tbl_devoir_prime: ['id', 'lesson_id', 'title', 'level', 'meta_json', 'exercises_json'],
         tbl_solutions: ['id', 'lesson_id', 'section_id', 'doc_type', 'solution_text', 'solution_json'],
         tbl_self_learning: ['id', 'type', 'module', 'topic', 'data'],
@@ -5799,7 +5838,7 @@ export const handleApiRequest = async (req, res, next) => {
           storage: 'mysql',
           mysqlActive: true,
           repaired,
-          schemaVersion: '2026.12.30',
+          schemaVersion: '2026.12.31',
           totalTables: expectedTables.length,
           healthyTables,
           totalMissingColumns,
@@ -5811,7 +5850,7 @@ export const handleApiRequest = async (req, res, next) => {
         storage: 'json',
         mysqlActive: false,
         repaired: false,
-        schemaVersion: '2026.12.30',
+        schemaVersion: '2026.12.31',
         totalTables: expectedTables.length,
         healthyTables: 0,
         totalMissingColumns: 0,

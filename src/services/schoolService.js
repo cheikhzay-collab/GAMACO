@@ -734,3 +734,34 @@ export const syncAllConfigsAndSchedule = async () => {
     return { success: false, error: err.message, ...syncResults };
   }
 };
+
+// ─── 18. Academic Seasons & Semesters Registry ───────────────────────────────
+
+const ACADEMIC_SEASONS_LOCAL_KEY = 'lconq_academic_seasons_v1';
+
+export const getAcademicSeasonsConfig = async (options = {}) => {
+  const { forceRefresh = false } = options;
+
+  return queryCache.fetchWithCache('config_academic_seasons', async () => {
+    const remote = await fetchConfig('academic_seasons', null);
+    if (remote && typeof remote === 'object') {
+      try { localStorage.setItem(ACADEMIC_SEASONS_LOCAL_KEY, JSON.stringify(remote)); } catch {}
+      return remote;
+    }
+    try {
+      const cached = localStorage.getItem(ACADEMIC_SEASONS_LOCAL_KEY);
+      if (cached) return JSON.parse(cached);
+    } catch {}
+    return null;
+  }, {
+    forceRefresh,
+    staleTime: 1000 * 30,
+    cacheTime: 1000 * 60 * 60,
+  });
+};
+
+export const saveAcademicSeasonsConfig = async (registryPayload) => {
+  try { localStorage.setItem(ACADEMIC_SEASONS_LOCAL_KEY, JSON.stringify(registryPayload)); } catch {}
+  queryCache.invalidate('config_academic_seasons');
+  await saveConfig('academic_seasons', registryPayload);
+};

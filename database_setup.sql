@@ -1,7 +1,8 @@
 -- ============================================================================
 -- L'CONQ / GAMACO — Complete Production MySQL Schema & Safe Migrations
--- Version: 2026.12.30 (All 15 Platform Tables · UTF8MB4 / InnoDB)
--- Supports: QCM custom scoring (global + per-question points/wrongPenalty),
+-- Version: 2026.12.31 (All 15 Platform Tables · UTF8MB4 / InnoDB)
+-- Supports: Academic Seasons & Semesters (S1/S2 auto-detection & archiving),
+--   QCM custom scoring (global + per-question points/wrongPenalty),
 --   Live Homework barème auto-sum, Section multi-column/table layouts,
 --   Olympiades, Devoir Prime, Note 142-08 planning, OMR v3, Smart QR Studio.
 -- Compatible with Hostinger MySQL 8 / MariaDB (Safe to re-run via phpMyAdmin)
@@ -43,10 +44,12 @@ CREATE TABLE IF NOT EXISTS tbl_lessons (
 CREATE TABLE IF NOT EXISTS tbl_classes (
   id VARCHAR(64) PRIMARY KEY,
   name TEXT,
+  academic_year VARCHAR(16) DEFAULT '',
   data LONGTEXT NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_classes_updated (updated_at)
+  INDEX idx_classes_updated (updated_at),
+  INDEX idx_classes_season (academic_year)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 4. Teacher Logbook (Cahier de Textes)
@@ -54,12 +57,15 @@ CREATE TABLE IF NOT EXISTS tbl_logbook (
   id VARCHAR(128) PRIMARY KEY,
   class_id VARCHAR(128),
   entry_date VARCHAR(20),
+  academic_year VARCHAR(16) DEFAULT '',
+  semester VARCHAR(8) DEFAULT '',
   data LONGTEXT NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_logbook_class (class_id),
   INDEX idx_logbook_date (entry_date),
-  INDEX idx_logbook_class_date (class_id, entry_date)
+  INDEX idx_logbook_class_date (class_id, entry_date),
+  INDEX idx_logbook_season (academic_year, semester)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 5. Users (Admins, Professors, Students)
@@ -102,12 +108,15 @@ CREATE TABLE IF NOT EXISTS tbl_grades (
   title TEXT,
   doc_type VARCHAR(64) DEFAULT 'homework',
   total_points DECIMAL(6,2) DEFAULT 20.00,
+  academic_year VARCHAR(16) DEFAULT '',
+  semester VARCHAR(8) DEFAULT '',
   data LONGTEXT NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_grades_lesson (lesson_id),
   INDEX idx_grades_class (class_id),
-  INDEX idx_grades_updated (updated_at)
+  INDEX idx_grades_updated (updated_at),
+  INDEX idx_grades_season (academic_year, semester)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 9. Devoir Prime & National Exams Structured Exercises

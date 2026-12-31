@@ -3,6 +3,7 @@
 // + safe automatic one-way rescue of any legacy localStorage-only entries to MySQL.
 
 import { localDb } from '../lib/localDbClient';
+import { detectSemesterForDate } from '../utils/academicSeason';
 
 const LOGBOOK_CACHE_KEY = 'logbook_entries';
 const LOGBOOK_DELETED_KEY = 'logbook_deleted_ids_v1';
@@ -145,9 +146,18 @@ export const getLogbookEntries = async (classId) => {
  */
 export const addLogbookEntry = async (entryData) => {
   const now = new Date().toISOString();
+  const resolvedYear =
+    entryData?.academicYear ||
+    entryData?.academic_year ||
+    (typeof window !== 'undefined' && window.localStorage
+      ? (localStorage.getItem('lconq_selected_season') || localStorage.getItem('profAcademicYear') || '')
+      : '');
+  const resolvedSem = entryData?.semester || detectSemesterForDate(entryData?.date || now.slice(0, 10));
   const newEntry = {
     id: 'entry_' + Date.now() + '_' + Math.random().toString(36).substring(2, 11),
     ...entryData,
+    academicYear: resolvedYear,
+    semester: resolvedSem,
     createdAt: now,
     updatedAt: now
   };
@@ -182,6 +192,8 @@ export const updateLogbookEntry = async (entryId, updates) => {
     ...existing,
     ...updates,
     id: entryId,
+    academicYear: updates?.academicYear || existing?.academicYear || (typeof window !== 'undefined' && window.localStorage ? (localStorage.getItem('lconq_selected_season') || localStorage.getItem('profAcademicYear') || '') : ''),
+    semester: updates?.semester || existing?.semester || detectSemesterForDate(updates?.date || existing?.date || now.slice(0, 10)),
     updatedAt: now
   };
 

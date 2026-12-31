@@ -4,6 +4,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   CalendarDays,
   ClipboardCheck,
@@ -132,6 +133,7 @@ export default function AdminAnnualPlanning() {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+  const { activeSeason, setSelectedSeason, saveSeasonDates } = useAuth();
 
   // ── Core View Controls ──
   const [lang, setLang] = useState('ar');
@@ -142,7 +144,12 @@ export default function AdminAnnualPlanning() {
     if (incoming && MEMO_142_TRACKS.some((t) => t.id === incoming)) return incoming;
     return '2bac_pc_svt';
   });
-  const [academicYear, setAcademicYear] = useState(() => getDefaultAcademicYear());
+  const [academicYearState, setAcademicYearState] = useState(() => activeSeason || getDefaultAcademicYear());
+  const academicYear = activeSeason || academicYearState;
+  const setAcademicYear = useCallback((nextYr) => {
+    setAcademicYearState(nextYr);
+    if (setSelectedSeason) setSelectedSeason(nextYr);
+  }, [setSelectedSeason]);
   const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
   const [printOrientation, setPrintOrientation] = useState('portrait');
   const [mobileDatesOpen, setMobileDatesOpen] = useState(false);
@@ -260,6 +267,12 @@ export default function AdminAnnualPlanning() {
         },
       };
       await saveAnnualPlanningConfig(payload);
+      if (saveSeasonDates && (currentOverrides.s1Start || currentOverrides.s2Start)) {
+        await saveSeasonDates(academicYear, {
+          ...(currentOverrides.s1Start ? { s1Start: currentOverrides.s1Start } : {}),
+          ...(currentOverrides.s2Start ? { s2Start: currentOverrides.s2Start } : {}),
+        });
+      }
       await saveSchoolHolidaysConfig(activeHolidays).catch(() => {});
       setSavedSchoolHolidays(activeHolidays);
       setAllPlanningOverrides(payload);

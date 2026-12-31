@@ -11,6 +11,7 @@ import {
   Sparkles, LayoutGrid, List, ArrowUpDown, ClipboardList, BookOpenCheck
 } from 'lucide-react';
 import { getLevelCycleId } from '../utils/levelHelpers';
+import { matchesAcademicSeason } from '../utils/academicSeason';
 
 const CYCLE_META = {
   tc:     { label: 'Tronc Commun', accent: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', color: 'var(--emerald)' },
@@ -29,7 +30,7 @@ const SYSTEM_LEVELS = [
 ];
 
 export default function AdminClasses() {
-  const { user, refreshAdminData } = useAuth();
+  const { user, refreshAdminData, activeSeason, primaryActiveSeasonId } = useAuth();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
 
@@ -430,8 +431,13 @@ export default function AdminClasses() {
     if (!parsedClassInfo) return;
     setLoading(true);
     try {
-      const existingClass = classes.find(c => c.id === parsedClassInfo.name || c.name === parsedClassInfo.name);
-      const targetId = existingClass?.id || parsedClassInfo.name;
+      const currentSeasonClasses = classes.filter((c) =>
+        matchesAcademicSeason(c.academicYear, activeSeason, primaryActiveSeasonId)
+      );
+      const existingClass = currentSeasonClasses.find(c => c.id === parsedClassInfo.name || c.name === parsedClassInfo.name);
+      const idTakenByOtherSeason = !existingClass && classes.some(c => c.id === parsedClassInfo.name);
+      const seasonSlug = String(activeSeason || '').replace('/', '-');
+      const targetId = existingClass?.id || (idTakenByOtherSeason && seasonSlug ? `${parsedClassInfo.name}__${seasonSlug}` : parsedClassInfo.name);
       const newControlNames = parsedClassInfo.controls.map(c => c.name);
       const mergedControls = existingClass
         ? Array.from(new Set([...(existingClass.controls || []), ...newControlNames]))
@@ -445,10 +451,12 @@ export default function AdminClasses() {
         id: targetId,
         name: parsedClassInfo.name,
         level: parsedClassInfo.level,
+        academicYear: activeSeason || primaryActiveSeasonId || '',
         language: parsedClassInfo.language || existingClass?.language || 'fr',
         students: parsedClassInfo.students,
         studentCount: parsedClassInfo.students.length,
         controls: mergedControls,
+        controlSemesters: existingClass?.controlSemesters || {},
         grades: mergedGrades,
         homework: existingClass?.homework || {},
         competitions: existingClass?.competitions || [],
@@ -521,15 +529,20 @@ export default function AdminClasses() {
     }
   };
 
+  // Season-scoped classes (legacy classes without academicYear belong to primaryActiveSeasonId)
+  const seasonClasses = useMemo(() => {
+    return classes.filter((c) => matchesAcademicSeason(c.academicYear, activeSeason, primaryActiveSeasonId));
+  }, [classes, activeSeason, primaryActiveSeasonId]);
+
   // Aggregate metrics for KPI summary
   const classSummary = useMemo(() => {
     let totalStudentsCount = 0;
     let biofCount = 0;
     let arCount = 0;
     let totalControlsCount = 0;
-    const cycleCounts = { all: classes.length, tc: 0, '1bac': 0, '2bac': 0 };
+    const cycleCounts = { all: seasonClasses.length, tc: 0, '1bac': 0, '2bac': 0 };
 
-    classes.forEach((c) => {
+    seasonClasses.forEach((c) => {
       const count = Array.isArray(c.students) && c.students.length > 0 ? c.students.length : (Number(c.studentCount) || 0);
       totalStudentsCount += count;
       if (c.language === 'ar') arCount += 1;
@@ -540,12 +553,12 @@ export default function AdminClasses() {
     });
 
     return { totalStudentsCount, biofCount, arCount, totalControlsCount, cycleCounts };
-  }, [classes]);
+  }, [seasonClasses]);
 
   // Filters & sorting
   const filteredClasses = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    const list = classes.filter(c => {
+    const list = seasonClasses.filter(c => {
       const levelName = SYSTEM_LEVELS.find(lvl => lvl.id === c.level)?.label || c.level || '';
       const matchesSearch = !q ||
         (c.name || '').toLowerCase().includes(q) ||

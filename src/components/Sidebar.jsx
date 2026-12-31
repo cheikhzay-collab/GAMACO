@@ -95,9 +95,15 @@ const SidebarNavItem = ({ to, icon: Icon, label, collapsed, badge, badgeTone = '
 
 // ─── MAIN VERTICAL SIDEBAR COMPONENT ──────────────────────────────────────────
 export default function Sidebar() {
-  const { user, logout, theme, toggleTheme, eyeComfort, toggleEyeComfort, dueTodayCount } = useAuth();
+  const {
+    user, logout, theme, toggleTheme, eyeComfort, toggleEyeComfort, dueTodayCount,
+    seasonsRegistry, primaryActiveSeasonId, activeSeason, isArchiveSeason,
+    semesterMode, activeSemester, currentAcademicPeriod,
+    setSelectedSeason, setSemesterMode, returnToActiveSeason,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [seasonPickerOpen, setSeasonPickerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem('sidebar_collapsed') === '1';
@@ -326,6 +332,218 @@ export default function Sidebar() {
           </span>
           {!collapsed && <kbd className="sidebar__kbd">Ctrl K</kbd>}
         </button>
+
+        {/* Global Academic Season & Semester Switcher (Admin/Prof) */}
+        {isAdmin && activeSeason && (
+          <div style={{ padding: collapsed ? '0.25rem 0.45rem' : '0.25rem 0.75rem 0.4rem', position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setSeasonPickerOpen((v) => !v)}
+              title={`Saison ${activeSeason} · ${activeSemester === 'all' ? 'S1+S2' : activeSemester}${semesterMode === 'auto' ? ' (Auto)' : ''}`}
+              style={{
+                width: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.32rem',
+                padding: collapsed ? '0.48rem 0' : '0.5rem 0.65rem',
+                alignItems: collapsed ? 'center' : 'stretch',
+                borderRadius: '11px',
+                border: `1px solid ${isArchiveSeason ? 'rgba(245, 158, 11, 0.5)' : 'var(--border)'}`,
+                background: isArchiveSeason ? 'rgba(245, 158, 11, 0.1)' : 'var(--surface-2, var(--bg-glass))',
+                color: 'var(--text-main)',
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'all 0.18s ease',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', gap: '0.35rem', width: '100%' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 800, color: isArchiveSeason ? '#d97706' : 'var(--text-main)' }}>
+                  <CalendarDays size={14} color={isArchiveSeason ? '#d97706' : 'var(--violet)'} />
+                  {!collapsed && <span>{activeSeason}</span>}
+                </span>
+                {!collapsed && (
+                  <span style={{
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    padding: '1.5px 6px',
+                    borderRadius: '999px',
+                    background: isArchiveSeason
+                      ? 'rgba(245, 158, 11, 0.2)'
+                      : activeSemester === 'S2'
+                        ? 'rgba(16, 185, 129, 0.16)'
+                        : 'var(--violet-soft)',
+                    color: isArchiveSeason
+                      ? '#b45309'
+                      : activeSemester === 'S2'
+                        ? 'var(--emerald)'
+                        : 'var(--violet)',
+                  }}>
+                    {isArchiveSeason
+                      ? 'Archive'
+                      : activeSemester === 'all'
+                        ? 'S1+S2'
+                        : `${activeSemester}${semesterMode === 'auto' ? ' · Auto' : ''}`}
+                  </span>
+                )}
+              </div>
+
+              {!collapsed && currentAcademicPeriod && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.63rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                    <span>
+                      {currentAcademicPeriod.phase === 'mid_year_break'
+                        ? 'Vacances mi-année'
+                        : `Sem. ${currentAcademicPeriod.weekInSemester}/${currentAcademicPeriod.totalWeeksInSemester}`}
+                    </span>
+                    <span>{currentAcademicPeriod.progressPct}%</span>
+                  </div>
+                  <div style={{ height: 4, borderRadius: 99, background: 'var(--border)', overflow: 'hidden' }}>
+                    <div style={{
+                      width: `${currentAcademicPeriod.progressPct}%`,
+                      height: '100%',
+                      borderRadius: 99,
+                      background: isArchiveSeason
+                        ? '#f59e0b'
+                        : activeSemester === 'S2'
+                          ? 'var(--emerald)'
+                          : 'var(--violet)',
+                      transition: 'width 0.3s ease',
+                    }} />
+                  </div>
+                </div>
+              )}
+            </button>
+
+            {/* Quick Season & Semester Popover */}
+            {seasonPickerOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  marginTop: '0.4rem',
+                  padding: '0.65rem',
+                  borderRadius: '12px',
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border)',
+                  boxShadow: '0 12px 30px rgba(0,0,0,0.18)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                  position: collapsed ? 'fixed' : 'relative',
+                  left: collapsed ? '74px' : undefined,
+                  top: collapsed ? '110px' : undefined,
+                  width: collapsed ? '220px' : '100%',
+                  zIndex: 1200,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: '0.28rem' }}>
+                    Saison scolaire
+                  </div>
+                  <select
+                    value={activeSeason}
+                    onChange={(e) => {
+                      setSelectedSeason(e.target.value);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '0.38rem 0.5rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-base)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {(seasonsRegistry?.yearIds || [activeSeason]).map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}{yr === primaryActiveSeasonId ? ' (Active)' : yr < primaryActiveSeasonId ? ' (Archive)' : ' (À venir)'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '0.64rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: '0.28rem' }}>
+                    Semestre affiché
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '3px' }}>
+                    {[
+                      { id: 'auto', label: 'Auto' },
+                      { id: 'S1', label: 'S1' },
+                      { id: 'S2', label: 'S2' },
+                      { id: 'all', label: 'Tout' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSemesterMode(opt.id)}
+                        style={{
+                          padding: '0.28rem 0.2rem',
+                          borderRadius: '7px',
+                          border: `1px solid ${semesterMode === opt.id ? 'var(--violet)' : 'var(--border)'}`,
+                          background: semesterMode === opt.id ? 'var(--violet-soft)' : 'var(--bg-base)',
+                          color: semesterMode === opt.id ? 'var(--violet)' : 'var(--text-muted)',
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.35rem', paddingTop: '0.15rem', borderTop: '1px solid var(--border)' }}>
+                  {isArchiveSeason && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        returnToActiveSeason();
+                        setSeasonPickerOpen(false);
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '0.32rem 0.45rem',
+                        borderRadius: '7px',
+                        border: 'none',
+                        background: '#f59e0b',
+                        color: '#fff',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Retour {primaryActiveSeasonId}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeasonPickerOpen(false);
+                      navigate('/admin/settings?tab=seasons');
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '0.32rem 0.45rem',
+                      borderRadius: '7px',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-base)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Gérer saisons
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Categorized Nav Sections */}
         <nav className="sidebar__nav" onClick={() => setMobileOpen(false)}>

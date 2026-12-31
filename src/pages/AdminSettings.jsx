@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Plus, Trash2, Settings, School, KeyRound, Eye, EyeOff, CheckCircle2, Sparkles, RefreshCw, Layers, MousePointerClick, Crown, Download, Sliders, FileText, Camera, MessageCircle, Volume2, BookOpen, Calendar, Palmtree, Pencil, Upload, ExternalLink, ShieldCheck, Cpu, Zap, Globe, Loader2, Copy, RotateCcw, FileCode, Check, AlertTriangle, Lock, Mail, QrCode } from 'lucide-react';
 import QrStudioTab from '../components/QrStudioTab';
+import AcademicSeasonsTab from '../components/AcademicSeasonsTab';
 import { getAllClasses } from '../services/classService';
 import { localDb } from '../lib/localDbClient';
 import {
@@ -86,7 +87,15 @@ export default function AdminSettings() {
     whatsappSettings,
     updateWhatsAppSettingsConfig
   } = useAuth();
-  const [activeTab, setActiveTab] = useState('general');
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t && ['general', 'seasons', 'backup_omr', 'whatsapp', 'pdf', 'qr_hub', 'flashcards', 'apis', 'logbook'].includes(t)) {
+        return t;
+      }
+    } catch {}
+    return 'general';
+  });
   const [profileSubTab, setProfileSubTab] = useState('contact');
   const [classes, setClasses] = useState([]);
 
@@ -2584,6 +2593,7 @@ export default function AdminSettings() {
           />
           {[
             { id: 'general', label: 'Branding & Profil', desc: 'Identité, logo & établissement', icon: Crown },
+            { id: 'seasons', label: 'Saisons & Semestres', desc: 'Années scolaires, S1/S2 & archives', icon: Calendar },
             { id: 'backup_omr', label: 'Sauvegarde & OMR', desc: 'Backup JSON & scanner', icon: Download },
             { id: 'whatsapp', label: 'WhatsApp', desc: 'Bouton support direct', icon: MessageCircle, dot: waEnabled ? '#10b981' : '#94a3b8' },
             { id: 'pdf', label: 'Modèles PDF', desc: 'LaTeX, styles & polices', icon: FileText },
@@ -6314,6 +6324,11 @@ export default function AdminSettings() {
                   )}
                 </button>
               </div>
+            </div>
+          )}
+          {activeTab === 'seasons' && (
+            <div className="modern-card animate-fade-in">
+              <AcademicSeasonsTab />
             </div>
           )}
           {activeTab === 'qr_hub' && (
