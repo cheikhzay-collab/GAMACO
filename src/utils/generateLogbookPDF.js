@@ -1,6 +1,11 @@
 import katex from 'katex';
 import { mergeConsecutiveEntries } from './scheduleHelpers.js';
 import { openHtmlPrintWindow } from './levelHelpers.js';
+import {
+  formatLogbookDateCellHtml,
+  classifyLogbookSpecialEvent,
+  cleanAndDeduplicateLogbookContent,
+} from './logbookPdfFormatter.js';
 
 const KATEX_OPTIONS = {
   strict: 'ignore',
@@ -268,8 +273,9 @@ const getLineStyle = (raw, isHeader, index) => {
 export const renderActivityCellHTML = (content, isHeader, isArMode, styleConfig) => {
   if (!content) return '';
 
-  // 1. Normalize line breaks and merge orphan continuation lines
-  const rawLines = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  // 1. Clean typography, strip stray artifacts, deduplicate repeated lines/blocks, then normalize line breaks
+  const cleanedInput = cleanAndDeduplicateLogbookContent(content, isArMode);
+  const rawLines = cleanedInput.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const cleanedLines = [];
 
   for (let i = 0; i < rawLines.length; i++) {
@@ -508,26 +514,23 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       : `<span class="sig-pill">${checkSvg} ${isArMode ? 'موقّع' : 'Signé'}</span>`;
 
     const componentText = getTranslatedComponent(e.component, isArMode);
-    const dateText = e.displayDate
-      ? (e.displayDate.includes('من') || e.displayDate.includes('Du')
-        ? esc(e.displayDate)
-        : new Date(e.date).toLocaleDateString('fr-FR'))
-      : (e.date ? new Date(e.date).toLocaleDateString('fr-FR') : '');
+    const dateHtml = formatLogbookDateCellHtml(e, isArMode);
 
     if (isHolidayOrAbsence) {
+      const ev = classifyLogbookSpecialEvent(e, isArMode);
       return `
         <tr>
           <td style="width:11%;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;color:#0f172a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.78rem;vertical-align:middle;">
-            ${dateText}
+            ${dateHtml}
           </td>
           <td class="col-horaire" style="width:11%;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;color:#475569;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.76rem;vertical-align:middle;">
             ${esc(e.time || '—')}
           </td>
-          <td class="col-composant" style="width:12%;text-align:center;font-weight:600;color:#1e3a8a;border:1px solid #cbd5e1;padding:6px 4px;font-size:0.78rem;vertical-align:middle;">
-            <span class="comp-badge holiday">${esc(componentText)}</span>
+          <td class="col-composant" style="width:12%;text-align:center;font-weight:600;color:${ev.color};border:1px solid #cbd5e1;padding:6px 4px;font-size:0.78rem;vertical-align:middle;">
+            <span class="comp-badge ${ev.cssClass}">${esc(ev.componentLabel)}</span>
           </td>
           <td class="${cellClass} col-activity" style="width:54%;border:1px solid #cbd5e1;vertical-align:middle;position:relative;text-align:${alignment};padding:6px 10px;">
-            <div class="holiday-absence-banner ${e.isHolidayEntry ? 'holiday' : 'absence'}">${esc(e.customContent.replace(/===/g, '').trim())}</div>
+            <div class="holiday-absence-banner ${ev.cssClass}">${ev.bannerHtml}</div>
           </td>
           <td style="width:12%;text-align:center;border:1px solid #cbd5e1;vertical-align:middle;padding:6px 4px;">
             ${signatureHtml}
@@ -536,7 +539,8 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       `;
     }
 
-    const chunks = chunkActivityContent(e.customContent);
+    const cleanedContent = cleanAndDeduplicateLogbookContent(e.customContent, isArMode);
+    const chunks = chunkActivityContent(cleanedContent);
     return chunks.map((chunk, chunkIdx) => {
       const isFirst = chunkIdx === 0;
       const isLast = chunkIdx === chunks.length - 1;
@@ -545,7 +549,7 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
         isLast ? '' : 'logbook-has-next'
       ].filter(Boolean).join(' ');
 
-      const cellDateHtml = isFirst ? dateText : '';
+      const cellDateHtml = isFirst ? dateHtml : '';
       const cellTimeHtml = isFirst ? esc(e.time || '—') : '';
       const cellCompHtml = isFirst
         ? `<span class="comp-badge ${e.component && e.component.toLowerCase().includes('contrôle') ? 'contrôle' : ''}">${esc(componentText)}</span>`
@@ -1001,6 +1005,21 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
       border: 1px solid rgba(239, 68, 68, 0.15);
       color: #b91c1c;
     }
+    .comp-badge.holiday {
+      background: rgba(22, 163, 74, 0.08);
+      border: 1px solid rgba(22, 163, 74, 0.25);
+      color: #15803d;
+    }
+    .comp-badge.absence {
+      background: rgba(217, 119, 6, 0.1);
+      border: 1px solid rgba(217, 119, 6, 0.3);
+      color: #b45309;
+    }
+    .comp-badge.suspension {
+      background: rgba(30, 64, 175, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.28);
+      color: #1e40af;
+    }
 
     /* Seyes-like fine ruled notebook lines background */
     .seyes-grid-cell {
@@ -1092,13 +1111,18 @@ export const generateLogbookHTML = (selectedClass, entries, profName, styleConfi
     }
     .holiday-absence-banner.holiday {
       color: #15803d;
-      background: rgba(22, 163, 74, 0.05);
-      border-color: rgba(22, 163, 74, 0.25);
+      background: rgba(22, 163, 74, 0.06);
+      border-color: rgba(22, 163, 74, 0.3);
     }
     .holiday-absence-banner.absence {
-      color: #b91c1c;
-      background: rgba(220, 38, 38, 0.05);
-      border-color: rgba(220, 38, 38, 0.25);
+      color: #b45309;
+      background: rgba(245, 158, 11, 0.09);
+      border-color: rgba(217, 119, 6, 0.4);
+    }
+    .holiday-absence-banner.suspension {
+      color: #1e40af;
+      background: rgba(59, 130, 246, 0.08);
+      border-color: rgba(59, 130, 246, 0.35);
     }
 
     /* =========================================================================

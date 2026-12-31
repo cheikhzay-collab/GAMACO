@@ -13,6 +13,11 @@ import {
 import { mergeConsecutiveEntries, ORDERED_TIME_SLOTS } from './scheduleHelpers.js';
 import { getOfficialMoroccanHolidays } from '../services/schoolService.js';
 import { buildPdfDocumentTitle, openHtmlPrintWindow } from './levelHelpers.js';
+import {
+  formatLogbookDateCellHtml,
+  classifyLogbookSpecialEvent,
+  cleanAndDeduplicateLogbookContent,
+} from './logbookPdfFormatter.js';
 
 // Moroccan Kingdom Coat of Arms SVG Vector
 const MOROCCAN_EMBLEM_SVG = `
@@ -1697,39 +1702,33 @@ export function generateMasterLogbookBookHTML({
             const signatureText = isHolidayOrAbsence ? '—' : (isArMode ? 'موقّع' : 'Signé');
             const signatureStyle = isHolidayOrAbsence ? 'color:#94a3b8;font-style:italic;' : 'color:#10b981;font-weight:bold;font-size:0.75rem;';
             const componentText = getTranslatedComponent(e.component, isArMode);
-            const dateText = e.displayDate
-              ? (e.displayDate.includes('من') || e.displayDate.includes('Du')
-                ? esc(e.displayDate)
-                : new Date(e.date).toLocaleDateString('fr-FR'))
-              : (e.date ? new Date(e.date).toLocaleDateString('fr-FR') : '');
+            const dateHtml = formatLogbookDateCellHtml(e, isArMode);
 
             if (isHolidayOrAbsence) {
-              const bg = e.isHolidayEntry ? '#ecfdf5' : '#fffbeb';
-              const border = e.isHolidayEntry ? '#a7f3d0' : '#fde68a';
-              const color = e.isHolidayEntry ? '#065f46' : '#92400e';
+              const ev = classifyLogbookSpecialEvent(e, isArMode);
               return `
-                <tr class="no-break" style="background:${bg};border-top:1px solid ${border};border-bottom:1px solid ${border};">
-                  <td style="text-align:center;font-weight:700;color:${color};padding:8px 4px;vertical-align:middle;">
-                    ${dateText}
+                <tr class="no-break" style="background:${ev.bg};border-top:1px solid ${ev.border};border-bottom:1px solid ${ev.border};">
+                  <td style="text-align:center;font-weight:700;color:${ev.color};padding:8px 4px;vertical-align:middle;">
+                    ${dateHtml}
                   </td>
                   <td class="col-horaire" style="text-align:center;color:#94a3b8;font-style:italic;padding:8px 4px;vertical-align:middle;">—</td>
-                  <td class="col-composant" style="text-align:center;font-weight:700;color:${color};padding:8px 4px;vertical-align:middle;">
-                    ${esc(componentText)}
+                  <td class="col-composant" style="text-align:center;font-weight:700;color:${ev.color};padding:8px 4px;vertical-align:middle;">
+                    ${esc(ev.componentLabel)}
                   </td>
-                  <td class="col-activity" style="padding:8px 12px;font-weight:800;color:${color};text-align:${align};vertical-align:middle;">
-                    ${esc(e.customContent || e.holidayLabel || '')}
+                  <td class="col-activity" style="padding:8px 12px;font-weight:800;color:${ev.color};text-align:${align};vertical-align:middle;">
+                    ${ev.bannerHtml}
                   </td>
                   <td style="text-align:center;color:#94a3b8;padding:8px 4px;vertical-align:middle;">—</td>
                 </tr>
               `;
             }
 
-            const rawContent = e.customContent || e.content || '';
+            const rawContent = cleanAndDeduplicateLogbookContent(e.customContent || e.content || '', isArMode);
             const chunks = chunkActivityContent(rawContent);
 
             return chunks.map((chunk, cIdx) => {
               const isFirst = cIdx === 0;
-              const cellDateHtml = isFirst ? `<strong>${dateText}</strong>` : `<span style="color:#cbd5e1;font-size:0.7rem;">〃</span>`;
+              const cellDateHtml = isFirst ? `<strong>${dateHtml}</strong>` : `<span style="color:#cbd5e1;font-size:0.7rem;">〃</span>`;
               const cellTimeHtml = isFirst ? `<span style="font-weight:700;color:#475569;">${esc(e.time || '—')}</span>` : '';
               const cellCompHtml = isFirst ? `<span style="font-weight:700;color:#2563eb;">${esc(componentText)}</span>` : '';
               const cellSigHtml = isFirst ? signatureText : '';
