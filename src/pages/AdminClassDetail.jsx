@@ -1,5 +1,5 @@
 // src/pages/AdminClassDetail.jsx
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -23,8 +23,15 @@ import {
   Sparkles, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight, ChevronDown,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
   BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy,
-  FolderKanban, FileText
+  FolderKanban, FileText, Volume2, VolumeX, Smartphone, RotateCcw
 } from 'lucide-react';
+import {
+  getTactileMode,
+  cycleTactileMode,
+  getTactileModeMeta,
+  playTactile,
+  unlockTactileAudio,
+} from '../utils/tactileFeedback';
 
 const getDefaultStudentPassword = (s) => {
   const rawDob = s?.dob || s?.crm?.notes?.[0]?.split('Naissance : ')[1] || '01/01/2009';
@@ -121,6 +128,16 @@ export default function AdminClassDetail() {
   const [quickGraderStudentIdx, setQuickGraderStudentIdx] = useState(0);
   const [quickGraderValue, setQuickGraderValue] = useState('');
   const [quickGraderAutoAdvance, setQuickGraderAutoAdvance] = useState(true);
+  const [tactileMode, setTactileModeState] = useState(() => getTactileMode());
+  const [numpadFeedbackState, setNumpadFeedbackState] = useState(''); // '' | 'saved' | 'error'
+  const [numpadErrorMsg, setNumpadErrorMsg] = useState('');
+  const [gradeSyncStatus, setGradeSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'saved' | 'error'
+  const [lastSavedUndo, setLastSavedUndo] = useState(null); // { studentIdx, studentId, studentName, prevGrade, control }
+  const latestGradesRef = useRef({});
+  const saveQueueRef = useRef(Promise.resolve());
+  const lastSaveTsRef = useRef(0);
+  const feedbackTimerRef = useRef(null);
+  const autoAdvanceTimerRef = useRef(null);
   const [editingCompGrade, setEditingCompGrade] = useState(null); // { studentId, massar, comp, val }
 
   const handleSaveCompGrade = async (massar, comp, val) => {
@@ -681,74 +698,185 @@ export default function AdminClassDetail() {
     fetchData();
   }, [id]);
 
-  const saveQuickGradeAndGoNext = async (gradeValStr) => {
+  useEffect(() => {
+    latestGradesRef.current = classObj?.grades || {};
+  }, [classObj?.grades]);
+
+  useEffect(() => () => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+  }, []);
+
+  const triggerScoreFlash = (kind, msg = '') => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    setNumpadFeedbackState(kind);
+    setNumpadErrorMsg(kind === 'error' ? msg : '');
+    feedbackTimerRef.current = setTimeout(() => {
+      setNumpadFeedbackState('');
+      setNumpadErrorMsg('');
+    }, kind === 'error' ? 580 : 280);
+  };
+
+  const handleCycleTactileMode = () => {
+    unlockTactileAudio();
+    const nextMeta = cycleTactileMode();
+    setTactileModeState(nextMeta.id);
+    if (nextMeta.sound || nextMeta.haptic) {
+      playTactile('decimal', nextMeta.id);
+    }
+  };
+
+  const enqueueGradesSync = (nextGrades) => {
+    latestGradesRef.current = nextGrades;
+    setClassObj(prev => ({
+      ...prev,
+      grades: nextGrades
+    }));
+    setGradeSyncStatus('syncing');
+
+    const snapshot = nextGrades;
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await updateClass(id, { grades: snapshot });
+          setGradeSyncStatus('saved');
+        } catch (firstErr) {
+          // One automatic silent retry for flaky mobile 4G/Wi-Fi
+          try {
+            await new Promise((r) => setTimeout(r, 450));
+            await updateClass(id, { grades: latestGradesRef.current });
+            setGradeSyncStatus('saved');
+          } catch (retryErr) {
+            console.error(firstErr, retryErr);
+            setGradeSyncStatus('error');
+            setError("Synchronisation interrompue — cliquez sur Sauver pour réessayer.");
+          }
+        }
+      });
+  };
+
+  const saveQuickGradeAndGoNext = (gradeValStr) => {
     if (!quickGraderControl) return;
     const currentStudent = sortedStudents[quickGraderStudentIdx];
     if (!currentStudent) return;
+
+    // 220ms double-tap guard to prevent accidentally skipping two students on mobile
+    const nowTs = Date.now();
+    if (nowTs - lastSaveTsRef.current < 220) return;
+    lastSaveTsRef.current = nowTs;
 
     let parsed = null;
     if (gradeValStr !== 'ABS' && gradeValStr !== '' && gradeValStr !== null) {
       parsed = parseFloat(String(gradeValStr).replace(',', '.'));
       if (isNaN(parsed) || parsed < 0 || parsed > 20) {
+        playTactile('error', tactileMode);
+        triggerScoreFlash('error', 'Note entre 0 et 20');
         return;
       }
     }
 
-    try {
-      const gradesData = { ...(classObj.grades || {}) };
-      if (!gradesData[currentStudent.id]) {
-        gradesData[currentStudent.id] = {};
-      }
-      gradesData[currentStudent.id][quickGraderControl] = parsed;
+    const baseGrades = latestGradesRef.current || classObj?.grades || {};
+    const prevStudentGrades = baseGrades[currentStudent.id] || {};
+    const prevGradeVal = Object.prototype.hasOwnProperty.call(prevStudentGrades, quickGraderControl)
+      ? prevStudentGrades[quickGraderControl]
+      : undefined;
 
-      setClassObj(prev => ({
-        ...prev,
-        grades: gradesData
-      }));
+    const gradesData = {
+      ...baseGrades,
+      [currentStudent.id]: {
+        ...prevStudentGrades,
+        [quickGraderControl]: parsed,
+      },
+    };
 
-      await updateClass(id, { grades: gradesData });
+    setLastSavedUndo({
+      studentIdx: quickGraderStudentIdx,
+      studentId: currentStudent.id,
+      studentName: currentStudent.name,
+      prevGrade: prevGradeVal,
+      control: quickGraderControl,
+    });
 
-      if (quickGraderStudentIdx < sortedStudents.length - 1) {
-        const nextIdx = quickGraderStudentIdx + 1;
-        setQuickGraderStudentIdx(nextIdx);
-        const nextStudent = sortedStudents[nextIdx];
-        const existingGrade = classObj.grades?.[nextStudent.id]?.[quickGraderControl];
-        setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
-      } else {
-        setSuccess("Saisie des notes terminée pour cette classe !");
-        setTimeout(() => setSuccess(''), 3000);
-      }
-    } catch (err) {
-      console.error(err);
-      setError("Erreur lors de la sauvegarde de la note.");
+    // Non-blocking optimistic sync so mobile entry never freezes between students
+    enqueueGradesSync(gradesData);
+
+    const isLastStudent = quickGraderStudentIdx >= sortedStudents.length - 1;
+    if (isLastStudent) {
+      playTactile('complete', tactileMode);
+      triggerScoreFlash('saved');
+      setSuccess("Saisie des notes terminée pour cette classe !");
+      setTimeout(() => setSuccess(''), 3000);
+    } else {
+      playTactile(gradeValStr === 'ABS' ? 'absent' : 'save', tactileMode);
+      triggerScoreFlash('saved');
+      const nextIdx = quickGraderStudentIdx + 1;
+      setQuickGraderStudentIdx(nextIdx);
+      const nextStudent = sortedStudents[nextIdx];
+      const existingGrade = gradesData?.[nextStudent.id]?.[quickGraderControl];
+      setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
     }
   };
 
+  const handleUndoLastQuickGrade = () => {
+    if (!lastSavedUndo || lastSavedUndo.control !== quickGraderControl) return;
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
+    playTactile('clear', tactileMode);
+
+    const baseGrades = latestGradesRef.current || classObj?.grades || {};
+    const targetStuGrades = { ...(baseGrades[lastSavedUndo.studentId] || {}) };
+    if (lastSavedUndo.prevGrade === undefined) {
+      delete targetStuGrades[lastSavedUndo.control];
+    } else {
+      targetStuGrades[lastSavedUndo.control] = lastSavedUndo.prevGrade;
+    }
+
+    const gradesData = {
+      ...baseGrades,
+      [lastSavedUndo.studentId]: targetStuGrades,
+    };
+    enqueueGradesSync(gradesData);
+
+    setQuickGraderStudentIdx(lastSavedUndo.studentIdx);
+    setQuickGraderValue(
+      lastSavedUndo.prevGrade !== null && lastSavedUndo.prevGrade !== undefined
+        ? String(lastSavedUndo.prevGrade)
+        : ''
+    );
+    setLastSavedUndo(null);
+  };
+
   const handleQuickGraderPrev = () => {
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
     if (quickGraderStudentIdx > 0) {
+      playTactile('nav', tactileMode);
       const prevIdx = quickGraderStudentIdx - 1;
       setQuickGraderStudentIdx(prevIdx);
       const prevStudent = sortedStudents[prevIdx];
-      const existingGrade = classObj.grades?.[prevStudent.id]?.[quickGraderControl];
+      const existingGrade = latestGradesRef.current?.[prevStudent.id]?.[quickGraderControl];
       setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
     }
   };
 
   const handleQuickGraderNext = () => {
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
     if (quickGraderStudentIdx < sortedStudents.length - 1) {
+      playTactile('nav', tactileMode);
       const nextIdx = quickGraderStudentIdx + 1;
       setQuickGraderStudentIdx(nextIdx);
       const nextStudent = sortedStudents[nextIdx];
-      const existingGrade = classObj.grades?.[nextStudent.id]?.[quickGraderControl];
+      const existingGrade = latestGradesRef.current?.[nextStudent.id]?.[quickGraderControl];
       setQuickGraderValue(existingGrade !== null && existingGrade !== undefined ? String(existingGrade) : '');
     }
   };
 
   const handleQuickSaveCurrent = () => {
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
     saveQuickGradeAndGoNext(quickGraderValue);
   };
 
   const handleQuickSaveAndClose = async () => {
+    if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
     if (!quickGraderControl) {
       setShowQuickGrader(false);
       return;
@@ -763,24 +891,24 @@ export default function AdminClassDetail() {
     if (quickGraderValue !== 'ABS' && quickGraderValue !== '' && quickGraderValue !== null) {
       parsed = parseFloat(String(quickGraderValue).replace(',', '.'));
       if (isNaN(parsed) || parsed < 0 || parsed > 20) {
-        alert("La note doit être un nombre valide entre 0 et 20.");
+        playTactile('error', tactileMode);
+        triggerScoreFlash('error', 'Note entre 0 et 20');
         return;
       }
     }
 
     try {
-      const gradesData = { ...(classObj.grades || {}) };
-      if (!gradesData[currentStudent.id]) {
-        gradesData[currentStudent.id] = {};
-      }
-      gradesData[currentStudent.id][quickGraderControl] = parsed;
-
-      setClassObj(prev => ({
-        ...prev,
-        grades: gradesData
-      }));
-
-      await updateClass(id, { grades: gradesData });
+      const baseGrades = latestGradesRef.current || classObj?.grades || {};
+      const gradesData = {
+        ...baseGrades,
+        [currentStudent.id]: {
+          ...(baseGrades[currentStudent.id] || {}),
+          [quickGraderControl]: parsed,
+        },
+      };
+      enqueueGradesSync(gradesData);
+      await saveQueueRef.current;
+      playTactile('save', tactileMode);
       setShowQuickGrader(false);
       setSuccess("Notes enregistrées avec succès !");
       setTimeout(() => setSuccess(''), 3000);
@@ -791,43 +919,79 @@ export default function AdminClassDetail() {
   };
 
   const handleNumpadInput = (val) => {
+    unlockTactileAudio();
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+
     if (val === 'C') {
+      playTactile('clear', tactileMode);
       setQuickGraderValue('');
     } else if (val === '⌫') {
-      setQuickGraderValue(prev => prev.length > 0 ? prev.slice(0, -1) : '');
+      if (quickGraderValue.length > 0) {
+        playTactile('clear', tactileMode);
+        setQuickGraderValue(prev => prev.slice(0, -1));
+      } else {
+        playTactile('nav', tactileMode);
+      }
     } else if (val === '.00' || val === '.25' || val === '.50' || val === '.75') {
-      const integerPart = quickGraderValue.split('.')[0] || '0';
+      const integerPart = (quickGraderValue === 'ABS' ? '' : quickGraderValue.split('.')[0]) || '0';
       if (integerPart === '20' && val !== '.00') {
+        playTactile('error', tactileMode);
+        triggerScoreFlash('error', 'Max : 20 / 20');
         return;
       }
+      playTactile('decimal', tactileMode);
       const newVal = val === '.00' ? integerPart : integerPart + val;
       setQuickGraderValue(newVal);
       if (quickGraderAutoAdvance) {
-        saveQuickGradeAndGoNext(newVal);
+        // Brief 95ms visual confirmation so teacher sees the completed decimal before advancing
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          autoAdvanceTimerRef.current = null;
+          saveQuickGradeAndGoNext(newVal);
+        }, 95);
       }
     } else if (val === '.') {
       if (!quickGraderValue.includes('.')) {
-        setQuickGraderValue(prev => (prev || '0') + '.');
+        playTactile('decimal', tactileMode);
+        setQuickGraderValue(prev => (prev && prev !== 'ABS' ? prev : '0') + '.');
+      } else {
+        playTactile('error', tactileMode);
       }
     } else {
-      setQuickGraderValue(prev => {
-        if (prev === 'ABS') return val;
-
-        if (prev.includes('.')) {
-          const parts = prev.split('.');
-          if (parts[1].length < 2) {
-            return prev + val;
+      const prev = quickGraderValue;
+      if (prev === 'ABS') {
+        playTactile('digit', tactileMode);
+        setQuickGraderValue(val);
+        return;
+      }
+      if (prev.includes('.')) {
+        const parts = prev.split('.');
+        if (parts[1].length < 2) {
+          const candidate = parseFloat(prev + val);
+          if (candidate > 20) {
+            playTactile('error', tactileMode);
+            triggerScoreFlash('error', 'Max : 20 / 20');
+            return;
           }
-          return prev;
+          playTactile('digit', tactileMode);
+          setQuickGraderValue(prev + val);
         } else {
-          const newVal = (prev === '0' || prev === '') ? val : prev + val;
-          const parsedInt = parseInt(newVal);
-          if (parsedInt > 20) {
-            return prev;
-          }
-          return newVal;
+          playTactile('error', tactileMode);
+          triggerScoreFlash('error', '2 décimales max');
         }
-      });
+      } else {
+        const newVal = (prev === '0' || prev === '') ? val : prev + val;
+        const parsedInt = parseInt(newVal, 10);
+        if (parsedInt > 20) {
+          playTactile('error', tactileMode);
+          triggerScoreFlash('error', 'Max : 20 / 20');
+          return;
+        }
+        playTactile('digit', tactileMode);
+        setQuickGraderValue(newVal);
+      }
     }
   };
 
@@ -3262,6 +3426,37 @@ export default function AdminClassDetail() {
             background: '#18181b',
             touchAction: 'manipulation'
           }}>
+            <style>{`
+              .numpad-key {
+                touch-action: manipulation;
+                user-select: none;
+                -webkit-user-select: none;
+                -webkit-tap-highlight-color: transparent;
+                transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease, border-color 0.12s ease, filter 0.08s ease;
+              }
+              .numpad-key:active {
+                transform: scale(0.92);
+                filter: brightness(1.24);
+              }
+              @keyframes numpadShake {
+                0%, 100% { transform: translateX(0); }
+                20%, 60% { transform: translateX(-6px); }
+                40%, 80% { transform: translateX(6px); }
+              }
+              @keyframes numpadSavedPulse {
+                0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); border-color: rgba(16, 185, 129, 0.9); }
+                100% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); border-color: rgba(16, 185, 129, 0.35); }
+              }
+              .numpad-screen-error {
+                animation: numpadShake 0.34s ease;
+                border-color: rgba(239, 68, 68, 0.85) !important;
+                background: rgba(239, 68, 68, 0.14) !important;
+              }
+              .numpad-screen-saved {
+                animation: numpadSavedPulse 0.3s ease;
+                border-color: rgba(16, 185, 129, 0.8) !important;
+              }
+            `}</style>
             {/* Header — ultra-compact single row on mobile */}
             {isMobile ? (
               <div style={{
@@ -3282,19 +3477,45 @@ export default function AdminClassDetail() {
                     <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {quickGraderControl || 'Saisie Numpad'}
                     </div>
-                    <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                      {classObj?.name}{quickGraderControl ? ` • ${quickGraderStudentIdx + 1}/${sortedStudents.length}` : ''}
+                    <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <span>{classObj?.name}{quickGraderControl ? ` • ${quickGraderStudentIdx + 1}/${sortedStudents.length}` : ''}</span>
+                      {gradeSyncStatus === 'syncing' && <span style={{ color: '#a78bfa' }}>• Sync...</span>}
+                      {gradeSyncStatus === 'saved' && <span style={{ color: '#34d399' }}>• ✓</span>}
+                      {gradeSyncStatus === 'error' && <span style={{ color: '#f87171' }}>• Hors-ligne</span>}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                  {(() => {
+                    const meta = getTactileModeMeta(tactileMode);
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleCycleTactileMode}
+                        className="numpad-key"
+                        title={`Retour tactile : ${meta.label} (cliquer pour changer)`}
+                        aria-label={`Retour tactile : ${meta.label}`}
+                        style={{
+                          height: 30, padding: '0 0.48rem', borderRadius: '8px', fontSize: '0.67rem', fontWeight: 800,
+                          background: meta.sound || meta.haptic ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.06)',
+                          border: `1px solid ${meta.sound || meta.haptic ? 'rgba(16,185,129,0.42)' : 'var(--border)'}`,
+                          color: meta.sound || meta.haptic ? '#34d399' : 'var(--text-muted)',
+                          cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.22rem'
+                        }}
+                      >
+                        {meta.sound ? <Volume2 size={13} /> : meta.haptic ? <Smartphone size={13} /> : <VolumeX size={13} />}
+                        <span>{meta.short}</span>
+                      </button>
+                    );
+                  })()}
                   {quickGraderControl && (
                     <button
                       type="button"
                       onClick={() => setQuickGraderControl('')}
+                      className="numpad-key"
                       style={{
-                        padding: '0.34rem 0.55rem', borderRadius: '8px', fontSize: '0.7rem', fontWeight: 700,
+                        padding: '0.34rem 0.5rem', borderRadius: '8px', fontSize: '0.69rem', fontWeight: 700,
                         background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)', color: 'var(--text-muted)', cursor: 'pointer'
                       }}
                     >
@@ -3304,10 +3525,11 @@ export default function AdminClassDetail() {
                   <button
                     type="button"
                     onClick={handleQuickSaveAndClose}
+                    className="numpad-key"
                     style={{
-                      padding: '0.36rem 0.65rem', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 800,
+                      padding: '0.36rem 0.58rem', borderRadius: '8px', fontSize: '0.71rem', fontWeight: 800,
                       color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.45)', background: 'rgba(168, 85, 247, 0.14)',
-                      cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.28rem'
+                      cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.24rem'
                     }}
                   >
                     <Save size={13} /> Sauver
@@ -3315,6 +3537,7 @@ export default function AdminClassDetail() {
                   <button
                     type="button"
                     onClick={() => setShowQuickGrader(false)}
+                    className="numpad-key"
                     aria-label="Fermer"
                     style={{
                       width: 30, height: 30, borderRadius: '8px', background: 'rgba(255,255,255,0.06)',
@@ -3332,15 +3555,39 @@ export default function AdminClassDetail() {
                   <h3 style={{ margin: 0, fontSize: '1.28rem', fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                     <FileSpreadsheet className="text-violet" size={22} /> Saisie Rapide des Notes (Numpad)
                   </h3>
-                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Saisissez les notes de la classe {classObj?.name} rapidement à l'aide du pavé numérique.
+                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span>Saisissez les notes de la classe {classObj?.name} rapidement à l'aide du pavé numérique.</span>
+                    {gradeSyncStatus === 'syncing' && <span style={{ color: '#a78bfa', fontWeight: 700 }}>• Synchronisation...</span>}
+                    {gradeSyncStatus === 'saved' && <span style={{ color: '#34d399', fontWeight: 700 }}>• ✓ Enregistré</span>}
                   </p>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  {(() => {
+                    const meta = getTactileModeMeta(tactileMode);
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleCycleTactileMode}
+                        className="numpad-key"
+                        title={`Retour tactile : ${meta.label} (cliquer pour changer)`}
+                        style={{
+                          padding: '0.46rem 0.78rem', borderRadius: '10px', fontSize: '0.76rem', fontWeight: 800,
+                          background: meta.sound || meta.haptic ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.06)',
+                          border: `1px solid ${meta.sound || meta.haptic ? 'rgba(16,185,129,0.42)' : 'var(--border)'}`,
+                          color: meta.sound || meta.haptic ? '#34d399' : 'var(--text-muted)',
+                          cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem'
+                        }}
+                      >
+                        {meta.sound ? <Volume2 size={14} /> : meta.haptic ? <Smartphone size={14} /> : <VolumeX size={14} />}
+                        <span>{meta.label}</span>
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={handleQuickSaveAndClose}
+                    className="numpad-key"
                     style={{
                       padding: '0.5rem 1rem', borderRadius: '10px',
                       fontSize: '0.82rem', fontWeight: 800, color: '#c084fc',
@@ -3560,19 +3807,29 @@ export default function AdminClassDetail() {
                       </div>
                     </div>
 
-                    {/* Compact Split Score + Auto-Next Bar */}
-                    <div style={{
-                      flexShrink: 0,
-                      background: 'rgba(0,0,0,0.42)',
-                      borderRadius: '13px',
-                      border: '1px solid var(--border)',
-                      padding: '0.45rem 0.85rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '0.5rem'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem' }}>
+                    {/* Compact Split Score + Auto-Next + Undo Bar */}
+                    <div
+                      className={
+                        numpadFeedbackState === 'error'
+                          ? 'numpad-screen-error'
+                          : numpadFeedbackState === 'saved'
+                            ? 'numpad-screen-saved'
+                            : ''
+                      }
+                      style={{
+                        flexShrink: 0,
+                        background: 'rgba(0,0,0,0.42)',
+                        borderRadius: '13px',
+                        border: '1px solid var(--border)',
+                        padding: '0.45rem 0.8rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.45rem',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.4rem', minWidth: 0 }}>
                         <span style={{ fontSize: '0.66rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase' }}>Note</span>
                         <span style={{ fontSize: '1.65rem', fontWeight: 900, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums', color: quickGraderValue === '' ? 'rgba(255,255,255,0.2)' : quickGraderValue === 'ABS' ? 'var(--danger)' : 'var(--emerald)' }}>
                           {quickGraderValue === '' ? '--' : quickGraderValue}
@@ -3580,28 +3837,56 @@ export default function AdminClassDetail() {
                         {quickGraderValue !== '' && quickGraderValue !== 'ABS' && (
                           <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', fontWeight: 700 }}>/ 20</span>
                         )}
+                        {numpadErrorMsg && (
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#f87171', marginLeft: '0.2rem' }}>
+                            {numpadErrorMsg}
+                          </span>
+                        )}
                       </div>
 
-                      <label
-                        htmlFor="autoAdvanceCheckMobile"
-                        style={{
-                          display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
-                          padding: '0.34rem 0.6rem', borderRadius: '9px',
-                          background: quickGraderAutoAdvance ? 'rgba(99,102,241,0.16)' : 'rgba(255,255,255,0.04)',
-                          border: `1px solid ${quickGraderAutoAdvance ? 'rgba(99,102,241,0.45)' : 'var(--border)'}`,
-                          fontSize: '0.7rem', fontWeight: 800, color: quickGraderAutoAdvance ? '#c7d2fe' : 'var(--text-muted)',
-                          cursor: 'pointer', userSelect: 'none'
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          id="autoAdvanceCheckMobile"
-                          checked={quickGraderAutoAdvance}
-                          onChange={(e) => setQuickGraderAutoAdvance(e.target.checked)}
-                          style={{ width: '14px', height: '14px', accentColor: 'var(--violet)', cursor: 'pointer', margin: 0 }}
-                        />
-                        Auto ⚡
-                      </label>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                        {lastSavedUndo && lastSavedUndo.control === quickGraderControl && (
+                          <button
+                            type="button"
+                            onClick={handleUndoLastQuickGrade}
+                            className="numpad-key"
+                            title={`Annuler la note précédente (${lastSavedUndo.studentName})`}
+                            style={{
+                              padding: '0.34rem 0.52rem', borderRadius: '9px',
+                              background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.42)',
+                              color: '#fbbf24', fontSize: '0.69rem', fontWeight: 800, cursor: 'pointer',
+                              display: 'inline-flex', alignItems: 'center', gap: '0.22rem'
+                            }}
+                          >
+                            <RotateCcw size={12} />
+                            <span>Annuler</span>
+                          </button>
+                        )}
+
+                        <label
+                          htmlFor="autoAdvanceCheckMobile"
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
+                            padding: '0.34rem 0.6rem', borderRadius: '9px',
+                            background: quickGraderAutoAdvance ? 'rgba(99,102,241,0.16)' : 'rgba(255,255,255,0.04)',
+                            border: `1px solid ${quickGraderAutoAdvance ? 'rgba(99,102,241,0.45)' : 'var(--border)'}`,
+                            fontSize: '0.7rem', fontWeight: 800, color: quickGraderAutoAdvance ? '#c7d2fe' : 'var(--text-muted)',
+                            cursor: 'pointer', userSelect: 'none'
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            id="autoAdvanceCheckMobile"
+                            checked={quickGraderAutoAdvance}
+                            onChange={(e) => {
+                              playTactile('nav', tactileMode);
+                              setQuickGraderAutoAdvance(e.target.checked);
+                            }}
+                            style={{ width: '14px', height: '14px', accentColor: 'var(--violet)', cursor: 'pointer', margin: 0 }}
+                          />
+                          Auto ⚡
+                        </label>
+                      </div>
                     </div>
 
                     {/* Adaptive Proportional Numpad Grid (Fills remaining height with zero scroll) */}
@@ -3617,6 +3902,7 @@ export default function AdminClassDetail() {
                         <button
                           key={digit}
                           type="button"
+                          className="numpad-key"
                           onClick={() => handleNumpadInput(digit)}
                           style={{
                             background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
@@ -3630,6 +3916,7 @@ export default function AdminClassDetail() {
                       ))}
                       <button
                         type="button"
+                        className="numpad-key"
                         onClick={() => handleNumpadInput('C')}
                         style={{
                           background: '#ef4444', border: 'none', borderRadius: '13px',
@@ -3640,6 +3927,7 @@ export default function AdminClassDetail() {
                       </button>
                       <button
                         type="button"
+                        className="numpad-key"
                         onClick={() => handleNumpadInput('0')}
                         style={{
                           background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
@@ -3651,6 +3939,7 @@ export default function AdminClassDetail() {
                       </button>
                       <button
                         type="button"
+                        className="numpad-key"
                         onClick={() => handleNumpadInput('⌫')}
                         style={{
                           background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border)',
@@ -3668,6 +3957,7 @@ export default function AdminClassDetail() {
                         <button
                           key={val}
                           type="button"
+                          className="numpad-key"
                           onClick={() => handleNumpadInput(val)}
                           style={{
                             background: 'rgba(52, 211, 153, 0.14)', border: '1px solid rgba(52, 211, 153, 0.38)',
@@ -3684,9 +3974,12 @@ export default function AdminClassDetail() {
                     <div style={{ flexShrink: 0, display: 'flex', gap: '0.45rem' }}>
                       <button
                         type="button"
+                        className="numpad-key"
                         onClick={() => {
+                          unlockTactileAudio();
                           setQuickGraderValue('ABS');
                           if (quickGraderAutoAdvance) saveQuickGradeAndGoNext('ABS');
+                          else playTactile('absent', tactileMode);
                         }}
                         style={{
                           flex: '0.32', height: '48px', borderRadius: '12px',
@@ -3700,7 +3993,7 @@ export default function AdminClassDetail() {
                       <button
                         type="button"
                         onClick={handleQuickSaveCurrent}
-                        className="btn"
+                        className="btn numpad-key"
                         style={{
                           flex: '1', height: '48px', borderRadius: '12px',
                           fontSize: '0.95rem', fontWeight: 850,
@@ -3813,31 +4106,63 @@ export default function AdminClassDetail() {
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', minHeight: 0, gap: '0.65rem' }}>
 
                   {/* Huge Score Screen */}
-                  <div style={{
-                    background: 'rgba(0,0,0,0.4)', borderRadius: '14px', border: '1px solid var(--border)',
-                    padding: '0.7rem 1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    flexShrink: 0
-                  }}>
+                  <div
+                    className={
+                      numpadFeedbackState === 'error'
+                        ? 'numpad-screen-error'
+                        : numpadFeedbackState === 'saved'
+                          ? 'numpad-screen-saved'
+                          : ''
+                    }
+                    style={{
+                      background: 'rgba(0,0,0,0.4)', borderRadius: '14px', border: '1px solid var(--border)',
+                      padding: '0.7rem 1.25rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      flexShrink: 0, transition: 'border-color 0.15s ease, background-color 0.15s ease'
+                    }}
+                  >
                     <div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Note à attribuer</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-subtle)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span>Note à attribuer</span>
+                        {numpadErrorMsg && <span style={{ color: '#f87171' }}>• {numpadErrorMsg}</span>}
+                      </div>
                       <div style={{ fontSize: '1.85rem', fontWeight: 900, lineHeight: 1.1, color: quickGraderValue === '' ? 'rgba(255,255,255,0.15)' : quickGraderValue === 'ABS' ? 'var(--danger)' : 'var(--emerald)' }}>
                         {quickGraderValue === '' ? '- -' : quickGraderValue}
                         {quickGraderValue !== '' && quickGraderValue !== 'ABS' && <span style={{ fontSize: '1.15rem', color: 'var(--text-muted)', fontWeight: 700 }}> / 20</span>}
                       </div>
                     </div>
 
-                    {/* Auto-advance Option */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.4rem 0.8rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
-                      <input
-                        type="checkbox"
-                        id="autoAdvanceCheck"
-                        checked={quickGraderAutoAdvance}
-                        onChange={(e) => setQuickGraderAutoAdvance(e.target.checked)}
-                        style={{ width: '16px', height: '16px', accentColor: 'var(--violet)', cursor: 'pointer' }}
-                      />
-                      <label htmlFor="autoAdvanceCheck" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer', userSelect: 'none' }}>
-                        Suivant auto. ⚡
-                      </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      {lastSavedUndo && lastSavedUndo.control === quickGraderControl && (
+                        <button
+                          type="button"
+                          onClick={handleUndoLastQuickGrade}
+                          className="numpad-key"
+                          style={{
+                            padding: '0.4rem 0.7rem', borderRadius: '10px',
+                            background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.42)',
+                            color: '#fbbf24', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '0.3rem'
+                          }}
+                        >
+                          <RotateCcw size={13} /> Annuler
+                        </button>
+                      )}
+                      {/* Auto-advance Option */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.4rem 0.8rem', borderRadius: '10px', border: '1px solid var(--border)' }}>
+                        <input
+                          type="checkbox"
+                          id="autoAdvanceCheck"
+                          checked={quickGraderAutoAdvance}
+                          onChange={(e) => {
+                            playTactile('nav', tactileMode);
+                            setQuickGraderAutoAdvance(e.target.checked);
+                          }}
+                          style={{ width: '16px', height: '16px', accentColor: 'var(--violet)', cursor: 'pointer' }}
+                        />
+                        <label htmlFor="autoAdvanceCheck" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', cursor: 'pointer', userSelect: 'none' }}>
+                          Suivant auto. ⚡
+                        </label>
+                      </div>
                     </div>
                   </div>
 
@@ -3855,11 +4180,12 @@ export default function AdminClassDetail() {
                       <button
                         key={digit}
                         type="button"
+                        className="numpad-key"
                         onClick={() => handleNumpadInput(digit)}
                         style={{
                           background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
                           borderRadius: '12px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
-                          cursor: 'pointer', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0, height: '100%'
+                          cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0, height: '100%'
                         }}
                         onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                         onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3871,11 +4197,12 @@ export default function AdminClassDetail() {
                     {/* Bottom row: C, 0, ⌫ */}
                     <button
                       type="button"
+                      className="numpad-key"
                       onClick={() => handleNumpadInput('C')}
                       style={{
                         background: '#ef4444', border: 'none',
                         borderRadius: '12px', fontSize: '1.05rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s ease', minHeight: 0, height: '100%'
+                        cursor: 'pointer', minHeight: 0, height: '100%'
                       }}
                       onMouseEnter={e => e.currentTarget.style.background = '#dc2626'}
                       onMouseLeave={e => e.currentTarget.style.background = '#ef4444'}
@@ -3884,11 +4211,12 @@ export default function AdminClassDetail() {
                     </button>
                     <button
                       type="button"
+                      className="numpad-key"
                       onClick={() => handleNumpadInput('0')}
                       style={{
                         background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
                         borderRadius: '12px', fontSize: '1.4rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s', minHeight: 0, height: '100%'
+                        cursor: 'pointer', minHeight: 0, height: '100%'
                       }}
                       onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3897,11 +4225,12 @@ export default function AdminClassDetail() {
                     </button>
                     <button
                       type="button"
+                      className="numpad-key"
                       onClick={() => handleNumpadInput('⌫')}
                       style={{
                         background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)',
                         borderRadius: '12px', fontSize: '1.35rem', fontWeight: 800, color: '#fff',
-                        cursor: 'pointer', transition: 'all 0.15s', minHeight: 0, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                        cursor: 'pointer', minHeight: 0, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center'
                       }}
                       onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124, 58, 237, 0.25)'; e.currentTarget.style.borderColor = 'var(--violet)'; }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
@@ -3916,11 +4245,12 @@ export default function AdminClassDetail() {
                       <button
                         key={val}
                         type="button"
+                        className="numpad-key"
                         onClick={() => handleNumpadInput(val)}
                         style={{
                           background: 'rgba(52, 211, 153, 0.15)', border: '1px solid rgba(52, 211, 153, 0.4)',
                           borderRadius: '11px', padding: '0.62rem 0', fontSize: '1.05rem', fontWeight: 900,
-                          color: '#34d399', cursor: 'pointer', transition: 'all 0.15s'
+                          color: '#34d399', cursor: 'pointer'
                         }}
                         onMouseEnter={e => { e.currentTarget.style.background = 'rgba(52, 211, 153, 0.25)'; }}
                         onMouseLeave={e => { e.currentTarget.style.background = 'rgba(52, 211, 153, 0.15)'; }}
@@ -3934,10 +4264,14 @@ export default function AdminClassDetail() {
                   <div style={{ flexShrink: 0, display: 'flex', gap: '0.65rem' }}>
                     <button
                       type="button"
+                      className="numpad-key"
                       onClick={() => {
+                        unlockTactileAudio();
                         setQuickGraderValue('ABS');
                         if (quickGraderAutoAdvance) {
                           saveQuickGradeAndGoNext('ABS');
+                        } else {
+                          playTactile('absent', tactileMode);
                         }
                       }}
                       style={{
