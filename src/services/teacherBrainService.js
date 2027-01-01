@@ -95,7 +95,7 @@ export function computeWritingStreak(items = []) {
  * Sélectionne jusqu'à 3 cartes anciennes/peu révisées pour la révision espacée quotidienne (style Readwise).
  */
 export function pickDailyFlashbacks(cards = [], limit = 3) {
-  const eligible = (cards || []).filter((c) => c.kind !== 'goal' && c.status !== 'archived');
+  const eligible = (cards || []).filter((c) => !['goal', 'article', 'book'].includes(c.kind) && c.status !== 'archived');
   if (eligible.length === 0) return [];
   const now = Date.now();
   return [...eligible]

@@ -4249,6 +4249,149 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
+  // ── Real Bibliographic Reference Search (OpenAlex + Crossref + OpenLibrary + Wikipedia) ──
+  if (pathname === '/api/admin/editorial/search-references' && req.method === 'POST') {
+    if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });
+    try {
+      const body = await getBody(req);
+      const query = String(body?.query || '').trim();
+      const lang = ['ar', 'fr', 'en'].includes(body?.language) ? body.language : 'ar';
+      const limit = Math.min(20, Math.max(4, Number(body?.limit) || 12));
+      if (!query) return sendJSON(res, 200, { references: [], sources: {} });
+
+      const fetchJsonSafe = async (url, timeoutMs = 8000) => {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const resp = await fetch(url, {
+            signal: ctrl.signal,
+            headers: {
+              'User-Agent': 'LCONQ-EditorialStudio/1.0 (https://lconq.com)',
+              Accept: 'application/json',
+            },
+          });
+          if (!resp.ok) return null;
+          return await resp.json();
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(t);
+        }
+      };
+
+      const encodedQ = encodeURIComponent(query);
+      const wikiHost = lang === 'ar' ? 'ar.wikipedia.org' : lang === 'fr' ? 'fr.wikipedia.org' : 'en.wikipedia.org';
+
+      const [openAlexRes, crossrefRes, openLibRes, wikiRes] = await Promise.all([
+        fetchJsonSafe(`https://api.openalex.org/works?search=${encodedQ}&per-page=5&sort=cited_by_count:desc`),
+        fetchJsonSafe(`https://api.crossref.org/works?query=${encodedQ}&rows=5`),
+        fetchJsonSafe(`https://openlibrary.org/search.json?q=${encodedQ}&limit=5`),
+        fetchJsonSafe(`https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodedQ}&srlimit=3&format=json&utf8=1`),
+      ]);
+
+      const references = [];
+      const seen = new Set();
+      const pushUnique = (ref) => {
+        if (!ref?.title) return;
+        const key = String(ref.doi || ref.title).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '').slice(0, 80);
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        references.push(ref);
+      };
+
+      // 1. OpenAlex (academic papers & books with citation counts)
+      (openAlexRes?.results || []).forEach((w) => {
+        const authors = (w.authorships || []).map((a) => a?.author?.display_name).filter(Boolean).slice(0, 4);
+        const doi = w.doi ? String(w.doi).replace(/^https?:\/\/doi\.org\//i, '') : '';
+        pushUnique({
+          id: `oa_${crypto.createHash('md5').update(String(w.id || w.title || '')).digest('hex').slice(0, 8)}`,
+          source: 'OpenAlex',
+          type: w.type || 'article',
+          title: w.display_name || w.title || '',
+          authors,
+          year: w.publication_year ? String(w.publication_year) : '',
+          venue: w.primary_location?.source?.display_name || '',
+          doi,
+          url: w.primary_location?.landing_page_url || w.doi || w.id || '',
+          citedBy: Number(w.cited_by_count || 0),
+          snippet: '',
+        });
+      });
+
+      // 2. Crossref (peer-reviewed DOI records)
+      (crossrefRes?.message?.items || []).forEach((w) => {
+        const title = Array.isArray(w.title) ? w.title[0] : (w.title || '');
+        const authors = (w.author || [])
+          .map((a) => [a.given, a.family].filter(Boolean).join(' ').trim())
+          .filter(Boolean)
+          .slice(0, 4);
+        const year = w.issued?.['date-parts']?.[0]?.[0] || w.created?.['date-parts']?.[0]?.[0] || '';
+        const venue = Array.isArray(w['container-title']) ? w['container-title'][0] : '';
+        pushUnique({
+          id: `cr_${crypto.createHash('md5').update(String(w.DOI || title)).digest('hex').slice(0, 8)}`,
+          source: 'Crossref',
+          type: w.type || 'journal-article',
+          title,
+          authors,
+          year: year ? String(year) : '',
+          venue,
+          doi: w.DOI || '',
+          url: w.URL || (w.DOI ? `https://doi.org/${w.DOI}` : ''),
+          citedBy: Number(w['is-referenced-by-count'] || 0),
+          snippet: '',
+        });
+      });
+
+      // 3. OpenLibrary (real published books)
+      (openLibRes?.docs || []).forEach((b) => {
+        const publisher = Array.isArray(b.publisher) ? b.publisher[0] : '';
+        pushUnique({
+          id: `ol_${crypto.createHash('md5').update(String(b.key || b.title || '')).digest('hex').slice(0, 8)}`,
+          source: 'OpenLibrary',
+          type: 'book',
+          title: b.title || '',
+          authors: Array.isArray(b.author_name) ? b.author_name.slice(0, 4) : [],
+          year: b.first_publish_year ? String(b.first_publish_year) : '',
+          venue: publisher || 'Livre publié (OpenLibrary)',
+          doi: '',
+          url: b.key ? `https://openlibrary.org${b.key}` : '',
+          citedBy: 0,
+          snippet: '',
+        });
+      });
+
+      // 4. Wikipedia (verified encyclopedic context)
+      (wikiRes?.query?.search || []).forEach((w) => {
+        const cleanSnippet = String(w.snippet || '').replace(/<[^>]+>/g, '').trim();
+        pushUnique({
+          id: `wk_${w.pageid}`,
+          source: `Wikipedia (${lang.toUpperCase()})`,
+          type: 'encyclopedia',
+          title: w.title || '',
+          authors: [`Wikipedia (${lang.toUpperCase()})`],
+          year: String(new Date().getFullYear()),
+          venue: wikiHost,
+          doi: '',
+          url: `https://${wikiHost}/wiki/${encodeURIComponent(String(w.title || '').replace(/\s+/g, '_'))}`,
+          citedBy: 0,
+          snippet: cleanSnippet,
+        });
+      });
+
+      return sendJSON(res, 200, {
+        references: references.slice(0, limit),
+        sources: {
+          openAlex: (openAlexRes?.results || []).length,
+          crossref: (crossrefRes?.message?.items || []).length,
+          openLibrary: (openLibRes?.docs || []).length,
+          wikipedia: (wikiRes?.query?.search || []).length,
+        },
+      });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   // Admin reset/set password for a specific class student
   if (pathname === '/api/admin/reset-student-password' && req.method === 'POST') {
     if (!isAdminSession) return sendJSON(res, 401, { error: 'Accès administrateur requis.' });

@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Sparkles, Mic, MicOff, Camera, Plus, Search, Pin, Trash2,
   Network, Target, Layers, Printer, Rocket, Brain, CheckCircle2,
-  X, Loader2, Eye, Edit3, Flame, CheckSquare, Square, Link2, ExternalLink
+  X, Loader2, Eye, Edit3, Flame, CheckSquare, Square, Link2, ExternalLink, Feather, BookMarked
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import useIsMobile from '../hooks/useIsMobile';
@@ -31,6 +31,8 @@ import { openBrainBookPrintWindow } from '../utils/generateBrainBookPDF';
 import BrainKnowledgeGraph from '../components/brain/BrainKnowledgeGraph';
 import BrainFormationGoals from '../components/brain/BrainFormationGoals';
 import LegacyQcmEbookCompiler from '../components/brain/LegacyQcmEbookCompiler';
+import EditorialStudioWorkspace from '../components/editorial/EditorialStudioWorkspace';
+import EditorialBookStudio from '../components/editorial/EditorialBookStudio';
 
 const LEVEL_OPTIONS = [
   { id: '', label: 'Tous niveaux' },
@@ -58,7 +60,8 @@ export default function AdminEbooks() {
   const isMobile = useIsMobile();
   const { profName, profPhone, profAcademicYear } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('atelier'); // atelier | graph | formation | compiler
+  const [activeTab, setActiveTab] = useState('atelier'); // atelier | graph | formation | editorial
+  const [editorialSubTab, setEditorialSubTab] = useState('articles'); // articles | books | legacy_qcm
   const [items, setItems] = useState([]);
   const [lessons, setLessons] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -122,8 +125,13 @@ export default function AdminEbooks() {
     };
   }, [loadAll]);
 
-  const noteCards = useMemo(() => items.filter((i) => i.kind !== 'goal'), [items]);
+  const noteCards = useMemo(
+    () => items.filter((i) => !['goal', 'article', 'book'].includes(i.kind)),
+    [items]
+  );
   const formationGoals = useMemo(() => items.filter((i) => i.kind === 'goal'), [items]);
+  const editorialArticles = useMemo(() => items.filter((i) => i.kind === 'article'), [items]);
+  const editorialBooks = useMemo(() => items.filter((i) => i.kind === 'book'), [items]);
 
   const streakDays = useMemo(() => computeWritingStreak(items), [items]);
   const flashbackCount = useMemo(() => pickDailyFlashbacks(noteCards, 3).length, [noteCards]);
@@ -439,11 +447,27 @@ export default function AdminEbooks() {
     setTimeout(() => captureTextareaRef.current?.focus(), 60);
   };
 
+  const handleSaveEditorialItem = async (payload) => {
+    const saved = payload.id
+      ? await updateBrainItem(payload.id, payload)
+      : await createBrainItem(payload);
+    if (saved) {
+      setItems((prev) => [saved, ...prev.filter((x) => x.id !== saved.id)]);
+    }
+    return saved;
+  };
+
+  const handleDeleteEditorialItem = async (id) => {
+    await deleteBrainItem(id);
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    showNotice('🗑️ Supprimé avec succès.');
+  };
+
   const TABS = [
     { id: 'atelier', label: 'Atelier & Capture', icon: Sparkles, count: noteCards.length },
     { id: 'graph', label: 'Graphe & Flashback', icon: Network, count: flashbackCount },
     { id: 'formation', label: 'Journal de Formation', icon: Target, count: formationGoals.length },
-    { id: 'compiler', label: 'Compilateur QCM', icon: Layers, count: null },
+    { id: 'editorial', label: 'دار التأليف والمقالات', icon: Feather, count: editorialArticles.length + editorialBooks.length },
   ];
 
   const selectedCardsList = useMemo(
@@ -1166,8 +1190,88 @@ export default function AdminEbooks() {
         />
       )}
 
-      {/* ══════════════════ TAB 4: LEGACY QCM E-BOOK COMPILER ══════════════════ */}
-      {activeTab === 'compiler' && <LegacyQcmEbookCompiler isMobile={isMobile} />}
+      {/* ══════════════════ TAB 4: DAR AL-TA'LIF (EDITORIAL ARTICLES & BOOKS STUDIO) ══════════════════ */}
+      {activeTab === 'editorial' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+            <div style={{ display: 'inline-flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {[
+                { id: 'articles', label: `✒️ استوديو المقالات (${editorialArticles.length})`, icon: Feather },
+                { id: 'books', label: `📕 مصنع الكتب والأبواب والغلاف (${editorialBooks.length})`, icon: BookMarked },
+              ].map((st) => {
+                const active = editorialSubTab === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setEditorialSubTab(st.id)}
+                    style={{
+                      border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
+                      background: active ? 'linear-gradient(135deg, rgba(99,102,241,0.16), rgba(14,165,233,0.12))' : 'var(--bg-card)',
+                      color: active ? 'var(--violet)' : 'var(--text-main)',
+                      borderRadius: '11px',
+                      padding: '0.48rem 0.95rem',
+                      fontSize: '0.82rem',
+                      fontWeight: 850,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                    }}
+                  >
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setEditorialSubTab((cur) => (cur === 'legacy_qcm' ? 'articles' : 'legacy_qcm'))}
+              className="btn-outline"
+              style={{
+                padding: '0.38rem 0.78rem',
+                borderRadius: '9px',
+                fontSize: '0.75rem',
+                fontWeight: 750,
+                color: editorialSubTab === 'legacy_qcm' ? 'var(--violet)' : 'var(--text-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+              }}
+            >
+              <Layers size={13} />
+              <span>{editorialSubTab === 'legacy_qcm' ? 'العودة لدار التأليف' : 'مجمّع QCM القديم'}</span>
+            </button>
+          </div>
+
+          {editorialSubTab === 'articles' && (
+            <EditorialStudioWorkspace
+              articles={editorialArticles}
+              brainNotes={noteCards}
+              profName={profName}
+              isMobile={isMobile}
+              onSaveArticle={handleSaveEditorialItem}
+              onDeleteArticle={handleDeleteEditorialItem}
+              onNotify={showNotice}
+            />
+          )}
+
+          {editorialSubTab === 'books' && (
+            <EditorialBookStudio
+              books={editorialBooks}
+              articles={editorialArticles}
+              profName={profName}
+              isMobile={isMobile}
+              onSaveBook={handleSaveEditorialItem}
+              onDeleteBook={handleDeleteEditorialItem}
+              onNotify={showNotice}
+            />
+          )}
+
+          {editorialSubTab === 'legacy_qcm' && <LegacyQcmEbookCompiler isMobile={isMobile} />}
+        </div>
+      )}
 
       {/* ══════════════════ CARD STUDIO & AI LAB MODAL ══════════════════ */}
       {activeCard && (
