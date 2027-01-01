@@ -256,6 +256,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
     fontSizePt: isAr ? 12 : 11.4,
     accent: reg.color || '#1e3a8a',
     showThesis: Boolean(article?.thesis),
+    showPubLabel: true,
     showDate: true,
     showReadTime: true,
     showAuthorCard: true,
@@ -824,6 +825,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
 
       <div class="meta-toggles-row">
         <div class="studio-group">
+          <label class="meta-chip"><input id="chkShowPubLabel" type="checkbox" checked /> ${isAr ? 'إظهار التصنيف / المجلة' : 'Afficher la rubrique'}</label>
           <label class="meta-chip"><input id="chkShowThesis" type="checkbox" ${article?.thesis ? 'checked' : ''} /> ${isAr ? 'إظهار الملخص/الأطروحة' : 'Résumé / Thèse'}</label>
           <label class="meta-chip"><input id="chkShowDate" type="checkbox" checked /> ${isAr ? 'إظهار تاريخ النشر' : 'Afficher la date'}</label>
           <label class="meta-chip"><input id="chkShowReadTime" type="checkbox" checked /> ${isAr ? 'مدة القراءة والكلمات' : 'Temps de lecture'}</label>
@@ -842,7 +844,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
   <!-- ══════════ A4 PRINTABLE EDITORIAL SHEET ══════════ -->
   <article id="printSheet" class="print-sheet tpl-magazine">
     <header class="art-masthead">
-      <div class="art-kicker-row">
+      <div id="outKickerRow" class="art-kicker-row">
         <span id="outPubLabel" class="art-kicker">${esc(defaultPubLabel)}</span>
         <span id="outReadTime" class="art-read-pill">${isAr ? `${wordCount} كلمة · قراءة في ${readMinutes} د` : `${wordCount} mots · ${readMinutes} min`}</span>
       </div>
@@ -896,6 +898,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
           if (saved.fontSizePt) state.fontSizePt = saved.fontSizePt;
           if (saved.accent) state.accent = saved.accent;
           if (typeof saved.ivoryPaper === 'boolean') state.ivoryPaper = saved.ivoryPaper;
+          if (typeof saved.showPubLabel === 'boolean') state.showPubLabel = saved.showPubLabel;
           if (typeof saved.showAuthorCard === 'boolean') state.showAuthorCard = saved.showAuthorCard;
           if (typeof saved.showReadTime === 'boolean') state.showReadTime = saved.showReadTime;
         }
@@ -913,6 +916,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
       const inpTitle = document.getElementById('inpTitle');
       const inpFooter = document.getElementById('inpFooter');
 
+      const chkShowPubLabel = document.getElementById('chkShowPubLabel');
       const chkShowThesis = document.getElementById('chkShowThesis');
       const chkShowDate = document.getElementById('chkShowDate');
       const chkShowReadTime = document.getElementById('chkShowReadTime');
@@ -946,6 +950,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
         if (inpTitle.value !== state.title) inpTitle.value = state.title;
         if (inpFooter.value !== state.footerNote) inpFooter.value = state.footerNote;
 
+        chkShowPubLabel.checked = Boolean(state.showPubLabel);
         chkShowThesis.checked = Boolean(state.showThesis);
         chkShowDate.checked = Boolean(state.showDate);
         chkShowReadTime.checked = Boolean(state.showReadTime);
@@ -988,19 +993,23 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
         cardDateEl.classList.toggle('hidden', !state.showDate || !state.publishedDate);
 
         const pubEl = document.getElementById('outPubLabel');
+        const showPub = Boolean(state.showPubLabel && state.publicationLabel);
         pubEl.textContent = state.publicationLabel || '';
-        pubEl.classList.toggle('hidden', !state.publicationLabel);
-        document.getElementById('outFooterPub').textContent = state.publicationLabel || '';
+        pubEl.classList.toggle('hidden', !showPub);
+        const footerPubEl = document.getElementById('outFooterPub');
+        footerPubEl.textContent = showPub ? (state.publicationLabel || '') : '';
+        footerPubEl.classList.toggle('hidden', !showPub);
 
         const thesisEl = document.getElementById('outThesis');
         thesisEl.classList.toggle('hidden', !state.showThesis || !state.thesis);
 
         document.getElementById('outReadTime').classList.toggle('hidden', !state.showReadTime);
+        document.getElementById('outKickerRow').classList.toggle('hidden', !showPub && !state.showReadTime);
         document.getElementById('outAuthorCard').classList.toggle('hidden', !state.showAuthorCard);
 
         const footerTextEl = document.getElementById('outFooterText');
         footerTextEl.textContent = state.footerNote || '';
-        document.getElementById('outFooter').classList.toggle('hidden', !state.footerNote && !state.publicationLabel);
+        document.getElementById('outFooter').classList.toggle('hidden', !state.footerNote && !showPub);
 
         // Toolbar active highlights
         document.querySelectorAll('[data-tpl]').forEach((b) => b.classList.toggle('active', b.dataset.tpl === state.template));
@@ -1009,7 +1018,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
 
         // Update PDF filename title dynamically
         if (state.title) {
-          document.title = (state.publicationLabel ? state.publicationLabel + ' - ' : '') + state.title;
+          document.title = (showPub && state.publicationLabel ? state.publicationLabel + ' - ' : '') + state.title;
         }
       }
 
@@ -1025,6 +1034,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
             fontSizePt: state.fontSizePt,
             accent: state.accent,
             ivoryPaper: state.ivoryPaper,
+            showPubLabel: state.showPubLabel,
             showAuthorCard: state.showAuthorCard,
             showReadTime: state.showReadTime,
           }));
@@ -1090,6 +1100,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
       inpFooter.addEventListener('input', () => { state.footerNote = inpFooter.value; applyAll(); });
 
       // Toggles
+      chkShowPubLabel.addEventListener('change', () => { state.showPubLabel = chkShowPubLabel.checked; applyAll(); });
       chkShowThesis.addEventListener('change', () => { state.showThesis = chkShowThesis.checked; applyAll(); });
       chkShowDate.addEventListener('change', () => { state.showDate = chkShowDate.checked; applyAll(); });
       chkShowReadTime.addEventListener('change', () => { state.showReadTime = chkShowReadTime.checked; applyAll(); });
