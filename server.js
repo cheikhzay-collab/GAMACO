@@ -6835,12 +6835,21 @@ export const handleApiRequest = async (req, res, next) => {
         sectionTitle = '',
         docType = 'course',
         jsonMode = false,
+        isJsonMode: isJsonModeAlias = false,
+        temperature: requestedTemp,
         provider: requestedProvider,
         model: requestedModel,
-        userPrompt: customUserPrompt,
-        systemPrompt: customSystemPrompt
+        userPrompt: rawUserPrompt,
+        customUserPrompt: rawCustomUserPrompt,
+        systemPrompt: rawSystemPrompt,
+        customSystemPrompt: rawCustomSystemPrompt
       } = payload;
-      const isJsonMode = Boolean(jsonMode || docType === 'devoir_prime');
+      const customUserPrompt = rawUserPrompt || rawCustomUserPrompt || '';
+      const customSystemPrompt = rawSystemPrompt || rawCustomSystemPrompt || '';
+      const isJsonMode = Boolean(jsonMode || isJsonModeAlias || docType === 'devoir_prime');
+      const effectiveTemp = typeof requestedTemp === 'number' && !Number.isNaN(requestedTemp)
+        ? Math.max(0, Math.min(1.2, requestedTemp))
+        : 0.15;
 
       const cfg = readDataFile('config.json', {});
       const aiSettings = cfg?.ai_settings || {};
@@ -6939,7 +6948,7 @@ export const handleApiRequest = async (req, res, next) => {
                     { role: 'system', content: systemText },
                     { role: 'user', content: userText }
                   ],
-                  ...(isReasoner ? { max_tokens: 8000 } : { temperature: 0.15, max_tokens: 8000 })
+                  ...(isReasoner ? { max_tokens: 8000 } : { temperature: effectiveTemp, max_tokens: 8000 })
                 })
               });
 
@@ -6987,7 +6996,7 @@ export const handleApiRequest = async (req, res, next) => {
                   contents: [{ parts: [{ text: userText }] }],
                   systemInstruction: { parts: [{ text: systemText }] },
                   generationConfig: {
-                    temperature: 0.15,
+                    temperature: effectiveTemp,
                     maxOutputTokens: isJsonMode ? 16384 : 8192,
                     ...(isJsonMode && /^gemini/i.test(gModel) ? { responseMimeType: 'application/json' } : {})
                   }

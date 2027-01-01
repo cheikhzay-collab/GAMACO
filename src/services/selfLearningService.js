@@ -259,9 +259,10 @@ export async function callSelfLearningAI({
         {
           provider: preferredProvider,
           model: preferredModel,
-          customSystemPrompt: systemPrompt || undefined,
-          customUserPrompt: userPrompt,
-          isJsonMode: responseMimeType === 'application/json',
+          systemPrompt: systemPrompt || undefined,
+          userPrompt,
+          jsonMode: responseMimeType === 'application/json',
+          temperature,
           language: /[\u0600-\u06FF]/.test(userPrompt) ? 'ar' : 'fr',
           ...(clientKey ? { geminiKey: clientKey } : {}),
           ...(deepseekKey ? { deepseekKey } : {}),
