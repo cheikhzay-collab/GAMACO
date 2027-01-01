@@ -277,7 +277,16 @@ export default function EditorialBookStudio({
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '250px 1fr 300px', gap: '1rem', alignItems: 'start' }}>
+    <div
+      dir="rtl"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: isMobile ? '1fr' : '245px minmax(0, 1fr) 305px',
+        gap: '1rem',
+        alignItems: 'start',
+        fontFamily: "'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif",
+      }}
+    >
       {/* ── COL 1: Saved Books Projects ── */}
       <aside className="glass-panel" style={{ padding: '0.95rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -584,16 +593,39 @@ export default function EditorialBookStudio({
         </div>
 
         {/* Book Metrics Summary */}
-        <div style={{ padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', fontSize: '0.74rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', color: 'var(--text-muted)' }}>
-          <span>📑 الأبواب: <strong style={{ color: 'var(--text-main)' }}>{stats.parts}</strong></span>
-          <span>📖 الفصول: <strong style={{ color: 'var(--text-main)' }}>{stats.chapters}</strong></span>
-          <span>✍️ الكلمات: <strong style={{ color: 'var(--text-main)' }}>{stats.words}</strong></span>
-          <span>📚 المراجع: <strong style={{ color: 'var(--text-main)' }}>{stats.references}</strong></span>
+        <div style={{ padding: '0.7rem 0.85rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', fontSize: '0.75rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.38rem', color: 'var(--text-muted)' }}>
+          <span>الأبواب: <strong style={{ color: 'var(--text-main)' }}>{stats.parts}</strong></span>
+          <span>الفصول: <strong style={{ color: 'var(--text-main)' }}>{stats.chapters}</strong></span>
+          <span>الكلمات: <strong style={{ color: 'var(--text-main)' }}>{stats.words}</strong></span>
+          <span>المراجع: <strong style={{ color: 'var(--text-main)' }}>{stats.references}</strong></span>
           <span style={{ gridColumn: '1 / -1', color: '#059669', fontWeight: 750 }}>
             <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
-            تقدير الطباعة: ~{stats.estPages} صفحة A4 (غلاف + فهرس + بيبليوغرافيا)
+            تقدير الطباعة: ~{stats.estPages} صفحة <bdi dir="ltr">A4</bdi> (غلاف + فهرس + بيبليوغرافيا)
           </span>
         </div>
+
+        {/* Live Book TOC Preview */}
+        {stats.chapters > 0 && (
+          <div style={{ padding: '0.7rem 0.85rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '190px', overflowY: 'auto' }}>
+            <div style={{ fontSize: '0.74rem', fontWeight: 850, color: 'var(--violet)' }}>معاينة الفهرس التلقائي</div>
+            {(book.parts || []).map((pt, pIdx) => (
+              <div key={pt.id} style={{ fontSize: '0.72rem' }}>
+                <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>
+                  {pIdx + 1}. {pt.title}
+                </div>
+                {(pt.articleIds || []).map((aid, cIdx) => {
+                  const a = articlesMap[aid];
+                  if (!a) return null;
+                  return (
+                    <div key={aid} style={{ paddingInlineStart: '0.85rem', color: 'var(--text-muted)', fontSize: '0.7rem', lineHeight: 1.5 }}>
+                      • {cIdx + 1}) {a.title}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Save & Compile Book Actions */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>

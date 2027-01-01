@@ -1192,14 +1192,15 @@ export default function AdminEbooks() {
 
       {/* ══════════════════ TAB 4: DAR AL-TA'LIF (EDITORIAL ARTICLES & BOOKS STUDIO) ══════════════════ */}
       {activeTab === 'editorial' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontFamily: "'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif" }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
             <div style={{ display: 'inline-flex', gap: '0.45rem', flexWrap: 'wrap' }}>
               {[
-                { id: 'articles', label: `✒️ استوديو المقالات (${editorialArticles.length})`, icon: Feather },
-                { id: 'books', label: `📕 مصنع الكتب والأبواب والغلاف (${editorialBooks.length})`, icon: BookMarked },
+                { id: 'articles', label: `استوديو المقالات (${editorialArticles.length})`, icon: Feather },
+                { id: 'books', label: `مصنع الكتب والأبواب والغلاف (${editorialBooks.length})`, icon: BookMarked },
               ].map((st) => {
                 const active = editorialSubTab === st.id;
+                const StIcon = st.icon;
                 return (
                   <button
                     key={st.id}
@@ -1210,15 +1211,16 @@ export default function AdminEbooks() {
                       background: active ? 'linear-gradient(135deg, rgba(99,102,241,0.16), rgba(14,165,233,0.12))' : 'var(--bg-card)',
                       color: active ? 'var(--violet)' : 'var(--text-main)',
                       borderRadius: '11px',
-                      padding: '0.48rem 0.95rem',
-                      fontSize: '0.82rem',
+                      padding: '0.5rem 1rem',
+                      fontSize: '0.84rem',
                       fontWeight: 850,
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.4rem',
+                      gap: '0.42rem',
                     }}
                   >
+                    <StIcon size={15} />
                     <span>{st.label}</span>
                   </button>
                 );
@@ -1230,18 +1232,22 @@ export default function AdminEbooks() {
               onClick={() => setEditorialSubTab((cur) => (cur === 'legacy_qcm' ? 'articles' : 'legacy_qcm'))}
               className="btn-outline"
               style={{
-                padding: '0.38rem 0.78rem',
+                padding: '0.4rem 0.85rem',
                 borderRadius: '9px',
-                fontSize: '0.75rem',
+                fontSize: '0.77rem',
                 fontWeight: 750,
                 color: editorialSubTab === 'legacy_qcm' ? 'var(--violet)' : 'var(--text-muted)',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '0.35rem',
+                gap: '0.38rem',
               }}
             >
-              <Layers size={13} />
-              <span>{editorialSubTab === 'legacy_qcm' ? 'العودة لدار التأليف' : 'مجمّع QCM القديم'}</span>
+              <Layers size={14} />
+              <span>
+                {editorialSubTab === 'legacy_qcm'
+                  ? 'العودة إلى دار التأليف'
+                  : <>مجمّع <bdi dir="ltr">QCM</bdi> القديم</>}
+              </span>
             </button>
           </div>
 
@@ -1253,6 +1259,7 @@ export default function AdminEbooks() {
               isMobile={isMobile}
               onSaveArticle={handleSaveEditorialItem}
               onDeleteArticle={handleDeleteEditorialItem}
+              onOpenBookStudio={() => setEditorialSubTab('books')}
               onNotify={showNotice}
             />
           )}
@@ -1269,7 +1276,11 @@ export default function AdminEbooks() {
             />
           )}
 
-          {editorialSubTab === 'legacy_qcm' && <LegacyQcmEbookCompiler isMobile={isMobile} />}
+          {editorialSubTab === 'legacy_qcm' && (
+            <div dir="ltr">
+              <LegacyQcmEbookCompiler isMobile={isMobile} />
+            </div>
+          )}
         </div>
       )}
 

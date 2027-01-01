@@ -4282,11 +4282,12 @@ export const handleApiRequest = async (req, res, next) => {
       const encodedQ = encodeURIComponent(query);
       const wikiHost = lang === 'ar' ? 'ar.wikipedia.org' : lang === 'fr' ? 'fr.wikipedia.org' : 'en.wikipedia.org';
 
-      const [openAlexRes, crossrefRes, openLibRes, wikiRes] = await Promise.all([
+      const [googleBooksRes, openAlexRes, crossrefRes, openLibRes, wikiRes] = await Promise.all([
+        fetchJsonSafe(`https://www.googleapis.com/books/v1/volumes?q=${encodedQ}&maxResults=5&printType=books`),
         fetchJsonSafe(`https://api.openalex.org/works?search=${encodedQ}&per-page=5&sort=cited_by_count:desc`),
         fetchJsonSafe(`https://api.crossref.org/works?query=${encodedQ}&rows=5`),
         fetchJsonSafe(`https://openlibrary.org/search.json?q=${encodedQ}&limit=5`),
-        fetchJsonSafe(`https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodedQ}&srlimit=3&format=json&utf8=1`),
+        fetchJsonSafe(`https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodedQ}&srlimit=4&format=json&utf8=1`),
       ]);
 
       const references = [];
@@ -4298,6 +4299,26 @@ export const handleApiRequest = async (req, res, next) => {
         seen.add(key);
         references.push(ref);
       };
+
+      // 0. Google Books (rich Arabic, French & English real published books)
+      (googleBooksRes?.items || []).forEach((item) => {
+        const vi = item?.volumeInfo || {};
+        if (!vi.title) return;
+        const yearMatch = String(vi.publishedDate || '').match(/\d{4}/);
+        pushUnique({
+          id: `gb_${String(item.id || '').slice(0, 12) || crypto.randomBytes(4).toString('hex')}`,
+          source: 'Google Books',
+          type: 'book',
+          title: vi.subtitle ? `${vi.title} — ${vi.subtitle}` : vi.title,
+          authors: Array.isArray(vi.authors) ? vi.authors.slice(0, 4) : [],
+          year: yearMatch ? yearMatch[0] : '',
+          venue: vi.publisher || 'كتاب منشور (Google Books)',
+          doi: '',
+          url: vi.infoLink || vi.previewLink || '',
+          citedBy: 0,
+          snippet: String(vi.description || '').slice(0, 180),
+        });
+      });
 
       // 1. OpenAlex (academic papers & books with citation counts)
       (openAlexRes?.results || []).forEach((w) => {
@@ -4381,6 +4402,7 @@ export const handleApiRequest = async (req, res, next) => {
       return sendJSON(res, 200, {
         references: references.slice(0, limit),
         sources: {
+          googleBooks: (googleBooksRes?.items || []).length,
           openAlex: (openAlexRes?.results || []).length,
           crossref: (crossrefRes?.message?.items || []).length,
           openLibrary: (openLibRes?.docs || []).length,

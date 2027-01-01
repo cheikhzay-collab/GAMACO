@@ -1,14 +1,12 @@
 // src/components/editorial/EditorialStudioWorkspace.jsx
-// Atelier de Rédaction d'Articles de Haut Niveau :
-// 1) Charte stylistique préalable (Langue, 6 Registres, Longueur, Voix)
-// 2) Architecte d'idées & Plan détaillé (importable depuis le Second Cerveau)
-// 3) Recherche de références RÉELLES vérifiées (OpenAlex, Crossref, OpenLibrary, Wikipedia)
-// 4) Rédaction sourcée & Outils de polissage d'auteur + Export PDF de revue.
+// استوديو المقالات الرصينة — واجهة عربية متقنة RTL مع ميثاق أسلوبي، معماري أفكار، باحث مراجع حقيقية، وصقل تحريري.
 
 import { useState, useMemo, useRef } from 'react';
 import {
   Feather, Sparkles, Search, Plus, Trash2, Save, Printer, Eye, Edit3,
-  BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw
+  BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw,
+  Landmark, Newspaper, GraduationCap, Compass, BookMarked, CheckCircle2,
+  AlignRight, Quote, Target
 } from 'lucide-react';
 import {
   EDITORIAL_LANGUAGES,
@@ -25,6 +23,15 @@ import {
   suggestEditorialTitles,
 } from '../../services/editorialStudioService';
 import { openSingleArticlePrintWindow, renderEditorialBodyHtml } from '../../utils/generateEditorialBookPDF';
+
+const REGISTER_ICONS = {
+  eloquent: Landmark,
+  journalistic: Newspaper,
+  academic: GraduationCap,
+  didactic: Compass,
+  philosophical: Feather,
+  vulgarisation: Sparkles,
+};
 
 const EMPTY_ARTICLE = (profName = '') => ({
   id: null,
@@ -47,6 +54,43 @@ const EMPTY_ARTICLE = (profName = '') => ({
   status: 'in_progress',
 });
 
+function StepHeading({ num, icon: Icon, title, subtitle, color = '#6366f1', action = null }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem', paddingBottom: '0.6rem', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+        <span
+          style={{
+            width: '26px',
+            height: '26px',
+            borderRadius: '8px',
+            background: `${color}1c`,
+            color,
+            border: `1px solid ${color}40`,
+            fontWeight: 900,
+            fontSize: '0.8rem',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {num}
+        </span>
+        <div>
+          <div style={{ fontWeight: 850, fontSize: '0.92rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            {Icon && <Icon size={15} style={{ color }} />}
+            <span>{title}</span>
+          </div>
+          {subtitle && (
+            <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '1px' }}>{subtitle}</div>
+          )}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 export default function EditorialStudioWorkspace({
   articles = [],
   brainNotes = [],
@@ -54,11 +98,13 @@ export default function EditorialStudioWorkspace({
   isMobile = false,
   onSaveArticle,
   onDeleteArticle,
+  onOpenBookStudio,
   onNotify,
 }) {
   const [draft, setDraft] = useState(() => EMPTY_ARTICLE(profName));
   const [viewMode, setViewMode] = useState('edit'); // edit | preview
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
   // Architecture & Ideas expansion
   const [buildingArch, setBuildingArch] = useState(false);
@@ -78,10 +124,15 @@ export default function EditorialStudioWorkspace({
   const bodyTextareaRef = useRef(null);
 
   const isAr = draft.language === 'ar';
-  const dir = isAr ? 'rtl' : 'ltr';
+  const contentDir = isAr ? 'rtl' : 'ltr';
   const activeRegister = getRegisterMeta(draft.register);
   const wordCount = useMemo(() => countArticleWords(draft.content), [draft.content]);
   const readMinutes = Math.max(1, Math.round(wordCount / 190));
+
+  const patchDraft = (updater) => {
+    setIsDirty(true);
+    setDraft(updater);
+  };
 
   const selectExistingArticle = (art) => {
     setDraft({
@@ -93,6 +144,7 @@ export default function EditorialStudioWorkspace({
     });
     setRefQuery(art.topic || art.title || '');
     setSuggestedTitles([]);
+    setIsDirty(false);
     setViewMode('edit');
   };
 
@@ -100,7 +152,7 @@ export default function EditorialStudioWorkspace({
     const note = brainNotes.find((n) => n.id === noteId);
     if (!note) return;
     const hasAr = /[\u0600-\u06FF]/.test(`${note.title || ''} ${note.content || ''}`);
-    setDraft((prev) => ({
+    patchDraft((prev) => ({
       ...prev,
       title: prev.title || note.title || '',
       topic: prev.topic || note.title || '',
@@ -109,29 +161,35 @@ export default function EditorialStudioWorkspace({
       tags: Array.from(new Set([...(prev.tags || []), ...(note.tags || [])])),
     }));
     if (!refQuery) setRefQuery(note.title || '');
-    onNotify?.('💡 الفكرة مستوردة من عقلك الثاني وجاهزة للتوسيع!');
+    onNotify?.('تم استيراد الفكرة من عقلك الثاني بنجاح.');
   };
 
-  const handleSave = async (silent = false) => {
-    if (!draft.title.trim() && !draft.topic.trim() && !draft.content.trim()) {
-      onNotify?.('أدخل عنواناً أو موضوعاً قبل الحفظ.');
+  const persistDraft = async (nextDraftObj, { silent = false } = {}) => {
+    const target = nextDraftObj || draft;
+    if (!target.title?.trim() && !target.topic?.trim() && !target.content?.trim()) {
+      if (!silent) onNotify?.('أدخل عنواناً أو موضوعاً قبل الحفظ.');
       return null;
     }
     setSaving(true);
     try {
+      const wCount = countArticleWords(target.content);
       const payload = {
-        ...draft,
+        ...target,
         kind: 'article',
-        title: draft.title.trim() || draft.topic.trim() || 'مقال بدون عنوان',
-        author: draft.author || profName || '',
-        status: wordCount > 250 ? 'published' : 'in_progress',
+        title: (target.title || target.topic || 'مقال بدون عنوان').trim(),
+        author: target.author || profName || '',
+        status: wCount > 200 ? 'published' : 'in_progress',
       };
       const saved = await onSaveArticle(payload);
       if (saved) {
         setDraft((prev) => ({ ...prev, ...saved }));
-        if (!silent) onNotify?.('✅ تم حفظ المقال ومراجعه في قاعدة البيانات.');
+        setIsDirty(false);
+        if (!silent) onNotify?.('تم حفظ المقال ومراجعه بنجاح.');
       }
       return saved;
+    } catch (err) {
+      if (!silent) onNotify?.(err.message || 'تعذر حفظ المقال.');
+      return null;
     } finally {
       setSaving(false);
     }
@@ -149,9 +207,9 @@ export default function EditorialStudioWorkspace({
       const res = await searchRealReferences({ query: q, language: draft.language, limit: 12 });
       setSearchResults(res.references || []);
       if ((res.references || []).length === 0) {
-        onNotify?.('لم تُعثر نتائج بهذه الصيغة — جرّب كلمة مفتاحية بالفرنسية أو الإنجليزية (للمصادر الأكاديمية OpenAlex/Crossref).');
+        onNotify?.('لم تُعثر نتائج بهذه الصيغة — جرّب كلمة أقصر أو كلمة مفتاحية بالفرنسية/الإنجليزية.');
       } else {
-        onNotify?.(`📚 تم العثور على ${res.references.length} مرجعاً حقيقياً موثّقاً!`);
+        onNotify?.(`تم العثور على ${res.references.length} مرجعاً حقيقياً موثّقاً.`);
       }
     } catch (err) {
       onNotify?.(err.message || 'تعذر البحث عن المراجع.');
@@ -161,7 +219,7 @@ export default function EditorialStudioWorkspace({
   };
 
   const toggleAdoptReference = (ref) => {
-    setDraft((prev) => {
+    patchDraft((prev) => {
       const list = prev.references || [];
       const exists = list.some((r) => r.id === ref.id || (r.doi && ref.doi && r.doi === ref.doi));
       return {
@@ -184,7 +242,7 @@ export default function EditorialStudioWorkspace({
       url: manualRef.url.trim(),
       doi: '',
     };
-    setDraft((prev) => ({ ...prev, references: [...(prev.references || []), item] }));
+    patchDraft((prev) => ({ ...prev, references: [...(prev.references || []), item] }));
     setManualRef({ title: '', authors: '', year: '', venue: '', url: '' });
     setShowManualRef(false);
   };
@@ -208,15 +266,17 @@ export default function EditorialStudioWorkspace({
       });
       setSuggestedTitles(arch.suggestedTitles || []);
       setSuggestedKeywords(arch.searchKeywords || []);
-      setDraft((prev) => ({
-        ...prev,
-        title: prev.title.trim() || arch.suggestedTitles?.[0] || topic,
-        thesis: arch.centralThesis || prev.thesis,
-        originalAngles: Array.isArray(arch.originalAngles) ? arch.originalAngles : prev.originalAngles,
-        outline: Array.isArray(arch.outline) ? arch.outline : prev.outline,
-      }));
+      const nextDraft = {
+        ...draft,
+        title: draft.title.trim() || arch.suggestedTitles?.[0] || topic,
+        thesis: arch.centralThesis || draft.thesis,
+        originalAngles: Array.isArray(arch.originalAngles) ? arch.originalAngles : draft.originalAngles,
+        outline: Array.isArray(arch.outline) ? arch.outline : draft.outline,
+      };
+      setDraft(nextDraft);
       if (!refQuery && arch.searchKeywords?.[0]) setRefQuery(arch.searchKeywords[0]);
-      onNotify?.('🧠 تم بناء الإشكالية وزوايا المعالجة والمخطط العميق!');
+      await persistDraft(nextDraft, { silent: true });
+      onNotify?.('تم بناء الإشكالية والمخطط العميق وحفظ المسودة تلقائياً.');
     } catch (err) {
       onNotify?.(err.message || 'تعذر توليد المخطط.');
     } finally {
@@ -245,8 +305,10 @@ export default function EditorialStudioWorkspace({
         audience: draft.audience,
         references: draft.references || [],
       });
-      setDraft((prev) => ({ ...prev, content: text }));
-      onNotify?.('✒️ تم صياغة المقال بالأسلوب المحدّد والمراجع المعتمدة!');
+      const nextDraft = { ...draft, content: text };
+      setDraft(nextDraft);
+      await persistDraft(nextDraft, { silent: true });
+      onNotify?.('تمت صياغة المقال بالأسلوب المختار وحفظه تلقائياً.');
     } catch (err) {
       onNotify?.(err.message || 'تعذر صياغة المقال.');
     } finally {
@@ -276,7 +338,7 @@ export default function EditorialStudioWorkspace({
           register: draft.register,
         });
         setSuggestedTitles(titles);
-        onNotify?.('🎯 تم توليد 5 عناوين بديلة احترافية!');
+        onNotify?.('تم اقتراح 5 عناوين بديلة رصينة.');
         return;
       }
 
@@ -289,19 +351,23 @@ export default function EditorialStudioWorkspace({
         references: draft.references || [],
       });
 
+      let nextContent = polished;
       if (action === 'pullquotes') {
-        setDraft((prev) => ({ ...prev, content: `${polished}\n\n${prev.content}` }));
-        onNotify?.('💬 أضيفت الجمل المحورية البارزة أعلى المقال.');
+        nextContent = `${polished}\n\n${draft.content}`;
       } else if (hasSelection) {
-        setDraft((prev) => ({
-          ...prev,
-          content: prev.content.slice(0, selStart) + polished + prev.content.slice(selEnd),
-        }));
-        onNotify?.('✒️ تم صقل الفقرة المحددة بنجاح!');
-      } else {
-        setDraft((prev) => ({ ...prev, content: polished }));
-        onNotify?.('✒️ تم صقل المقال بالكامل بنجاح!');
+        nextContent = draft.content.slice(0, selStart) + polished + draft.content.slice(selEnd);
       }
+
+      const nextDraft = { ...draft, content: nextContent };
+      setDraft(nextDraft);
+      await persistDraft(nextDraft, { silent: true });
+      onNotify?.(
+        action === 'pullquotes'
+          ? 'أُضيفت الجمل المحورية البارزة أعلى المقال.'
+          : hasSelection
+            ? 'تم صقل الفقرة المحددة وحفظ التعديل.'
+            : 'تم صقل المقال بالكامل وحفظه.'
+      );
     } catch (err) {
       onNotify?.(err.message || 'تعذر تنفيذ أداة الصقل.');
     } finally {
@@ -309,22 +375,41 @@ export default function EditorialStudioWorkspace({
     }
   };
 
+  const handleSendToBook = async () => {
+    const saved = await persistDraft(draft, { silent: true });
+    if (saved) {
+      onNotify?.('تم حفظ المقال — يمكنك الآن إدراجه داخل أي باب في مصنع الكتب.');
+      onOpenBookStudio?.();
+    }
+  };
+
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '270px 1fr', gap: '1rem', alignItems: 'start' }}>
-      {/* ── LEFT SIDEBAR: Saved Articles Library ── */}
+    <div
+      dir="rtl"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: isMobile ? '1fr' : '265px minmax(0, 1fr)',
+        gap: '1rem',
+        alignItems: 'start',
+        fontFamily: "'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif",
+      }}
+    >
+      {/* ── RIGHT SIDEBAR (in RTL): Saved Articles Library ── */}
       <aside
         className="glass-panel"
         style={{
-          padding: '0.95rem',
+          padding: '1rem',
           borderRadius: '16px',
           border: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           gap: '0.75rem',
+          position: isMobile ? 'static' : 'sticky',
+          top: '1rem',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-          <div style={{ fontWeight: 850, fontSize: '0.88rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          <div style={{ fontWeight: 850, fontSize: '0.92rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Feather size={15} style={{ color: 'var(--violet)' }} />
             <span>مقالاتي ({articles.length})</span>
           </div>
@@ -335,9 +420,10 @@ export default function EditorialStudioWorkspace({
               setSuggestedTitles([]);
               setSearchResults([]);
               setRefQuery('');
+              setIsDirty(false);
             }}
             className="btn"
-            style={{ padding: '0.3rem 0.65rem', borderRadius: '8px', fontSize: '0.73rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+            style={{ padding: '0.32rem 0.7rem', borderRadius: '9px', fontSize: '0.74rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
           >
             <Plus size={13} />
             <span>جديد</span>
@@ -352,9 +438,9 @@ export default function EditorialStudioWorkspace({
             onChange={(e) => {
               if (e.target.value) handleImportBrainNote(e.target.value);
             }}
-            style={{ width: '100%', padding: '0.4rem 0.55rem', borderRadius: '9px', fontSize: '0.74rem' }}
+            style={{ width: '100%', padding: '0.45rem 0.65rem', borderRadius: '10px', fontSize: '0.76rem', fontWeight: 650 }}
           >
-            <option value="">💡 استيراد بذرة فكرة من العقل الثاني...</option>
+            <option value="">استيراد بذرة فكرة من العقل الثاني...</option>
             {brainNotes.slice(0, 40).map((n) => (
               <option key={n.id} value={n.id}>{n.title || 'فكرة'}</option>
             ))}
@@ -363,32 +449,35 @@ export default function EditorialStudioWorkspace({
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '560px', overflowY: 'auto' }}>
           {articles.length === 0 ? (
-            <div style={{ padding: '1.5rem 0.5rem', textAlign: 'center', fontSize: '0.77rem', color: 'var(--text-muted)' }}>
+            <div style={{ padding: '1.6rem 0.6rem', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.65 }}>
               ابدأ بصياغة أول مقال رصين لك، ثم اجمع مقالاتك لاحقاً في كتاب مفهرس ومغلّف.
             </div>
           ) : (
             articles.map((art) => {
               const active = draft.id && draft.id === art.id;
               const reg = getRegisterMeta(art.register);
+              const RegIcon = REGISTER_ICONS[reg.id] || Feather;
               const wCount = countArticleWords(art.content);
               return (
                 <div
                   key={art.id}
                   onClick={() => selectExistingArticle(art)}
                   style={{
-                    padding: '0.65rem 0.75rem',
-                    borderRadius: '11px',
+                    padding: '0.68rem 0.78rem',
+                    borderRadius: '12px',
                     border: active ? `1.5px solid ${reg.color}` : '1px solid var(--border)',
-                    background: active ? 'var(--violet-soft)' : 'var(--bg-glass)',
+                    background: active ? `${reg.color}12` : 'var(--bg-glass)',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.28rem',
+                    gap: '0.3rem',
+                    transition: 'border-color 0.15s ease',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.3rem' }}>
-                    <span style={{ fontSize: '0.66rem', fontWeight: 800, color: reg.color }}>
-                      {reg.icon} {art.language === 'ar' ? reg.labelAr : reg.labelFr}
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: reg.color, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                      <RegIcon size={12} />
+                      <span>{art.language === 'ar' ? reg.labelAr : reg.labelFr}</span>
                     </span>
                     <button
                       type="button"
@@ -406,11 +495,11 @@ export default function EditorialStudioWorkspace({
                   </div>
                   <div
                     dir={art.language === 'ar' ? 'rtl' : 'ltr'}
-                    style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.35 }}
+                    style={{ fontWeight: 800, fontSize: '0.83rem', color: 'var(--text-main)', lineHeight: 1.4 }}
                   >
                     {art.title || art.topic || 'مقال بدون عنوان'}
                   </div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '0.69rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
                     <span>{wCount} كلمة</span>
                     <span>{(art.references || []).length} مراجع</span>
                   </div>
@@ -421,62 +510,142 @@ export default function EditorialStudioWorkspace({
         </div>
       </aside>
 
-      {/* ── MAIN CANVAS: Style Charter + Architecture + Real References + Writing Studio ── */}
+      {/* ── MAIN WORKBENCH: 4 Clean Numbered Steps ── */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem', minWidth: 0 }}>
-        {/* 1) Style Charter Card */}
-        <section className="glass-panel" style={{ padding: '1rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div style={{ fontWeight: 850, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-              1. الميثاق التحريري (اللغة والأسلوب المسبق)
-            </div>
-            <div style={{ display: 'inline-flex', gap: '4px', padding: '3px', borderRadius: '10px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
-              {EDITORIAL_LANGUAGES.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => setDraft((p) => ({ ...p, language: l.id }))}
-                  style={{
-                    border: 'none',
-                    borderRadius: '7px',
-                    padding: '0.26rem 0.65rem',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    background: draft.language === l.id ? 'var(--violet)' : 'transparent',
-                    color: draft.language === l.id ? '#fff' : 'var(--text-muted)',
-                  }}
-                >
-                  {l.label}
-                </button>
-              ))}
-            </div>
+        {/* Compact Status & Quick Actions Bar */}
+        <div
+          className="glass-panel"
+          style={{
+            padding: '0.65rem 1rem',
+            borderRadius: '14px',
+            border: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap', fontSize: '0.78rem' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.18rem 0.6rem',
+                borderRadius: '99px',
+                fontWeight: 800,
+                background: !isDirty && draft.id ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)',
+                color: !isDirty && draft.id ? '#059669' : '#b45309',
+              }}
+            >
+              <CheckCircle2 size={13} />
+              <span>{!isDirty && draft.id ? 'محفوظ في السحابة' : 'مسودة قيد التحرير'}</span>
+            </span>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
+              {wordCount} كلمة · ~{readMinutes} د قراءة · {(draft.references || []).length} مراجع
+            </span>
           </div>
 
-          {/* 6 Style Registers */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '0.45rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => persistDraft(draft, { silent: false })}
+              className="btn-outline"
+              style={{ padding: '0.36rem 0.78rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: '#059669', borderColor: 'rgba(16,185,129,0.4)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+            >
+              <Save size={13} />
+              <span>{saving ? 'جاري الحفظ...' : 'حفظ المقال'}</span>
+            </button>
+
+            {onOpenBookStudio && (
+              <button
+                type="button"
+                onClick={handleSendToBook}
+                className="btn-outline"
+                style={{ padding: '0.36rem 0.78rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: 'var(--violet)', borderColor: 'rgba(99,102,241,0.35)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+              >
+                <BookMarked size={13} />
+                <span>إدراج في كتاب</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => openSingleArticlePrintWindow(draft, { profName })}
+              disabled={!draft.content.trim()}
+              className="btn-outline"
+              style={{ padding: '0.36rem 0.72rem', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+            >
+              <Printer size={13} />
+              <span>طباعة <bdi dir="ltr">PDF</bdi></span>
+            </button>
+          </div>
+        </div>
+
+        {/* 1) Style Charter Card */}
+        <section className="glass-panel" style={{ padding: '1.05rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+          <StepHeading
+            num="1"
+            icon={AlignRight}
+            title="الميثاق التحريري (اللغة والأسلوب المسبق)"
+            subtitle="حدّد لغة المقال ومستوى السبك الأدبي أو البحثي قبل الشروع في التوسيع والصياغة"
+            color={activeRegister.color}
+            action={
+              <div style={{ display: 'inline-flex', gap: '3px', padding: '3px', borderRadius: '10px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                {EDITORIAL_LANGUAGES.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => patchDraft((p) => ({ ...p, language: l.id }))}
+                    style={{
+                      border: 'none',
+                      borderRadius: '7px',
+                      padding: '0.28rem 0.7rem',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: draft.language === l.id ? 'var(--violet)' : 'transparent',
+                      color: draft.language === l.id ? '#fff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+
+          {/* Balanced 3x2 Grid for the 6 Style Registers */}
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', gap: '0.55rem' }}>
             {EDITORIAL_REGISTERS.map((reg) => {
               const selected = draft.register === reg.id;
+              const RegIcon = REGISTER_ICONS[reg.id] || Feather;
               return (
                 <button
                   key={reg.id}
                   type="button"
-                  onClick={() => setDraft((p) => ({ ...p, register: reg.id }))}
+                  onClick={() => patchDraft((p) => ({ ...p, register: reg.id }))}
                   style={{
                     textAlign: 'right',
-                    padding: '0.55rem 0.7rem',
-                    borderRadius: '11px',
+                    padding: '0.7rem 0.85rem',
+                    borderRadius: '12px',
                     border: selected ? `1.5px solid ${reg.color}` : '1px solid var(--border)',
-                    background: selected ? `${reg.color}16` : 'var(--bg-glass)',
+                    background: selected ? `${reg.color}14` : 'var(--bg-glass)',
+                    boxShadow: selected ? `0 4px 14px -6px ${reg.color}66` : 'none',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.18rem',
+                    gap: '0.25rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  <div style={{ fontWeight: 850, fontSize: '0.78rem', color: selected ? reg.color : 'var(--text-main)' }}>
-                    {reg.icon} {isAr ? reg.labelAr : reg.labelFr}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 850, fontSize: '0.82rem', color: selected ? reg.color : 'var(--text-main)' }}>
+                    <RegIcon size={15} style={{ color: reg.color, flexShrink: 0 }} />
+                    <span>{isAr ? reg.labelAr : reg.labelFr}</span>
                   </div>
-                  <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                  <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
                     {reg.desc}
                   </div>
                 </button>
@@ -485,88 +654,92 @@ export default function EditorialStudioWorkspace({
           </div>
 
           {/* Length, Voice & Audience */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.55rem' }}>
-            <select className="input-control" value={draft.length} onChange={(e) => setDraft((p) => ({ ...p, length: e.target.value }))} style={{ padding: '0.42rem 0.65rem', borderRadius: '9px', fontSize: '0.77rem' }}>
-              {EDITORIAL_LENGTHS.map((l) => <option key={l.id} value={l.id}>📏 {l.label}</option>)}
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1.2fr', gap: '0.55rem' }}>
+            <select className="input-control" value={draft.length} onChange={(e) => patchDraft((p) => ({ ...p, length: e.target.value }))} style={{ padding: '0.46rem 0.7rem', borderRadius: '10px', fontSize: '0.79rem', fontWeight: 650 }}>
+              {EDITORIAL_LENGTHS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
-            <select className="input-control" value={draft.voice} onChange={(e) => setDraft((p) => ({ ...p, voice: e.target.value }))} style={{ padding: '0.42rem 0.65rem', borderRadius: '9px', fontSize: '0.77rem' }}>
-              {EDITORIAL_VOICES.map((v) => <option key={v.id} value={v.id}>🎙️ {v.label}</option>)}
+            <select className="input-control" value={draft.voice} onChange={(e) => patchDraft((p) => ({ ...p, voice: e.target.value }))} style={{ padding: '0.46rem 0.7rem', borderRadius: '10px', fontSize: '0.79rem', fontWeight: 650 }}>
+              {EDITORIAL_VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>
             <input
               type="text"
               className="input-control"
               value={draft.audience}
-              onChange={(e) => setDraft((p) => ({ ...p, audience: e.target.value }))}
+              onChange={(e) => patchDraft((p) => ({ ...p, audience: e.target.value }))}
               placeholder="الجمهور المستهدف (مثلاً: أساتذة، قرّاء النخبة...)"
-              style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              style={{ padding: '0.46rem 0.75rem', borderRadius: '10px', fontSize: '0.79rem' }}
             />
           </div>
         </section>
 
         {/* 2) Topic, Expansion & Architecture */}
-        <section className="glass-panel" dir={dir} style={{ padding: '1rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div style={{ fontWeight: 850, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-              2. الموضوع وتوسيع الأفكار وهيكلة المحاور
-            </div>
-            <button
-              type="button"
-              disabled={buildingArch}
-              onClick={handleBuildArchitecture}
-              style={{
-                border: '1px solid rgba(99,102,241,0.4)',
-                background: 'linear-gradient(135deg, rgba(99,102,241,0.14), rgba(14,165,233,0.12))',
-                color: 'var(--violet)',
-                padding: '0.42rem 0.85rem',
-                borderRadius: '10px',
-                fontSize: '0.77rem',
-                fontWeight: 850,
-                cursor: buildingArch ? 'wait' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-              }}
-            >
-              {buildingArch ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />}
-              <span>{buildingArch ? 'جاري التعميق والهيكلة...' : 'توسيع الفكرة وبناء المخطط العميق'}</span>
-            </button>
-          </div>
+        <section className="glass-panel" style={{ padding: '1.05rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <StepHeading
+            num="2"
+            icon={Lightbulb}
+            title="الموضوع وتوسيع الأفكار وهيكلة المحاور"
+            subtitle="حوّل فكرة أولية إلى إشكالية عميقة وزوايا غير تقليدية ومخطط محكم قابل للتعديل"
+            color="#4f46e5"
+            action={
+              <button
+                type="button"
+                disabled={buildingArch}
+                onClick={handleBuildArchitecture}
+                style={{
+                  border: '1px solid rgba(99,102,241,0.4)',
+                  background: 'linear-gradient(135deg, rgba(99,102,241,0.14), rgba(14,165,233,0.12))',
+                  color: 'var(--violet)',
+                  padding: '0.42rem 0.88rem',
+                  borderRadius: '10px',
+                  fontSize: '0.78rem',
+                  fontWeight: 850,
+                  cursor: buildingArch ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                {buildingArch ? <Loader2 size={14} className="animate-spin" /> : <Lightbulb size={14} />}
+                <span>{buildingArch ? 'جاري التعميق والهيكلة...' : 'توسيع الفكرة وبناء المخطط العميق'}</span>
+              </button>
+            }
+          />
 
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.6rem' }}>
+          <div dir={contentDir} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.6rem' }}>
             <input
               type="text"
               className="input-control"
               value={draft.topic}
-              onChange={(e) => setDraft((p) => ({ ...p, topic: e.target.value }))}
+              onChange={(e) => patchDraft((p) => ({ ...p, topic: e.target.value }))}
               placeholder={isAr ? 'موضوع المقال أو الإشكالية الأولية...' : 'Sujet ou problématique de départ...'}
-              style={{ padding: '0.52rem 0.8rem', borderRadius: '10px', fontSize: '0.86rem', fontWeight: 700 }}
+              style={{ padding: '0.55rem 0.85rem', borderRadius: '10px', fontSize: '0.88rem', fontWeight: 700 }}
             />
             <input
               type="text"
               className="input-control"
               value={draft.title}
-              onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
+              onChange={(e) => patchDraft((p) => ({ ...p, title: e.target.value }))}
               placeholder={isAr ? 'العنوان النهائي للمقال...' : 'Titre éditorial final...'}
-              style={{ padding: '0.52rem 0.8rem', borderRadius: '10px', fontSize: '0.86rem', fontWeight: 800 }}
+              style={{ padding: '0.55rem 0.85rem', borderRadius: '10px', fontSize: '0.88rem', fontWeight: 800 }}
             />
           </div>
 
           {suggestedTitles.length > 0 && (
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--violet)' }}>عناوين مقترحة:</span>
+              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: 'var(--violet)' }}>عناوين مقترحة (انقر للاختيار):</span>
               {suggestedTitles.map((t, i) => (
                 <button
                   key={i}
                   type="button"
-                  onClick={() => setDraft((p) => ({ ...p, title: t }))}
+                  onClick={() => patchDraft((p) => ({ ...p, title: t }))}
                   style={{
-                    border: '1px solid rgba(99,102,241,0.3)',
+                    border: '1px solid rgba(99,102,241,0.32)',
                     background: 'var(--surface-2)',
                     color: 'var(--text-main)',
                     borderRadius: '8px',
-                    padding: '0.24rem 0.6rem',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
+                    padding: '0.26rem 0.65rem',
+                    fontSize: '0.75rem',
+                    fontWeight: 750,
                     cursor: 'pointer',
                   }}
                 >
@@ -577,19 +750,19 @@ export default function EditorialStudioWorkspace({
           )}
 
           <textarea
+            dir={contentDir}
             className="input-control"
             rows={2}
             value={draft.seedNotes}
-            onChange={(e) => setDraft((p) => ({ ...p, seedNotes: e.target.value }))}
-            placeholder={isAr ? 'أفكارك الخاصة أو زواياك أو أمثلة تريد من الكاتب تعميقها وإدماجها (اختياري)...' : 'Vos idées personnelles, exemples ou intuitions à approfondir (optionnel)...'}
-            style={{ width: '100%', padding: '0.55rem 0.8rem', borderRadius: '10px', fontSize: '0.82rem', resize: 'vertical' }}
+            onChange={(e) => patchDraft((p) => ({ ...p, seedNotes: e.target.value }))}
+            placeholder={isAr ? 'أفكارك الخاصة أو أمثلة وتأملات تريد إدماجها وتعميقها في المقال (اختياري)...' : 'Vos idées personnelles, exemples ou intuitions à approfondir (optionnel)...'}
+            style={{ width: '100%', padding: '0.58rem 0.85rem', borderRadius: '10px', fontSize: '0.83rem', resize: 'vertical' }}
           />
 
-          {/* Generated Thesis, Original Angles & Editable Outline */}
           {(draft.thesis || (draft.outline || []).length > 0) && (
-            <div style={{ padding: '0.8rem', borderRadius: '12px', background: 'var(--bg-glass)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div dir={contentDir} style={{ padding: '0.85rem', borderRadius: '12px', background: 'var(--bg-glass)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
               {draft.thesis && (
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.6 }}>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-main)', lineHeight: 1.65 }}>
                   <strong style={{ color: 'var(--violet)' }}>الأطروحة المركزية: </strong>
                   {draft.thesis}
                 </div>
@@ -597,48 +770,48 @@ export default function EditorialStudioWorkspace({
               {(draft.originalAngles || []).length > 0 && (
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                   {draft.originalAngles.map((ang, i) => (
-                    <span key={i} style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem', borderRadius: '99px', background: 'rgba(14,165,233,0.1)', color: '#0284c7', fontWeight: 700 }}>
+                    <span key={i} style={{ fontSize: '0.73rem', padding: '0.22rem 0.6rem', borderRadius: '99px', background: 'rgba(14,165,233,0.1)', color: '#0284c7', fontWeight: 700 }}>
                       ✦ {ang}
                     </span>
                   ))}
                 </div>
               )}
               {(draft.outline || []).length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 850, color: 'var(--text-muted)' }}>
-                      محاور المقال ({draft.outline.length}) — قابلة للتعديل قبل الكتابة:
+                    <span style={{ fontSize: '0.76rem', fontWeight: 850, color: 'var(--text-muted)' }}>
+                      محاور المقال ({draft.outline.length}) — قابلة للتعديل قبل الصياغة:
                     </span>
                     <button
                       type="button"
-                      onClick={() => setDraft((p) => ({ ...p, outline: [...(p.outline || []), { id: `sec_${Date.now()}`, heading: '', goal: '' }] }))}
+                      onClick={() => patchDraft((p) => ({ ...p, outline: [...(p.outline || []), { id: `sec_${Date.now()}`, heading: '', goal: '' }] }))}
                       className="btn-outline"
-                      style={{ padding: '0.18rem 0.5rem', borderRadius: '7px', fontSize: '0.7rem', fontWeight: 750 }}
+                      style={{ padding: '0.2rem 0.55rem', borderRadius: '7px', fontSize: '0.71rem', fontWeight: 750 }}
                     >
                       + محور
                     </button>
                   </div>
                   {draft.outline.map((item, idx) => (
-                    <div key={item.id || idx} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1.4fr auto', gap: '0.4rem', alignItems: 'center' }}>
+                    <div key={item.id || idx} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1.4fr auto', gap: '0.42rem', alignItems: 'center' }}>
                       <input
                         type="text"
                         className="input-control"
                         value={item.heading}
-                        onChange={(e) => setDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, heading: e.target.value } : o)) }))}
+                        onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, heading: e.target.value } : o)) }))}
                         placeholder={`عنوان المحور ${idx + 1}`}
-                        style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 750 }}
+                        style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.79rem', fontWeight: 750 }}
                       />
                       <input
                         type="text"
                         className="input-control"
                         value={item.goal}
-                        onChange={(e) => setDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, goal: e.target.value } : o)) }))}
+                        onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, goal: e.target.value } : o)) }))}
                         placeholder="الفكرة والحجة..."
-                        style={{ padding: '0.36rem 0.6rem', borderRadius: '8px', fontSize: '0.76rem' }}
+                        style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.77rem' }}
                       />
                       <button
                         type="button"
-                        onClick={() => setDraft((p) => ({ ...p, outline: p.outline.filter((_, i) => i !== idx) }))}
+                        onClick={() => patchDraft((p) => ({ ...p, outline: p.outline.filter((_, i) => i !== idx) }))}
                         style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '4px' }}
                       >
                         <Trash2 size={13} />
@@ -652,26 +825,28 @@ export default function EditorialStudioWorkspace({
         </section>
 
         {/* 3) Real Bibliographic References Finder */}
-        <section className="glass-panel" style={{ padding: '1rem 1.15rem', borderRadius: '16px', border: '1px solid rgba(14,165,233,0.28)', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div>
-              <div style={{ fontWeight: 850, fontSize: '0.9rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <BookOpen size={15} style={{ color: '#0284c7' }} />
-                <span>3. باحث المراجع الحقيقية الموثّقة (OpenAlex · Crossref · OpenLibrary · Wikipedia)</span>
-              </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                اختر مراجع حقيقية لتُدمج تلقائياً في المقال بترقيم [1]، [2] دون أي اختلاق مرجعي.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowManualRef((s) => !s)}
-              className="btn-outline"
-              style={{ padding: '0.32rem 0.65rem', borderRadius: '8px', fontSize: '0.73rem', fontWeight: 750 }}
-            >
-              + إضافة مرجع من مكتبتك
-            </button>
-          </div>
+        <section className="glass-panel" style={{ padding: '1.05rem 1.15rem', borderRadius: '16px', border: '1px solid rgba(14,165,233,0.28)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <StepHeading
+            num="3"
+            icon={BookOpen}
+            title="باحث المراجع الحقيقية الموثّقة"
+            subtitle={
+              <span>
+                يبحث في <bdi dir="ltr">Google Books · OpenAlex · Crossref · OpenLibrary · Wikipedia</bdi> لتوثيق حقيقي بلا اختلاق
+              </span>
+            }
+            color="#0284c7"
+            action={
+              <button
+                type="button"
+                onClick={() => setShowManualRef((s) => !s)}
+                className="btn-outline"
+                style={{ padding: '0.34rem 0.7rem', borderRadius: '9px', fontSize: '0.74rem', fontWeight: 750 }}
+              >
+                + إضافة مرجع من مكتبتك
+              </button>
+            }
+          />
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <input
@@ -680,15 +855,15 @@ export default function EditorialStudioWorkspace({
               value={refQuery}
               onChange={(e) => setRefQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSearchReferences(); } }}
-              placeholder="ابحث عن أبحاث وكتب حقيقية (بالعربية أو الفرنسية أو الإنجليزية)..."
-              style={{ flex: '1 1 240px', padding: '0.48rem 0.8rem', borderRadius: '10px', fontSize: '0.82rem' }}
+              placeholder="ابحث عن كتب وأبحاث حقيقية (بالعربية أو الفرنسية أو الإنجليزية)..."
+              style={{ flex: '1 1 240px', padding: '0.5rem 0.85rem', borderRadius: '10px', fontSize: '0.83rem' }}
             />
             <button
               type="button"
               disabled={searchingRefs}
               onClick={() => handleSearchReferences()}
               className="btn"
-              style={{ padding: '0.48rem 1rem', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+              style={{ padding: '0.5rem 1.05rem', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.38rem' }}
             >
               {searchingRefs ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
               <span>{searchingRefs ? 'جاري البحث...' : 'بحث عن مراجع حقيقية'}</span>
@@ -697,69 +872,69 @@ export default function EditorialStudioWorkspace({
 
           {suggestedKeywords.length > 0 && (
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 750 }}>كلمات بحث مقترحة:</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 750 }}>كلمات بحث مقترحة:</span>
               {suggestedKeywords.map((kw, i) => (
                 <button
                   key={i}
                   type="button"
                   onClick={() => handleSearchReferences(kw)}
-                  style={{ border: '1px solid var(--border)', background: 'var(--surface-2)', color: '#0284c7', borderRadius: '99px', padding: '0.16rem 0.55rem', fontSize: '0.71rem', fontWeight: 750, cursor: 'pointer' }}
+                  style={{ border: '1px solid var(--border)', background: 'var(--surface-2)', color: '#0284c7', borderRadius: '99px', padding: '0.18rem 0.6rem', fontSize: '0.72rem', fontWeight: 750, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
                 >
-                  🔍 {kw}
+                  <Search size={11} />
+                  <span>{kw}</span>
                 </button>
               ))}
             </div>
           )}
 
           {showManualRef && (
-            <div style={{ padding: '0.75rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px dashed var(--border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.45rem' }}>
-              <input type="text" className="input-control" value={manualRef.title} onChange={(e) => setManualRef((p) => ({ ...p, title: e.target.value }))} placeholder="عنوان الكتاب / البحث *" style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem' }} />
-              <input type="text" className="input-control" value={manualRef.authors} onChange={(e) => setManualRef((p) => ({ ...p, authors: e.target.value }))} placeholder="المؤلف(ون)" style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem' }} />
-              <input type="text" className="input-control" value={manualRef.year} onChange={(e) => setManualRef((p) => ({ ...p, year: e.target.value }))} placeholder="السنة (مثال: 2021)" style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem' }} />
-              <input type="text" className="input-control" value={manualRef.venue} onChange={(e) => setManualRef((p) => ({ ...p, venue: e.target.value }))} placeholder="دار النشر / المجلة" style={{ padding: '0.4rem 0.6rem', borderRadius: '8px', fontSize: '0.78rem' }} />
-              <button type="button" onClick={handleAddManualRef} className="btn" style={{ padding: '0.4rem 0.8rem', borderRadius: '8px', fontSize: '0.76rem', fontWeight: 800 }}>إضافة المرجع</button>
+            <div style={{ padding: '0.8rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px dashed var(--border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.45rem' }}>
+              <input type="text" className="input-control" value={manualRef.title} onChange={(e) => setManualRef((p) => ({ ...p, title: e.target.value }))} placeholder="عنوان الكتاب / البحث *" style={{ padding: '0.42rem 0.65rem', borderRadius: '8px', fontSize: '0.78rem' }} />
+              <input type="text" className="input-control" value={manualRef.authors} onChange={(e) => setManualRef((p) => ({ ...p, authors: e.target.value }))} placeholder="المؤلف(ون)" style={{ padding: '0.42rem 0.65rem', borderRadius: '8px', fontSize: '0.78rem' }} />
+              <input type="text" className="input-control" value={manualRef.year} onChange={(e) => setManualRef((p) => ({ ...p, year: e.target.value }))} placeholder="السنة (مثال: 2021)" style={{ padding: '0.42rem 0.65rem', borderRadius: '8px', fontSize: '0.78rem' }} />
+              <input type="text" className="input-control" value={manualRef.venue} onChange={(e) => setManualRef((p) => ({ ...p, venue: e.target.value }))} placeholder="دار النشر / المجلة" style={{ padding: '0.42rem 0.65rem', borderRadius: '8px', fontSize: '0.78rem' }} />
+              <button type="button" onClick={handleAddManualRef} className="btn" style={{ padding: '0.42rem 0.85rem', borderRadius: '8px', fontSize: '0.77rem', fontWeight: 800 }}>إضافة المرجع</button>
             </div>
           )}
 
-          {/* Live Search Results */}
           {searchResults.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))', gap: '0.55rem', maxHeight: '260px', overflowY: 'auto', padding: '2px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 285px), 1fr))', gap: '0.55rem', maxHeight: '270px', overflowY: 'auto', padding: '2px' }}>
               {searchResults.map((ref) => {
                 const adopted = (draft.references || []).some((r) => r.id === ref.id);
                 return (
                   <div
                     key={ref.id}
                     style={{
-                      padding: '0.65rem 0.75rem',
+                      padding: '0.7rem 0.8rem',
                       borderRadius: '11px',
                       border: adopted ? '1.5px solid #10b981' : '1px solid var(--border)',
                       background: adopted ? 'rgba(16,185,129,0.08)' : 'var(--bg-glass)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.3rem',
+                      gap: '0.32rem',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.3rem' }}>
-                      <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '0.1rem 0.45rem', borderRadius: '99px', background: 'rgba(14,165,233,0.12)', color: '#0284c7' }}>
-                        {ref.source} {ref.year ? `· ${ref.year}` : ''}
+                      <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '0.12rem 0.48rem', borderRadius: '99px', background: 'rgba(14,165,233,0.12)', color: '#0284c7' }}>
+                        <bdi dir="ltr">{ref.source}</bdi>{ref.year ? ` · ${ref.year}` : ''}
                       </span>
                       {ref.citedBy > 0 && (
-                        <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                        <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 700 }}>
                           {ref.citedBy} استشهاد
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.35 }}>
+                    <div dir={/[\u0600-\u06FF]/.test(ref.title) ? 'rtl' : 'ltr'} style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1.4 }}>
                       {ref.title}
                     </div>
                     {ref.authors?.length > 0 && (
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>
                         {ref.authors.join(', ')}{ref.venue ? ` — ${ref.venue}` : ''}
                       </div>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '0.25rem' }}>
                       {ref.url ? (
-                        <a href={ref.url} target="_blank" rel="noreferrer" style={{ fontSize: '0.7rem', color: '#0284c7', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.2rem', textDecoration: 'none' }}>
+                        <a href={ref.url} target="_blank" rel="noreferrer" style={{ fontSize: '0.71rem', color: '#0284c7', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.22rem', textDecoration: 'none' }}>
                           <span>المصدر</span>
                           <ExternalLink size={11} />
                         </a>
@@ -772,8 +947,8 @@ export default function EditorialStudioWorkspace({
                           background: adopted ? '#10b981' : 'var(--bg-card)',
                           color: adopted ? '#fff' : 'var(--text-main)',
                           borderRadius: '7px',
-                          padding: '0.22rem 0.55rem',
-                          fontSize: '0.71rem',
+                          padding: '0.24rem 0.6rem',
+                          fontSize: '0.72rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                           display: 'inline-flex',
@@ -790,14 +965,13 @@ export default function EditorialStudioWorkspace({
             </div>
           )}
 
-          {/* Adopted References List */}
           {(draft.references || []).length > 0 && (
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.55rem', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 850, color: '#059669' }}>
-                ✓ المراجع المعتمدة في هذا المقال ({draft.references.length}):
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 850, color: '#059669' }}>
+                المراجع المعتمدة في هذا المقال ({draft.references.length}):
               </div>
               {draft.references.map((r, i) => (
-                <div key={r.id || i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.73rem', color: 'var(--text-main)', background: 'var(--bg-glass)', padding: '0.32rem 0.6rem', borderRadius: '8px' }}>
+                <div key={r.id || i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.74rem', color: 'var(--text-main)', background: 'var(--bg-glass)', padding: '0.35rem 0.65rem', borderRadius: '8px' }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {formatReferenceCitation(r, i)}
                   </span>
@@ -811,121 +985,100 @@ export default function EditorialStudioWorkspace({
         </section>
 
         {/* 4) Writing & Authorial Polishing Studio */}
-        <section className="glass-panel" style={{ padding: '1rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 850, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                4. ورشة الكتابة والصقل الأسلوبي
-              </span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 750, padding: '0.16rem 0.55rem', borderRadius: '99px', background: 'var(--surface-2)', color: 'var(--text-muted)' }}>
-                {wordCount} كلمة · ~{readMinutes} د قراءة
-              </span>
-            </div>
+        <section className="glass-panel" style={{ padding: '1.05rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <StepHeading
+            num="4"
+            icon={Feather}
+            title="ورشة الكتابة والصقل الأسلوبي"
+            subtitle="ولّد مسودة متكاملة بأسلوب كاتب متمرس، ثم صقل النص أو أي فقرة محددة"
+            color="#059669"
+            action={
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={drafting}
+                  onClick={handleDraftFullArticle}
+                  style={{
+                    border: 'none',
+                    background: `linear-gradient(135deg, ${activeRegister.color}, #4f46e5)`,
+                    color: '#fff',
+                    padding: '0.48rem 1rem',
+                    borderRadius: '10px',
+                    fontSize: '0.8rem',
+                    fontWeight: 850,
+                    cursor: drafting ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.38rem',
+                    boxShadow: '0 4px 14px -4px rgba(79,70,229,0.45)',
+                  }}
+                >
+                  {drafting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                  <span>{drafting ? 'جاري الصياغة المتقنة...' : 'صياغة المقال الكامل'}</span>
+                </button>
 
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                disabled={drafting}
-                onClick={handleDraftFullArticle}
-                style={{
-                  border: 'none',
-                  background: `linear-gradient(135deg, ${activeRegister.color}, #4f46e5)`,
-                  color: '#fff',
-                  padding: '0.46rem 0.95rem',
-                  borderRadius: '10px',
-                  fontSize: '0.79rem',
-                  fontWeight: 850,
-                  cursor: drafting ? 'wait' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.38rem',
-                  boxShadow: '0 4px 14px -4px rgba(79,70,229,0.45)',
-                }}
-              >
-                {drafting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                <span>{drafting ? 'جاري الصياغة المتقنة...' : 'صياغة المقال الكامل'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setViewMode((v) => (v === 'edit' ? 'preview' : 'edit'))}
-                className="btn-outline"
-                style={{ padding: '0.44rem 0.78rem', borderRadius: '10px', fontSize: '0.77rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-              >
-                {viewMode === 'edit' ? <><Eye size={14} /> معاينة فاخرة</> : <><Edit3 size={14} /> تحرير</>}
-              </button>
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSave(false)}
-                className="btn-outline"
-                style={{ padding: '0.44rem 0.85rem', borderRadius: '10px', fontSize: '0.77rem', fontWeight: 800, color: '#059669', borderColor: 'rgba(16,185,129,0.4)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-              >
-                <Save size={14} />
-                <span>{saving ? 'حفظ...' : 'حفظ'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openSingleArticlePrintWindow(draft, { profName })}
-                disabled={!draft.content.trim()}
-                className="btn-outline"
-                style={{ padding: '0.44rem 0.78rem', borderRadius: '10px', fontSize: '0.77rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-              >
-                <Printer size={14} />
-                <span>PDF</span>
-              </button>
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setViewMode((v) => (v === 'edit' ? 'preview' : 'edit'))}
+                  className="btn-outline"
+                  style={{ padding: '0.44rem 0.82rem', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}
+                >
+                  {viewMode === 'edit' ? <><Eye size={14} /> معاينة فاخرة</> : <><Edit3 size={14} /> تحرير</>}
+                </button>
+              </div>
+            }
+          />
 
           {/* Authorial Polishing Ribbon */}
-          <div style={{ display: 'flex', gap: '0.38rem', flexWrap: 'wrap', padding: '0.45rem 0.6rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.71rem', fontWeight: 800, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', padding: '0.5rem 0.65rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.73rem', fontWeight: 800, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}>
               <Wand2 size={13} style={{ color: 'var(--violet)' }} />
-              صقل الكاتب (حدد فقرة أو طبّق على الكل):
+              صقل الكاتب (على الفقرة المحددة أو المقال كاملاً):
             </span>
             {[
-              { id: 'elevate', label: '✒️ رفع البلاغة والسبك' },
-              { id: 'deepen', label: '🔍 تعميق الحجاج' },
-              { id: 'condense', label: '✂️ تكثيف وإيجاز' },
-              { id: 'expand', label: '➕ توسيع فقرة' },
-              { id: 'pullquotes', label: '💬 اقتباسات بارزة' },
-              { id: 'titles', label: '🎯 5 عناوين بديلة' },
-            ].map((tool) => (
-              <button
-                key={tool.id}
-                type="button"
-                disabled={Boolean(polishingAction)}
-                onClick={() => handlePolish(tool.id)}
-                style={{
-                  border: '1px solid var(--border)',
-                  background: polishingAction === tool.id ? 'var(--violet)' : 'var(--bg-card)',
-                  color: polishingAction === tool.id ? '#fff' : 'var(--text-main)',
-                  borderRadius: '8px',
-                  padding: '0.26rem 0.62rem',
-                  fontSize: '0.73rem',
-                  fontWeight: 750,
-                  cursor: polishingAction ? 'wait' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.28rem',
-                }}
-              >
-                {polishingAction === tool.id && <RefreshCw size={12} className="animate-spin" />}
-                <span>{tool.label}</span>
-              </button>
-            ))}
+              { id: 'elevate', label: 'رفع البلاغة والسبك', icon: Feather },
+              { id: 'deepen', label: 'تعميق الحجاج', icon: Search },
+              { id: 'condense', label: 'تكثيف وإيجاز', icon: AlignRight },
+              { id: 'expand', label: 'توسيع فقرة', icon: Plus },
+              { id: 'pullquotes', label: 'اقتباسات بارزة', icon: Quote },
+              { id: 'titles', label: '5 عناوين بديلة', icon: Target },
+            ].map((tool) => {
+              const ToolIcon = tool.icon;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  disabled={Boolean(polishingAction)}
+                  onClick={() => handlePolish(tool.id)}
+                  style={{
+                    border: '1px solid var(--border)',
+                    background: polishingAction === tool.id ? 'var(--violet)' : 'var(--bg-card)',
+                    color: polishingAction === tool.id ? '#fff' : 'var(--text-main)',
+                    borderRadius: '8px',
+                    padding: '0.28rem 0.65rem',
+                    fontSize: '0.74rem',
+                    fontWeight: 750,
+                    cursor: polishingAction ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.3rem',
+                  }}
+                >
+                  {polishingAction === tool.id ? <RefreshCw size={12} className="animate-spin" /> : <ToolIcon size={12} />}
+                  <span>{tool.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {viewMode === 'edit' ? (
             <textarea
               ref={bodyTextareaRef}
-              dir={dir}
+              dir={contentDir}
               className="input-control"
               rows={15}
               value={draft.content}
-              onChange={(e) => setDraft((p) => ({ ...p, content: e.target.value }))}
+              onChange={(e) => patchDraft((p) => ({ ...p, content: e.target.value }))}
               placeholder={
                 isAr
                   ? 'اكتب مقالك هنا أو اضغط «صياغة المقال الكامل» لتوليد مسودة رصينة متكاملة وفق الميثاق والمراجع المعتمدة...\nاستخدم ## للعناوين الفرعية و > للاقتباسات البارزة.'
@@ -933,31 +1086,31 @@ export default function EditorialStudioWorkspace({
               }
               style={{
                 width: '100%',
-                padding: '0.95rem 1.1rem',
+                padding: '1rem 1.15rem',
                 borderRadius: '12px',
                 fontSize: isAr ? '1rem' : '0.94rem',
-                lineHeight: isAr ? 1.9 : 1.75,
+                lineHeight: isAr ? 1.92 : 1.75,
                 fontFamily: isAr ? "'Cairo', 'Amiri', serif" : "'Plus Jakarta Sans', Georgia, serif",
                 resize: 'vertical',
               }}
             />
           ) : (
             <div
-              dir={dir}
+              dir={contentDir}
               style={{
-                padding: '1.4rem 1.65rem',
+                padding: '1.5rem 1.75rem',
                 borderRadius: '14px',
                 background: '#ffffff',
                 color: '#0f172a',
                 border: '1px solid #e2e8f0',
                 fontFamily: isAr ? "'Amiri', 'Cairo', serif" : "'Crimson Pro', Georgia, serif",
-                fontSize: isAr ? '1.1rem' : '1.05rem',
+                fontSize: isAr ? '1.12rem' : '1.05rem',
                 lineHeight: isAr ? 1.95 : 1.75,
                 boxShadow: 'inset 0 1px 4px rgba(15,23,42,0.04)',
               }}
             >
-              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: activeRegister.color, marginBottom: '0.35rem', fontFamily: "'Cairo', sans-serif" }}>
-                {activeRegister.icon} {isAr ? activeRegister.labelAr : activeRegister.labelFr}
+              <div style={{ fontSize: '0.8rem', fontWeight: 800, color: activeRegister.color, marginBottom: '0.35rem', fontFamily: "'Cairo', sans-serif" }}>
+                {isAr ? activeRegister.labelAr : activeRegister.labelFr}
               </div>
               <h1 style={{ margin: '0 0 0.85rem', fontSize: '1.65rem', fontWeight: 900, fontFamily: "'Cairo', 'Plus Jakarta Sans', sans-serif", color: '#0f172a' }}>
                 {draft.title || draft.topic || 'معاينة المقال'}
