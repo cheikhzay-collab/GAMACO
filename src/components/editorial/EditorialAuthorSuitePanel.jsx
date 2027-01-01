@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   analyzeEditorialRadar,
+  cleanArticleCliches,
   extractAuthorVoiceDna,
   runCouncilOfCritics,
   applyCriticRecommendation,
@@ -121,9 +122,11 @@ export default function EditorialAuthorSuitePanel({
   onSaveQuote,
   onDeleteQuote,
   onUpdateArticleContent,
-  onCleanCliches,
   onNotify,
 }) {
+  // 0. Radar Cliché Cleaner State
+  const [cleaningCliches, setCleaningCliches] = useState(false);
+
   // 1. Voice DNA State
   const [dnaSample, setDnaSample] = useState(voiceDna?.sampleExcerpt || '');
   const [dnaBanned, setDnaBanned] = useState((voiceDna?.bannedPhrases || []).join('، '));
@@ -219,6 +222,34 @@ export default function EditorialAuthorSuitePanel({
     cacheVoiceDna(next);
     await onSaveVoiceDna?.(next);
     onNotify?.(next.enabled ? 'تم تفعيل بصمتك الأسلوبية الشخصية.' : 'تم إيقاف البصمة الأسلوبية مؤقتاً.');
+  };
+
+  const handleSurgicalCleanCliches = async () => {
+    if (!draft?.content?.trim() || radar.cliches.length === 0) return;
+    setCleaningCliches(true);
+    try {
+      const beforeScore = radar.score;
+      const { cleanedContent, cleanedParagraphsCount, removedCount } = await cleanArticleCliches({
+        content: draft.content,
+        cliches: radar.cliches,
+        language: draft.language,
+        register: draft.register,
+        voice: draft.voice,
+      });
+      if (cleanedContent && cleanedContent !== draft.content) {
+        await onUpdateArticleContent?.(cleanedContent, 'قبل تنظيف الكليشيهات تلقائياً');
+        const afterScore = analyzeEditorialRadar(cleanedContent, draft.references || []).score;
+        onNotify?.(
+          `تم تنظيف ${removedCount} عبارة نمطية من ${cleanedParagraphsCount} فقرة بدقة! مؤشر الرصانة: ${beforeScore} ← ${afterScore}/100`
+        );
+      } else {
+        onNotify?.('لم يتم رصد تغييرات مطلوبة.');
+      }
+    } catch (err) {
+      onNotify?.(`❌ ${err.message || 'تعذر تنظيف الكليشيهات.'}`);
+    } finally {
+      setCleaningCliches(false);
+    }
   };
 
   const handleSummonCritics = async () => {
@@ -436,11 +467,25 @@ export default function EditorialAuthorSuitePanel({
               </div>
               <button
                 type="button"
-                onClick={() => onCleanCliches?.()}
-                style={{ border: 'none', background: '#dc2626', color: '#fff', borderRadius: '8px', padding: '0.35rem 0.75rem', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                disabled={cleaningCliches}
+                onClick={handleSurgicalCleanCliches}
+                style={{
+                  border: 'none',
+                  background: cleaningCliches ? '#991b1b' : '#dc2626',
+                  color: '#fff',
+                  borderRadius: '8px',
+                  padding: '0.38rem 0.82rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: cleaningCliches ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.34rem',
+                  opacity: cleaningCliches ? 0.9 : 1,
+                }}
               >
-                <Wand2 size={13} />
-                <span>تنظيف الكليشيهات تلقائياً</span>
+                {cleaningCliches ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                <span>{cleaningCliches ? 'جاري تنظيف الفقرة بدقة...' : 'تنظيف الكليشيهات تلقائياً'}</span>
               </button>
             </div>
           )}

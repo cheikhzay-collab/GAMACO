@@ -1663,7 +1663,6 @@ export default function EditorialStudioWorkspace({
             onSaveQuote={onSaveQuote}
             onDeleteQuote={onDeleteQuote}
             onUpdateArticleContent={handleUpdateContentWithSnapshot}
-            onCleanCliches={() => handlePolish('anti_cliche')}
             onNotify={onNotify}
           />
         </div>

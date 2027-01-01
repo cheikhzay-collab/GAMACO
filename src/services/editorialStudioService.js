@@ -1078,6 +1078,147 @@ export function analyzeEditorialRadar(content = '', references = []) {
   };
 }
 
+const CLICHE_FALLBACK_MAP = {
+  'في عالمنا المعاصر': 'في واقعنا الراهن',
+  'في عصرنا الحديث': 'في زمننا الحاضر',
+  'في عصرنا الحالي': 'في راهننا الفكري',
+  'في ظل التطورات': 'في خضم التحولات',
+  'لا يخفى على أحد': 'يدرك المتأمّل',
+  'مما لا شك فيه': 'من الجليّ',
+  'في نهاية المطاف': 'في محصّلة الأمر',
+  'وفي الختام': 'وإجمالاً للقول',
+  'ختاماً يمكن القول': 'وتأسيساً على ما سبق',
+  'جدير بالذكر': 'يُلاحظ هنا',
+  'يجدر بالذكر': 'حريّ بالتنبيه',
+  'بشكل عام': 'على وجه الإجمال',
+  'من ناحية أخرى': 'وعلى صعيد موازٍ',
+  'علاوة على ذلك': 'وفضلاً عن هذا',
+  'تلعب دوراً محورياً': 'تؤدّي وظيفة تأسيسية',
+  'يلعب دوراً محورياً': 'يؤدّي وظيفة تأسيسية',
+  'سلاح ذو حدين': 'أداة مزدوجة الأثر',
+  'في هذا السياق': 'ضمن هذا الأفق',
+  'يُعدّ من أهم': 'يأتي في طليعة',
+  'تُعدّ من أهم': 'تأتي في طليعة',
+  'dans un monde en constante évolution': 'dans le contexte actuel',
+  'il est indéniable que': 'on observe clairement que',
+  'force est de constater': 'l’analyse révèle',
+  'en conclusion': 'en définitive',
+  'en somme': 'au terme de cette analyse',
+  'à l’ère du numérique': 'à l’heure des écrans',
+  'joue un rôle crucial': 'exerce une fonction décisive',
+  'arme à double tranchant': 'instrument ambivalent',
+};
+
+function applyFallbackClicheSweep(text, phrases) {
+  let out = String(text || '');
+  for (const phrase of phrases) {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const replacement = CLICHE_FALLBACK_MAP[phrase] || '';
+    out = out.replace(new RegExp(escaped, 'gi'), replacement);
+  }
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+/**
+ * تنظيف جراحي ذكي للكليشيهات المرصودة:
+ * يعيد صياغة الفقرات المصابة فقط (لا المقال كاملاً) في ثوانٍ معدودة دون المساس بباقي النص أو اقتطاعه،
+ * مع ضمان إزالة 100% من العبارات النمطية المرصودة.
+ */
+export async function cleanArticleCliches({
+  content,
+  cliches = [],
+  language = 'ar',
+  register = 'eloquent',
+  voice = 'we',
+}) {
+  const raw = String(content || '');
+  if (!raw.trim()) return { cleanedContent: raw, cleanedParagraphsCount: 0, removedCount: 0 };
+
+  const targetPhrases = (Array.isArray(cliches) && cliches.length > 0
+    ? cliches.map((c) => (typeof c === 'string' ? c : c?.phrase)).filter(Boolean)
+    : analyzeEditorialRadar(raw).cliches.map((c) => c.phrase)
+  );
+
+  if (targetPhrases.length === 0) {
+    return { cleanedContent: raw, cleanedParagraphsCount: 0, removedCount: 0 };
+  }
+
+  // Split preserving exact blank-line separators so untouched paragraphs stay byte-identical
+  const tokens = raw.split(/(\n\n+)/);
+  const flagged = [];
+  for (let i = 0; i < tokens.length; i += 2) {
+    const para = tokens[i];
+    const lower = para.toLowerCase();
+    const hits = targetPhrases.filter((p) => lower.includes(p.toLowerCase()));
+    if (hits.length > 0) {
+      flagged.push({ tokenIndex: i, text: para, hits });
+    }
+  }
+
+  if (flagged.length === 0) {
+    return { cleanedContent: raw, cleanedParagraphsCount: 0, removedCount: 0 };
+  }
+
+  const beforeTotal = flagged.reduce(
+    (sum, item) => sum + item.hits.reduce((s, p) => s + (item.text.toLowerCase().split(p.toLowerCase()).length - 1), 0),
+    0
+  );
+
+  // Surgical AI rewrite of ONLY the flagged paragraphs
+  try {
+    const payloadJson = flagged.map((f, idx) => ({
+      id: idx,
+      clichesToRemove: f.hits,
+      paragraph: f.text,
+    }));
+
+    const userPrompt = `أنت محرّر أدبي صارم. أمامك فقرات محدّدة من مقال تحتوي على عبارات نمطية/كليشيهات يجب استئصالها تماماً.
+المطلوب:
+1. أعد صياغة كل فقرة بحيث تختفي منها العبارات المذكورة في clichesToRemove نهائياً دون استبدالها بأي عبارة نمطية أخرى (مثل: «في عالمنا المعاصر»، «لا يخفى على أحد»، «مما لا شك فيه»، «في هذا السياق»، «بشكل عام»، «يجدر بالذكر»، «وفي الختام»).
+2. حافظ تماماً على المعنى والفكرة والنبرة وجميع الإحالات المرجعية [n] وعلامات العناوين (##) أو الاقتباس (>).
+3. أعد النتيجة بصيغة JSON صالحة فقط بدون أي شرح خارجي:
+{"rewrites":[{"id":0,"paragraph":"الفقرة المنقّحة..."}]}
+
+الفقرات المطلوب تنظيفها:
+${JSON.stringify(payloadJson, null, 2)}`;
+
+    const aiRaw = await callSelfLearningAI({
+      systemPrompt: buildStyleCharterSystem({ language, register, voice }),
+      userPrompt,
+      temperature: 0.35,
+      maxOutputTokens: 4096,
+      responseMimeType: 'application/json',
+    });
+
+    const parsed = safeParseEditorialJson(aiRaw);
+    const rewrites = Array.isArray(parsed?.rewrites) ? parsed.rewrites : [];
+    rewrites.forEach((rw) => {
+      const idx = Number(rw?.id);
+      const nextPara = String(rw?.paragraph || '').trim();
+      if (Number.isInteger(idx) && flagged[idx] && nextPara.length > 10) {
+        tokens[flagged[idx].tokenIndex] = nextPara;
+      }
+    });
+  } catch (err) {
+    console.warn('[cleanArticleCliches] AI surgical rewrite fallback:', err?.message || err);
+  }
+
+  // Guarantee pass: ensure zero detected clichés survive in flagged paragraphs
+  flagged.forEach((f) => {
+    const cur = tokens[f.tokenIndex];
+    const stillHas = CLICHE_PATTERNS.filter((p) => cur.toLowerCase().includes(p.toLowerCase()));
+    if (stillHas.length > 0) {
+      tokens[f.tokenIndex] = applyFallbackClicheSweep(cur, stillHas);
+    }
+  });
+
+  return {
+    cleanedContent: tokens.join(''),
+    cleanedParagraphsCount: flagged.length,
+    removedCount: beforeTotal,
+  };
+}
+
 // ─── 5. Multi-Format Publisher (Podcast / Thread / Executive Summary) ────────
 
 export async function repurposeArticleFormat({ title, content, format = 'thread', language = 'ar', register = 'eloquent' }) {
