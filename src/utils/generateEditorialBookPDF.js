@@ -261,6 +261,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
     showReadTime: true,
     showAuthorCard: true,
     ivoryPaper: false,
+    marginPreset: 'normal',
     wordCount,
     readMinutes,
   };
@@ -738,6 +739,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
     }
     .hidden { display: none !important; }
   </style>
+  <style id="dynamicPageBgStyle"></style>
 </head>
 <body dir="${dir}">
   <!-- ══════════ INTERACTIVE EDITORIAL PRINT STUDIO TOOLBAR ══════════ -->
@@ -761,6 +763,12 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
           <option value="cairo">${isAr ? 'خط كايرو (عصري رصين)' : 'Cairo (Moderne)'}</option>
           <option value="naskh">${isAr ? 'خط نسخ (صحفي واضح)' : 'Noto Naskh'}</option>
           <option value="crimson">Crimson Pro (Serif FR/EN)</option>
+        </select>
+
+        <select id="stMarginSelect" class="st-select" title="${isAr ? 'هوامش الصفحة' : 'Marges'}">
+          <option value="tight">${isAr ? 'هوامش ضيّقة (9mm)' : 'Marges fines (9mm)'}</option>
+          <option value="normal">${isAr ? 'هوامش متوازنة (13mm)' : 'Marges équilibrées (13mm)'}</option>
+          <option value="wide">${isAr ? 'هوامش واسعة (18mm)' : 'Marges larges (18mm)'}</option>
         </select>
 
         <div class="studio-pill-group">
@@ -898,6 +906,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
           if (saved.fontSizePt) state.fontSizePt = saved.fontSizePt;
           if (saved.accent) state.accent = saved.accent;
           if (typeof saved.ivoryPaper === 'boolean') state.ivoryPaper = saved.ivoryPaper;
+          if (saved.marginPreset) state.marginPreset = saved.marginPreset;
           if (typeof saved.showPubLabel === 'boolean') state.showPubLabel = saved.showPubLabel;
           if (typeof saved.showAuthorCard === 'boolean') state.showAuthorCard = saved.showAuthorCard;
           if (typeof saved.showReadTime === 'boolean') state.showReadTime = saved.showReadTime;
@@ -923,8 +932,16 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
       const chkShowAuthorCard = document.getElementById('chkShowAuthorCard');
       const chkIvoryPaper = document.getElementById('chkIvoryPaper');
       const fontSelect = document.getElementById('stFontSelect');
+      const marginSelect = document.getElementById('stMarginSelect');
       const fontSizeLabel = document.getElementById('stFontSizeLabel');
+      const dynamicPageBgStyle = document.getElementById('dynamicPageBgStyle');
       const toastEl = document.getElementById('studioToast');
+
+      const MARGIN_MAP = {
+        tight: { top: '9mm', side: '9mm', bottom: '12mm', screenPad: '10mm 10mm 13mm' },
+        normal: { top: '13mm', side: '13mm', bottom: '15mm', screenPad: '15mm 15mm 17mm' },
+        wide: { top: '18mm', side: '18mm', bottom: '20mm', screenPad: '20mm 20mm 22mm' },
+      };
 
       const FONT_MAP = {
         amiri: "'Amiri', 'Cairo', Georgia, serif",
@@ -957,13 +974,49 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
         chkShowAuthorCard.checked = Boolean(state.showAuthorCard);
         chkIvoryPaper.checked = Boolean(state.ivoryPaper);
         fontSelect.value = state.fontFamily;
+        marginSelect.value = state.marginPreset || 'normal';
         fontSizeLabel.textContent = state.fontSizePt + 'pt';
 
-        // CSS variables
+        // CSS variables + Full-bleed @page background & margins (eliminates white outer border on ivory print!)
+        const paperHex = state.ivoryPaper ? '#fdfbf4' : '#ffffff';
+        const m = MARGIN_MAP[state.marginPreset] || MARGIN_MAP.normal;
         root.style.setProperty('--ed-accent', state.accent);
         root.style.setProperty('--ed-font-size', state.fontSizePt + 'pt');
         root.style.setProperty('--ed-body-font', FONT_MAP[state.fontFamily] || FONT_MAP.amiri);
-        root.style.setProperty('--ed-paper-bg', state.ivoryPaper ? '#fdfbf4' : '#ffffff');
+        root.style.setProperty('--ed-paper-bg', paperHex);
+
+        if (dynamicPageBgStyle) {
+          dynamicPageBgStyle.textContent =
+            '@media screen { .print-sheet { padding: ' + m.screenPad + '; } }\\n' +
+            '@page {\\n' +
+            '  size: A4;\\n' +
+            '  margin: ' + m.top + ' ' + m.side + ' ' + m.bottom + ' ' + m.side + ';\\n' +
+            '  background-color: ' + paperHex + ';\\n' +
+            '  @top-left-corner { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @top-left { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @top-center { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @top-right { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @top-right-corner { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @right-top { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @right-middle { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @right-bottom { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @bottom-right-corner { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @bottom-right { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @bottom-center { content: counter(page); background: ' + paperHex + '; font-family: "Plus Jakarta Sans", "Cairo", sans-serif; font-size: 8.5pt; color: #64748b; }\\n' +
+            '  @bottom-left { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @bottom-left-corner { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @left-bottom { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @left-middle { content: ""; background: ' + paperHex + '; }\\n' +
+            '  @left-top { content: ""; background: ' + paperHex + '; }\\n' +
+            '}\\n' +
+            '@page :first {\\n' +
+            '  margin: ' + m.top + ' ' + m.side + ' ' + m.bottom + ' ' + m.side + ';\\n' +
+            '  background-color: ' + paperHex + ';\\n' +
+            '}\\n' +
+            '@media print {\\n' +
+            '  html, body, .print-sheet { background-color: ' + paperHex + ' !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }\\n' +
+            '}';
+        }
 
         // Template class
         sheet.className = 'print-sheet tpl-' + state.template;
@@ -1034,6 +1087,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
             fontSizePt: state.fontSizePt,
             accent: state.accent,
             ivoryPaper: state.ivoryPaper,
+            marginPreset: state.marginPreset,
             showPubLabel: state.showPubLabel,
             showAuthorCard: state.showAuthorCard,
             showReadTime: state.showReadTime,
@@ -1074,6 +1128,7 @@ export function generateSingleArticlePDFHtml(article, options = {}) {
         btn.addEventListener('click', () => { state.accent = btn.dataset.color; applyAll(); });
       });
       fontSelect.addEventListener('change', () => { state.fontFamily = fontSelect.value; applyAll(); });
+      marginSelect.addEventListener('change', () => { state.marginPreset = marginSelect.value; applyAll(); });
       document.getElementById('stFontDown').addEventListener('click', () => {
         state.fontSizePt = Math.max(9.5, Number((state.fontSizePt - 0.5).toFixed(1)));
         applyAll();
