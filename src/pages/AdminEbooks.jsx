@@ -33,6 +33,7 @@ import BrainFormationGoals from '../components/brain/BrainFormationGoals';
 import LegacyQcmEbookCompiler from '../components/brain/LegacyQcmEbookCompiler';
 import EditorialStudioWorkspace from '../components/editorial/EditorialStudioWorkspace';
 import EditorialBookStudio from '../components/editorial/EditorialBookStudio';
+import { cacheVoiceDna } from '../services/editorialStudioService';
 
 const LEVEL_OPTIONS = [
   { id: '', label: 'Tous niveaux' },
@@ -126,12 +127,20 @@ export default function AdminEbooks() {
   }, [loadAll]);
 
   const noteCards = useMemo(
-    () => items.filter((i) => !['goal', 'article', 'book'].includes(i.kind)),
+    () => items.filter((i) => !['goal', 'article', 'book', 'voice_dna', 'quote_vault'].includes(i.kind)),
     [items]
   );
   const formationGoals = useMemo(() => items.filter((i) => i.kind === 'goal'), [items]);
   const editorialArticles = useMemo(() => items.filter((i) => i.kind === 'article'), [items]);
   const editorialBooks = useMemo(() => items.filter((i) => i.kind === 'book'), [items]);
+  const voiceDnaRecord = useMemo(() => items.find((i) => i.kind === 'voice_dna') || null, [items]);
+  const quotesVault = useMemo(() => items.filter((i) => i.kind === 'quote_vault'), [items]);
+
+  useEffect(() => {
+    if (voiceDnaRecord) {
+      cacheVoiceDna(voiceDnaRecord);
+    }
+  }, [voiceDnaRecord]);
 
   const streakDays = useMemo(() => computeWritingStreak(items), [items]);
   const flashbackCount = useMemo(() => pickDailyFlashbacks(noteCards, 3).length, [noteCards]);
@@ -461,6 +470,18 @@ export default function AdminEbooks() {
     await deleteBrainItem(id);
     setItems((prev) => prev.filter((x) => x.id !== id));
     showNotice('🗑️ Supprimé avec succès.');
+  };
+
+  const handleSaveVoiceDna = async (dnaPayload) => {
+    const payload = {
+      ...dnaPayload,
+      id: voiceDnaRecord?.id || undefined,
+      kind: 'voice_dna',
+      title: 'بصمة الكاتب الشخصية',
+    };
+    const saved = await handleSaveEditorialItem(payload);
+    if (saved) cacheVoiceDna(saved);
+    return saved;
   };
 
   const TABS = [
@@ -1266,10 +1287,15 @@ export default function AdminEbooks() {
             <EditorialStudioWorkspace
               articles={editorialArticles}
               brainNotes={noteCards}
+              voiceDna={voiceDnaRecord}
+              quotesVault={quotesVault}
               profName={profName}
               isMobile={isMobile}
               onSaveArticle={handleSaveEditorialItem}
               onDeleteArticle={handleDeleteEditorialItem}
+              onSaveVoiceDna={handleSaveVoiceDna}
+              onSaveQuote={handleSaveEditorialItem}
+              onDeleteQuote={handleDeleteEditorialItem}
               onOpenBookStudio={() => setEditorialSubTab('books')}
               onNotify={showNotice}
             />

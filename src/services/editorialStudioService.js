@@ -185,6 +185,47 @@ export async function searchRealReferences({ query, language = 'ar', limit = 12 
   };
 }
 
+// ─── 1. Author Voice DNA (بصمة الكاتب الشخصية) ───────────────────────────────
+const VOICE_DNA_LS_KEY = 'lconq_author_voice_dna_v1';
+let _memoryVoiceDna = null;
+
+export function getCachedVoiceDna() {
+  if (_memoryVoiceDna) return _memoryVoiceDna;
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(VOICE_DNA_LS_KEY);
+    if (!raw) return null;
+    _memoryVoiceDna = JSON.parse(raw);
+    return _memoryVoiceDna;
+  } catch {
+    return null;
+  }
+}
+
+export function cacheVoiceDna(dna) {
+  _memoryVoiceDna = dna || null;
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (!dna) window.localStorage.removeItem(VOICE_DNA_LS_KEY);
+    else window.localStorage.setItem(VOICE_DNA_LS_KEY, JSON.stringify(dna));
+  } catch { /* ignore */ }
+}
+
+function getActiveVoiceDnaPrompt() {
+  const dna = getCachedVoiceDna();
+  if (!dna || dna.enabled === false) return '';
+  const parts = [];
+  if (dna.signatureStyle) parts.push(`البصمة الأسلوبية الشخصية للكاتب: ${dna.signatureStyle}`);
+  if (dna.cadence) parts.push(`إيقاع الجمل المفضّل: ${dna.cadence}`);
+  if (Array.isArray(dna.toneRules) && dna.toneRules.length > 0) {
+    parts.push(`قواعد نَفَس الكاتب: ${dna.toneRules.join(' | ')}`);
+  }
+  if (Array.isArray(dna.bannedPhrases) && dna.bannedPhrases.length > 0) {
+    parts.push(`تراكيب ممنوعة تماماً يكرهها الكاتب: ${dna.bannedPhrases.join('، ')}`);
+  }
+  return parts.length > 0 ? `\n--- بصمة الكاتب الشخصية المفعّلة (التزم بها بدقة) ---\n${parts.join('\n')}` : '';
+}
+
 // ─── AI Editorial Workflows ──────────────────────────────────────────────────
 
 function buildStyleCharterSystem({ language = 'ar', register = 'eloquent', voice = 'we', audience = '' }) {
@@ -204,12 +245,14 @@ function buildStyleCharterSystem({ language = 'ar', register = 'eloquent', voice
         ? (language === 'ar' ? 'استعمل أسلوباً موضوعياً محايداً (المبني للمجهول أو الإسناد العلمي).' : 'Utilise un ton impersonnel et objectif.')
         : (language === 'ar' ? 'استعمل ضمير الجمع الرصين (نرى، نخلص، نقف عند...).' : 'Utilise le « nous » de modestie éditorial.');
 
+  const dnaBlock = getActiveVoiceDnaPrompt();
+
   return `أنت كاتب متمرس ومحرّر أدبي وفكري من الطراز الرفيع.
 اللغة المطلوبة حصراً: ${langLabel}.
 الأسلوب المحدّد مسبقاً: ${reg.labelAr} (${reg.labelFr}).
 توجيهات السبك: ${styleGuide}
 نبرة الكاتب: ${voiceRule}
-${audience ? `الجمهور المستهدف: ${audience}.` : ''}
+${audience ? `الجمهور المستهدف: ${audience}.` : ''}${dnaBlock}
 قواعد صارمة:
 1. لا تختلق أبداً أي مرجع أو كتاب أو باحث أو إحصائية غير موجودة في قائمة المراجع المعتمدة المرفقة.
 2. عند الإحالة إلى مرجع معتمد من القائمة، استخدم رقمه بدقة هكذا [1] أو [2].
@@ -745,6 +788,7 @@ export async function polishArticleText({
 }) {
   const actionMap = {
     cohesion: 'قم بمراجعة تحريرية شاملة للترابط والانتقالات بين محاور المقال (Cohesion Pass): عزّز الجسور الانتقالية بين نهاية كل محور وبداية المحور الذي يليه، أزل أي تكرار فكري أو لفظي بين المحاور، وحّد الإيقاع الأسلوبي وصوت الكاتب، مع الإبقاء التام على جميع العناوين الفرعية (##) والمراجع [n] دون حذف أي فكرة جوهرية.',
+    anti_cliche: 'أزل تماماً كل العبارات المبتذلة والكليشيهات النمطية وعبارات الذكاء الاصطناعي المستهلكة (مثل: «في عالمنا المعاصر»، «لا يخفى على أحد»، «مما لا شك فيه»، «وفي الختام»، «بشكل عام»، «يجدر بالذكر») واستبدلها بتراكيب حية دقيقة وعميقة، مع الحفاظ على جميع الأفكار والعناوين (##) والمراجع [n].',
     elevate: 'أعد سبك النص بأسلوب أكثر بلاغة وإحكاماً ورشاقة ككاتب متمرس، مع إزالة أي تكرار أو ركاكة أو جمل مترجمة حرفياً، والحفاظ التام على جميع الأفكار والإحالات المرجعية [n].',
     deepen: 'عمّق الحجاج الفكري والتحليلي في هذا النص، أضف نقاشاً نقدياً أو مثالاً دقيقاً يثريه، واربطه بسلاسة بالمراجع المعتمدة المتاحة دون اختلاق مراجع جديدة.',
     condense: 'كثّف النص وأوجزه بنسبة تقارب 30% ليكون أكثر قوة وحدةً وتأثيراً مع الحفاظ على جوهر الأفكار وجمال السبك.',
@@ -819,6 +863,272 @@ ${structure}
     userPrompt: prompt,
     temperature: 0.5,
     maxOutputTokens: 2048,
+  });
+  return String(text || '').trim();
+}
+
+// ─── 1B. Extract Author Voice DNA from Sample Writings ───────────────────────
+
+export async function extractAuthorVoiceDna({ sampleText, bannedPhrases = '', language = 'ar' }) {
+  const prompt = `حلّل بدقة البصمة الأسلوبية واللغوية (Voice DNA) لهذا الكاتب انطلاقاً من عيّنة كتاباته التالية.
+أعد النتيجة بصيغة JSON صالحة فقط بدون نص خارجي:
+{
+  "signatureStyle": "وصف دقيق ومكثّف في جملتين لهوية أسلوب الكاتب ونبرته المعجمية والفكرية",
+  "cadence": "وصف إيقاع الجمل (طولها، توازنها، استخدام الاستفهام أو التضاد أو الجمل القصيرة الحاسمة)",
+  "toneRules": ["قاعدة أسلوبية 1", "قاعدة أسلوبية 2", "قاعدة أسلوبية 3", "قاعدة أسلوبية 4"],
+  "bannedPhrases": ["عبارة تتنافر مع أسلوبه 1", "عبارة 2", "عبارة 3"]
+}
+
+عيّنة كتابات الكاتب:
+"""
+${String(sampleText || '').slice(0, 3500)}
+"""
+${bannedPhrases ? `عبارات صرّح الكاتب أنه يكرهها: ${bannedPhrases}` : ''}`;
+
+  const raw = await callSelfLearningAI({
+    systemPrompt: `أنت ناقد أسلوبي متخصص في تحليل بصمة الكتّاب (${language === 'ar' ? 'العربية الفصحى' : 'Français'}).`,
+    userPrompt: prompt,
+    temperature: 0.3,
+    maxOutputTokens: 2048,
+    responseMimeType: 'application/json',
+  });
+
+  const parsed = safeParseEditorialJson(raw) || {};
+  const userBanned = String(bannedPhrases || '')
+    .split(/[،,\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return {
+    enabled: true,
+    sampleExcerpt: String(sampleText || '').slice(0, 800),
+    signatureStyle: String(parsed.signatureStyle || 'أسلوب رصين متزن يجمع بين العمق التحليلي والوضوح البلاغي.').trim(),
+    cadence: String(parsed.cadence || 'مزج متوازن بين الجمل التحليلية والجمل الختامية الحاسمة.').trim(),
+    toneRules: Array.isArray(parsed.toneRules) ? parsed.toneRules.filter(Boolean) : [],
+    bannedPhrases: Array.from(new Set([...userBanned, ...(Array.isArray(parsed.bannedPhrases) ? parsed.bannedPhrases : [])])).slice(0, 12),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// ─── 2. Council of 3 Critics (مجلس النقّاد الثلاثة) ──────────────────────────
+
+export async function runCouncilOfCritics({ title, thesis = '', content, language = 'ar', register = 'eloquent', references = [] }) {
+  const prompt = `اقرأ هذا المقال بعين **مجلس من 3 نقّاد صارمين ومحترفين**، وأعد تقريراً دقيقاً بصيغة JSON صالحة فقط:
+{
+  "overallScore": 8.4,
+  "devilAdvocate": {
+    "score": 8,
+    "verdict": "تقييم موجز لقوة الحجاج",
+    "issues": ["ثغرة منطقية أو اعتراض محتمل لم يُجب عنه 1", "اعتراض 2"],
+    "recommendation": "تعديل محدد وعملي لتقوية الحجاج والرد على الاعتراض"
+  },
+  "rhetoricEditor": {
+    "score": 8.5,
+    "verdict": "تقييم موجز للسبك والبلاغة",
+    "issues": ["عبارة مكررة أو ركيكة أو افتتاحية ضعيفة 1", "ملاحظة أسلوبية 2"],
+    "recommendation": "تعديل بلاغي ملموس لرفع الجزالة والإيقاع"
+  },
+  "smartReader": {
+    "score": 8.5,
+    "verdict": "تقييم موجز لتجربة القراءة والانشداد",
+    "issues": ["موضع يبرد فيه الإيقاع أو يحتاج مثالاً حياً 1", "ملاحظة 2"],
+    "recommendation": "تعديل محدد لإحياء الإيقاع أو إضافة مثال ملموس"
+  }
+}
+
+العنوان: ${title || '(غير محدد)'}
+الأطروحة: ${thesis || '(غير محددة)'}
+عدد المراجع المعتمدة: ${(references || []).length}
+المقال:
+"""
+${String(content || '').slice(0, 7500)}
+"""`;
+
+  const raw = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register }),
+    userPrompt: prompt,
+    temperature: 0.35,
+    maxOutputTokens: 3072,
+    responseMimeType: 'application/json',
+  });
+
+  const parsed = safeParseEditorialJson(raw);
+  if (parsed && (parsed.devilAdvocate || parsed.rhetoricEditor || parsed.smartReader)) {
+    return parsed;
+  }
+  throw new Error('تعذر تحليل تقرير مجلس النقّاد — يرجى المحاولة مجدداً.');
+}
+
+export async function applyCriticRecommendation({ content, criticLabel, recommendation, language = 'ar', register = 'eloquent', voice = 'we', references = [] }) {
+  const refsBlock = references.length > 0
+    ? `\nالمراجع المعتمدة:\n${references.map((r, i) => formatReferenceCitation(r, i)).join('\n')}`
+    : '';
+  const prompt = `طبّق التوصية النقدية التالية بدقة واحترافية على نص المقال، مع الحفاظ على جميع العناوين الفرعية (##) والمراجع [n] وهوية الكاتب، ثم أعد نص المقال المنقّح كاملاً دون شروحات جانبية.
+
+الناقد: ${criticLabel}
+التوصية المطلوب تطبيقها: ${recommendation}${refsBlock}
+
+المقال الحالي:
+${content}`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register, voice }),
+    userPrompt: prompt,
+    temperature: 0.4,
+    maxOutputTokens: 8192,
+  });
+  return String(text || '').trim();
+}
+
+// ─── 3. Live Client-Side Anti-AI & Rhythm Radar (فوري 0ms) ──────────────────
+
+const CLICHE_PATTERNS = [
+  // Arabic overused clichés / AI-isms
+  'في عالمنا المعاصر', 'في عصرنا الحديث', 'في عصرنا الحالي', 'في ظل التطورات', 'لا يخفى على أحد',
+  'مما لا شك فيه', 'في نهاية المطاف', 'وفي الختام', 'ختاماً يمكن القول', 'جدير بالذكر',
+  'يجدر بالذكر', 'بشكل عام', 'من ناحية أخرى', 'علاوة على ذلك', 'تلعب دوراً محورياً', 'يلعب دوراً محورياً',
+  'سلاح ذو حدين', 'في هذا السياق', 'يُعدّ من أهم', 'تُعدّ من أهم',
+  // French overused AI-isms
+  'dans un monde en constante évolution', 'il est indéniable que', 'force est de constater',
+  'en conclusion', 'en somme', 'à l’ère du numérique', 'joue un rôle crucial', 'arme à double tranchant',
+];
+
+export function analyzeEditorialRadar(content = '', references = []) {
+  const raw = String(content || '');
+  const totalWords = countArticleWords(raw);
+  if (totalWords === 0) {
+    return {
+      score: 0,
+      totalWords: 0,
+      cliches: [],
+      sections: [],
+      sectionImbalance: false,
+      avgSentenceWords: 0,
+      rhythmVariety: '—',
+      citationCount: 0,
+      uniqueCitations: 0,
+      totalRefs: (references || []).length,
+    };
+  }
+
+  // 1. Detect clichés
+  const lower = raw.toLowerCase();
+  const cliches = [];
+  CLICHE_PATTERNS.forEach((phrase) => {
+    const idx = lower.indexOf(phrase.toLowerCase());
+    if (idx !== -1) {
+      const count = lower.split(phrase.toLowerCase()).length - 1;
+      cliches.push({ phrase, count });
+    }
+  });
+
+  // 2. Section balance across ## headings
+  const parts = raw.split(/^##\s+/m);
+  const sections = [];
+  if (parts.length > 1) {
+    for (let i = 1; i < parts.length; i += 1) {
+      const lines = parts[i].split('\n');
+      const heading = (lines[0] || '').trim();
+      const body = lines.slice(1).join('\n');
+      sections.push({ heading, words: countArticleWords(body) });
+    }
+  }
+  const secWords = sections.map((s) => s.words).filter((w) => w > 0);
+  const maxSec = secWords.length ? Math.max(...secWords) : 0;
+  const minSec = secWords.length ? Math.min(...secWords) : 0;
+  const sectionImbalance = secWords.length >= 2 && maxSec > Math.max(120, minSec * 2.4);
+
+  // 3. Sentence cadence / rhythm variety
+  const plain = raw.replace(/^#{1,4}\s+.+$/gm, '').replace(/\[(\d{1,2})\]/g, '');
+  const sentences = plain.split(/[.!؟?\n]+/).map((s) => countArticleWords(s)).filter((w) => w >= 3);
+  const avgSentenceWords = sentences.length
+    ? Math.round(sentences.reduce((a, b) => a + b, 0) / sentences.length)
+    : 0;
+  const hasShort = sentences.some((w) => w <= 10);
+  const hasLong = sentences.some((w) => w >= 22);
+  const rhythmVariety = sentences.length < 3
+    ? 'قصير'
+    : (hasShort && hasLong ? 'متنوّع ورشيق' : avgSentenceWords > 26 ? 'جمل طويلة متكررة' : 'متوسط الرتابة');
+
+  // 4. Citations distribution
+  const citeMatches = Array.from(raw.matchAll(/\[(\d{1,2})\]/g)).map((m) => Number(m[1]));
+  const uniqueCitations = new Set(citeMatches).size;
+
+  // Composite editorial score (0..100)
+  let score = 88;
+  score -= Math.min(28, cliches.reduce((s, c) => s + c.count * 6, 0));
+  if (sectionImbalance) score -= 9;
+  if (rhythmVariety === 'متنوّع ورشيق') score += 7;
+  if (avgSentenceWords > 30) score -= 8;
+  if ((references || []).length > 0 && uniqueCitations === 0) score -= 10;
+  else if (uniqueCitations > 0) score += 5;
+  if (totalWords < 180) score -= 12;
+  score = Math.max(25, Math.min(100, Math.round(score)));
+
+  return {
+    score,
+    totalWords,
+    cliches,
+    sections,
+    sectionImbalance,
+    avgSentenceWords,
+    rhythmVariety,
+    citationCount: citeMatches.length,
+    uniqueCitations,
+    totalRefs: (references || []).length,
+  };
+}
+
+// ─── 5. Multi-Format Publisher (Podcast / Thread / Executive Summary) ────────
+
+export async function repurposeArticleFormat({ title, content, format = 'thread', language = 'ar', register = 'eloquent' }) {
+  const formatPrompts = {
+    thread: `حوّل هذا المقال إلى سلسلة منشورات فكرية عميقة وجذابة (6 إلى 8 منشورات مرقّمة 1/7، 2/7...) صالحة للنشر على LinkedIn أو X أو Facebook دون تسطيح الفكرة:
+- المنشور 1: خطّاف فكري قوي (Hook) يطرح المفارقة.
+- المنشورات الوسطى: كل منشور يحمل فكرة مركّزة + جملة بليغة قابلة للاقتباس.
+- المنشور الأخير: خلاصة مؤثرة وسؤال مفتوح للنقاش.`,
+
+    podcast: `حوّل هذا المقال إلى نص حلقة بودكاست أو فيديو فكري رصين (4–6 دقائق قراءة مسموعة):
+- أضف إشارات إلقاء خفيفة بين قوسين مثل [وقفة قصيرة]، [نبرة تساؤل]، [تركيز].
+- اجعل الجمل طبيعية للإلقاء الصوتي مع الحفاظ على رصانة الفكر وبلاغة الأسلوب.`,
+
+    executive: `لخّص هذا المقال في بطاقة فكرية تنفيذية فاخرة تضم:
+1. **الفكرة المركزية في جملتين**
+2. **أقوى 5 خلاصات مركّزة**
+3. **3 اقتباسات ذهبية** من روح المقال
+4. **سؤال تأملي للقارئ**`,
+  };
+
+  const prompt = `${formatPrompts[format] || formatPrompts.thread}
+
+العنوان: ${title || ''}
+نص المقال:
+${String(content || '').slice(0, 7500)}`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register }),
+    userPrompt: prompt,
+    temperature: 0.5,
+    maxOutputTokens: 4096,
+  });
+  return String(text || '').trim();
+}
+
+// ─── 6. Organic Quote Weaving from Personal Vault ────────────────────────────
+
+export async function weaveQuoteIntoArticle({ content, quoteText, quoteAuthor = '', language = 'ar', register = 'eloquent', voice = 'we' }) {
+  const prompt = `ادمج الشاهد/المقولة التالية **عضوياً وبسلاسة أدبية عالية** في أنسب موضع داخل هذا المقال بحيث يخدم الحجاج ويعزّز جمال النص دون إقحام مصطنع، ثم أعد النص الكامل مع الحفاظ على العناوين الفرعية (##) والمراجع [n].
+
+الشاهد المطلوب دمجه:
+«${quoteText}»${quoteAuthor ? ` — ${quoteAuthor}` : ''}
+
+المقال الحالي:
+${content}`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register, voice }),
+    userPrompt: prompt,
+    temperature: 0.42,
+    maxOutputTokens: 8192,
   });
   return String(text || '').trim();
 }

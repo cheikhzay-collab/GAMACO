@@ -6,7 +6,8 @@ import {
   Feather, Sparkles, Search, Plus, Trash2, Save, Printer, Eye, Edit3,
   BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw,
   Landmark, Newspaper, GraduationCap, Compass, BookMarked, CheckCircle2,
-  AlignRight, Quote, Target, ArrowUp, ArrowDown, Link2, Layers, ChevronDown, ChevronUp
+  AlignRight, Quote, Target, ArrowUp, ArrowDown, Link2, Layers, ChevronDown, ChevronUp,
+  Maximize2, Activity, Dna
 } from 'lucide-react';
 import {
   EDITORIAL_LANGUAGES,
@@ -25,8 +26,11 @@ import {
   weaveSequentialArticle,
   polishArticleText,
   suggestEditorialTitles,
+  analyzeEditorialRadar,
 } from '../../services/editorialStudioService';
 import { openSingleArticlePrintWindow, renderEditorialBodyHtml } from '../../utils/generateEditorialBookPDF';
+import EditorialSanctuaryModal from './EditorialSanctuaryModal';
+import EditorialAuthorSuitePanel from './EditorialAuthorSuitePanel';
 
 const REGISTER_ICONS = {
   eloquent: Landmark,
@@ -54,9 +58,24 @@ const EMPTY_ARTICLE = (profName = '') => ({
   seedNotes: '',
   content: '',
   references: [],
+  versions: [],
   tags: [],
   status: 'in_progress',
 });
+
+function withVersionSnapshot(currentDraft, label = 'نسخة سابقة') {
+  const prevText = String(currentDraft?.content || '').trim();
+  if (!prevText) return Array.isArray(currentDraft?.versions) ? currentDraft.versions : [];
+  const existing = Array.isArray(currentDraft?.versions) ? currentDraft.versions : [];
+  if (existing[0]?.content === prevText) return existing;
+  const snap = {
+    id: `ver_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    label,
+    content: currentDraft.content,
+    createdAt: new Date().toISOString(),
+  };
+  return [snap, ...existing].slice(0, 15);
+}
 
 function StepHeading({ num, icon: Icon, title, subtitle, color = '#6366f1', action = null }) {
   return (
@@ -98,10 +117,15 @@ function StepHeading({ num, icon: Icon, title, subtitle, color = '#6366f1', acti
 export default function EditorialStudioWorkspace({
   articles = [],
   brainNotes = [],
+  voiceDna = null,
+  quotesVault = [],
   profName = '',
   isMobile = false,
   onSaveArticle,
   onDeleteArticle,
+  onSaveVoiceDna,
+  onSaveQuote,
+  onDeleteQuote,
   onOpenBookStudio,
   onNotify,
 }) {
@@ -110,6 +134,9 @@ export default function EditorialStudioWorkspace({
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [inlineError, setInlineError] = useState('');
+  const [sanctuaryOpen, setSanctuaryOpen] = useState(false);
+  const [suiteTab, setSuiteTab] = useState('radar');
+  const authorSuiteRef = useRef(null);
 
   // Architecture & Ideas expansion
   const [buildingArch, setBuildingArch] = useState(false);
@@ -136,6 +163,17 @@ export default function EditorialStudioWorkspace({
   const activeRegister = getRegisterMeta(draft.register);
   const wordCount = useMemo(() => countArticleWords(draft.content), [draft.content]);
   const readMinutes = Math.max(1, Math.round(wordCount / 190));
+  const liveRadar = useMemo(
+    () => analyzeEditorialRadar(draft.content, draft.references),
+    [draft.content, draft.references]
+  );
+
+  const jumpToAuthorSuite = (tabId) => {
+    setSuiteTab(tabId);
+    setTimeout(() => {
+      authorSuiteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
 
   const patchDraft = (updater) => {
     setIsDirty(true);
@@ -149,6 +187,7 @@ export default function EditorialStudioWorkspace({
       outline: Array.isArray(art.outline) ? art.outline : [],
       references: Array.isArray(art.references) ? art.references : [],
       originalAngles: Array.isArray(art.originalAngles) ? art.originalAngles : [],
+      versions: Array.isArray(art.versions) ? art.versions : [],
     });
     setRefQuery(art.topic || art.title || '');
     setSuggestedTitles([]);
@@ -407,6 +446,7 @@ export default function EditorialStudioWorkspace({
       });
       const finalDraft = {
         ...draft,
+        versions: withVersionSnapshot(draft, 'قبل النسج المتسلسل'),
         intro: result.intro,
         outline: result.outline,
         conclusion: result.conclusion,
@@ -446,7 +486,11 @@ export default function EditorialStudioWorkspace({
         audience: draft.audience,
         references: draft.references || [],
       });
-      const nextDraft = { ...draft, content: text };
+      const nextDraft = {
+        ...draft,
+        versions: withVersionSnapshot(draft, 'قبل صياغة كاملة جديدة'),
+        content: text,
+      };
       setDraft(nextDraft);
       await persistDraft(nextDraft, { silent: true });
       onNotify?.('تمت صياغة المقال بالأسلوب المختار وحفظه تلقائياً.');
@@ -502,7 +546,11 @@ export default function EditorialStudioWorkspace({
         nextContent = draft.content.slice(0, selStart) + polished + draft.content.slice(selEnd);
       }
 
-      const nextDraft = { ...draft, content: nextContent };
+      const nextDraft = {
+        ...draft,
+        versions: withVersionSnapshot(draft, `قبل صقل (${action})`),
+        content: nextContent,
+      };
       setDraft(nextDraft);
       await persistDraft(nextDraft, { silent: true });
       onNotify?.(
@@ -519,6 +567,40 @@ export default function EditorialStudioWorkspace({
     } finally {
       setPolishingAction('');
     }
+  };
+
+  const handleUpdateContentWithSnapshot = async (nextContent, label = 'تحديث تحريري') => {
+    const nextDraft = {
+      ...draft,
+      versions: withVersionSnapshot(draft, label),
+      content: nextContent,
+    };
+    setDraft(nextDraft);
+    await persistDraft(nextDraft, { silent: true });
+  };
+
+  const handleCreateManualSnapshot = (label = 'لقطة يدوية') => {
+    if (!draft.content?.trim()) {
+      onNotify?.('لا يوجد نص لحفظ لقطة منه بعد.');
+      return;
+    }
+    const nextVersions = withVersionSnapshot(draft, label);
+    const nextDraft = { ...draft, versions: nextVersions };
+    setDraft(nextDraft);
+    persistDraft(nextDraft, { silent: true });
+    onNotify?.('تم حفظ لقطة من النص الحالي في آلة الزمن.');
+  };
+
+  const handleRestoreVersion = (ver) => {
+    if (!ver?.content) return;
+    const nextDraft = {
+      ...draft,
+      versions: withVersionSnapshot(draft, 'قبل استرجاع نسخة سابقة'),
+      content: ver.content,
+    };
+    setDraft(nextDraft);
+    persistDraft(nextDraft, { silent: true });
+    onNotify?.(`تم استرجاع النسخة: ${ver.label || 'نسخة سابقة'}`);
   };
 
   const handleSendToBook = async () => {
@@ -691,9 +773,83 @@ export default function EditorialStudioWorkspace({
             <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>
               {wordCount} كلمة · ~{readMinutes} د قراءة · {(draft.references || []).length} مراجع
             </span>
+
+            {wordCount >= 20 && (
+              <button
+                type="button"
+                onClick={() => jumpToAuthorSuite('radar')}
+                style={{
+                  border: `1px solid ${liveRadar.score >= 75 ? 'rgba(16,185,129,0.4)' : liveRadar.score >= 50 ? 'rgba(245,158,11,0.4)' : 'rgba(239,68,68,0.4)'}`,
+                  background: liveRadar.score >= 75 ? 'rgba(16,185,129,0.1)' : liveRadar.score >= 50 ? 'rgba(245,158,11,0.1)' : 'rgba(239,68,68,0.1)',
+                  color: liveRadar.score >= 75 ? '#059669' : liveRadar.score >= 50 ? '#b45309' : '#dc2626',
+                  borderRadius: '99px',
+                  padding: '0.16rem 0.6rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 850,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                }}
+                title="افتح رادار الجودة وكاشف الكليشيهات"
+              >
+                <Activity size={12} />
+                <span>رادار {liveRadar.score}/100</span>
+                {liveRadar.cliches.length > 0 && (
+                  <span style={{ background: '#ef4444', color: '#fff', borderRadius: '99px', padding: '0 5px', fontSize: '0.65rem' }}>
+                    {liveRadar.cliches.length}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {voiceDna?.signatureStyle && voiceDna?.enabled !== false && (
+              <button
+                type="button"
+                onClick={() => jumpToAuthorSuite('dna')}
+                style={{
+                  border: '1px solid rgba(99,102,241,0.38)',
+                  background: 'rgba(99,102,241,0.1)',
+                  color: 'var(--violet)',
+                  borderRadius: '99px',
+                  padding: '0.16rem 0.58rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                }}
+                title="بصمتك الأسلوبية الشخصية مفعّلة على جميع أدوات الكتابة"
+              >
+                <Dna size={12} />
+                <span>بصمتي مفعّلة</span>
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setSanctuaryOpen(true)}
+              style={{
+                border: '1px solid rgba(99,102,241,0.38)',
+                background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(217,119,6,0.1))',
+                color: 'var(--violet)',
+                padding: '0.36rem 0.78rem',
+                borderRadius: '9px',
+                fontSize: '0.76rem',
+                fontWeight: 850,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.32rem',
+              }}
+              title="وضع الخلوة العميقة: كتابة بملء الشاشة + بومودورو + قراءة صوتية + آلة الزمن"
+            >
+              <Maximize2 size={13} />
+              <span>وضع الخلوة</span>
+            </button>
             <button
               type="button"
               disabled={saving}
@@ -1493,7 +1649,37 @@ export default function EditorialStudioWorkspace({
             </div>
           )}
         </section>
+
+        {/* 5) Authorial Excellence Suite (Radar · Council of 3 Critics · Voice DNA · Quotes Vault · PNG & Multi-Format) */}
+        <div ref={authorSuiteRef}>
+          <EditorialAuthorSuitePanel
+            activeToolTab={suiteTab}
+            onChangeToolTab={setSuiteTab}
+            draft={draft}
+            voiceDna={voiceDna}
+            quotesVault={quotesVault}
+            profName={profName}
+            onSaveVoiceDna={onSaveVoiceDna}
+            onSaveQuote={onSaveQuote}
+            onDeleteQuote={onDeleteQuote}
+            onUpdateArticleContent={handleUpdateContentWithSnapshot}
+            onCleanCliches={() => handlePolish('anti_cliche')}
+            onNotify={onNotify}
+          />
+        </div>
       </div>
+
+      {/* Fullscreen Sanctuary Deep Writing Modal */}
+      {sanctuaryOpen && (
+        <EditorialSanctuaryModal
+          draft={draft}
+          onChangeContent={(val) => patchDraft((p) => ({ ...p, content: val }))}
+          onCreateSnapshot={handleCreateManualSnapshot}
+          onRestoreVersion={handleRestoreVersion}
+          onSave={() => persistDraft(draft, { silent: false })}
+          onClose={() => setSanctuaryOpen(false)}
+        />
+      )}
     </div>
   );
 }
