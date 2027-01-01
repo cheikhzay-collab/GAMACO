@@ -253,11 +253,13 @@ function buildStyleCharterSystem({ language = 'ar', register = 'eloquent', voice
 توجيهات السبك: ${styleGuide}
 نبرة الكاتب: ${voiceRule}
 ${audience ? `الجمهور المستهدف: ${audience}.` : ''}${dnaBlock}
-قواعد صارمة:
+قواعد صارمة للكتابة البشرية الأصيلة (كسر البصمة الآلية):
 1. لا تختلق أبداً أي مرجع أو كتاب أو باحث أو إحصائية غير موجودة في قائمة المراجع المعتمدة المرفقة.
 2. عند الإحالة إلى مرجع معتمد من القائمة، استخدم رقمه بدقة هكذا [1] أو [2].
-3. تجنب تماماً المقدمات الإنشائية المبتذلة ("في عالمنا المعاصر..." / "لا يخفى على أحد...") وادخل مباشرة في صلب الفكرة بزاوية ذكية وسبك متين.
-4. إذا تضمن النص صيغاً رياضية فاكتبها بصيغة LaTeX سليمة ($...$ و$$...$$).`;
+3. تجنب تماماً المقدمات الإنشائية المبتذلة ("في عالمنا المعاصر..." / "لا يخفى على أحد..." / "في هذا السياق..." / "مما لا شك فيه...") وادخل مباشرة في صلب الفكرة.
+4. امتنع عن القوالب البنيوية الآلية المفضوحة: لا تكرر تركيب «ليس مجرد X بل Y» أو «لم يعد... بل...» أو «لا يقتصر على... بل...» (بحد أقصى مرة واحدة في كامل المقال إن اضطررت)، ولا تجعل كل العناوين الفرعية بصيغة «عنوان: شرح»، ولا تُفرط في الشرطات الطويلة (—) ولا في الثلاثيات المتوازية المصطنعة.
+5. اصنع إيقاعاً بشرياً متفجّراً (Burstiness): زاوج طبيعياً بين جمل تحليلية طويلة وجمل قصيرة حادة من 4–8 كلمات، ونوّع أطوال الفقرات عمداً (لا تجعل كل الفقرات متساوية الطول)، واتخذ موقفاً فكرياً حياً مدعوماً بصور ملموسة لا بتجريدات محايدة باردة.
+6. إذا تضمن النص صيغاً رياضية فاكتبها بصيغة LaTeX سليمة ($...$ و$$...$$).`;
 }
 
 /**
@@ -1272,4 +1274,379 @@ ${content}`;
     maxOutputTokens: 8192,
   });
   return String(text || '').trim();
+}
+
+// ─── 7. Stylometry & Deep Humanizer Engine (مُختبر الأنسنة وكسر البصمة الآلية) ─
+
+const NOT_JUST_BUT_PATTERNS = [
+  /ليس\s+(?:مجرد|فقط|مقصوراً)[^.!\n؟?]{3,90}(?:بل|وإنما)/g,
+  /ليست\s+(?:مجرد|فقط)[^.!\n؟?]{3,90}(?:بل|وإنما)/g,
+  /لم\s+يعد[^.!\n؟?]{3,80}مجرد[^.!\n؟?]{3,80}(?:بل|وإنما)/g,
+  /لا\s+يقتصر\s+على[^.!\n؟?]{3,90}(?:بل|وإنما)/g,
+  /لا\s+تقتصر\s+على[^.!\n؟?]{3,90}(?:بل|وإنما)/g,
+  /لا\s+يُعدّ?\s+مجرد[^.!\n؟?]{3,90}(?:بل|وإنما)/g,
+  /non\s+seulement[^.!\n?]{3,90}mais/gi,
+  /ne\s+se\s+limite\s+pas[^.!\n?]{3,90}mais/gi,
+  /n’est\s+pas\s+(?:seulement|simplement)[^.!\n?]{3,90}mais/gi,
+];
+
+const ROBOTIC_OPENERS = [
+  'ومع ذلك', 'علاوة على ذلك', 'وبالتالي', 'ومن ثم', 'في الختام', 'وفي الختام',
+  'من ناحية أخرى', 'في هذا السياق', 'تجدر الإشارة', 'يجدر بالذكر', 'جدير بالذكر',
+  'بشكل عام', 'في نهاية المطاف', 'إن هذه', 'إن هذا', 'en outre', 'par ailleurs',
+  'de plus', 'en conclusion', 'force est de constater', 'il convient de noter',
+];
+
+/**
+ * تحليل أسلوبي-إحصائي فوري (0ms) يحاكي مؤشرات كواشف الذكاء الاصطناعي الحديثة:
+ * - Burstiness (الانحراف المعياري لطول الجمل σ)
+ * - Paragraph Length Variance (تباين طول الفقرات)
+ * - Lexical Diversity (MATTR - التنوع المعجمي)
+ * - Structural AI Tells (ليس مجرد.. بل / عناوين X: Y / شرطات طويلة / بدايات مكررة / كليشيهات)
+ * - Top 4 Robotic Sentences للتعديل اليدوي السريع (Human-in-the-Loop)
+ */
+export function analyzeStylometryHumanity(content = '', references = []) {
+  const raw = String(content || '');
+  const totalWords = countArticleWords(raw);
+  if (totalWords < 25) {
+    return {
+      humanityScore: 0,
+      verdict: 'نص قصير جداً للتحليل',
+      burstinessStdDev: 0,
+      burstinessLabel: '—',
+      paragraphCv: 0,
+      paragraphLabel: '—',
+      lexicalDiversity: 0,
+      structuralTells: [],
+      roboticSentences: [],
+    };
+  }
+
+  const radar = analyzeEditorialRadar(raw, references);
+
+  // 1. Sentence lengths & Burstiness (standard deviation σ)
+  const plainBody = raw
+    .replace(/^#{1,4}\s+.+$/gm, '')
+    .replace(/^>\s*/gm, '')
+    .replace(/\[(\d{1,2})\]/g, '');
+  const rawSentences = plainBody
+    .split(/(?<=[.!؟?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => countArticleWords(s) >= 3);
+
+  const sentLengths = rawSentences.map((s) => countArticleWords(s));
+  const meanSent = sentLengths.length
+    ? sentLengths.reduce((a, b) => a + b, 0) / sentLengths.length
+    : 0;
+  const varianceSent = sentLengths.length > 1
+    ? sentLengths.reduce((acc, len) => acc + (len - meanSent) ** 2, 0) / sentLengths.length
+    : 0;
+  const burstinessStdDev = Number(Math.sqrt(varianceSent).toFixed(1));
+  const burstinessLabel =
+    burstinessStdDev >= 8.5
+      ? 'بشري متنوّع ومُتفجّر'
+      : burstinessStdDev >= 5.5
+        ? 'متوسط الرتابة'
+        : 'رتيب آلي (أطوال متقاربة)';
+
+  // 2. Paragraph length variance (Coefficient of Variation %)
+  const paragraphs = raw
+    .split(/\n\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^#{1,4}\s+/.test(p));
+  const paraLens = paragraphs.map((p) => countArticleWords(p)).filter((w) => w >= 5);
+  const meanPara = paraLens.length ? paraLens.reduce((a, b) => a + b, 0) / paraLens.length : 0;
+  const stdPara = paraLens.length > 1
+    ? Math.sqrt(paraLens.reduce((acc, len) => acc + (len - meanPara) ** 2, 0) / paraLens.length)
+    : 0;
+  const paragraphCv = meanPara > 0 ? Math.round((stdPara / meanPara) * 100) : 0;
+  const paragraphLabel =
+    paraLens.length < 3
+      ? 'فقرات قليلة'
+      : paragraphCv >= 32
+        ? 'تفاوت طبيعي بشري'
+        : paragraphCv >= 18
+          ? 'تفاوت متوسط'
+          : 'تماثل هندسي مريب';
+
+  // 3. Moving-Average Lexical Diversity (MATTR window = 50 words)
+  const words = plainBody
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+  let lexicalDiversity = 0;
+  if (words.length > 0) {
+    const win = Math.min(50, words.length);
+    let sumRatio = 0;
+    const steps = Math.max(1, words.length - win + 1);
+    for (let i = 0; i < steps; i += 1) {
+      sumRatio += new Set(words.slice(i, i + win)).size / win;
+    }
+    lexicalDiversity = Math.round((sumRatio / steps) * 100);
+  }
+
+  // 4. Structural AI Tells
+  let notJustButCount = 0;
+  NOT_JUST_BUT_PATTERNS.forEach((rx) => {
+    const m = raw.match(rx);
+    if (m) notJustButCount += m.length;
+  });
+
+  const headings = Array.from(raw.matchAll(/^#{2,3}\s+(.+)$/gm)).map((m) => m[1].trim());
+  const colonHeadingsCount = headings.filter((h) => /[:：]/.test(h)).length;
+  const colonHeadingsRatio = headings.length >= 2 ? colonHeadingsCount / headings.length : 0;
+
+  const emDashCount = (raw.match(/—|–/g) || []).length;
+  const emDashPer500 = totalWords > 0 ? Number(((emDashCount / totalWords) * 500).toFixed(1)) : 0;
+
+  let repetitiveOpeners = 0;
+  for (let i = 1; i < paragraphs.length; i += 1) {
+    const w1 = paragraphs[i - 1].split(/\s+/)[0] || '';
+    const w2 = paragraphs[i].split(/\s+/)[0] || '';
+    if (w1 && w1 === w2 && w1.length >= 2) repetitiveOpeners += 1;
+  }
+
+  const structuralTells = [];
+  if (notJustButCount >= 2) {
+    structuralTells.push({
+      id: 'not_just_but',
+      label: `قالب «ليس مجرد... بل...» (${notJustButCount}×)`,
+      severity: notJustButCount >= 4 ? 'high' : 'med',
+      tip: 'أكثر بصمة تكشف النماذج اللغوية؛ استبدلها بأحكام مباشرة أو تساؤل.',
+    });
+  }
+  if (headings.length >= 2 && colonHeadingsRatio >= 0.5) {
+    structuralTells.push({
+      id: 'colon_headings',
+      label: `عناوين نمطية بنقطتين (${colonHeadingsCount}/${headings.length})`,
+      severity: 'med',
+      tip: 'نوّع العناوين بين عنوان قصير وسؤال وعنوان بلا نقطتين.',
+    });
+  }
+  if (emDashPer500 >= 4) {
+    structuralTells.push({
+      id: 'em_dash',
+      label: `إفراط في الشرطات الطويلة — (${emDashCount}×)`,
+      severity: 'med',
+      tip: 'الاعتماد الكثيف على (—) علامة شائعة للنصوص الآلية؛ استعمل الفواصل أو جملتين مستقلتين.',
+    });
+  }
+  if (radar.cliches.length > 0) {
+    const totalCl = radar.cliches.reduce((s, c) => s + c.count, 0);
+    structuralTells.push({
+      id: 'cliches',
+      label: `عبارات وكليشيهات آلية (${totalCl}×)`,
+      severity: 'high',
+      tip: 'استأصلها فوراً عبر الأنسنة أو التنظيف الجراحي.',
+    });
+  }
+  if (repetitiveOpeners >= 2) {
+    structuralTells.push({
+      id: 'openers',
+      label: `تكرار بدايات الفقرات (${repetitiveOpeners}×)`,
+      severity: 'low',
+      tip: 'ابدأ كل فقرة بمدخل تركيبي مختلف (فعل، ظرف، استفهام، مشهد).',
+    });
+  }
+  if (paraLens.length >= 4 && paragraphCv < 18) {
+    structuralTells.push({
+      id: 'para_symmetry',
+      label: `تماثل هندسي لطول الفقرات (${paragraphCv}%)`,
+      severity: 'med',
+      tip: 'اخلط بين فقرة عميقة مطوّلة وفقرة قصيرة خاطفة من سطرين.',
+    });
+  }
+
+  // 5. Score top 4 most robotic sentences for 2-minute Human-in-the-Loop touch
+  const scoredSentences = rawSentences
+    .filter((s) => s.length >= 35 && s.length <= 340)
+    .map((sentence) => {
+      let risk = 0;
+      const reasons = [];
+      const low = sentence.toLowerCase();
+      if (NOT_JUST_BUT_PATTERNS.some((rx) => { rx.lastIndex = 0; return rx.test(sentence); })) {
+        risk += 40;
+        reasons.push('قالب «ليس مجرد.. بل»');
+      }
+      const clicheHit = CLICHE_PATTERNS.find((p) => low.includes(p.toLowerCase()));
+      if (clicheHit) {
+        risk += 35;
+        reasons.push(`كليشيه «${clicheHit}»`);
+      }
+      if (ROBOTIC_OPENERS.some((op) => low.startsWith(op.toLowerCase()))) {
+        risk += 22;
+        reasons.push('بداية انتقالية نمطية');
+      }
+      if ((sentence.match(/—|–/g) || []).length >= 2) {
+        risk += 18;
+        reasons.push('شرطات اعتراضية مكررة');
+      }
+      const wLen = countArticleWords(sentence);
+      if (wLen >= 20 && wLen <= 28 && Math.abs(wLen - meanSent) <= 3 && burstinessStdDev < 7) {
+        risk += 12;
+        reasons.push('إيقاع طولي رتيب');
+      }
+      return { text: sentence, risk, reasons };
+    })
+    .filter((s) => s.risk >= 18)
+    .sort((a, b) => b.risk - a.risk)
+    .slice(0, 4);
+
+  // 6. Composite Humanity Score (0..100%)
+  let humanityScore = 84;
+  if (burstinessStdDev >= 9) humanityScore += 9;
+  else if (burstinessStdDev >= 6.5) humanityScore += 3;
+  else if (burstinessStdDev < 5) humanityScore -= 16;
+  else humanityScore -= 8;
+
+  if (paraLens.length >= 3) {
+    if (paragraphCv >= 32) humanityScore += 5;
+    else if (paragraphCv < 18) humanityScore -= 11;
+  }
+  if (lexicalDiversity >= 82) humanityScore += 5;
+  else if (lexicalDiversity < 68) humanityScore -= 9;
+
+  humanityScore -= Math.min(24, notJustButCount * 6);
+  if (headings.length >= 2 && colonHeadingsRatio >= 0.5) humanityScore -= 8;
+  if (emDashPer500 >= 4) humanityScore -= 7;
+  humanityScore -= Math.min(20, radar.cliches.reduce((s, c) => s + c.count * 5, 0));
+  if (repetitiveOpeners >= 2) humanityScore -= 5;
+
+  humanityScore = Math.max(18, Math.min(99, Math.round(humanityScore)));
+
+  const verdict =
+    humanityScore >= 82
+      ? 'نَفَس بشري أصيل (مخاطرة كشف منخفضة جداً)'
+      : humanityScore >= 62
+        ? 'بشري متوسط (يُنصح بكسر بعض الأنماط)'
+        : 'بصمة آلية مرتفعة (يحتاج تمريرة أنسنة عميقة)';
+
+  return {
+    humanityScore,
+    verdict,
+    burstinessStdDev,
+    burstinessLabel,
+    paragraphCv,
+    paragraphLabel,
+    lexicalDiversity,
+    structuralTells,
+    roboticSentences: scoredSentences,
+  };
+}
+
+/**
+ * استبدال جملة محددة داخل المقال بدقة (للتعديل اليدوي السريع في 2 دقيقة).
+ */
+export function replaceSentenceInArticle(content = '', targetSentence = '', replacementSentence = '') {
+  const src = String(content || '');
+  const target = String(targetSentence || '').trim();
+  const replacement = String(replacementSentence || '').trim();
+  if (!target || !replacement) return src;
+  const idx = src.indexOf(target);
+  if (idx === -1) return src;
+  return src.slice(0, idx) + replacement + src.slice(idx + target.length);
+}
+
+/**
+ * محرك الأنسنة العميقة متعدد المراحل (Section-by-Section Deep Humanizer):
+ * - يقسّم المقال الطويل إلى مقاطع (مقدمة + محاور ##) لعدم اقتطاع أي حرف حتى في مقالات 3000 كلمة.
+ * - يضخّ «بذرة التجربة الحية» (موقف شخصي، رأي جريء، مثال محلي) عضوياً في المقاطع المناسبة.
+ * - يرفع التنوع الإيقاعي (Burstiness) والحيرة اللغوية (Perplexity) بحرارة مدروسة (0.72).
+ * - يستأصل قوالب «ليس مجرد.. بل»، عناوين النقطتين المتكررة، الشرطات الطويلة، والكليشيهات.
+ */
+export async function runDeepHumanizerPass({
+  content,
+  title = '',
+  language = 'ar',
+  register = 'eloquent',
+  voice = 'we',
+  references = [],
+  intensity = 'balanced', // balanced | deep
+  anchors = {}, // { scene, boldOpinion, concreteExample }
+  onProgress,
+}) {
+  const raw = String(content || '').trim();
+  if (!raw) throw new Error('لا يوجد نص لتطبيق الأنسنة عليه.');
+
+  // Split by ## headings so every section is processed in full without token truncation
+  const rawChunks = raw.split(/(?=^##\s+)/m).map((c) => c.trim()).filter(Boolean);
+  const chunks = rawChunks.length > 0 ? rawChunks : [raw];
+  const totalSteps = chunks.length;
+
+  const anchorEntries = [
+    anchors?.scene?.trim() ? { kind: 'مشهد أو تجربة حية للكاتب', text: anchors.scene.trim() } : null,
+    anchors?.boldOpinion?.trim() ? { kind: 'موقف أو رأي جريء خاص بالكاتب', text: anchors.boldOpinion.trim() } : null,
+    anchors?.concreteExample?.trim() ? { kind: 'مثال محلي ملموس من بيئة الكاتب', text: anchors.concreteExample.trim() } : null,
+  ].filter(Boolean);
+
+  const refsBlock = references.length > 0
+    ? `\nالمراجع المعتمدة (حافظ على أرقامها [n] بدقة دون اختلاق مراجع):\n${references.map((r, i) => formatReferenceCitation(r, i)).join('\n')}`
+    : '';
+
+  const intensityInstruction =
+    intensity === 'deep'
+      ? 'أعد صياغة التراكيب بجرأة أدبية أكبر: فكّك الجمل الملساء المتوقعة، استعمل جملاً قصيرة حادة من 4–7 كلمات تتخلل الفقرات، أدرج فقرة قصيرة خاطفة من جملة واحدة لكسر تماثل الفقرات، واستبدل التجريد العام بتعبيرات حية محسوسة وصوت كاتب ذي موقف واضح.'
+      : 'حافظ على الرصانة الفكرية والمستوى اللغوي الراقي مع كسر التماثل الآلي: نوّع أطوال الجمل والفقرات بوضوح، وأزل أي صياغة تبدو آلية أو متوقعة.';
+
+  const rewrittenChunks = [];
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const headingMatch = chunk.match(/^##\s+(.+)/);
+    const labelName = headingMatch ? `«${headingMatch[1].slice(0, 38)}»` : (i === 0 ? 'المقدمة' : `المقطع ${i + 1}`);
+
+    onProgress?.({
+      step: i + 1,
+      total: totalSteps,
+      label: `جاري أنسنة ${labelName} (${i + 1}/${totalSteps}) وكسر البصمة الإيقاعية...`,
+    });
+
+    // Distribute author's lived-experience anchors naturally across chunks
+    const assignedAnchor = anchorEntries[i] || (i === chunks.length - 1 && anchorEntries.length > chunks.length ? anchorEntries[anchorEntries.length - 1] : null);
+    const anchorPrompt = assignedAnchor
+      ? `\n--- بذرة بشرية حقيقية من الكاتب (ادمجها عضوياً بذكاء داخل هذا المقطع) ---\n${assignedAnchor.kind}: ${assignedAnchor.text}\n`
+      : '';
+
+    const prevClosing = rewrittenChunks.length > 0
+      ? `\nنهاية المقطع السابق (لضمان انتقال سلس دون تكرار):\n«${getClosingExcerpt(rewrittenChunks[rewrittenChunks.length - 1], 320)}»\n`
+      : '';
+
+    const userPrompt = `أعد تحرير هذا المقطع من مقال بعنوان «${title || 'مقال فكري'}» ليكون **نصاً بشرياً أصيلاً لا تظهر عليه أي بصمة آلية**، مع الالتزام الصارم بـ:
+1. ${intensityInstruction}
+2. **استئصال تام للأنماط البنيوية الآلية**:
+   - احذف تماماً قالب «ليس مجرد... بل...» و«لم يعد... بل...» و«لا يقتصر على... بل...» وعبّر عن الفكرة بتراكيب عربية/فرنسية أصيلة متنوعة.
+   - إذا كان العنوان الفرعي (##) بصيغة «عنوان: شرح» فحوّله إلى عنوان أدبي/فكري طبيعي بلا نقطتين (أبقِ علامة ## في أول السطر).
+   - قلّل الشرطات الطويلة (—) واستبدل معظمها بفواصل أو جمل مستقلة، وتجنب الثلاثيات المتوازية المصطنعة.
+   - احذف أي كليشيه («في عالمنا المعاصر»، «في هذا السياق»، «لا يخفى على أحد»، «مما لا شك فيه»، «وفي الختام»، «بشكل عام»، «يجدر بالذكر»).
+3. حافظ على **كل الأفكار الجوهرية** وكل الإحالات المرجعية [n] وعلامات الاقتباس (>) وصيغ LaTeX إن وجدت دون تقليص مضر لطول المقطع.${anchorPrompt}${prevClosing}${refsBlock}
+
+أعد المقطع المحرّر مباشرة دون أي مقدمات أو تعليقات جانبية.
+
+المقطع المطلوب أنسنته:
+${chunk}`;
+
+    const out = await callSelfLearningAI({
+      systemPrompt: buildStyleCharterSystem({ language, register, voice }),
+      userPrompt,
+      temperature: intensity === 'deep' ? 0.78 : 0.68,
+      maxOutputTokens: 4096,
+    });
+
+    const cleanedChunk = String(out || '').trim();
+    rewrittenChunks.push(cleanedChunk.length > 40 ? cleanedChunk : chunk);
+  }
+
+  let finalContent = rewrittenChunks.join('\n\n');
+
+  // Final guaranteed cliché safety sweep (0ms local fallback if any cliché slipped back in)
+  const postRadar = analyzeEditorialRadar(finalContent, references);
+  if (postRadar.cliches.length > 0) {
+    finalContent = applyFallbackClicheSweep(
+      finalContent,
+      postRadar.cliches.map((c) => c.phrase)
+    );
+  }
+
+  return finalContent;
 }

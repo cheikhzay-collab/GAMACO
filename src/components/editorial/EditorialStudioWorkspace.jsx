@@ -7,7 +7,7 @@ import {
   BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw,
   Landmark, Newspaper, GraduationCap, Compass, BookMarked, CheckCircle2,
   AlignRight, Quote, Target, ArrowUp, ArrowDown, Link2, Layers, ChevronDown, ChevronUp,
-  Maximize2, Activity, Dna
+  Maximize2, Activity, Dna, Fingerprint
 } from 'lucide-react';
 import {
   EDITORIAL_LANGUAGES,
@@ -27,6 +27,7 @@ import {
   polishArticleText,
   suggestEditorialTitles,
   analyzeEditorialRadar,
+  analyzeStylometryHumanity,
 } from '../../services/editorialStudioService';
 import { openSingleArticlePrintWindow, renderEditorialBodyHtml } from '../../utils/generateEditorialBookPDF';
 import EditorialSanctuaryModal from './EditorialSanctuaryModal';
@@ -169,6 +170,10 @@ export default function EditorialStudioWorkspace({
   const readMinutes = Math.max(1, Math.round(wordCount / 190));
   const liveRadar = useMemo(
     () => analyzeEditorialRadar(draft.content, draft.references),
+    [draft.content, draft.references]
+  );
+  const liveStylometry = useMemo(
+    () => analyzeStylometryHumanity(draft.content, draft.references),
     [draft.content, draft.references]
   );
 
@@ -829,6 +834,30 @@ export default function EditorialStudioWorkspace({
                     {liveRadar.cliches.length}
                   </span>
                 )}
+              </button>
+            )}
+
+            {wordCount >= 25 && (
+              <button
+                type="button"
+                onClick={() => jumpToAuthorSuite('humanizer')}
+                style={{
+                  border: `1px solid ${liveStylometry.humanityScore >= 80 ? 'rgba(16,185,129,0.4)' : liveStylometry.humanityScore >= 60 ? 'rgba(245,158,11,0.4)' : 'rgba(239,68,68,0.4)'}`,
+                  background: liveStylometry.humanityScore >= 80 ? 'rgba(16,185,129,0.1)' : liveStylometry.humanityScore >= 60 ? 'rgba(245,158,11,0.1)' : 'rgba(239,68,68,0.1)',
+                  color: liveStylometry.humanityScore >= 80 ? '#059669' : liveStylometry.humanityScore >= 60 ? '#b45309' : '#dc2626',
+                  borderRadius: '99px',
+                  padding: '0.16rem 0.6rem',
+                  fontSize: '0.73rem',
+                  fontWeight: 850,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                }}
+                title="افتح مُختبر الأنسنة وكسر البصمة الآلية"
+              >
+                <Fingerprint size={12} />
+                <span>بشري {liveStylometry.humanityScore}%</span>
               </button>
             )}
 

@@ -10,11 +10,14 @@ import { useState, useMemo, useEffect } from 'react';
 import {
   Activity, ShieldAlert, Dna, Quote, Share2, Sparkles, Loader2,
   CheckCircle2, Plus, Trash2, Download, Copy, Check, Wand2, AlertTriangle,
-  Scale, Feather, Eye
+  Scale, Feather, Eye, Fingerprint, Edit3
 } from 'lucide-react';
 import {
   analyzeEditorialRadar,
+  analyzeStylometryHumanity,
   cleanArticleCliches,
+  runDeepHumanizerPass,
+  replaceSentenceInArticle,
   extractAuthorVoiceDna,
   runCouncilOfCritics,
   applyCriticRecommendation,
@@ -124,8 +127,15 @@ export default function EditorialAuthorSuitePanel({
   onUpdateArticleContent,
   onNotify,
 }) {
-  // 0. Radar Cliché Cleaner State
+  // 0. Radar Cliché Cleaner & Deep Humanizer State
   const [cleaningCliches, setCleaningCliches] = useState(false);
+  const [humanizingProgress, setHumanizingProgress] = useState(null); // { step, total, label } | null
+  const [humanizeIntensity, setHumanizeIntensity] = useState('balanced'); // balanced | deep
+  const [anchorScene, setAnchorScene] = useState('');
+  const [anchorOpinion, setAnchorOpinion] = useState('');
+  const [anchorExample, setAnchorExample] = useState('');
+  const [editingSentenceIdx, setEditingSentenceIdx] = useState(null);
+  const [editingSentenceVal, setEditingSentenceVal] = useState('');
 
   // 1. Voice DNA State
   const [dnaSample, setDnaSample] = useState(voiceDna?.sampleExcerpt || '');
@@ -163,6 +173,11 @@ export default function EditorialAuthorSuitePanel({
 
   const radar = useMemo(
     () => analyzeEditorialRadar(draft?.content || '', draft?.references || []),
+    [draft?.content, draft?.references]
+  );
+
+  const stylometry = useMemo(
+    () => analyzeStylometryHumanity(draft?.content || '', draft?.references || []),
     [draft?.content, draft?.references]
   );
 
@@ -250,6 +265,56 @@ export default function EditorialAuthorSuitePanel({
     } finally {
       setCleaningCliches(false);
     }
+  };
+
+  const handleRunDeepHumanizer = async () => {
+    if (!draft?.content?.trim() || radar.totalWords < 35) {
+      onNotify?.('اكتب أو صُغ المقال أولاً (35 كلمة على الأقل) قبل تشغيل محرك الأنسنة.');
+      return;
+    }
+    const beforeHumanity = stylometry.humanityScore;
+    setHumanizingProgress({ step: 0, total: 1, label: 'تهيئة محرك الأنسنة وكسر البصمة الإيقاعية...' });
+    try {
+      const humanized = await runDeepHumanizerPass({
+        content: draft.content,
+        title: draft.title || draft.topic,
+        language: draft.language,
+        register: draft.register,
+        voice: draft.voice,
+        references: draft.references || [],
+        intensity: humanizeIntensity,
+        anchors: {
+          scene: anchorScene,
+          boldOpinion: anchorOpinion,
+          concreteExample: anchorExample,
+        },
+        onProgress: (prog) => setHumanizingProgress(prog),
+      });
+      await onUpdateArticleContent?.(humanized, 'قبل الأنسنة العميقة');
+      const afterHumanity = analyzeStylometryHumanity(humanized, draft.references || []).humanityScore;
+      onNotify?.(
+        `تمت الأنسنة العميقة وحُفظت نسخة احتياطية في آلة الزمن! مؤشر البشرية: ${beforeHumanity}% ← ${afterHumanity}%`
+      );
+    } catch (err) {
+      onNotify?.(`❌ ${err.message || 'تعذر إتمام الأنسنة العميقة.'}`);
+    } finally {
+      setTimeout(() => setHumanizingProgress(null), 900);
+    }
+  };
+
+  const handleApplyManualSentenceEdit = async (originalSentence) => {
+    const cleanNew = editingSentenceVal.trim();
+    if (!cleanNew || cleanNew === originalSentence.trim()) {
+      setEditingSentenceIdx(null);
+      return;
+    }
+    const updated = replaceSentenceInArticle(draft.content, originalSentence, cleanNew);
+    if (updated !== draft.content) {
+      await onUpdateArticleContent?.(updated, 'لمسة بشرية يدوية على جملة');
+      onNotify?.('تم تثبيت صياغتك البشرية داخل المقال وتحديث مؤشر البشرية!');
+    }
+    setEditingSentenceIdx(null);
+    setEditingSentenceVal('');
   };
 
   const handleSummonCritics = async () => {
@@ -371,6 +436,7 @@ export default function EditorialAuthorSuitePanel({
 
   const SUITE_TABS = [
     { id: 'radar', label: `رادار الجودة (${radar.score}/100)`, icon: Activity, color: radar.score >= 80 ? '#059669' : '#d97706' },
+    { id: 'humanizer', label: `الأنسنة (${stylometry.humanityScore}%)`, icon: Fingerprint, color: stylometry.humanityScore >= 80 ? '#059669' : stylometry.humanityScore >= 60 ? '#d97706' : '#dc2626' },
     { id: 'critics', label: 'مجلس النقّاد الـ 3', icon: ShieldAlert, color: '#dc2626' },
     { id: 'dna', label: voiceDna?.enabled ? 'بصمتي ✓' : 'بصمة الكاتب DNA', icon: Dna, color: '#7c3aed' },
     { id: 'vault', label: `خزانة الشواهد (${quotesVault.length})`, icon: Quote, color: '#0284c7' },
@@ -505,6 +571,260 @@ export default function EditorialAuthorSuitePanel({
                       <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1, #0ea5e9)' }} />
                     </div>
                     <span style={{ color: 'var(--text-muted)', textAlign: 'left', fontWeight: 700 }}>{sec.words} كلمة</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ══════════ TAB 1B: STYLOMETRY & DEEP HUMANIZER ENGINE ══════════ */}
+      {activeToolTab === 'humanizer' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          {/* 4 Live Stylometry KPIs */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: '0.55rem' }}>
+            <div style={{ padding: '0.72rem', borderRadius: '11px', background: 'var(--bg-glass)', border: `1px solid ${stylometry.humanityScore >= 80 ? 'rgba(16,185,129,0.4)' : stylometry.humanityScore >= 60 ? 'rgba(245,158,11,0.4)' : 'rgba(239,68,68,0.4)'}` }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>مؤشر البصمة البشرية</div>
+              <div style={{ fontSize: '1.35rem', fontWeight: 900, color: stylometry.humanityScore >= 80 ? '#059669' : stylometry.humanityScore >= 60 ? '#d97706' : '#dc2626' }}>
+                {stylometry.humanityScore}%
+              </div>
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: 700 }}>{stylometry.verdict}</div>
+            </div>
+
+            <div style={{ padding: '0.72rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>التفجّر الإيقاعي (Burstiness σ)</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: stylometry.burstinessStdDev >= 8.5 ? '#059669' : '#d97706' }}>
+                σ = {stylometry.burstinessStdDev}
+              </div>
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>{stylometry.burstinessLabel}</div>
+            </div>
+
+            <div style={{ padding: '0.72rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>التنوّع المعجمي (Entropy)</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: stylometry.lexicalDiversity >= 80 ? '#059669' : '#0284c7' }}>
+                {stylometry.lexicalDiversity}%
+              </div>
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>ثراء المفردات غير المكررة</div>
+            </div>
+
+            <div style={{ padding: '0.72rem', borderRadius: '11px', background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700 }}>تباين أطوال الفقرات</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: stylometry.paragraphCv >= 30 ? '#059669' : '#d97706', marginTop: 2 }}>
+                {stylometry.paragraphLabel}
+              </div>
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>معامل التباين: {stylometry.paragraphCv}%</div>
+            </div>
+          </div>
+
+          {/* Detected Structural AI Tells */}
+          {stylometry.structuralTells.length > 0 ? (
+            <div style={{ padding: '0.75rem', borderRadius: '11px', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.32)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div style={{ fontSize: '0.76rem', fontWeight: 850, color: '#b45309', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <AlertTriangle size={14} />
+                <span>بصمات بنيوية آلية مرصودة (تكشفها أدوات الفحص الحديثة):</span>
+              </div>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {stylometry.structuralTells.map((tell) => (
+                  <span
+                    key={tell.id}
+                    title={tell.tip}
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '8px',
+                      background: tell.severity === 'high' ? 'rgba(239,68,68,0.12)' : 'var(--bg-card)',
+                      border: `1px solid ${tell.severity === 'high' ? 'rgba(239,68,68,0.4)' : 'rgba(245,158,11,0.4)'}`,
+                      color: tell.severity === 'high' ? '#b91c1c' : '#92400e',
+                    }}
+                  >
+                    {tell.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            radar.totalWords >= 25 && (
+              <div style={{ padding: '0.62rem 0.85rem', borderRadius: '10px', background: 'rgba(16,185,129,0.09)', border: '1px solid rgba(16,185,129,0.35)', color: '#047857', fontSize: '0.78rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <CheckCircle2 size={15} />
+                <span>ممتاز! لم تُرصد أي بصمات بنيوية آلية مفضوحة في بنية مقالك.</span>
+              </div>
+            )
+          )}
+
+          {/* Lived-Experience Grounding (Optional high-impact human anchors) */}
+          <div style={{ padding: '0.85rem', borderRadius: '12px', background: 'var(--bg-glass)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 850, color: 'var(--text-main)' }}>
+              بذرة التجربة الحية (اختياري — أقوى وسيلة لجعل المقال بشرياً 100%):
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.5rem' }}>
+              <input
+                type="text"
+                className="input-control"
+                value={anchorScene}
+                onChange={(e) => setAnchorScene(e.target.value)}
+                placeholder="موقف أو مشهد حقيقي عشته (في القسم أو الواقع)..."
+                style={{ padding: '0.46rem 0.72rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              />
+              <input
+                type="text"
+                className="input-control"
+                value={anchorOpinion}
+                onChange={(e) => setAnchorOpinion(e.target.value)}
+                placeholder="رأي جريء أو نقد شخصي تخالف فيه السائد..."
+                style={{ padding: '0.46rem 0.72rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              />
+              <input
+                type="text"
+                className="input-control"
+                value={anchorExample}
+                onChange={(e) => setAnchorExample(e.target.value)}
+                placeholder="مثال محلي ملموس أو شاهد من بيئتك..."
+                style={{ padding: '0.46rem 0.72rem', borderRadius: '9px', fontSize: '0.77rem' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.55rem', paddingTop: '0.2rem' }}>
+              <div style={{ display: 'inline-flex', gap: '4px', padding: '3px', borderRadius: '9px', background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+                {[
+                  { id: 'balanced', label: 'أنسنة متوازنة (تحفظ الرصانة)' },
+                  { id: 'deep', label: 'أنسنة عميقة (كسر جذري للرتابة)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHumanizeIntensity(opt.id)}
+                    style={{
+                      border: 'none',
+                      borderRadius: '7px',
+                      padding: '0.28rem 0.65rem',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: humanizeIntensity === opt.id ? '#059669' : 'transparent',
+                      color: humanizeIntensity === opt.id ? '#fff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={Boolean(humanizingProgress)}
+                onClick={handleRunDeepHumanizer}
+                style={{
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #059669, #0284c7)',
+                  color: '#fff',
+                  borderRadius: '10px',
+                  padding: '0.48rem 1.05rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 850,
+                  cursor: humanizingProgress ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.38rem',
+                  boxShadow: '0 6px 16px -6px rgba(5,150,105,0.55)',
+                }}
+              >
+                {humanizingProgress ? <Loader2 size={14} className="animate-spin" /> : <Fingerprint size={14} />}
+                <span>{humanizingProgress ? 'جاري الأنسنة العميقة...' : 'تشغيل محرك الأنسنة العميقة (محوراً بمحور)'}</span>
+              </button>
+            </div>
+
+            {humanizingProgress && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', paddingTop: '0.25rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', fontWeight: 800, color: '#059669' }}>
+                  <span>{humanizingProgress.label}</span>
+                  <span>{Math.round((humanizingProgress.step / Math.max(1, humanizingProgress.total)) * 100)}%</span>
+                </div>
+                <div style={{ height: '6px', borderRadius: '99px', background: 'rgba(16,185,129,0.16)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.round((humanizingProgress.step / Math.max(1, humanizingProgress.total)) * 100)}%`, height: '100%', background: 'linear-gradient(90deg, #059669, #0ea5e9)', transition: 'width 0.3s ease' }} />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Human-in-the-Loop Top 4 Robotic Sentences Quick Editor */}
+          {stylometry.roboticSentences.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 850, color: 'var(--text-main)' }}>
+                اللمسة البشرية السريعة (عدّل بيدك هذه الجمل ذات البصمة الآلية الأعلى — تستغرق دقيقتين فقط):
+              </div>
+              {stylometry.roboticSentences.map((item, idx) => {
+                const isEditing = editingSentenceIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: '0.7rem 0.85rem',
+                      borderRadius: '11px',
+                      background: 'var(--bg-glass)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                        {item.reasons.map((r, ri) => (
+                          <span key={ri} style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.12rem 0.48rem', borderRadius: '99px', background: 'rgba(239,68,68,0.1)', color: '#b91c1c' }}>
+                            {r}
+                          </span>
+                        ))}
+                      </div>
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSentenceIdx(idx);
+                            setEditingSentenceVal(item.text);
+                          }}
+                          className="btn-outline"
+                          style={{ padding: '0.24rem 0.62rem', borderRadius: '7px', fontSize: '0.72rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                        >
+                          <Edit3 size={12} /> عدّلها بأسلوبك
+                        </button>
+                      )}
+                    </div>
+
+                    {isEditing ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <textarea
+                          className="input-control"
+                          rows={2}
+                          value={editingSentenceVal}
+                          onChange={(e) => setEditingSentenceVal(e.target.value)}
+                          style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: '8px', fontSize: '0.82rem', lineHeight: 1.6 }}
+                        />
+                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyManualSentenceEdit(item.text)}
+                            className="btn"
+                            style={{ padding: '0.3rem 0.78rem', borderRadius: '8px', fontSize: '0.73rem', fontWeight: 800 }}
+                          >
+                            تثبيت في المقال
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingSentenceIdx(null)}
+                            className="btn-outline"
+                            style={{ padding: '0.3rem 0.65rem', borderRadius: '8px', fontSize: '0.73rem' }}
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-main)', lineHeight: 1.65 }}>
+                        «{item.text}»
+                      </div>
+                    )}
                   </div>
                 );
               })}
