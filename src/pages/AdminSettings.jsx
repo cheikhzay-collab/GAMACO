@@ -91,7 +91,10 @@ export default function AdminSettings() {
     whatsappSettings,
     updateWhatsAppSettingsConfig,
     activeSeason,
-    primaryActiveSeasonId
+    primaryActiveSeasonId,
+    sessionIdleMinutes,
+    updateSessionIdleMinutes,
+    lockScreenNow,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -5299,6 +5302,51 @@ export default function AdminSettings() {
                       <Lock size={13} />
                       {revokingSessions ? 'Déconnexion...' : 'Déconnecter tous les autres appareils'}
                     </button>
+                  </div>
+
+                  {/* Smart Session Duration & Non-Destructive Idle Lock Policy */}
+                  <div style={{
+                    padding: '0.95rem 1rem',
+                    borderRadius: '12px',
+                    background: 'var(--bg-glass)',
+                    border: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '0.6rem',
+                  }}>
+                    <div>
+                      <strong style={{ fontSize: '0.84rem', color: 'var(--text-main)', display: 'block', marginBottom: '0.25rem' }}>
+                        مدة الجلسة والقفل التلقائي (Session &amp; Verrouillage)
+                      </strong>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                        على جهازك الشخصي تبقى الجلسة مفتوحة بسلاسة 30 يوماً متجدّدة دون فقدان عملك؛ وفي الحواسيب المشتركة يمكنك تفعيل قفل الشاشة غير الهدّام.
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <select
+                        className="input-control"
+                        value={sessionIdleMinutes ?? 0}
+                        onChange={(e) => updateSessionIdleMinutes?.(Number(e.target.value))}
+                        style={{ flex: '1 1 180px', padding: '0.42rem 0.65rem', borderRadius: '9px', fontSize: '0.77rem', fontWeight: 700 }}
+                      >
+                        <option value={0}>جهاز شخصي موثوق (مفتوحة 30 يوماً — موصى به)</option>
+                        <option value={480}>قفل غير هدّام بعد 8 ساعات خمول</option>
+                        <option value={240}>قفل غير هدّام بعد 4 ساعات خمول</option>
+                        <option value={120}>قفل غير هدّام بعد ساعتين خمول</option>
+                        <option value={30}>قفل غير هدّام بعد 30 دقيقة (حاسوب مشترك)</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => lockScreenNow?.()}
+                        className="btn-secondary-outline"
+                        style={{ padding: '0.44rem 0.78rem', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 750, display: 'inline-flex', alignItems: 'center', gap: '0.32rem' }}
+                        title="يقفل الشاشة فوراً مع الإبقاء على عملك محفوظاً في الخلفية"
+                      >
+                        <Lock size={13} />
+                        <span>قفل الآن</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 

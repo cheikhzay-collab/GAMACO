@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import { onAuthChange, loginWithEmail, logoutUser, registerStudent, getCurrentSessionUser } from '../services/authService';
+import SessionGuardOverlay from '../components/SessionGuardOverlay';
 import { updateUserDoc, deleteUser, getAllUsers } from '../services/userService';
 import { getAllExams, addExam as dbAddExam, updateExam as dbUpdateExam, deleteExam as dbDeleteExam, toggleExamStatus as dbToggleExamStatus, toggleArchiveExam as dbToggleArchiveExam, getExamQuestionsOnly } from '../services/examService';
 import { getSchoolsConfig, saveSchoolsConfig, getBrandingConfig, saveBrandingConfig, getFlashcardSettingsConfig, saveFlashcardSettingsConfig, getPdfSettingsConfig, savePdfSettingsConfig, getOmrScannerSettingsConfig, saveOmrScannerSettingsConfig, getWhatsAppSettingsConfig, saveWhatsAppSettingsConfig, getPlansConfig, savePlansConfig, getAcademicSeasonsConfig, saveAcademicSeasonsConfig, getAnnualPlanningConfig } from '../services/schoolService';
@@ -340,6 +341,35 @@ export function AuthProvider({ children }) {
   const [upgradedPlan, setUpgradedPlan] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+
+  // ── Smart Sliding Session & Non-Destructive Idle Lock Policy ──
+  // 0 = Trusted personal device (stays open 30 sliding days — no surprise kickouts!)
+  // > 0 = Minutes of cross-tab inactivity before showing 60s warning + non-destructive Lock Overlay
+  const [sessionIdleMinutes, setSessionIdleMinutesState] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('lconq_session_idle_minutes_v1'));
+      if ([0, 30, 120, 240, 480].includes(saved)) return saved;
+    } catch {}
+    return 0;
+  });
+  const [sessionWarningSeconds, setSessionWarningSeconds] = useState(0);
+  const [sessionLockReason, setSessionLockReason] = useState(null); // null | 'idle_lock' | 'session_expired' | 'manual_lock'
+
+  const updateSessionIdleMinutes = useCallback((mins) => {
+    const allowed = [0, 30, 120, 240, 480];
+    const valid = allowed.includes(Number(mins)) ? Number(mins) : 0;
+    setSessionIdleMinutesState(valid);
+    setSessionWarningSeconds(0);
+    try {
+      localStorage.setItem('lconq_session_idle_minutes_v1', String(valid));
+      localStorage.setItem('lconq_last_activity_ts', String(Date.now()));
+    } catch {}
+  }, []);
+
+  const lockScreenNow = useCallback(() => {
+    setSessionWarningSeconds(0);
+    setSessionLockReason('manual_lock');
+  }, []);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -1034,36 +1064,117 @@ export function AuthProvider({ children }) {
     clearLocalSessionData();
   }, [user?.uid, user?.id, clearLocalSessionData]);
 
-  // ── Automatic 30-minute inactivity logout ───────────────────────────────
+  // ── Smart Cross-Tab Activity Heartbeat + Sliding Session Keep-Alive + Non-Destructive Idle Lock ──
   useEffect(() => {
-    if (!user) return undefined;
-    const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
-    let timerId = null;
+    if (!user) {
+      setSessionWarningSeconds(0);
+      setSessionLockReason(null);
+      return undefined;
+    }
 
-    const triggerInactivityLogout = () => {
-      logoutUser().catch(() => { });
-      clearLocalSessionData();
-      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-        window.location.href = '/login?inactive=1';
+    const ACTIVITY_KEY = 'lconq_last_activity_ts';
+    const CHANNEL_NAME = 'lconq_session_activity';
+    let lastWriteTs = 0;
+    let bc = null;
+
+    const recordActivity = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastWriteTs < 12000) return;
+      lastWriteTs = now;
+      try {
+        localStorage.setItem(ACTIVITY_KEY, String(now));
+      } catch {}
+      try {
+        bc?.postMessage({ type: 'activity', ts: now });
+      } catch {}
+      setSessionWarningSeconds((cur) => (cur > 0 ? 0 : cur));
+    };
+
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        bc = new BroadcastChannel(CHANNEL_NAME);
+        bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'activity' && ev.data.ts) {
+            lastWriteTs = Math.max(lastWriteTs, Number(ev.data.ts));
+            setSessionWarningSeconds(0);
+          } else if (ev?.data?.type === 'unlocked') {
+            setSessionLockReason(null);
+            setSessionWarningSeconds(0);
+          }
+        };
       }
-    };
+    } catch {}
 
-    const resetTimer = () => {
-      if (timerId) clearTimeout(timerId);
-      timerId = setTimeout(triggerInactivityLogout, INACTIVITY_LIMIT_MS);
-    };
+    recordActivity(true);
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    resetTimer();
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'focus'];
+    const onUserEvent = () => {
+      if (!sessionLockReason) recordActivity(false);
+    };
+    events.forEach((ev) => window.addEventListener(ev, onUserEvent, { passive: true }));
+
+    // Silent sliding session keep-alive every 12 minutes while tab is active/online
+    const keepAliveId = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      try {
+        const res = await fetch('/api/auth/me', {
+          method: 'GET',
+          credentials: 'include',
+          headers: (() => {
+            const h = {};
+            try {
+              const tok = localStorage.getItem('auth_token');
+              if (tok) h.Authorization = `Bearer ${tok}`;
+            } catch {}
+            return h;
+          })(),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.refreshed && data?.token) {
+            safeSetItem('auth_token', data.token);
+          }
+        }
+      } catch {}
+    }, 12 * 60 * 1000);
+
+    // Optional Non-Destructive Idle Lock watcher (only runs when user explicitly enables idle timeout > 0)
+    let idleCheckId = null;
+    if (sessionIdleMinutes > 0) {
+      const limitMs = sessionIdleMinutes * 60 * 1000;
+      const warnWindowMs = 60 * 1000;
+      idleCheckId = setInterval(() => {
+        if (sessionLockReason) return;
+        let sharedTs = lastWriteTs;
+        try {
+          const stored = Number(localStorage.getItem(ACTIVITY_KEY) || 0);
+          if (stored > sharedTs) sharedTs = stored;
+        } catch {}
+        const elapsed = Date.now() - sharedTs;
+        const remaining = limitMs - elapsed;
+        if (remaining <= 0) {
+          setSessionWarningSeconds(0);
+          setSessionLockReason('idle_lock');
+        } else if (remaining <= warnWindowMs) {
+          setSessionWarningSeconds(Math.max(1, Math.ceil(remaining / 1000)));
+        } else {
+          setSessionWarningSeconds((cur) => (cur > 0 ? 0 : cur));
+        }
+      }, 2000);
+    } else {
+      setSessionWarningSeconds(0);
+    }
 
     return () => {
-      if (timerId) clearTimeout(timerId);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+      events.forEach((ev) => window.removeEventListener(ev, onUserEvent));
+      clearInterval(keepAliveId);
+      if (idleCheckId) clearInterval(idleCheckId);
+      try { bc?.close(); } catch {}
     };
-  }, [user, clearLocalSessionData]);
+  }, [user, sessionIdleMinutes, sessionLockReason]);
 
-  // ── Handle API 401 auth expiration gracefully without wiping valid sessions ──
+  // ── Handle API 401 auth expiration gracefully (in-place Re-Auth Overlay — NEVER wipes unsaved work!) ──
   useEffect(() => {
     if (!user) return undefined;
     let checking = false;
@@ -1073,10 +1184,8 @@ export function AuthProvider({ children }) {
       try {
         const verifiedUser = await getCurrentSessionUser();
         if (!verifiedUser) {
-          clearLocalSessionData();
-          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-            window.location.href = '/login?expired=1';
-          }
+          setSessionWarningSeconds(0);
+          setSessionLockReason('session_expired');
         }
       } catch (_) {}
       finally {
@@ -1085,7 +1194,50 @@ export function AuthProvider({ children }) {
     };
     window.addEventListener('gamaco:auth-expired', handleAuthExpiredEvent);
     return () => window.removeEventListener('gamaco:auth-expired', handleAuthExpiredEvent);
-  }, [user, clearLocalSessionData]);
+  }, [user]);
+
+  const handleExtendActiveSession = useCallback(() => {
+    const now = Date.now();
+    try {
+      localStorage.setItem('lconq_last_activity_ts', String(now));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('lconq_session_activity');
+        bc.postMessage({ type: 'activity', ts: now });
+        bc.close();
+      }
+    } catch {}
+    setSessionWarningSeconds(0);
+  }, []);
+
+  const handleUnlockSessionOverlay = useCallback(async (password) => {
+    const emailToUse = user?.email || profEmail || '';
+    if (!emailToUse) throw new Error('البريد الإلكتروني غير متوفر.');
+    const refreshedUser = await loginWithEmail(emailToUse, password);
+    if (refreshedUser) {
+      setUser(refreshedUser);
+      safeSetItem('user', JSON.stringify(refreshedUser));
+    }
+    const now = Date.now();
+    try {
+      localStorage.setItem('lconq_last_activity_ts', String(now));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('lconq_session_activity');
+        bc.postMessage({ type: 'unlocked', ts: now });
+        bc.close();
+      }
+    } catch {}
+    setSessionLockReason(null);
+    setSessionWarningSeconds(0);
+  }, [user?.email, profEmail]);
+
+  const handleForceLogoutFromOverlay = useCallback(() => {
+    setSessionLockReason(null);
+    setSessionWarningSeconds(0);
+    logout();
+    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
+  }, [logout]);
 
   // ── Sync state across multiple tabs/windows via localStorage events ──
   useEffect(() => {
@@ -2095,8 +2247,19 @@ export function AuthProvider({ children }) {
       whatsappSettings, updateWhatsAppSettingsConfig,
       upgradedPlan, setUpgradedPlan,
       isOnline,
+      sessionIdleMinutes, updateSessionIdleMinutes, lockScreenNow,
     }}>
       {children}
+      {user && (
+        <SessionGuardOverlay
+          user={user}
+          warningSecondsLeft={sessionWarningSeconds}
+          lockReason={sessionLockReason}
+          onExtendSession={handleExtendActiveSession}
+          onUnlockWithPassword={handleUnlockSessionOverlay}
+          onForceLogout={handleForceLogoutFromOverlay}
+        />
+      )}
     </AuthContext.Provider>
   );
 }

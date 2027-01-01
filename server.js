@@ -3103,10 +3103,27 @@ export const handleApiRequest = async (req, res, next) => {
     return sendJSON(res, 200, { success: true });
   }
 
-  if (pathname === '/api/auth/me' && req.method === 'GET') {
+  if ((pathname === '/api/auth/me' && req.method === 'GET') || (pathname === '/api/auth/refresh' && req.method === 'POST')) {
     const sess = getRequestSession(req);
     if (!sess) return sendJSON(res, 401, { error: 'Non authentifié' });
-    return sendJSON(res, 200, { session: sess });
+
+    // Sliding session renewal: silently refresh the 30-day session cookie/token
+    // whenever it passes half its lifetime or when explicitly refreshed.
+    let refreshedToken = null;
+    const remainingMs = Number(sess.exp || 0) - Date.now();
+    if (pathname === '/api/auth/refresh' || remainingMs < SESSION_TTL_MS / 2) {
+      refreshedToken = signSessionToken({
+        uid: sess.uid,
+        role: sess.role,
+        email: sess.email,
+      });
+      setSessionCookie(req, res, refreshedToken);
+    }
+
+    return sendJSON(res, 200, {
+      session: sess,
+      ...(refreshedToken ? { token: refreshedToken, refreshed: true } : {}),
+    });
   }
 
   if (pathname === '/api/auth/login' && req.method === 'POST') {
