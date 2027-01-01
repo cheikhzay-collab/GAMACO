@@ -1,7 +1,7 @@
 // src/components/editorial/EditorialStudioWorkspace.jsx
 // استوديو المقالات الرصينة — واجهة عربية متقنة RTL مع ميثاق أسلوبي، معماري أفكار، باحث مراجع حقيقية، وصقل تحريري.
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Feather, Sparkles, Search, Plus, Trash2, Save, Printer, Eye, Edit3,
   BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw,
@@ -52,6 +52,10 @@ const EMPTY_ARTICLE = (profName = '') => ({
   voice: 'we',
   audience: '',
   author: profName || '',
+  authorRole: '',
+  publishedDate: '',
+  publicationLabel: '',
+  footerNote: '',
   thesis: '',
   originalAngles: [],
   outline: [],
@@ -167,6 +171,31 @@ export default function EditorialStudioWorkspace({
     () => analyzeEditorialRadar(draft.content, draft.references),
     [draft.content, draft.references]
   );
+
+  // Sync edits made inside the interactive Print Studio back into the article draft
+  useEffect(() => {
+    const onMsg = (e) => {
+      const data = e?.data;
+      if (!data || data.type !== 'EDITORIAL_PRINT_META_SYNC' || !data.payload) return;
+      const p = data.payload;
+      setDraft((prev) => {
+        if (data.articleId && prev.id && data.articleId !== prev.id) return prev;
+        return {
+          ...prev,
+          ...(p.title ? { title: p.title } : {}),
+          author: p.author ?? prev.author,
+          authorRole: p.authorRole ?? prev.authorRole,
+          publishedDate: p.publishedDate ?? prev.publishedDate,
+          publicationLabel: p.publicationLabel ?? prev.publicationLabel,
+          footerNote: p.footerNote ?? prev.footerNote,
+        };
+      });
+      setIsDirty(true);
+      onNotify?.('تمت مزامنة بيانات الكاتب والنشر من استوديو الطباعة — اضغط «حفظ المقال» لتثبيتها في السحابة.');
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [onNotify]);
 
   const jumpToAuthorSuite = (tabId) => {
     setSuiteTab(tabId);
@@ -997,6 +1026,42 @@ export default function EditorialStudioWorkspace({
               onChange={(e) => patchDraft((p) => ({ ...p, audience: e.target.value }))}
               placeholder="الجمهور المستهدف (مثلاً: أساتذة، قرّاء النخبة...)"
               style={{ padding: '0.46rem 0.75rem', borderRadius: '10px', fontSize: '0.79rem' }}
+            />
+          </div>
+
+          {/* Publishing Byline Metadata (Author, Role, Date, Publication) */}
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, minmax(0, 1fr))', gap: '0.5rem', paddingTop: '0.35rem', borderTop: '1px dashed var(--border)' }}>
+            <input
+              type="text"
+              className="input-control"
+              value={draft.author || ''}
+              onChange={(e) => patchDraft((p) => ({ ...p, author: e.target.value }))}
+              placeholder="اسم الكاتب (بقلم...)"
+              style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem', fontWeight: 700 }}
+            />
+            <input
+              type="text"
+              className="input-control"
+              value={draft.authorRole || ''}
+              onChange={(e) => patchDraft((p) => ({ ...p, authorRole: e.target.value }))}
+              placeholder="صفة الكاتب (أستاذ، باحث...)"
+              style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
+            />
+            <input
+              type="text"
+              className="input-control"
+              value={draft.publishedDate || ''}
+              onChange={(e) => patchDraft((p) => ({ ...p, publishedDate: e.target.value }))}
+              placeholder="تاريخ النشر (تلقائي أو مخصّص)"
+              style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
+            />
+            <input
+              type="text"
+              className="input-control"
+              value={draft.publicationLabel || ''}
+              onChange={(e) => patchDraft((p) => ({ ...p, publicationLabel: e.target.value }))}
+              placeholder="اسم المجلة / السلسلة (اختياري)"
+              style={{ padding: '0.42rem 0.7rem', borderRadius: '9px', fontSize: '0.77rem' }}
             />
           </div>
         </section>
