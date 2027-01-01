@@ -396,6 +396,343 @@ ${refsBlock}
 }
 
 /**
+ * Extrait la dernière phrase / paragraphe de clôture d'un texte pour servir de pont organique au محور suivant.
+ */
+function getClosingExcerpt(text = '', maxChars = 480) {
+  const paras = String(text || '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter((p) => p && !p.startsWith('#'));
+  if (paras.length === 0) return '';
+  const last = paras[paras.length - 1];
+  return last.length > maxChars ? last.slice(-maxChars) : last;
+}
+
+/**
+ * Assemble proprement l'introduction, chaque محور rédigé (avec son titre ##) et la conclusion en un article unifié.
+ */
+export function assembleArticleFromWovenParts({ intro = '', outline = [], conclusion = '' } = {}) {
+  const blocks = [];
+  if (String(intro || '').trim()) {
+    blocks.push(String(intro).trim());
+  }
+  (outline || []).forEach((item) => {
+    const body = String(item?.draft || '').trim();
+    if (!body) return;
+    const heading = String(item?.heading || '').trim();
+    // Avoid duplicating heading if AI accidentally prefixed it
+    const cleanedBody = heading
+      ? body.replace(new RegExp(`^#{1,3}\\s*${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n+`, 'i'), '').trim()
+      : body;
+    blocks.push(heading ? `## ${heading}\n\n${cleanedBody}` : cleanedBody);
+  });
+  if (String(conclusion || '').trim()) {
+    blocks.push(String(conclusion).trim());
+  }
+  return blocks.join('\n\n');
+}
+
+/**
+ * Rédige l'introduction ou la conclusion en lien étroit avec la thèse centrale et les axes adjacents.
+ */
+export async function draftIntroOrConclusion({
+  kind = 'intro',
+  title,
+  topic,
+  thesis = '',
+  outline = [],
+  lastAxisClosing = '',
+  language = 'ar',
+  register = 'eloquent',
+  voice = 'we',
+  audience = '',
+  references = [],
+}) {
+  const refsBlock = references.length > 0
+    ? references.map((r, i) => formatReferenceCitation(r, i)).join('\n')
+    : '(بدون مراجع مرفقة)';
+  const firstHeading = outline?.[0]?.heading || '';
+  const outlineList = (outline || []).map((o, i) => `${i + 1}. ${o.heading}`).join('\n');
+
+  const prompt = kind === 'intro'
+    ? `اكتب مقدمة افتتاحية بليغة ومكثّفة (180 إلى 260 كلمة، فقرتان إلى ثلاث فقرات) لمقال بعنوان: "${title || topic}".
+الأطروحة المركزية (الخيط الناظم): ${thesis || topic}
+محاور المقال القادمة:
+${outlineList}
+المراجع المعتمدة:
+${refsBlock}
+
+شروط دقيقة:
+- افتتح بمشهد فكري أو مفارقة جاذبة (تجنب المقدمات المبتذلة تماماً).
+- اختم الفقرة الأخيرة بتمهيد عضوي سلس يقود طبيعياً إلى المحور الأول: «${firstHeading}».
+- اكتب نص المقدمة فقط بدون عنوان "مقدمة" وبدون مقدمات جانبية.`
+    : `اكتب خاتمة رصينة مفتوحة الآفاق (180 إلى 260 كلمة، فقرتان إلى ثلاث فقرات) لمقال بعنوان: "${title || topic}".
+الأطروحة المركزية: ${thesis || topic}
+آخر فقرة في المحور الأخير قبل الخاتمة (ابنِ منها جسراً انتقالياً سلساً دون تكرار حرفي):
+"""
+${lastAxisClosing}
+"""
+محاور المقال التي تمت معالجتها:
+${outlineList}
+المراجع المعتمدة:
+${refsBlock}
+
+شروط دقيقة:
+- اربط الخاتمة عضوياً بنهاية المحور الأخير، ثم اجمع خيوط الأطروحة في نظرة تركيبية عليا تترك أثراً ذهنياً لدى القارئ.
+- لا تكتب كلمة "خاتمة" كعنوان، ولا تدرج قائمة مراجع.`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register, voice, audience }),
+    userPrompt: prompt,
+    temperature: 0.48,
+    maxOutputTokens: 2048,
+  });
+  return String(text || '').trim();
+}
+
+/**
+ * كتابة محور واحد بربط سياقي محكم (الذاكرة المتدحرجة للمحور السابق + الاستشراف التمهيدي للمحور اللاحق).
+ */
+export async function draftContextualAxis({
+  title,
+  topic,
+  thesis = '',
+  outline = [],
+  axisIndex = 0,
+  introText = '',
+  language = 'ar',
+  register = 'eloquent',
+  length = 'medium',
+  voice = 'we',
+  audience = '',
+  references = [],
+}) {
+  const axis = outline[axisIndex];
+  if (!axis) throw new Error('المحور المطلوب غير موجود.');
+
+  const prevAxis = axisIndex > 0 ? outline[axisIndex - 1] : null;
+  const nextAxis = axisIndex < outline.length - 1 ? outline[axisIndex + 1] : null;
+  const prevClosing = prevAxis?.draft
+    ? getClosingExcerpt(prevAxis.draft)
+    : getClosingExcerpt(introText);
+
+  const priorSummary = outline
+    .slice(0, axisIndex)
+    .map((o, i) => `- المحور ${i + 1} (${o.heading}): ${o.goal || ''}`)
+    .join('\n');
+
+  const targetAxisWords = length === 'long' ? 600 : length === 'short' ? 260 : 420;
+  const refsBlock = references.length > 0
+    ? references.map((r, i) => formatReferenceCitation(r, i)).join('\n')
+    : '(لا توجد مراجع مرفقة — لا تخترع أي مرجع أو رقم استشهاد).';
+
+  const prompt = `أنت تكتب الآن **المحور رقم ${axisIndex + 1} من أصل ${outline.length}** داخل مقال بعنوان: "${title || topic}".
+
+الأطروحة المركزية (الخيط الناظم للمقال كله):
+${thesis || topic}
+
+${priorSummary ? `المحاور التي كُتبت سابقاً (ممنوع تكرار حججها أو أمثلتها):\n${priorSummary}\n` : ''}
+${prevClosing ? `الفقرة الختامية لما سبق مباشرة (ابنِ منها جسراً انتقالياً طبيعياً في مستهل هذا المحور):\n"""\n${prevClosing}\n"""\n` : ''}
+
+المحور المطلوب كتابته الآن:
+- العنوان: ${axis.heading}
+- الهدف والحجة المركزية: ${axis.goal || '(طوّر الفكرة بعمق وتحليل محكم)'}
+
+${nextAxis ? `المحور اللاحق الذي سيأتي بعد هذا المحور مباشرة (مهّد له عضوياً في الجملة/الفقرة الأخيرة دون الإعلان الفج عنه):\n- ${nextAxis.heading}: ${nextAxis.goal || ''}` : 'هذا هو المحور الأخير قبل الخاتمة: ارتقِ بالحجاج نحو ذروة فكرية تمهّد للخاتمة التركيبية.'}
+
+الطول المستهدف لهذا المحور: حوالي ${targetAxisWords} كلمة.
+المراجع الحقيقية المعتمدة (استشهد بها حصراً بأرقامها [1]، [2]... عند الاقتضاء):
+${refsBlock}
+
+قواعد الإخراج الصارمة:
+- اكتب متن هذا المحور فقط (فقرات متماسكة ويمكن تضمين اقتباس محوري واحد مسبوق بـ > إذا خدم المعنى).
+- لا تكرر عنوان المحور في السطر الأول (المنصة تضيفه تلقائياً كـ ## ${axis.heading}).
+- لا تكتب مقدمة عامة للمقال ولا خاتمة عامة له؛ ركّز على هذا المحور بوصفه حلقة عضوية داخل سياق واحد متصل.`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register, voice, audience }),
+    userPrompt: prompt,
+    temperature: 0.48,
+    maxOutputTokens: 4096,
+  });
+
+  return String(text || '')
+    .trim()
+    .replace(/^#{1,3}\s*[^\n]+\n+/, (m) => (m.includes(axis.heading.slice(0, 12)) ? '' : m))
+    .trim();
+}
+
+/**
+ * تعميق وتوسيع محور مكتوب بالفعل مع الحفاظ التام على جسور الانتقال قبله وبعده.
+ */
+export async function expandContextualAxis({
+  title,
+  thesis = '',
+  outline = [],
+  axisIndex = 0,
+  language = 'ar',
+  register = 'eloquent',
+  voice = 'we',
+  audience = '',
+  references = [],
+}) {
+  const axis = outline[axisIndex];
+  if (!axis?.draft?.trim()) {
+    return draftContextualAxis({ title, topic: title, thesis, outline, axisIndex, language, register, length: 'long', voice, audience, references });
+  }
+  const nextAxis = axisIndex < outline.length - 1 ? outline[axisIndex + 1] : null;
+  const refsBlock = references.length > 0
+    ? references.map((r, i) => formatReferenceCitation(r, i)).join('\n')
+    : '(بدون مراجع إضافية)';
+
+  const prompt = `وسّع وعمّق المحور التالي بنسبة 50%–70% بأسلوب كاتب متمرس، مع إضافة مثال ملموس أو مناقشة نقدية أعمق وربط أدق بالأطروحة والمراجع المعتمدة، مع الحفاظ التام على سلاسة بدايته وتمهيده في نهايته للمحور اللاحق${nextAxis ? ` («${nextAxis.heading}»)` : ''}.
+
+الأطروحة المركزية: ${thesis || title}
+عنوان المحور: ${axis.heading}
+المراجع المعتمدة:
+${refsBlock}
+
+النص الحالي للمحور:
+${axis.draft}
+
+أعد النص الموسّع لهذا المحور فقط دون تكرار العنوان.`;
+
+  const text = await callSelfLearningAI({
+    systemPrompt: buildStyleCharterSystem({ language, register, voice, audience }),
+    userPrompt: prompt,
+    temperature: 0.45,
+    maxOutputTokens: 4096,
+  });
+  return String(text || '').trim();
+}
+
+/**
+ * محرك النسج المتسلسل الكامل (Sequential Contextual Weaver):
+ * يكتب المقدمة ← ثم كل محور بالتتابع بذاكرة متدحرجة ← ثم الخاتمة، ويُحدّث الواجهة لحظياً بعد كل مرحلة.
+ */
+export async function weaveSequentialArticle({
+  title,
+  topic,
+  thesis = '',
+  outline = [],
+  intro = '',
+  conclusion = '',
+  language = 'ar',
+  register = 'eloquent',
+  length = 'medium',
+  voice = 'we',
+  audience = '',
+  references = [],
+  onProgress = null,
+}) {
+  if (!Array.isArray(outline) || outline.length === 0) {
+    throw new Error('أضف محوراً واحداً على الأقل أو اضغط «توسيع الفكرة وبناء المخطط العميق» أولاً.');
+  }
+
+  const totalSteps = outline.length + 2; // intro + N axes + conclusion
+  let currentIntro = String(intro || '').trim();
+  const workingOutline = outline.map((o) => ({ ...o }));
+
+  // Step 1: Intro
+  onProgress?.({ step: 1, total: totalSteps, label: 'جاري نسج المقدمة الافتتاحية وربطها بالمحور الأول...' });
+  if (!currentIntro) {
+    currentIntro = await draftIntroOrConclusion({
+      kind: 'intro',
+      title,
+      topic,
+      thesis,
+      outline: workingOutline,
+      language,
+      register,
+      voice,
+      audience,
+      references,
+    });
+  }
+  onProgress?.({
+    step: 1,
+    total: totalSteps,
+    label: 'تم نسج المقدمة ✓',
+    intro: currentIntro,
+    updatedOutline: workingOutline.map((o) => ({ ...o })),
+    partialContent: assembleArticleFromWovenParts({ intro: currentIntro, outline: workingOutline, conclusion }),
+  });
+
+  // Steps 2..N+1: Each Axis sequentially with rolling previous closing + next axis lookahead
+  for (let i = 0; i < workingOutline.length; i += 1) {
+    const stepNum = i + 2;
+    onProgress?.({
+      step: stepNum,
+      total: totalSteps,
+      label: `جاري نسج المحور ${i + 1}/${workingOutline.length}: «${workingOutline[i].heading || '...'}»...`,
+    });
+    const axisBody = await draftContextualAxis({
+      title,
+      topic,
+      thesis,
+      outline: workingOutline,
+      axisIndex: i,
+      introText: currentIntro,
+      language,
+      register,
+      length,
+      voice,
+      audience,
+      references,
+    });
+    workingOutline[i] = { ...workingOutline[i], draft: axisBody };
+    onProgress?.({
+      step: stepNum,
+      total: totalSteps,
+      label: `تم نسج المحور ${i + 1}/${workingOutline.length} ✓`,
+      intro: currentIntro,
+      updatedOutline: workingOutline.map((o) => ({ ...o })),
+      partialContent: assembleArticleFromWovenParts({ intro: currentIntro, outline: workingOutline, conclusion }),
+    });
+  }
+
+  // Final Step: Conclusion bridged from last axis
+  onProgress?.({ step: totalSteps, total: totalSteps, label: 'جاري نسج الخاتمة التركيبية المفتوحة...' });
+  const lastClosing = getClosingExcerpt(workingOutline[workingOutline.length - 1]?.draft || '');
+  const finalConclusion = await draftIntroOrConclusion({
+    kind: 'conclusion',
+    title,
+    topic,
+    thesis,
+    outline: workingOutline,
+    lastAxisClosing: lastClosing,
+    language,
+    register,
+    voice,
+    audience,
+    references,
+  });
+
+  const assembled = assembleArticleFromWovenParts({
+    intro: currentIntro,
+    outline: workingOutline,
+    conclusion: finalConclusion,
+  });
+
+  onProgress?.({
+    step: totalSteps,
+    total: totalSteps,
+    label: 'اكتمل النسج المتسلسل المترابط للمقال ✓',
+    intro: currentIntro,
+    conclusion: finalConclusion,
+    updatedOutline: workingOutline.map((o) => ({ ...o })),
+    partialContent: assembled,
+  });
+
+  return {
+    intro: currentIntro,
+    outline: workingOutline,
+    conclusion: finalConclusion,
+    content: assembled,
+  };
+}
+
+/**
  * أدوات الصقل التحريري على النص الكامل أو الفقرة المحددة.
  */
 export async function polishArticleText({
@@ -407,6 +744,7 @@ export async function polishArticleText({
   references = [],
 }) {
   const actionMap = {
+    cohesion: 'قم بمراجعة تحريرية شاملة للترابط والانتقالات بين محاور المقال (Cohesion Pass): عزّز الجسور الانتقالية بين نهاية كل محور وبداية المحور الذي يليه، أزل أي تكرار فكري أو لفظي بين المحاور، وحّد الإيقاع الأسلوبي وصوت الكاتب، مع الإبقاء التام على جميع العناوين الفرعية (##) والمراجع [n] دون حذف أي فكرة جوهرية.',
     elevate: 'أعد سبك النص بأسلوب أكثر بلاغة وإحكاماً ورشاقة ككاتب متمرس، مع إزالة أي تكرار أو ركاكة أو جمل مترجمة حرفياً، والحفاظ التام على جميع الأفكار والإحالات المرجعية [n].',
     deepen: 'عمّق الحجاج الفكري والتحليلي في هذا النص، أضف نقاشاً نقدياً أو مثالاً دقيقاً يثريه، واربطه بسلاسة بالمراجع المعتمدة المتاحة دون اختلاق مراجع جديدة.',
     condense: 'كثّف النص وأوجزه بنسبة تقارب 30% ليكون أكثر قوة وحدةً وتأثيراً مع الحفاظ على جوهر الأفكار وجمال السبك.',

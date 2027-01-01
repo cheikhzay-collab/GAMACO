@@ -6,7 +6,7 @@ import {
   Feather, Sparkles, Search, Plus, Trash2, Save, Printer, Eye, Edit3,
   BookOpen, ExternalLink, Check, Loader2, Lightbulb, Wand2, RefreshCw,
   Landmark, Newspaper, GraduationCap, Compass, BookMarked, CheckCircle2,
-  AlignRight, Quote, Target
+  AlignRight, Quote, Target, ArrowUp, ArrowDown, Link2, Layers, ChevronDown, ChevronUp
 } from 'lucide-react';
 import {
   EDITORIAL_LANGUAGES,
@@ -19,6 +19,10 @@ import {
   searchRealReferences,
   generateArticleArchitecture,
   draftFullEditorialArticle,
+  draftContextualAxis,
+  expandContextualAxis,
+  assembleArticleFromWovenParts,
+  weaveSequentialArticle,
   polishArticleText,
   suggestEditorialTitles,
 } from '../../services/editorialStudioService';
@@ -119,8 +123,11 @@ export default function EditorialStudioWorkspace({
   const [manualRef, setManualRef] = useState({ title: '', authors: '', year: '', venue: '', url: '' });
   const [showManualRef, setShowManualRef] = useState(false);
 
-  // Writing & Polishing
+  // Writing, Sequential Weaver & Polishing
   const [drafting, setDrafting] = useState(false);
+  const [weavingProgress, setWeavingProgress] = useState(null); // { step, total, label } | null
+  const [busyAxisKey, setBusyAxisKey] = useState(''); // `${idx}:draft` | `${idx}:expand`
+  const [expandedAxisId, setExpandedAxisId] = useState(null);
   const [polishingAction, setPolishingAction] = useState('');
   const bodyTextareaRef = useRef(null);
 
@@ -285,6 +292,135 @@ export default function EditorialStudioWorkspace({
       onNotify?.(`❌ ${msg}`);
     } finally {
       setBuildingArch(false);
+    }
+  };
+
+  const moveOutlineAxis = (idx, delta) => {
+    const target = idx + delta;
+    if (target < 0 || target >= (draft.outline || []).length) return;
+    patchDraft((p) => {
+      const next = [...(p.outline || [])];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return { ...p, outline: next };
+    });
+  };
+
+  const handleDraftSingleAxis = async (idx, isExpand = false) => {
+    const topic = (draft.topic || draft.title || '').trim();
+    if (!topic) {
+      onNotify?.('أدخل موضوع المقال أو عنوانه أولاً.');
+      return;
+    }
+    const key = `${idx}:${isExpand ? 'expand' : 'draft'}`;
+    setBusyAxisKey(key);
+    setInlineError('');
+    try {
+      const text = isExpand
+        ? await expandContextualAxis({
+            title: draft.title || topic,
+            thesis: draft.thesis,
+            outline: draft.outline,
+            axisIndex: idx,
+            language: draft.language,
+            register: draft.register,
+            voice: draft.voice,
+            audience: draft.audience,
+            references: draft.references || [],
+          })
+        : await draftContextualAxis({
+            title: draft.title || topic,
+            topic,
+            thesis: draft.thesis,
+            outline: draft.outline,
+            axisIndex: idx,
+            introText: draft.intro || '',
+            language: draft.language,
+            register: draft.register,
+            length: draft.length,
+            voice: draft.voice,
+            audience: draft.audience,
+            references: draft.references || [],
+          });
+
+      const nextOutline = (draft.outline || []).map((o, i) => (i === idx ? { ...o, draft: text } : o));
+      const assembled = assembleArticleFromWovenParts({
+        intro: draft.intro || '',
+        outline: nextOutline,
+        conclusion: draft.conclusion || '',
+      });
+      const nextDraft = { ...draft, outline: nextOutline, content: assembled };
+      setDraft(nextDraft);
+      setExpandedAxisId(nextOutline[idx]?.id || idx);
+      await persistDraft(nextDraft, { silent: true });
+      onNotify?.(
+        isExpand
+          ? `تم تعميق وتوسيع المحور ${idx + 1} ودمجه بسلاسة في المقال.`
+          : `تمت كتابة المحور ${idx + 1} بربط سياقي سلس مع ما قبله وما بعده.`
+      );
+    } catch (err) {
+      const msg = err.message || 'تعذر كتابة المحور.';
+      setInlineError(msg);
+      onNotify?.(`❌ ${msg}`);
+    } finally {
+      setBusyAxisKey('');
+    }
+  };
+
+  const handleWeaveSequential = async () => {
+    const topic = (draft.topic || draft.title || '').trim();
+    if (!topic) {
+      onNotify?.('أدخل موضوع المقال أو عنوانه أولاً.');
+      return;
+    }
+    if (!Array.isArray(draft.outline) || draft.outline.length === 0) {
+      onNotify?.('اضغط أولاً على «توسيع الفكرة وبناء المخطط العميق» لتكوين المحاور.');
+      return;
+    }
+    setWeavingProgress({ step: 0, total: draft.outline.length + 2, label: 'تهيئة محرك النسج المتسلسل السياقي...' });
+    setInlineError('');
+    try {
+      const result = await weaveSequentialArticle({
+        title: draft.title || topic,
+        topic,
+        thesis: draft.thesis,
+        outline: draft.outline,
+        intro: draft.intro || '',
+        conclusion: draft.conclusion || '',
+        language: draft.language,
+        register: draft.register,
+        length: draft.length,
+        voice: draft.voice,
+        audience: draft.audience,
+        references: draft.references || [],
+        onProgress: (prog) => {
+          setWeavingProgress({ step: prog.step, total: prog.total, label: prog.label });
+          if (prog.partialContent || prog.updatedOutline) {
+            setDraft((prev) => ({
+              ...prev,
+              ...(prog.intro !== undefined ? { intro: prog.intro } : {}),
+              ...(prog.conclusion !== undefined ? { conclusion: prog.conclusion } : {}),
+              ...(prog.updatedOutline ? { outline: prog.updatedOutline } : {}),
+              ...(prog.partialContent ? { content: prog.partialContent } : {}),
+            }));
+          }
+        },
+      });
+      const finalDraft = {
+        ...draft,
+        intro: result.intro,
+        outline: result.outline,
+        conclusion: result.conclusion,
+        content: result.content,
+      };
+      setDraft(finalDraft);
+      await persistDraft(finalDraft, { silent: true });
+      onNotify?.('اكتمل النسج المتسلسل المترابط للمقال وحُفظ تلقائياً في السحابة!');
+    } catch (err) {
+      const msg = err.message || 'تعذر إتمام النسج المتسلسل.';
+      setInlineError(msg);
+      onNotify?.(`❌ ${msg}`);
+    } finally {
+      setTimeout(() => setWeavingProgress(null), 1200);
     }
   };
 
@@ -814,47 +950,212 @@ export default function EditorialStudioWorkspace({
                 </div>
               )}
               {(draft.outline || []).length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.76rem', fontWeight: 850, color: 'var(--text-muted)' }}>
-                      محاور المقال ({draft.outline.length}) — قابلة للتعديل قبل الصياغة:
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 850, color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Layers size={14} style={{ color: 'var(--violet)' }} />
+                      <span>محاور المقال ({draft.outline.length}) — اكتب محوراً بمحور بربط سياقي أو انسجها متسلسلاً:</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => patchDraft((p) => ({ ...p, outline: [...(p.outline || []), { id: `sec_${Date.now()}`, heading: '', goal: '' }] }))}
-                      className="btn-outline"
-                      style={{ padding: '0.2rem 0.55rem', borderRadius: '7px', fontSize: '0.71rem', fontWeight: 750 }}
-                    >
-                      + محور
-                    </button>
-                  </div>
-                  {draft.outline.map((item, idx) => (
-                    <div key={item.id || idx} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1.4fr auto', gap: '0.42rem', alignItems: 'center' }}>
-                      <input
-                        type="text"
-                        className="input-control"
-                        value={item.heading}
-                        onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, heading: e.target.value } : o)) }))}
-                        placeholder={`عنوان المحور ${idx + 1}`}
-                        style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.79rem', fontWeight: 750 }}
-                      />
-                      <input
-                        type="text"
-                        className="input-control"
-                        value={item.goal}
-                        onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, goal: e.target.value } : o)) }))}
-                        placeholder="الفكرة والحجة..."
-                        style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.77rem' }}
-                      />
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <button
                         type="button"
-                        onClick={() => patchDraft((p) => ({ ...p, outline: p.outline.filter((_, i) => i !== idx) }))}
-                        style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '4px' }}
+                        disabled={Boolean(weavingProgress) || Boolean(busyAxisKey)}
+                        onClick={handleWeaveSequential}
+                        style={{
+                          border: 'none',
+                          background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
+                          color: '#fff',
+                          padding: '0.34rem 0.78rem',
+                          borderRadius: '8px',
+                          fontSize: '0.74rem',
+                          fontWeight: 850,
+                          cursor: weavingProgress ? 'wait' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.32rem',
+                          boxShadow: '0 4px 12px -4px rgba(79,70,229,0.45)',
+                        }}
                       >
-                        <Trash2 size={13} />
+                        {weavingProgress ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
+                        <span>{weavingProgress ? 'جاري النسج المتسلسل...' : 'النسج المتسلسل المترابط للكل'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => patchDraft((p) => ({ ...p, outline: [...(p.outline || []), { id: `sec_${Date.now()}`, heading: '', goal: '', draft: '' }] }))}
+                        className="btn-outline"
+                        style={{ padding: '0.3rem 0.62rem', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 750 }}
+                      >
+                        + محور
                       </button>
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Live Sequential Weaver Progress Strip */}
+                  {weavingProgress && (
+                    <div style={{ padding: '0.65rem 0.85rem', borderRadius: '10px', background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.3)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: 'var(--violet)' }}>
+                        <span>{weavingProgress.label}</span>
+                        <span>{Math.round((weavingProgress.step / Math.max(1, weavingProgress.total)) * 100)}%</span>
+                      </div>
+                      <div style={{ height: '6px', borderRadius: '99px', background: 'rgba(99,102,241,0.18)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${Math.round((weavingProgress.step / Math.max(1, weavingProgress.total)) * 100)}%`,
+                            height: '100%',
+                            background: 'linear-gradient(90deg, #4f46e5, #0ea5e9)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {draft.outline.map((item, idx) => {
+                    const axisId = item.id || idx;
+                    const axisWords = countArticleWords(item.draft || '');
+                    const isDraftingThis = busyAxisKey === `${idx}:draft`;
+                    const isExpandingThis = busyAxisKey === `${idx}:expand`;
+                    const isExpanded = expandedAxisId === axisId;
+
+                    return (
+                      <div
+                        key={axisId}
+                        style={{
+                          padding: '0.72rem 0.85rem',
+                          borderRadius: '12px',
+                          background: 'var(--bg-card)',
+                          border: axisWords > 0 ? '1px solid rgba(16,185,129,0.4)' : '1px solid var(--border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.5rem',
+                        }}
+                      >
+                        {/* Top row: index badge + heading + status + reorder/delete */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.71rem', fontWeight: 900, padding: '0.16rem 0.52rem', borderRadius: '7px', background: 'var(--violet-soft)', color: 'var(--violet)', flexShrink: 0 }}>
+                            المحور {idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            className="input-control"
+                            value={item.heading}
+                            onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, heading: e.target.value } : o)) }))}
+                            placeholder={`عنوان المحور ${idx + 1}`}
+                            style={{ flex: '1 1 200px', padding: '0.4rem 0.7rem', borderRadius: '8px', fontSize: '0.84rem', fontWeight: 800 }}
+                          />
+                          <span
+                            style={{
+                              fontSize: '0.69rem',
+                              fontWeight: 800,
+                              padding: '0.16rem 0.52rem',
+                              borderRadius: '99px',
+                              background: axisWords > 0 ? 'rgba(16,185,129,0.12)' : 'var(--surface-2)',
+                              color: axisWords > 0 ? '#059669' : 'var(--text-muted)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {axisWords > 0 ? `مكتوب · ${axisWords} كلمة` : 'مخطط'}
+                          </span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
+                            <button type="button" onClick={() => moveOutlineAxis(idx, -1)} disabled={idx === 0} style={{ border: '1px solid var(--border)', background: 'var(--bg-glass)', borderRadius: '6px', padding: '4px', cursor: 'pointer', opacity: idx === 0 ? 0.35 : 1 }} title="تحريك لأعلى"><ArrowUp size={12} /></button>
+                            <button type="button" onClick={() => moveOutlineAxis(idx, 1)} disabled={idx === draft.outline.length - 1} style={{ border: '1px solid var(--border)', background: 'var(--bg-glass)', borderRadius: '6px', padding: '4px', cursor: 'pointer', opacity: idx === draft.outline.length - 1 ? 0.35 : 1 }} title="تحريك لأسفل"><ArrowDown size={12} /></button>
+                            <button type="button" onClick={() => patchDraft((p) => ({ ...p, outline: p.outline.filter((_, i) => i !== idx) }))} style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '4px' }} title="حذف المحور"><Trash2 size={13} /></button>
+                          </div>
+                        </div>
+
+                        {/* Full multi-line goal textarea (no horizontal clipping!) */}
+                        <textarea
+                          className="input-control"
+                          rows={2}
+                          value={item.goal}
+                          onChange={(e) => patchDraft((p) => ({ ...p, outline: p.outline.map((o, i) => (i === idx ? { ...o, goal: e.target.value } : o)) }))}
+                          placeholder="الفكرة الجوهرية والحجة والمثال المقترح في هذا المحور..."
+                          style={{ width: '100%', padding: '0.45rem 0.7rem', borderRadius: '8px', fontSize: '0.79rem', lineHeight: 1.55, resize: 'vertical' }}
+                        />
+
+                        {/* Axis Contextual Writing & Expansion Actions */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+                          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              disabled={Boolean(busyAxisKey) || Boolean(weavingProgress)}
+                              onClick={() => handleDraftSingleAxis(idx, false)}
+                              style={{
+                                border: '1px solid rgba(99,102,241,0.38)',
+                                background: isDraftingThis ? 'var(--violet)' : 'rgba(99,102,241,0.09)',
+                                color: isDraftingThis ? '#fff' : 'var(--violet)',
+                                borderRadius: '8px',
+                                padding: '0.28rem 0.65rem',
+                                fontSize: '0.73rem',
+                                fontWeight: 800,
+                                cursor: busyAxisKey ? 'wait' : 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                              }}
+                            >
+                              {isDraftingThis ? <Loader2 size={12} className="animate-spin" /> : <Feather size={12} />}
+                              <span>{axisWords > 0 ? 'إعادة كتابة المحور سياقياً' : 'كتابة المحور سياقياً'}</span>
+                            </button>
+
+                            {axisWords > 0 && (
+                              <button
+                                type="button"
+                                disabled={Boolean(busyAxisKey) || Boolean(weavingProgress)}
+                                onClick={() => handleDraftSingleAxis(idx, true)}
+                                style={{
+                                  border: '1px solid rgba(16,185,129,0.38)',
+                                  background: isExpandingThis ? '#10b981' : 'rgba(16,185,129,0.09)',
+                                  color: isExpandingThis ? '#fff' : '#059669',
+                                  borderRadius: '8px',
+                                  padding: '0.28rem 0.65rem',
+                                  fontSize: '0.73rem',
+                                  fontWeight: 800,
+                                  cursor: busyAxisKey ? 'wait' : 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.3rem',
+                                }}
+                              >
+                                {isExpandingThis ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                                <span>تعميق وتوسيع هذا المحور</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {axisWords > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedAxisId(isExpanded ? null : axisId)}
+                              style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 750, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.22rem' }}
+                            >
+                              {isExpanded ? <><ChevronUp size={13} /> إخفاء متن المحور</> : <><ChevronDown size={13} /> معاينة/تعديل متن المحور</>}
+                            </button>
+                          )}
+                        </div>
+
+                        {isExpanded && axisWords > 0 && (
+                          <textarea
+                            className="input-control"
+                            rows={6}
+                            value={item.draft || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              patchDraft((p) => {
+                                const nextOut = p.outline.map((o, i) => (i === idx ? { ...o, draft: val } : o));
+                                return {
+                                  ...p,
+                                  outline: nextOut,
+                                  content: assembleArticleFromWovenParts({ intro: p.intro || '', outline: nextOut, conclusion: p.conclusion || '' }),
+                                };
+                              });
+                            }}
+                            style={{ width: '100%', padding: '0.65rem 0.85rem', borderRadius: '9px', fontSize: '0.84rem', lineHeight: 1.75, background: 'var(--bg-glass)', resize: 'vertical' }}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1031,27 +1332,52 @@ export default function EditorialStudioWorkspace({
             color="#059669"
             action={
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {(draft.outline || []).length > 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(weavingProgress) || drafting}
+                    onClick={handleWeaveSequential}
+                    style={{
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
+                      color: '#fff',
+                      padding: '0.48rem 0.95rem',
+                      borderRadius: '10px',
+                      fontSize: '0.79rem',
+                      fontWeight: 850,
+                      cursor: weavingProgress ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.36rem',
+                      boxShadow: '0 4px 14px -4px rgba(79,70,229,0.45)',
+                    }}
+                    title="يكتب المقدمة ثم كل محور بالتتابع بذاكرة متدحرجة وجسور انتقال سلسة ثم الخاتمة"
+                  >
+                    {weavingProgress ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+                    <span>{weavingProgress ? 'جاري النسج المتسلسل...' : 'النسج المتسلسل (محوراً بمحور)'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  disabled={drafting}
+                  disabled={drafting || Boolean(weavingProgress)}
                   onClick={handleDraftFullArticle}
                   style={{
-                    border: 'none',
-                    background: `linear-gradient(135deg, ${activeRegister.color}, #4f46e5)`,
-                    color: '#fff',
-                    padding: '0.48rem 1rem',
+                    border: '1px solid rgba(99,102,241,0.38)',
+                    background: (draft.outline || []).length > 0 ? 'var(--bg-card)' : `linear-gradient(135deg, ${activeRegister.color}, #4f46e5)`,
+                    color: (draft.outline || []).length > 0 ? 'var(--violet)' : '#fff',
+                    padding: '0.46rem 0.92rem',
                     borderRadius: '10px',
-                    fontSize: '0.8rem',
+                    fontSize: '0.79rem',
                     fontWeight: 850,
                     cursor: drafting ? 'wait' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.38rem',
-                    boxShadow: '0 4px 14px -4px rgba(79,70,229,0.45)',
+                    gap: '0.36rem',
                   }}
                 >
                   {drafting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                  <span>{drafting ? 'جاري الصياغة المتقنة...' : 'صياغة المقال الكامل'}</span>
+                  <span>{drafting ? 'جاري الصياغة...' : 'صياغة سريعة دفعة واحدة'}</span>
                 </button>
 
                 <button
@@ -1073,6 +1399,7 @@ export default function EditorialStudioWorkspace({
               صقل الكاتب (على الفقرة المحددة أو المقال كاملاً):
             </span>
             {[
+              { id: 'cohesion', label: 'سبك الترابط والانتقالات', icon: Link2 },
               { id: 'elevate', label: 'رفع البلاغة والسبك', icon: Feather },
               { id: 'deepen', label: 'تعميق الحجاج', icon: Search },
               { id: 'condense', label: 'تكثيف وإيجاز', icon: AlignRight },
