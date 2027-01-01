@@ -105,6 +105,7 @@ export default function EditorialStudioWorkspace({
   const [viewMode, setViewMode] = useState('edit'); // edit | preview
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [inlineError, setInlineError] = useState('');
 
   // Architecture & Ideas expansion
   const [buildingArch, setBuildingArch] = useState(false);
@@ -254,6 +255,7 @@ export default function EditorialStudioWorkspace({
       return;
     }
     setBuildingArch(true);
+    setInlineError('');
     try {
       const arch = await generateArticleArchitecture({
         topic,
@@ -278,7 +280,9 @@ export default function EditorialStudioWorkspace({
       await persistDraft(nextDraft, { silent: true });
       onNotify?.('تم بناء الإشكالية والمخطط العميق وحفظ المسودة تلقائياً.');
     } catch (err) {
-      onNotify?.(err.message || 'تعذر توليد المخطط.');
+      const msg = err.message || 'تعذر توليد المخطط.';
+      setInlineError(msg);
+      onNotify?.(`❌ ${msg}`);
     } finally {
       setBuildingArch(false);
     }
@@ -291,6 +295,7 @@ export default function EditorialStudioWorkspace({
       return;
     }
     setDrafting(true);
+    setInlineError('');
     try {
       const text = await draftFullEditorialArticle({
         title: draft.title || topic,
@@ -310,7 +315,9 @@ export default function EditorialStudioWorkspace({
       await persistDraft(nextDraft, { silent: true });
       onNotify?.('تمت صياغة المقال بالأسلوب المختار وحفظه تلقائياً.');
     } catch (err) {
-      onNotify?.(err.message || 'تعذر صياغة المقال.');
+      const msg = err.message || 'تعذر صياغة المقال.';
+      setInlineError(msg);
+      onNotify?.(`❌ ${msg}`);
     } finally {
       setDrafting(false);
     }
@@ -329,6 +336,7 @@ export default function EditorialStudioWorkspace({
     }
 
     setPolishingAction(action);
+    setInlineError('');
     try {
       if (action === 'titles') {
         const titles = await suggestEditorialTitles({
@@ -369,7 +377,9 @@ export default function EditorialStudioWorkspace({
             : 'تم صقل المقال بالكامل وحفظه.'
       );
     } catch (err) {
-      onNotify?.(err.message || 'تعذر تنفيذ أداة الصقل.');
+      const msg = err.message || 'تعذر تنفيذ أداة الصقل.';
+      setInlineError(msg);
+      onNotify?.(`❌ ${msg}`);
     } finally {
       setPolishingAction('');
     }
@@ -583,6 +593,33 @@ export default function EditorialStudioWorkspace({
             </button>
           </div>
         </div>
+
+        {inlineError && (
+          <div
+            style={{
+              padding: '0.75rem 1rem',
+              borderRadius: '12px',
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.38)',
+              color: '#b91c1c',
+              fontSize: '0.82rem',
+              fontWeight: 750,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.6rem',
+            }}
+          >
+            <span>⚠️ {inlineError}</span>
+            <button
+              type="button"
+              onClick={() => setInlineError('')}
+              style={{ border: 'none', background: 'transparent', color: '#b91c1c', cursor: 'pointer', fontWeight: 900 }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* 1) Style Charter Card */}
         <section className="glass-panel" style={{ padding: '1.05rem 1.15rem', borderRadius: '16px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>

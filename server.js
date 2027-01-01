@@ -4282,6 +4282,19 @@ export const handleApiRequest = async (req, res, next) => {
       const encodedQ = encodeURIComponent(query);
       const wikiHost = lang === 'ar' ? 'ar.wikipedia.org' : lang === 'fr' ? 'fr.wikipedia.org' : 'en.wikipedia.org';
 
+      const extractCoreKeywords = (raw) => {
+        const stop = new Set([
+          'في', 'من', 'على', 'عن', 'إلى', 'الى', 'مع', 'و', 'أو', 'او', 'بين', 'حول', 'زمن', 'عصر', 'كيف', 'لماذا', 'ما', 'هل', 'هذا', 'هذه', 'التي', 'الذي',
+          'le', 'la', 'les', 'de', 'du', 'des', 'un', 'une', 'et', 'en', 'au', 'aux', 'dans', 'pour', 'par', 'sur', 'avec', 'sans', 'the', 'of', 'in', 'and', 'to', 'for', 'on'
+        ]);
+        const tokens = String(raw || '')
+          .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+          .split(/\s+/)
+          .map((w) => w.trim())
+          .filter((w) => w.length >= 3 && !stop.has(w.toLowerCase()));
+        return tokens.slice(0, 3).join(' ');
+      };
+
       const [googleBooksRes, openAlexRes, crossrefRes, openLibRes, wikiRes] = await Promise.all([
         fetchJsonSafe(`https://www.googleapis.com/books/v1/volumes?q=${encodedQ}&maxResults=5&printType=books`),
         fetchJsonSafe(`https://api.openalex.org/works?search=${encodedQ}&per-page=5&sort=cited_by_count:desc`),
@@ -4398,6 +4411,70 @@ export const handleApiRequest = async (req, res, next) => {
           snippet: cleanSnippet,
         });
       });
+
+      // 5. Broadened core-keyword fallback for long literary/poetic Arabic or French titles
+      if (references.length < 3) {
+        const coreQ = extractCoreKeywords(query);
+        if (coreQ && coreQ !== query) {
+          const encCore = encodeURIComponent(coreQ);
+          const [gb2, wk2, oa2] = await Promise.all([
+            fetchJsonSafe(`https://www.googleapis.com/books/v1/volumes?q=${encCore}&maxResults=5&printType=books`),
+            fetchJsonSafe(`https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encCore}&srlimit=4&format=json&utf8=1`),
+            fetchJsonSafe(`https://api.openalex.org/works?search=${encCore}&per-page=4&sort=cited_by_count:desc`),
+          ]);
+          (gb2?.items || []).forEach((item) => {
+            const vi = item?.volumeInfo || {};
+            if (!vi.title) return;
+            const yearMatch = String(vi.publishedDate || '').match(/\d{4}/);
+            pushUnique({
+              id: `gb_${String(item.id || '').slice(0, 12) || crypto.randomBytes(4).toString('hex')}`,
+              source: 'Google Books',
+              type: 'book',
+              title: vi.subtitle ? `${vi.title} — ${vi.subtitle}` : vi.title,
+              authors: Array.isArray(vi.authors) ? vi.authors.slice(0, 4) : [],
+              year: yearMatch ? yearMatch[0] : '',
+              venue: vi.publisher || 'كتاب منشور (Google Books)',
+              doi: '',
+              url: vi.infoLink || vi.previewLink || '',
+              citedBy: 0,
+              snippet: String(vi.description || '').slice(0, 180),
+            });
+          });
+          (oa2?.results || []).forEach((w) => {
+            const authors = (w.authorships || []).map((a) => a?.author?.display_name).filter(Boolean).slice(0, 4);
+            const doi = w.doi ? String(w.doi).replace(/^https?:\/\/doi\.org\//i, '') : '';
+            pushUnique({
+              id: `oa_${crypto.createHash('md5').update(String(w.id || w.title || '')).digest('hex').slice(0, 8)}`,
+              source: 'OpenAlex',
+              type: w.type || 'article',
+              title: w.display_name || w.title || '',
+              authors,
+              year: w.publication_year ? String(w.publication_year) : '',
+              venue: w.primary_location?.source?.display_name || '',
+              doi,
+              url: w.primary_location?.landing_page_url || w.doi || w.id || '',
+              citedBy: Number(w.cited_by_count || 0),
+              snippet: '',
+            });
+          });
+          (wk2?.query?.search || []).forEach((w) => {
+            const cleanSnippet = String(w.snippet || '').replace(/<[^>]+>/g, '').trim();
+            pushUnique({
+              id: `wk_${w.pageid}`,
+              source: `Wikipedia (${lang.toUpperCase()})`,
+              type: 'encyclopedia',
+              title: w.title || '',
+              authors: [`Wikipedia (${lang.toUpperCase()})`],
+              year: String(new Date().getFullYear()),
+              venue: wikiHost,
+              doi: '',
+              url: `https://${wikiHost}/wiki/${encodeURIComponent(String(w.title || '').replace(/\s+/g, '_'))}`,
+              citedBy: 0,
+              snippet: cleanSnippet,
+            });
+          });
+        }
+      }
 
       return sendJSON(res, 200, {
         references: references.slice(0, limit),

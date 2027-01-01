@@ -566,25 +566,36 @@ export default function AdminEbooks() {
         ))}
       </div>
 
-      {toast && (
-        <div
-          style={{
-            padding: '0.7rem 1rem',
-            borderRadius: '12px',
-            background: 'rgba(16, 185, 129, 0.14)',
-            border: '1px solid rgba(16, 185, 129, 0.35)',
-            color: '#059669',
-            fontWeight: 750,
-            fontSize: '0.83rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <CheckCircle2 size={16} />
-          <span>{toast}</span>
-        </div>
-      )}
+      {toast && (() => {
+        const isErr = /تعذر|خطأ|فشل|erreur|impossible|invalide|aucune clé|حظره|401|500|⚠️|❌/i.test(toast);
+        return (
+          <div
+            dir={/[\u0600-\u06FF]/.test(toast) ? 'rtl' : 'ltr'}
+            style={{
+              position: 'fixed',
+              bottom: '22px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 3000,
+              maxWidth: 'min(92vw, 560px)',
+              padding: '0.78rem 1.15rem',
+              borderRadius: '14px',
+              background: isErr ? '#fef2f2' : '#ecfdf5',
+              border: `1.5px solid ${isErr ? '#ef4444' : '#10b981'}`,
+              color: isErr ? '#b91c1c' : '#047857',
+              fontWeight: 800,
+              fontSize: '0.84rem',
+              boxShadow: '0 14px 36px -8px rgba(15, 23, 42, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.55rem',
+            }}
+          >
+            <CheckCircle2 size={17} style={{ flexShrink: 0 }} />
+            <span>{toast}</span>
+          </div>
+        );
+      })()}
 
       {/* ── Main Tabs Bar ── */}
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', borderBottom: '1px solid var(--border)', paddingBottom: '0.65rem' }}>

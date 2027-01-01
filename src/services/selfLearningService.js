@@ -244,8 +244,41 @@ export async function callSelfLearningAI({
     return rawMsg;
   };
 
-  // 1. Primary path: server-side secure Gemini proxy (handles model cascade & server/DB key automatically!)
+  // 1. Primary path for text prompts: unified multi-provider /api/ai/solve
+  // Automatically cascades across DeepSeek, Gemini, OpenAI & Claude using server/DB/local keys!
   let proxyErrMsg = '';
+  const isPureText = !Array.isArray(contents) || contents.length === 0;
+  if (isPureText && userPrompt) {
+    try {
+      const preferredProvider = ls('aiProvider') || ls('ai_provider') || 'deepseek';
+      const deepseekKey = ls('deepseekApiKey') || ls('deepseek_api_key');
+      const openaiKey = ls('openaiApiKey') || ls('openai_api_key');
+      const claudeKey = ls('claudeApiKey') || ls('claude_api_key');
+      const solveRes = await localDb.post(
+        '/ai/solve',
+        {
+          provider: preferredProvider,
+          model: preferredModel,
+          customSystemPrompt: systemPrompt || undefined,
+          customUserPrompt: userPrompt,
+          isJsonMode: responseMimeType === 'application/json',
+          language: /[\u0600-\u06FF]/.test(userPrompt) ? 'ar' : 'fr',
+          ...(clientKey ? { geminiKey: clientKey } : {}),
+          ...(deepseekKey ? { deepseekKey } : {}),
+          ...(openaiKey ? { openaiKey } : {}),
+          ...(claudeKey ? { claudeKey } : {}),
+        },
+        { timeoutMs: 120000 }
+      );
+      if (solveRes?.solution && String(solveRes.solution).trim()) {
+        return String(solveRes.solution);
+      }
+    } catch (solveErr) {
+      proxyErrMsg = formatAiError(solveErr);
+    }
+  }
+
+  // 2. Multimodal / Gemini direct proxy fallback (/api/gemini/generate)
   try {
     const proxyData = await localDb.post(
       '/gemini/generate',
@@ -261,9 +294,9 @@ export async function callSelfLearningAI({
     const parts = (proxyData?.data?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought);
     const text = parts.map((p) => p.text || '').join('');
     if (text) return text;
-    proxyErrMsg = 'Réponse IA vide reçue du serveur.';
+    if (!proxyErrMsg) proxyErrMsg = 'Réponse IA vide reçue du serveur.';
   } catch (err) {
-    proxyErrMsg = formatAiError(err);
+    if (!proxyErrMsg) proxyErrMsg = formatAiError(err);
   }
 
   // 2. Fallback direct client call if clientKey is available locally and proxy failed

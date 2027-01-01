@@ -218,6 +218,47 @@ ${audience ? `الجمهور المستهدف: ${audience}.` : ''}
 }
 
 /**
+ * Analyseur JSON tolérant pour les réponses IA (gère les balises ```json, le texte parasite,
+ * les virgules finales et les retours à la ligne bruts dans les chaînes arabes/françaises).
+ */
+export function safeParseEditorialJson(raw) {
+  const src = String(raw || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+
+  const tryParse = (str) => {
+    try {
+      return JSON.parse(str);
+    } catch {
+      return null;
+    }
+  };
+
+  let parsed = tryParse(src);
+  if (parsed) return parsed;
+
+  // Extract outermost {...}
+  const firstBrace = src.indexOf('{');
+  const lastBrace = src.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const sliced = src.slice(firstBrace, lastBrace + 1);
+    parsed = tryParse(sliced);
+    if (parsed) return parsed;
+
+    // Repair trailing commas & unescaped newlines inside quoted strings
+    const repaired = sliced
+      .replace(/,\s*([}\]])/g, '$1')
+      .replace(/\r?\n/g, ' ');
+    parsed = tryParse(repaired);
+    if (parsed) return parsed;
+  }
+
+  return null;
+}
+
+/**
  * المرحلة 2: توسيع الفكرة وبناء المخطط التحريري + زوايا المعالجة + عناوين مقترحة.
  */
 export async function generateArticleArchitecture({
@@ -238,7 +279,7 @@ ${seedNotes ? `بذور وأفكار الكاتب الأولية:\n${seedNotes}`
 المراجع الحقيقية المتوفرة حالياً:
 ${refsBlock}
 
-أعدّ لي ملف التخطيط العميق لهذا المقال بصيغة JSON صالحة فقط (بدون markdown خارجي) وفق البنية التالية:
+أعدّ لي ملف التخطيط العميق لهذا المقال بصيغة JSON صالحة فقط (بدون markdown خارجي ولا شرح إضافي) وفق البنية التالية:
 {
   "suggestedTitles": ["عنوان 1", "عنوان 2", "عنوان 3", "عنوان 4", "عنوان 5"],
   "centralThesis": "الإشكالية المركزية والأطروحة العميقة للمقال في 2-3 جمل محكمة",
@@ -257,8 +298,47 @@ ${refsBlock}
     responseMimeType: 'application/json',
   });
 
-  const cleaned = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
-  return JSON.parse(cleaned);
+  const parsed = safeParseEditorialJson(raw);
+  if (parsed && typeof parsed === 'object') {
+    return {
+      suggestedTitles: Array.isArray(parsed.suggestedTitles) ? parsed.suggestedTitles.filter(Boolean) : [topic],
+      centralThesis: String(parsed.centralThesis || '').trim(),
+      originalAngles: Array.isArray(parsed.originalAngles) ? parsed.originalAngles.filter(Boolean) : [],
+      outline: Array.isArray(parsed.outline)
+        ? parsed.outline
+            .filter((o) => o && (o.heading || o.title))
+            .map((o, idx) => ({
+              id: o.id || `sec_${idx + 1}`,
+              heading: String(o.heading || o.title || '').trim(),
+              goal: String(o.goal || o.description || '').trim(),
+            }))
+        : [],
+      searchKeywords: Array.isArray(parsed.searchKeywords) ? parsed.searchKeywords.filter(Boolean) : [topic],
+    };
+  }
+
+  // Graceful fallback if the provider returned structured prose instead of strict JSON
+  const lines = String(raw || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const headings = lines
+    .filter((l) => /^(?:#+|\d+[.)\-]|[-•*])\s+/.test(l))
+    .slice(0, 6)
+    .map((l, idx) => ({
+      id: `sec_${idx + 1}`,
+      heading: l.replace(/^(?:#+|\d+[.)\-]|[-•*])\s+/, '').replace(/\*\*/g, '').trim(),
+      goal: '',
+    }));
+
+  return {
+    suggestedTitles: [topic],
+    centralThesis: lines.slice(0, 2).join(' ').slice(0, 320),
+    originalAngles: [],
+    outline: headings.length > 0 ? headings : [
+      { id: 'sec_1', heading: language === 'ar' ? 'مدخل إشكالي' : 'Introduction problématisée', goal: topic },
+      { id: 'sec_2', heading: language === 'ar' ? 'التحليل والتفكيك' : 'Analyse approfondie', goal: '' },
+      { id: 'sec_3', heading: language === 'ar' ? 'آفاق وخاتمة' : 'Perspectives et conclusion', goal: '' },
+    ],
+    searchKeywords: [topic],
+  };
 }
 
 /**
@@ -373,9 +453,13 @@ ${String(content || '').slice(0, 2200)}`;
     maxOutputTokens: 1024,
     responseMimeType: 'application/json',
   });
-  const cleaned = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
-  const parsed = JSON.parse(cleaned);
-  return Array.isArray(parsed?.titles) ? parsed.titles.filter(Boolean) : [];
+  const parsed = safeParseEditorialJson(raw);
+  if (Array.isArray(parsed?.titles)) return parsed.titles.filter(Boolean);
+  return String(raw || '')
+    .split('\n')
+    .map((l) => l.replace(/^(?:\d+[.)\-]|[-•*])\s*/, '').replace(/^["'«]+|["'»]+$/g, '').trim())
+    .filter((l) => l.length > 4)
+    .slice(0, 5);
 }
 
 /**
