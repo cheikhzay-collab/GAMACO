@@ -14,6 +14,7 @@ import { exportToMassarExcel, parseMassarRosterFile, computeMassarRosterSync, no
 import ClassDiagnosticRemediationModal from '../components/ClassDiagnosticRemediationModal';
 import ClassDossierModal from '../components/ClassDossierModal';
 import ClassProgramStudio from '../components/ClassProgramStudio';
+import MassarRemarksStudioModal from '../components/MassarRemarksStudioModal';
 import { openStudentProgressPrintWindow } from '../utils/generateStudentProgressPDF';
 import { openClassDocumentPrintWindow, getInstitutionProfile } from '../utils/generateClassDocumentsPDF';
 import { openClassAccessCardsPrintWindow } from '../utils/generateClassDossierPDF';
@@ -23,7 +24,7 @@ import {
   Sparkles, CheckCircle2, AlertTriangle, Search, ChevronLeft, ChevronRight, ChevronDown,
   TrendingUp, Activity, Award, UserPlus, Save, Check, X, Printer,
   BookOpenCheck, Edit3, Upload, ShieldCheck, RefreshCw, Key, Copy,
-  FolderKanban, FileText, Volume2, VolumeX, Smartphone, RotateCcw
+  FolderKanban, FileText, Volume2, VolumeX, Smartphone, RotateCcw, MessageSquareText
 } from 'lucide-react';
 import {
   getTactileMode,
@@ -106,6 +107,7 @@ export default function AdminClassDetail() {
   const [success, setSuccess] = useState('');
   const [showDiagnosticModal, setShowDiagnosticModal] = useState(false);
   const [showClassDossierModal, setShowClassDossierModal] = useState(false);
+  const [showRemarksModal, setShowRemarksModal] = useState(false);
   const [docsMenuPos, setDocsMenuPos] = useState(null); // null | { top, left } | { mobile: true }
 
   useEffect(() => {
@@ -1512,18 +1514,38 @@ export default function AdminClassDetail() {
     }
   };
 
-  const handleExportClassMassarExcel = async () => {
+  const handleExportClassMassarExcel = async (customRemarksOverride = null) => {
+    const resolvedRemarks =
+      customRemarksOverride &&
+      typeof customRemarksOverride === 'object' &&
+      !customRemarksOverride.nativeEvent &&
+      typeof customRemarksOverride.preventDefault !== 'function'
+        ? customRemarksOverride
+        : (classObj?.remarks || null);
     try {
       await exportToMassarExcel({
         students: sortedStudents,
         classObj,
         controls: classObj?.controls,
         grades: classObj?.grades,
+        remarks: resolvedRemarks,
         institution: getInstitutionProfile({ teacher: user?.name || 'Professeur de Mathématiques' }),
       });
     } catch (err) {
       alert(err.message);
     }
+  };
+
+  const handleSaveClassRemarks = async (remarksMap) => {
+    setClassObj(prev => ({ ...prev, remarks: remarksMap }));
+    await updateClass(id, { remarks: remarksMap });
+    setSuccess("Observations pédagogiques Massar enregistrées !");
+    setTimeout(() => setSuccess(''), 3500);
+  };
+
+  const handleSaveRemarksAndExport = async (remarksMap) => {
+    await handleSaveClassRemarks(remarksMap);
+    await handleExportClassMassarExcel(remarksMap);
   };
 
   const handlePrintAccessCards = () => {
@@ -1851,6 +1873,30 @@ export default function AdminClassDetail() {
 
             {activeTab === 'grades' && (
               <>
+                <button
+                  type="button"
+                  onClick={() => setShowRemarksModal(true)}
+                  className="btn-outline"
+                  style={{
+                    flex: isMobile ? 1 : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.38rem',
+                    height: 39,
+                    padding: '0 0.85rem',
+                    borderRadius: 10,
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                    borderColor: 'rgba(16, 185, 129, 0.42)',
+                    background: 'rgba(16, 185, 129, 0.09)',
+                    color: '#059669',
+                  }}
+                  title="Générer et personnaliser les observations pédagogiques pour Massar"
+                >
+                  <MessageSquareText size={14} />
+                  <span>ملاحظات مسار</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowDiagnosticModal(true)}
@@ -4649,6 +4695,19 @@ export default function AdminClassDetail() {
         programItems={dossierProgramItems}
         logbookEntries={logbookEntries}
         teacherName={user?.name || ''}
+        isMobile={isMobile}
+      />
+
+      {/* ── Massar Pedagogical Remarks Studio Modal ── */}
+      <MassarRemarksStudioModal
+        isOpen={showRemarksModal}
+        onClose={() => setShowRemarksModal(false)}
+        students={sortedStudents}
+        classObj={classObj}
+        controls={classObj?.controls || []}
+        grades={classObj?.grades || {}}
+        onSaveRemarks={handleSaveClassRemarks}
+        onSaveAndExportMassar={handleSaveRemarksAndExport}
         isMobile={isMobile}
       />
 

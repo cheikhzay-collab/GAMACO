@@ -306,6 +306,21 @@ export function generateSingleStudentHTML(student, classObj = {}, options = {}) 
 
         <div class="teacher-remarks-box">
           <div class="remark-content">
+            ${(() => {
+              const savedRemarks = classObj?.remarks && typeof classObj.remarks === 'object' ? classObj.remarks : {};
+              const customRemark = String(
+                savedRemarks[student?.id] || savedRemarks[student?.massarCode] || ''
+              ).trim();
+              if (customRemark) {
+                const isArRemark = /[\u0600-\u06FF]/.test(customRemark);
+                return `
+                  <div dir="${isArRemark ? 'rtl' : 'ltr'}" style="margin-bottom:6px;padding:6px 10px;border-radius:6px;background:#eef2ff;border-inline-start:3px solid #4f46e5;font-weight:800;color:#1e1b4b;font-size:11.5px;">
+                    ${isArRemark ? 'ملاحظة الأستاذ (مسار) :' : 'Appréciation Massar :'} ${esc(customRemark)}
+                  </div>
+                `;
+              }
+              return '';
+            })()}
             ${studentAvgNum !== null && studentAvgNum >= 14 ? `
               <strong>Excellent niveau &amp; régularité :</strong> L'élève fait preuve de solides capacités d'analyse et d'une rigueur appréciable dans la rédaction. Encouragé(e) à approfondir les exercices de synthèse et d'approfondissement pour viser l'excellence.
             ` : studentAvgNum !== null && studentAvgNum >= 10 ? `

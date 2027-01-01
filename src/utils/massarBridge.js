@@ -1,6 +1,8 @@
 // src/utils/massarBridge.js
 // وحدة تصدير واستيراد نقط وتلاميذ منظومة مسار (Massar Integration Engine)
 
+import { generateClassRemarks } from './massarRemarksGenerator.js';
+
 /**
  * تصدير لائحة التلاميذ والنقط إلى ملف Excel (.xlsx) حقيقي بنفس تصميم وبنية منظومة مسار الرسمية (RTL)
  * متوافق كلياً مع إعادة الاستيراد في المنصة ومع Excel / Google Sheets / مسار.
@@ -10,6 +12,7 @@ export async function exportToMassarExcel({
   classObj = null,
   controls = null,
   grades = null,
+  remarks = null,
   institution = {},
 } = {}) {
   if (!students || students.length === 0) {
@@ -93,6 +96,15 @@ export async function exportToMassarExcel({
     'الملاحظة',
   ]);
 
+  const savedRemarks = remarks || classObj?.remarks || {};
+  const { remarksMap: smartRemarksMap } = generateClassRemarks(sorted, {
+    grades: gradeSource,
+    controls: resolvedControls,
+    language: 'ar',
+    tone: 'encouraging',
+    useTrajectory: true,
+  });
+
   let classAvgSum = 0;
   let classAvgCount = 0;
 
@@ -124,18 +136,16 @@ export async function exportToMassarExcel({
     });
 
     let avgCell = '';
-    let appreciation = '';
     if (numericScores.length > 0) {
       const avg = numericScores.reduce((acc, v) => acc + v, 0) / numericScores.length;
       avgCell = Number(avg.toFixed(2));
       classAvgSum += avg;
       classAvgCount += 1;
-      if (avg >= 16) appreciation = 'ممتاز';
-      else if (avg >= 14) appreciation = 'حسن جداً';
-      else if (avg >= 12) appreciation = 'حسن';
-      else if (avg >= 10) appreciation = 'لا بأس به';
-      else appreciation = 'يحتاج إلى دعم';
     }
+
+    const customRemark = savedRemarks[st?.id] || savedRemarks[code] || '';
+    const autoRemark = smartRemarksMap[st?.id] || smartRemarksMap[code] || '';
+    const appreciation = customRemark || autoRemark;
 
     rows.push([studentNum, code, name, dob, ...controlCells, avgCell, appreciation]);
   });
@@ -177,7 +187,7 @@ export async function exportToMassarExcel({
     { wch: 16 }, // تاريخ الازدياد
     ...resolvedControls.map(() => ({ wch: 16 })),
     { wch: 13 }, // المعدل
-    { wch: 18 }, // الملاحظة
+    { wch: 44 }, // الملاحظة التربوية
   ];
 
   ws['!rows'] = [
