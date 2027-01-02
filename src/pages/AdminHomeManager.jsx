@@ -8,7 +8,7 @@ import {
   Globe, CheckCircle2, XCircle, Star, Search, Settings2,
   BookOpen, Layers, Award, ExternalLink, Loader2, Save,
   SlidersHorizontal, CheckCheck, Eye, RotateCcw, Sparkles, X,
-  Plus, ListOrdered
+  Plus, ListOrdered, ShieldCheck, Home
 } from 'lucide-react';
 import {
   ALL_QUALIFIANT_BRANCHES,
@@ -18,7 +18,13 @@ import {
   saveOfficialChapter,
   saveHomeShowcaseSettings,
 } from '../services/homeShowcaseService';
-import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
+import {
+  getSyllabusForLevel,
+  getDevoirMilestonesForLevel,
+  isDevoirCategory,
+  isDevoirMilestoneKey,
+  resolveDevoirKind,
+} from '../utils/moroccanSyllabus';
 import { formatPlainSelectTitle } from '../utils/programHelpers';
 import { renderWithMath } from '../utils/mathRenderer';
 import useIsMobile from '../hooks/useIsMobile';
@@ -107,30 +113,39 @@ export default function AdminHomeManager() {
     const approved = items.filter(it => it.isApproved);
     return {
       approvedTotal: approved.length,
-      approvedCourses: approved.filter(it => it.category === 'course').length,
+      approvedCourses: approved.filter(it => !isDevoirCategory(it.category, it.docType) && it.category !== 'exercises').length,
       approvedExercises: approved.filter(it => it.category === 'exercises').length,
-      approvedDevoirs: approved.filter(it => it.category === 'devoir').length,
+      approvedDevoirs: approved.filter(it => isDevoirCategory(it.category, it.docType)).length,
       featuredCount: approved.filter(it => it.isFeatured).length,
     };
   }, [items]);
 
-  const { chaptersByLevel, chapterLookup } = useMemo(() => {
+  const { chaptersByLevel, milestonesByLevel, chapterLookup } = useMemo(() => {
     const byLvl = {};
+    const mByLvl = {};
     const lookup = {};
     ALL_QUALIFIANT_BRANCHES.forEach(b => {
       const list = getSyllabusForLevel(b.id, customChapters);
       byLvl[b.id] = list;
       list.forEach(ch => {
-        lookup[ch.key] = { ...ch, level: b.id, branchShort: b.short };
+        lookup[ch.key] = { ...ch, level: b.id, branchShort: b.short, isDevoirMilestone: false };
+      });
+      const mList = getDevoirMilestonesForLevel(b.id);
+      mByLvl[b.id] = mList;
+      mList.forEach(m => {
+        lookup[m.key] = { ...m, level: b.id, branchShort: b.short, isDevoirMilestone: true };
       });
     });
-    return { chaptersByLevel: byLvl, chapterLookup: lookup };
+    return { chaptersByLevel: byLvl, milestonesByLevel: mByLvl, chapterLookup: lookup };
   }, [customChapters]);
 
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return items.filter(it => {
-      if (categoryFilter !== 'all' && it.category !== categoryFilter) return false;
+      const itIsDevoir = isDevoirCategory(it.category, it.docType);
+      if (categoryFilter === 'devoir' && !itIsDevoir) return false;
+      if (categoryFilter === 'course' && (itIsDevoir || it.category === 'exercises')) return false;
+      if (categoryFilter === 'exercises' && it.category !== 'exercises') return false;
       if (approvalFilter === 'approved' && !it.isApproved) return false;
       if (approvalFilter === 'pending' && it.isApproved) return false;
       if (levelFilter !== 'all' && it.normalizedLevel !== levelFilter) return false;
@@ -214,9 +229,14 @@ export default function AdminHomeManager() {
     const prevApproved = Boolean(item.isApproved);
     const prevLevel = item.level;
     const prevNormLevel = item.normalizedLevel;
+    const prevCategory = item.category;
     const ch = nextChapterKey ? chapterLookup[nextChapterKey] : null;
     const targetLevel = ch?.level || item.normalizedLevel || item.level;
     const nextApproved = nextChapterKey ? true : item.isApproved;
+    const nextCategory = isDevoirMilestoneKey(nextChapterKey)
+      ? (resolveDevoirKind(item) === 'dm' ? 'devoir_dm' : 'devoir_ds')
+      : (item.category || classifyShowcaseCategory(item.docType));
+
     setSavingId(item.id);
     setItems(prev =>
       prev.map(x =>
@@ -224,6 +244,7 @@ export default function AdminHomeManager() {
           ? {
               ...x,
               chapterKey: nextChapterKey,
+              category: nextCategory,
               isApproved: nextApproved,
               level: targetLevel,
               normalizedLevel: targetLevel,
@@ -236,7 +257,7 @@ export default function AdminHomeManager() {
         lessonId: item.id,
         level: targetLevel,
         chapterKey: nextChapterKey,
-        category: item.category || classifyShowcaseCategory(item.docType),
+        category: nextCategory,
         docType: item.docType,
         isApproved: nextApproved,
         isFeatured: item.isFeatured,
@@ -244,7 +265,13 @@ export default function AdminHomeManager() {
         customTitle: item.customTitle || '',
         customBadge: item.customBadge || '',
       });
-      showToast(ch ? `Rattaché au chapitre ${String(ch.num).padStart(2, '0')} et publié sur l’accueil ✓` : 'Chapitre retiré');
+      showToast(
+        ch
+          ? ch.isDevoirMilestone
+            ? `Rattaché à ${ch.titleFr} et publié sur l’accueil ✓`
+            : `Rattaché au chapitre ${String(ch.num).padStart(2, '0')} et publié sur l’accueil ✓`
+          : 'Position retirée'
+      );
     } catch (err) {
       setItems(prev =>
         prev.map(x =>
@@ -252,6 +279,7 @@ export default function AdminHomeManager() {
             ? {
                 ...x,
                 chapterKey: prevKey,
+                category: prevCategory,
                 isApproved: prevApproved,
                 level: prevLevel,
                 normalizedLevel: prevNormLevel,
@@ -260,6 +288,33 @@ export default function AdminHomeManager() {
         )
       );
       showToast(err?.message || 'Erreur lors de l’assignation');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleSetDevoirKind = async (item, nextKind) => {
+    const nextCategory = nextKind === 'dm' ? 'devoir_dm' : 'devoir_ds';
+    const prevCategory = item.category;
+    setSavingId(item.id);
+    setItems(prev => prev.map(x => (x.id === item.id ? { ...x, category: nextCategory } : x)));
+    try {
+      await saveHomeShowcaseApprovals({
+        lessonId: item.id,
+        level: item.normalizedLevel || item.level,
+        chapterKey: item.chapterKey || '',
+        category: nextCategory,
+        docType: item.docType,
+        isApproved: item.isApproved,
+        isFeatured: item.isFeatured,
+        displayOrder: item.displayOrder ?? 100,
+        customTitle: item.customTitle || '',
+        customBadge: item.customBadge || '',
+      });
+      showToast(nextKind === 'dm' ? 'Classé comme Devoir à la maison (DM) ✓' : 'Classé comme Devoir Surveillé (DS) ✓');
+    } catch (err) {
+      setItems(prev => prev.map(x => (x.id === item.id ? { ...x, category: prevCategory } : x)));
+      showToast(err?.message || 'Erreur lors de la classification');
     } finally {
       setSavingId(null);
     }
@@ -675,14 +730,26 @@ export default function AdminHomeManager() {
             className="input-control"
             style={{ flex: '1.2 1 200px' }}
           >
-            <option value="all">Tous les chapitres</option>
-            <option value="unassigned">○ Sans chapitre assigné</option>
-            {levelFilter !== 'all' &&
-              (chaptersByLevel[levelFilter] || []).map(ch => (
-                <option key={ch.key} value={ch.key}>
-                  {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
-                </option>
-              ))}
+            <option value="all">Tous les chapitres &amp; devoirs</option>
+            <option value="unassigned">○ Non assigné</option>
+            {levelFilter !== 'all' && (milestonesByLevel[levelFilter] || []).length > 0 && (
+              <optgroup label="🏆 Étapes Devoirs (Note 142-08)">
+                {(milestonesByLevel[levelFilter] || []).map(m => (
+                  <option key={m.key} value={m.key}>
+                    🏆 {m.titleFr}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {levelFilter !== 'all' && (
+              <optgroup label="📚 Chapitres officiels">
+                {(chaptersByLevel[levelFilter] || []).map(ch => (
+                  <option key={ch.key} value={ch.key}>
+                    {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           <select
@@ -830,13 +897,18 @@ export default function AdminHomeManager() {
               className="input-control"
               style={{ padding: '0.45rem 0.7rem', fontSize: '0.78rem', width: isMobile ? '100%' : 'auto', minWidth: isMobile ? 0 : '210px', maxWidth: isMobile ? '100%' : '300px' }}
             >
-              <option value="">↳ Assigner la sélection à un chapitre...</option>
-              <option value="__clear__">✕ Détacher du chapitre actuel</option>
+              <option value="">↳ Assigner la sélection à un chapitre / devoir...</option>
+              <option value="__clear__">✕ Détacher de la position actuelle</option>
               {(levelFilter !== 'all'
                 ? ALL_QUALIFIANT_BRANCHES.filter(b => b.id === levelFilter)
                 : ALL_QUALIFIANT_BRANCHES
               ).map(b => (
                 <optgroup key={b.id} label={b.labelFr}>
+                  {(milestonesByLevel[b.id] || []).map(m => (
+                    <option key={m.key} value={m.key}>
+                      🏆 {m.titleFr}
+                    </option>
+                  ))}
                   {(chaptersByLevel[b.id] || []).map(ch => (
                     <option key={ch.key} value={ch.key}>
                       {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
@@ -879,7 +951,10 @@ export default function AdminHomeManager() {
             const badge = DOC_BADGES[item.docType] || DOC_BADGES.course;
             const branch = ALL_QUALIFIANT_BRANCHES.find(b => b.id === item.normalizedLevel);
             const levelChapters = chaptersByLevel[item.normalizedLevel] || chaptersByLevel.common_core_sci || [];
+            const levelMilestones = milestonesByLevel[item.normalizedLevel] || milestonesByLevel.common_core_sci || [];
             const assignedChapter = item.chapterKey ? chapterLookup[item.chapterKey] : null;
+            const itemIsDevoir = isDevoirCategory(item.category, item.docType) || isDevoirMilestoneKey(item.chapterKey);
+            const itemDevoirKind = itemIsDevoir ? resolveDevoirKind(item) : null;
             const isSaving = savingId === item.id;
             const isEditingMeta = editingMetaId === item.id;
             const isChecked = selectedIds.includes(item.id);
@@ -922,18 +997,38 @@ export default function AdminHomeManager() {
                               borderRadius: '6px',
                               fontSize: '0.7rem',
                               fontWeight: 800,
-                              background: 'var(--violet-soft)',
-                              color: 'var(--violet)',
+                              background: assignedChapter.isDevoirMilestone ? 'rgba(225, 29, 72, 0.12)' : 'var(--violet-soft)',
+                              color: assignedChapter.isDevoirMilestone ? '#e11d48' : 'var(--violet)',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.25rem',
                             }}
                           >
-                            {String(assignedChapter.num).padStart(2, '0')} · {formatPlainSelectTitle(assignedChapter.titleFr)} ({assignedChapter.semester})
+                            {assignedChapter.isDevoirMilestone
+                              ? `🏆 ${assignedChapter.titleFr}`
+                              : `${String(assignedChapter.num).padStart(2, '0')} · ${formatPlainSelectTitle(assignedChapter.titleFr)} (${assignedChapter.semester})`}
                           </span>
                         ) : (
                           <span style={{ padding: '0.16rem 0.55rem', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(232,163,82,0.1)', color: 'var(--warning)' }}>
-                            Chapitre non assigné
+                            {itemIsDevoir ? 'Étape devoir non assignée' : 'Chapitre non assigné'}
+                          </span>
+                        )}
+                        {itemIsDevoir && (
+                          <span
+                            style={{
+                              padding: '0.16rem 0.55rem',
+                              borderRadius: '6px',
+                              fontSize: '0.69rem',
+                              fontWeight: 800,
+                              background: itemDevoirKind === 'dm' ? 'rgba(13, 148, 136, 0.12)' : 'rgba(225, 29, 72, 0.12)',
+                              color: itemDevoirKind === 'dm' ? '#0d9488' : '#e11d48',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.22rem',
+                            }}
+                          >
+                            {itemDevoirKind === 'dm' ? <Home size={11} /> : <ShieldCheck size={11} />}
+                            {itemDevoirKind === 'dm' ? 'Maison (DM)' : 'Surveillé (DS)'}
                           </span>
                         )}
                         {item.customBadge && (
@@ -955,10 +1050,11 @@ export default function AdminHomeManager() {
                         </div>
                       )}
 
-                      {/* Direct 1-click Official Chapter Selector */}
+                      {/* Direct 1-click Official Chapter / Devoir Milestone Selector + DS/DM Quick Toggle */}
                       <div style={{ marginTop: '0.55rem', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                          <ListOrdered size={13} /> Chapitre officiel :
+                          {itemIsDevoir ? <Award size={13} color="#e11d48" /> : <ListOrdered size={13} />}
+                          {itemIsDevoir ? 'Étape Devoir :' : 'Chapitre officiel :'}
                         </span>
                         <select
                           disabled={isSaving}
@@ -969,18 +1065,106 @@ export default function AdminHomeManager() {
                             padding: '0.32rem 0.65rem',
                             fontSize: '0.76rem',
                             fontWeight: item.chapterKey ? 700 : 600,
-                            borderColor: item.chapterKey ? 'rgba(139, 124, 246, 0.45)' : 'var(--border)',
+                            borderColor: assignedChapter?.isDevoirMilestone
+                              ? 'rgba(225, 29, 72, 0.45)'
+                              : item.chapterKey
+                                ? 'rgba(139, 124, 246, 0.45)'
+                                : 'var(--border)',
                             maxWidth: isMobile ? '100%' : '360px',
                             minWidth: isMobile ? '100%' : '250px',
                           }}
                         >
-                          <option value="">— Non assigné (hors chapitre numéroté) —</option>
-                          {levelChapters.map(ch => (
-                            <option key={ch.key} value={ch.key}>
-                              {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
-                            </option>
-                          ))}
+                          <option value="">— Non assigné —</option>
+                          {itemIsDevoir ? (
+                            <>
+                              <optgroup label="🏆 Étapes Devoirs (Note 142-08)">
+                                {levelMilestones.map(m => (
+                                  <option key={m.key} value={m.key}>
+                                    🏆 {m.titleFr}
+                                  </option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="📚 Chapitres officiels">
+                                {levelChapters.map(ch => (
+                                  <option key={ch.key} value={ch.key}>
+                                    {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                                  </option>
+                                ))}
+                              </optgroup>
+                            </>
+                          ) : (
+                            <>
+                              <optgroup label="📚 Chapitres officiels">
+                                {levelChapters.map(ch => (
+                                  <option key={ch.key} value={ch.key}>
+                                    {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                                  </option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="🏆 Étapes Devoirs (Note 142-08)">
+                                {levelMilestones.map(m => (
+                                  <option key={m.key} value={m.key}>
+                                    🏆 {m.titleFr}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            </>
+                          )}
                         </select>
+
+                        {itemIsDevoir && (
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              padding: '2px',
+                              borderRadius: '9px',
+                              background: 'var(--surface-1)',
+                              border: '1px solid var(--border)',
+                              gap: '2px',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => handleSetDevoirKind(item, 'ds')}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '0.24rem 0.58rem',
+                                borderRadius: '7px',
+                                border: 'none',
+                                cursor: 'pointer',
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                background: itemDevoirKind === 'ds' ? '#e11d48' : 'transparent',
+                                color: itemDevoirKind === 'ds' ? '#fff' : 'var(--text-muted)',
+                              }}
+                            >
+                              <ShieldCheck size={12} /> Surveillé (DS)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => handleSetDevoirKind(item, 'dm')}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '0.24rem 0.58rem',
+                                borderRadius: '7px',
+                                border: 'none',
+                                cursor: 'pointer',
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                background: itemDevoirKind === 'dm' ? '#0d9488' : 'transparent',
+                                color: itemDevoirKind === 'dm' ? '#fff' : 'var(--text-muted)',
+                              }}
+                            >
+                              <Home size={12} /> Maison (DM)
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1099,7 +1283,7 @@ export default function AdminHomeManager() {
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.25rem' }}>
-                        Chapitre du programme officiel
+                        Chapitre ou étape devoir
                       </label>
                       <select
                         className="input-control"
@@ -1107,11 +1291,20 @@ export default function AdminHomeManager() {
                         onChange={e => setMetaDraft(prev => ({ ...prev, chapterKey: e.target.value }))}
                       >
                         <option value="">— Non assigné —</option>
-                        {(chaptersByLevel[metaDraft.level] || []).map(ch => (
-                          <option key={ch.key} value={ch.key}>
-                            {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
-                          </option>
-                        ))}
+                        <optgroup label="🏆 Étapes Devoirs (Note 142-08)">
+                          {(milestonesByLevel[metaDraft.level] || []).map(m => (
+                            <option key={m.key} value={m.key}>
+                              🏆 {m.titleFr}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="📚 Chapitres officiels">
+                          {(chaptersByLevel[metaDraft.level] || []).map(ch => (
+                            <option key={ch.key} value={ch.key}>
+                              {String(ch.num).padStart(2, '0')} · {formatPlainSelectTitle(ch.titleFr)} ({ch.semester})
+                            </option>
+                          ))}
+                        </optgroup>
                       </select>
                     </div>
                     <div>

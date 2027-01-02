@@ -105,7 +105,8 @@ export const ALL_QUALIFIANT_BRANCHES = LYCEE_QUALIFIANT_CATALOG.flatMap(c =>
 export function classifyShowcaseCategory(docType) {
   const dt = String(docType || '').toLowerCase().trim();
   if (dt === 'exercises' || dt === 'serie' || dt === 'exercice' || dt === 'exercice_synthese' || dt === 'olympiades') return 'exercises';
-  if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir';
+  if (dt === 'devoir_maison' || dt === 'devoir_libre') return 'devoir_dm';
+  if (dt === 'homework' || dt === 'devoir' || dt === 'devoir_prime' || dt === 'national' || dt === 'concours') return 'devoir_ds';
   return 'course';
 }
 

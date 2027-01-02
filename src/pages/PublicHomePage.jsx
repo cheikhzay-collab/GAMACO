@@ -19,7 +19,12 @@ import {
   ALL_QUALIFIANT_BRANCHES,
   getPublicHomeData,
 } from '../services/homeShowcaseService';
-import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
+import {
+  getSyllabusForLevel,
+  getDevoirMilestonesForLevel,
+  isDevoirCategory,
+  findMilestoneForLegacyChapter,
+} from '../utils/moroccanSyllabus';
 import useIsMobile from '../hooks/useIsMobile';
 
 const DOC_TYPE_BADGES = {
@@ -111,11 +116,13 @@ export default function PublicHomePage() {
     const chapterBranchMap = new Map();
     ALL_QUALIFIANT_BRANCHES.forEach(b => {
       getSyllabusForLevel(b.id, customChapters).forEach(ch => chapterBranchMap.set(ch.key, b.id));
+      getDevoirMilestonesForLevel(b.id).forEach(m => chapterBranchMap.set(m.key, b.id));
     });
     for (const it of items) {
-      const cat = it.category || 'course';
-      if (cat === 'exercises') exercises++;
-      else if (cat === 'devoir') devoirs++;
+      const itIsDevoir = isDevoirCategory(it.category, it.docType);
+      const bucket = itIsDevoir ? 'devoir' : (it.category === 'exercises' ? 'exercises' : 'course');
+      if (bucket === 'exercises') exercises++;
+      else if (bucket === 'devoir') devoirs++;
       else courses++;
 
       const effectiveBranch = (it.chapterKey && chapterBranchMap.get(it.chapterKey)) || it.normalizedLevel;
@@ -123,7 +130,7 @@ export default function PublicHomePage() {
         byBranch[effectiveBranch] = { total: 0, course: 0, exercises: 0, devoir: 0 };
       }
       byBranch[effectiveBranch].total++;
-      byBranch[effectiveBranch][cat] = (byBranch[effectiveBranch][cat] || 0) + 1;
+      byBranch[effectiveBranch][bucket] = (byBranch[effectiveBranch][bucket] || 0) + 1;
     }
     return { total: items.length, courses, exercises, devoirs, byBranch };
   }, [items, customChapters]);
@@ -144,7 +151,9 @@ export default function PublicHomePage() {
         const cycleBranchIds = LYCEE_QUALIFIANT_CATALOG.find(c => c.cycleId === selectedCycle)?.branches.map(b => b.id) || [];
         if (!cycleBranchIds.includes(it.normalizedLevel)) return false;
       }
-      if (selectedCategory !== 'all' && it.category !== selectedCategory) return false;
+      if (selectedCategory === 'devoir' && !isDevoirCategory(it.category, it.docType)) return false;
+      if (selectedCategory === 'course' && (isDevoirCategory(it.category, it.docType) || it.category === 'exercises')) return false;
+      if (selectedCategory === 'exercises' && it.category !== 'exercises') return false;
       if (q) {
         const hay = `${it.title || ''} ${it.originalTitle || ''} ${it.subject || ''} ${it.teacher || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -155,14 +164,27 @@ export default function PublicHomePage() {
 
   const featuredItems = useMemo(() => items.filter(it => it.isFeatured).slice(0, 4), [items]);
 
-  // Chapter counts (published vs total) for selected branch
+  // Chapter + Devoir Milestone counts (published vs total) for selected branch
   const branchChapterStats = useMemo(() => {
     if (selectedBranch === 'all') return { total: 0, active: 0 };
-    const all = getSyllabusForLevel(selectedBranch, customChapters);
-    const filteredSem = semesterFilter === 'all' ? all : all.filter(c => c.semester === semesterFilter);
-    const chapKeys = new Set(filteredSem.map(c => c.key));
-    const activeSet = new Set(items.map(it => it.chapterKey).filter(k => k && chapKeys.has(k)));
-    return { total: filteredSem.length, active: activeSet.size };
+    const allChapters = getSyllabusForLevel(selectedBranch, customChapters);
+    const allMilestones = getDevoirMilestonesForLevel(selectedBranch);
+    const filteredCh = semesterFilter === 'all' ? allChapters : allChapters.filter(c => c.semester === semesterFilter);
+    const filteredM = semesterFilter === 'all' ? allMilestones : allMilestones.filter(m => m.semester === semesterFilter);
+    const validKeys = new Set([...filteredCh.map(c => c.key), ...filteredM.map(m => m.key)]);
+    const activeSet = new Set();
+    for (const it of items) {
+      if (!it.chapterKey) continue;
+      if (validKeys.has(it.chapterKey)) {
+        if (isDevoirCategory(it.category, it.docType) && !String(it.chapterKey).startsWith('devoir::')) {
+          const fallbackM = findMilestoneForLegacyChapter(selectedBranch, it.chapterKey);
+          if (fallbackM && validKeys.has(fallbackM.key)) activeSet.add(fallbackM.key);
+        } else {
+          activeSet.add(it.chapterKey);
+        }
+      }
+    }
+    return { total: filteredCh.length + filteredM.length, active: activeSet.size };
   }, [selectedBranch, customChapters, items, semesterFilter]);
 
   const handleOpenBranch = (branchId, cycleId) => {

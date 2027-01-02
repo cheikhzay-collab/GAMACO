@@ -109,6 +109,129 @@ export const OFFICIAL_MOROCCAN_SYLLABUS = {
 };
 
 /**
+ * Official Moroccan Ministerial Note 142-08 Periodic Devoir Milestones per Lycée Branch.
+ * Each milestone sits AFTER a specific sequence of chapters (`afterChapterKey`)
+ * and covers the chapters listed in `coveredChapterKeys`.
+ */
+export const OFFICIAL_DEVOIR_MILESTONES = {
+  common_core_sci: [
+    { key: 'devoir::tcs_s1_d1', num: 1, semester: 'S1', afterChapterKey: 'tcs_03', coveredChapterKeys: ['tcs_01', 'tcs_02', 'tcs_03'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::tcs_s1_d2', num: 2, semester: 'S1', afterChapterKey: 'tcs_06', coveredChapterKeys: ['tcs_04', 'tcs_05', 'tcs_06'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::tcs_s1_d3', num: 3, semester: 'S1', afterChapterKey: 'tcs_08', coveredChapterKeys: ['tcs_07', 'tcs_08'], titleFr: 'Devoir N°3 — Semestre 1', titleAr: 'الفرض الثالث — الدورة الأولى' },
+    { key: 'devoir::tcs_s2_d1', num: 1, semester: 'S2', afterChapterKey: 'tcs_09', coveredChapterKeys: ['tcs_09'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::tcs_s2_d2', num: 2, semester: 'S2', afterChapterKey: 'tcs_10', coveredChapterKeys: ['tcs_10'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+    { key: 'devoir::tcs_s2_d3', num: 3, semester: 'S2', afterChapterKey: 'tcs_14', coveredChapterKeys: ['tcs_11', 'tcs_12', 'tcs_13', 'tcs_14'], titleFr: 'Devoir N°3 — Semestre 2', titleAr: 'الفرض الثالث — الدورة الثانية' },
+  ],
+
+  common_core_arts: [
+    { key: 'devoir::tca_s1_d1', num: 1, semester: 'S1', afterChapterKey: 'tca_02', coveredChapterKeys: ['tca_01', 'tca_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::tca_s1_d2', num: 2, semester: 'S1', afterChapterKey: 'tca_03', coveredChapterKeys: ['tca_02', 'tca_03'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::tca_s2_d1', num: 1, semester: 'S2', afterChapterKey: 'tca_05', coveredChapterKeys: ['tca_04', 'tca_05'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::tca_s2_d2', num: 2, semester: 'S2', afterChapterKey: 'tca_07', coveredChapterKeys: ['tca_06', 'tca_07'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+  ],
+
+  '1bac_sci': [
+    { key: 'devoir::1bsci_s1_d1', num: 1, semester: 'S1', afterChapterKey: '1bsci_02', coveredChapterKeys: ['1bsci_01', '1bsci_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::1bsci_s1_d2', num: 2, semester: 'S1', afterChapterKey: '1bsci_04', coveredChapterKeys: ['1bsci_03', '1bsci_04'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::1bsci_s1_d3', num: 3, semester: 'S1', afterChapterKey: '1bsci_05', coveredChapterKeys: ['1bsci_04', '1bsci_05'], titleFr: 'Devoir N°3 — Semestre 1', titleAr: 'الفرض الثالث — الدورة الأولى' },
+    { key: 'devoir::1bsci_s2_d1', num: 1, semester: 'S2', afterChapterKey: '1bsci_08', coveredChapterKeys: ['1bsci_06', '1bsci_07', '1bsci_08'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::1bsci_s2_d2', num: 2, semester: 'S2', afterChapterKey: '1bsci_09', coveredChapterKeys: ['1bsci_08', '1bsci_09'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+    { key: 'devoir::1bsci_s2_d3', num: 3, semester: 'S2', afterChapterKey: '1bsci_11', coveredChapterKeys: ['1bsci_10', '1bsci_11'], titleFr: 'Devoir N°3 — Semestre 2', titleAr: 'الفرض الثالث — الدورة الثانية' },
+  ],
+
+  '1bac_sm': [
+    { key: 'devoir::1bsm_s1_d1', num: 1, semester: 'S1', afterChapterKey: '1bsm_02', coveredChapterKeys: ['1bsm_01', '1bsm_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::1bsm_s1_d2', num: 2, semester: 'S1', afterChapterKey: '1bsm_05', coveredChapterKeys: ['1bsm_03', '1bsm_04', '1bsm_05'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::1bsm_s1_d3', num: 3, semester: 'S1', afterChapterKey: '1bsm_07', coveredChapterKeys: ['1bsm_06', '1bsm_07'], titleFr: 'Devoir N°3 — Semestre 1', titleAr: 'الفرض الثالث — الدورة الأولى' },
+    { key: 'devoir::1bsm_s2_d1', num: 1, semester: 'S2', afterChapterKey: '1bsm_09', coveredChapterKeys: ['1bsm_08', '1bsm_09'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::1bsm_s2_d2', num: 2, semester: 'S2', afterChapterKey: '1bsm_11', coveredChapterKeys: ['1bsm_10', '1bsm_11'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+    { key: 'devoir::1bsm_s2_d3', num: 3, semester: 'S2', afterChapterKey: '1bsm_13', coveredChapterKeys: ['1bsm_12', '1bsm_13'], titleFr: 'Devoir N°3 — Semestre 2', titleAr: 'الفرض الثالث — الدورة الثانية' },
+  ],
+
+  '1bac_arts': [
+    { key: 'devoir::1barts_s1_d1', num: 1, semester: 'S1', afterChapterKey: '1barts_02', coveredChapterKeys: ['1barts_01', '1barts_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::1barts_s1_d2', num: 2, semester: 'S1', afterChapterKey: '1barts_03', coveredChapterKeys: ['1barts_02', '1barts_03'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::1barts_s2_d1', num: 1, semester: 'S2', afterChapterKey: '1barts_05', coveredChapterKeys: ['1barts_04', '1barts_05'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::1barts_s2_d2', num: 2, semester: 'S2', afterChapterKey: '1barts_06', coveredChapterKeys: ['1barts_05', '1barts_06'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+  ],
+
+  '2bac_pc_svt': [
+    { key: 'devoir::2bpc_s1_d1', num: 1, semester: 'S1', afterChapterKey: '2bpc_02', coveredChapterKeys: ['2bpc_01', '2bpc_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::2bpc_s1_d2', num: 2, semester: 'S1', afterChapterKey: '2bpc_04', coveredChapterKeys: ['2bpc_02', '2bpc_03', '2bpc_04'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::2bpc_s1_d3', num: 3, semester: 'S1', afterChapterKey: '2bpc_06', coveredChapterKeys: ['2bpc_05', '2bpc_06'], titleFr: 'Devoir N°3 — Semestre 1', titleAr: 'الفرض الثالث — الدورة الأولى' },
+    { key: 'devoir::2bpc_s2_d1', num: 1, semester: 'S2', afterChapterKey: '2bpc_09', coveredChapterKeys: ['2bpc_07', '2bpc_08', '2bpc_09'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::2bpc_s2_d2', num: 2, semester: 'S2', afterChapterKey: '2bpc_11', coveredChapterKeys: ['2bpc_08', '2bpc_10', '2bpc_11'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+    { key: 'devoir::2bpc_s2_d3', num: 3, semester: 'S2', afterChapterKey: '2bpc_12', coveredChapterKeys: ['2bpc_11', '2bpc_12'], titleFr: 'Devoir N°3 — Semestre 2', titleAr: 'الفرض الثالث — الدورة الثانية' },
+  ],
+
+  '2bac_sm': [
+    { key: 'devoir::2bsm_s1_d1', num: 1, semester: 'S1', afterChapterKey: '2bsm_02', coveredChapterKeys: ['2bsm_01', '2bsm_02'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::2bsm_s1_d2', num: 2, semester: 'S1', afterChapterKey: '2bsm_03', coveredChapterKeys: ['2bsm_02', '2bsm_03'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::2bsm_s1_d3', num: 3, semester: 'S1', afterChapterKey: '2bsm_04', coveredChapterKeys: ['2bsm_04'], titleFr: 'Devoir N°3 — Semestre 1', titleAr: 'الفرض الثالث — الدورة الأولى' },
+    { key: 'devoir::2bsm_s1_d4', num: 4, semester: 'S1', afterChapterKey: '2bsm_06', coveredChapterKeys: ['2bsm_05', '2bsm_06'], titleFr: 'Devoir N°4 — Semestre 1', titleAr: 'الفرض الرابع — الدورة الأولى' },
+    { key: 'devoir::2bsm_s2_d1', num: 1, semester: 'S2', afterChapterKey: '2bsm_07', coveredChapterKeys: ['2bsm_07'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::2bsm_s2_d2', num: 2, semester: 'S2', afterChapterKey: '2bsm_08', coveredChapterKeys: ['2bsm_08'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+    { key: 'devoir::2bsm_s2_d3', num: 3, semester: 'S2', afterChapterKey: '2bsm_10', coveredChapterKeys: ['2bsm_09', '2bsm_10'], titleFr: 'Devoir N°3 — Semestre 2', titleAr: 'الفرض الثالث — الدورة الثانية' },
+    { key: 'devoir::2bsm_s2_d4', num: 4, semester: 'S2', afterChapterKey: '2bsm_11', coveredChapterKeys: ['2bsm_10', '2bsm_11'], titleFr: 'Devoir N°4 — Semestre 2', titleAr: 'الفرض الرابع — الدورة الثانية' },
+  ],
+
+  '2bac_arts': [
+    { key: 'devoir::2barts_s1_d1', num: 1, semester: 'S1', afterChapterKey: '2barts_01', coveredChapterKeys: ['2barts_01'], titleFr: 'Devoir N°1 — Semestre 1', titleAr: 'الفرض الأول — الدورة الأولى' },
+    { key: 'devoir::2barts_s1_d2', num: 2, semester: 'S1', afterChapterKey: '2barts_02', coveredChapterKeys: ['2barts_01', '2barts_02'], titleFr: 'Devoir N°2 — Semestre 1', titleAr: 'الفرض الثاني — الدورة الأولى' },
+    { key: 'devoir::2barts_s2_d1', num: 1, semester: 'S2', afterChapterKey: '2barts_04', coveredChapterKeys: ['2barts_03', '2barts_04'], titleFr: 'Devoir N°1 — Semestre 2', titleAr: 'الفرض الأول — الدورة الثانية' },
+    { key: 'devoir::2barts_s2_d2', num: 2, semester: 'S2', afterChapterKey: '2barts_06', coveredChapterKeys: ['2barts_05', '2barts_06'], titleFr: 'Devoir N°2 — Semestre 2', titleAr: 'الفرض الثاني — الدورة الثانية' },
+  ],
+};
+
+export function isDevoirMilestoneKey(key) {
+  return Boolean(key && String(key).startsWith('devoir::'));
+}
+
+export function isDevoirCategory(category, docType = '') {
+  const cat = String(category || '').toLowerCase().trim();
+  if (cat === 'devoir' || cat === 'devoir_ds' || cat === 'devoir_dm') return true;
+  const dt = String(docType || '').toLowerCase().trim();
+  return ['homework', 'devoir', 'devoir_prime', 'devoir_maison', 'devoir_libre', 'national', 'concours'].includes(dt);
+}
+
+/**
+ * Classifies a devoir item into 'dm' (Devoir à la maison / فرض منزلي) or 'ds' (Devoir surveillé / فرض محروس).
+ */
+export function resolveDevoirKind(item) {
+  if (!item) return 'ds';
+  const cat = String(item.category || '').toLowerCase().trim();
+  if (cat === 'devoir_dm') return 'dm';
+  if (cat === 'devoir_ds') return 'ds';
+  const dt = String(item.docType || '').toLowerCase().trim();
+  if (dt === 'devoir_maison' || dt === 'devoir_libre') return 'dm';
+  if (dt === 'devoir_prime') return 'ds';
+  const hay = `${item.customTitle || ''} ${item.title || ''} ${item.originalTitle || ''} ${item.customBadge || ''}`.toLowerCase();
+  if (/(منزلي|devoir\s*(à|a)\s*la\s*maison|devoir\s*libre|\bdm\s*\d*\b|\bdl\s*\d*\b|maison)/i.test(hay)) {
+    return 'dm';
+  }
+  return 'ds';
+}
+
+export function getDevoirMilestonesForLevel(levelId) {
+  const list = OFFICIAL_DEVOIR_MILESTONES[levelId] || [];
+  return list.map(m => ({ ...m, level: levelId, isDevoirMilestone: true }));
+}
+
+/**
+ * Backward-compatibility helper: if a devoir was previously assigned to a chapterKey (e.g. `2bpc_03`),
+ * route it seamlessly to the official devoir milestone covering that chapter.
+ */
+export function findMilestoneForLegacyChapter(levelId, chapterKey) {
+  if (!chapterKey) return null;
+  const milestones = getDevoirMilestonesForLevel(levelId);
+  if (milestones.length === 0) return null;
+  const exactAfter = milestones.find(m => m.afterChapterKey === chapterKey);
+  if (exactAfter) return exactAfter;
+  const covering = milestones.find(m => Array.isArray(m.coveredChapterKeys) && m.coveredChapterKeys.includes(chapterKey));
+  return covering || null;
+}
+
+/**
  * Merges base official Moroccan syllabus for a level with optional admin custom chapters from DB.
  */
 export function getSyllabusForLevel(levelId, customChapters = []) {
@@ -127,4 +250,42 @@ export function getSyllabusForLevel(levelId, customChapters = []) {
     });
   }
   return Array.from(mergedMap.values()).sort((a, b) => (a.num - b.num) || String(a.key).localeCompare(String(b.key)));
+}
+
+/**
+ * Builds the interleaved official timeline of Chapters + Devoir Milestones
+ * so each Devoir Milestone appears right after its group of chapters.
+ */
+export function buildSyllabusTimeline(levelId, customChapters = []) {
+  const chapters = getSyllabusForLevel(levelId, customChapters);
+  const milestones = getDevoirMilestonesForLevel(levelId);
+  const byAfter = new Map();
+  const placed = new Set();
+
+  for (const m of milestones) {
+    const arr = byAfter.get(m.afterChapterKey) || [];
+    arr.push(m);
+    byAfter.set(m.afterChapterKey, arr);
+  }
+
+  const timeline = [];
+  for (const ch of chapters) {
+    timeline.push({ kind: 'chapter', ...ch });
+    const afterList = byAfter.get(ch.key);
+    if (afterList) {
+      for (const m of afterList) {
+        timeline.push({ kind: 'devoir', ...m });
+        placed.add(m.key);
+      }
+    }
+  }
+
+  // Append any remaining milestones whose afterChapterKey wasn't present
+  for (const m of milestones) {
+    if (!placed.has(m.key)) {
+      timeline.push({ kind: 'devoir', ...m });
+    }
+  }
+
+  return timeline;
 }

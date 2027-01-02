@@ -8,7 +8,11 @@ import {
   FileDown, Play, Clock, BrainCircuit, Calendar, Award, X, Layers, ListOrdered
 } from 'lucide-react';
 import { getStudentSyllabus } from '../services/homeShowcaseService';
-import { getSyllabusForLevel } from '../utils/moroccanSyllabus';
+import {
+  getSyllabusForLevel,
+  getDevoirMilestonesForLevel,
+  isDevoirCategory,
+} from '../utils/moroccanSyllabus';
 import OfficialSyllabusChapters from '../components/OfficialSyllabusChapters';
 import StudentQrScannerModal from '../components/StudentQrScannerModal';
 import useIsMobile from '../hooks/useIsMobile';
@@ -351,29 +355,30 @@ export default function LevelsPage() {
     return { tabCounts, subjectCounts, trackableTotal, completedCount, progressPct };
   }, [branchLessons, completedIds]);
 
-  // Strict assigned-only docs & chapter stats for selectedBranchId
+  // Strict assigned-only docs & chapter/devoir stats for selectedBranchId
   const assignedBranchMeta = useMemo(() => {
     if (!selectedBranchId) {
       return { docs: [], chaptersTotal: 0, chaptersActive: 0, course: 0, exercises: 0, devoir: 0, doneCount: 0, pct: 0 };
     }
     const chapters = getSyllabusForLevel(selectedBranchId, customChapters);
-    const chapKeySet = new Set(chapters.map(c => c.key));
-    const docs = syllabusItems.filter(s => s.chapterKey && chapKeySet.has(s.chapterKey));
+    const milestones = getDevoirMilestonesForLevel(selectedBranchId);
+    const validKeySet = new Set([...chapters.map(c => c.key), ...milestones.map(m => m.key)]);
+    const docs = syllabusItems.filter(s => s.chapterKey && validKeySet.has(s.chapterKey));
     const activeKeys = new Set(docs.map(d => d.chapterKey));
     let course = 0;
     let exercises = 0;
     let devoir = 0;
     let doneCount = 0;
     for (const d of docs) {
-      if (d.category === 'exercises') exercises++;
-      else if (d.category === 'devoir') devoir++;
+      if (isDevoirCategory(d.category, d.docType)) devoir++;
+      else if (d.category === 'exercises') exercises++;
       else course++;
       if (completedIds.includes(String(d.id))) doneCount++;
     }
     const pct = docs.length > 0 ? Math.round((doneCount / docs.length) * 100) : 0;
     return {
       docs,
-      chaptersTotal: chapters.length,
+      chaptersTotal: chapters.length + milestones.length,
       chaptersActive: activeKeys.size,
       course,
       exercises,
