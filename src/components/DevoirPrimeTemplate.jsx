@@ -5,8 +5,10 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { generateStyledQrDataUrl } from '../utils/qrEngine';
 import {
   Printer, Sparkles, Settings, Save, Eye, EyeOff,
-  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, Scissors
+  Plus, Minus, Trash2, Edit3, Check, Loader2, Columns, Scissors,
+  Lock, Unlock, Clock, KeyRound, ShieldAlert, ShieldCheck
 } from 'lucide-react';
+import { getLessonQrLockStatus, lockLessonQrLinks } from '../services/qrService';
 import { useAuth } from '../context/AuthContext';
 import { renderWithMath } from '../utils/mathRenderer';
 import {
@@ -298,6 +300,18 @@ export default function DevoirPrimeTemplate({
   const [saveToast, setSaveToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [qrMap, setQrMap] = useState({});
+  // Document-Level Master QR Lock state (locks ALL per-question QRs atomically)
+  const [qrLock, setQrLock] = useState(() => {
+    const initialMeta = getDefaultDevoirPrimeMeta(lesson);
+    return initialMeta?.qrLock?.mode
+      ? { mode: initialMeta.qrLock.mode, unlockAt: initialMeta.qrLock.unlockAt || '', pinCode: initialMeta.qrLock.pinCode || '' }
+      : { mode: 'locked', unlockAt: '', pinCode: '' };
+  });
+  const [qrLockStats, setQrLockStats] = useState({ totalQrCount: 0, blockedScans: 0, totalScans: 0, loaded: false });
+  const [showLockPanel, setShowLockPanel] = useState(false);
+  const [lockDraft, setLockDraft] = useState({ mode: 'locked', unlockAt: '', pinCode: '' });
+  const [lockSaving, setLockSaving] = useState(false);
+  const [showPrintGuard, setShowPrintGuard] = useState(false);
   const hasEditedRef = useRef(false);
   const autoSaveTimerRef = useRef(null);
   const editTextareaRef = useRef(null);
@@ -428,6 +442,33 @@ export default function DevoirPrimeTemplate({
   useEffect(() => {
     ensureHandwritingFontsLoaded();
   }, []);
+
+  // Fetch authoritative Document-Level Master QR Lock status from server
+  useEffect(() => {
+    if (!editable || !lesson?.id) return;
+    let cancelled = false;
+    getLessonQrLockStatus(lesson.id)
+      .then((res) => {
+        if (cancelled || !res?.lock) return;
+        const nextLock = {
+          mode: res.lock.mode || 'locked',
+          unlockAt: res.lock.unlockAt || '',
+          pinCode: res.lock.pinCode || '',
+        };
+        setQrLock(nextLock);
+        setLockDraft(nextLock);
+        setQrLockStats({
+          totalQrCount: Number(res.totalQrCount || 0),
+          blockedScans: Number(res.blockedScans || 0),
+          totalScans: Number(res.totalScans || 0),
+          loaded: true,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setQrLockStats(prev => ({ ...prev, loaded: true }));
+      });
+    return () => { cancelled = true; };
+  }, [editable, lesson?.id]);
 
   // Generate QR codes for every question asynchronously
   useEffect(() => {
@@ -775,7 +816,76 @@ export default function DevoirPrimeTemplate({
     }
   };
 
-  const handleTriggerPrint = async (withSolutions) => {
+  const handleApplyMasterLock = async (overrideLock = null) => {
+    if (!lesson?.id) return false;
+    const target = overrideLock || lockDraft;
+    const mode = target.mode || 'locked';
+    if (mode === 'scheduled' && !target.unlockAt) {
+      setErrorMsg('يرجى تحديد تاريخ وساعة الفتح التلقائي للفرض.');
+      return false;
+    }
+    if (mode === 'pin' && !String(target.pinCode || '').trim()) {
+      setErrorMsg('يرجى إدخال رمز PIN (مثلاً 4 أرقام).');
+      return false;
+    }
+    setLockSaving(true);
+    setErrorMsg('');
+    try {
+      const res = await lockLessonQrLinks({
+        lessonId: lesson.id,
+        mode,
+        unlockAt: mode === 'scheduled' ? target.unlockAt : '',
+        pinCode: mode === 'pin' ? String(target.pinCode || '').trim() : '',
+        title: meta.title || lesson.title || 'Devoir',
+        docType: 'devoir_prime',
+        level: meta.level || lesson.level || '',
+      });
+      const applied = {
+        mode: res?.lock?.mode || mode,
+        unlockAt: res?.lock?.unlockAt || '',
+        pinCode: res?.lock?.pinCode || '',
+      };
+      setQrLock(applied);
+      setLockDraft(applied);
+      setMeta(prev => ({ ...prev, qrLock: applied }));
+      setQrLockStats(prev => ({
+        ...prev,
+        totalQrCount: Number(res?.updatedCount ?? prev.totalQrCount),
+        blockedScans: Number(res?.blockedScans ?? prev.blockedScans),
+        loaded: true,
+      }));
+      const msgMap = {
+        locked: '🔒 تم قفل الامتحان وجميع رموز QR للأسئلة بنجاح (ممنوع المسح أثناء الفرض).',
+        scheduled: '⏰ تم تفعيل الفتح المجدول تلقائياً لجميع رموز QR في الامتحان.',
+        pin: `🔑 تم قفل جميع رموز QR في الامتحان برمز PIN (${applied.pinCode}).`,
+        active: '🔓 تم فتح التصحيح لجميع رموز QR الخاصة بهذا الامتحان للتلاميذ.',
+      };
+      setSaveToast(msgMap[applied.mode] || '✅ تم تحديث حالة قفل رموز QR بنجاح.');
+      setTimeout(() => setSaveToast(''), 4200);
+      setShowPrintGuard(false);
+      return true;
+    } catch (err) {
+      setErrorMsg(err?.message || 'تعذّر تحديث حالة قفل رموز QR.');
+      return false;
+    } finally {
+      setLockSaving(false);
+    }
+  };
+
+  const handleTriggerPrint = async (withSolutions, skipGuard = false) => {
+    // Pre-Print Security Guard: warn before printing Student Copy if QR solutions are currently UNLOCKED
+    if (
+      !withSolutions &&
+      !skipGuard &&
+      editable &&
+      lesson?.id &&
+      meta.showQR !== false &&
+      qrLock.mode === 'active'
+    ) {
+      setShowPrintGuard(true);
+      return;
+    }
+    setShowPrintGuard(false);
     await openDevoirPrimePrintWindow(lesson, {
       showSolutions: withSolutions,
       metaOverride: meta,
@@ -892,9 +1002,65 @@ export default function DevoirPrimeTemplate({
 
           {editable && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {Boolean(lesson?.id) && (() => {
+                const isSealed = qrLock.mode === 'locked';
+                const isScheduled = qrLock.mode === 'scheduled';
+                const isPin = qrLock.mode === 'pin';
+                const palette = isSealed
+                  ? { bg: 'rgba(239, 68, 68, 0.14)', border: 'rgba(239, 68, 68, 0.45)', color: '#dc2626', label: 'الفرض مقفل (QR محمي)' }
+                  : isScheduled
+                    ? { bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.45)', color: '#b45309', label: 'فتح QR مجدول' }
+                    : isPin
+                      ? { bg: 'rgba(99, 102, 241, 0.14)', border: 'rgba(99, 102, 241, 0.45)', color: '#4f46e5', label: 'QR محمي بـ PIN' }
+                      : { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.45)', color: '#047857', label: 'التصحيح مفتوح (QR)' };
+                const LockStatusIcon = isSealed ? Lock : isScheduled ? Clock : isPin ? KeyRound : Unlock;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLockPanel(prev => !prev);
+                      setShowSettings(false);
+                    }}
+                    style={{
+                      padding: '0.42rem 0.82rem',
+                      borderRadius: '9px',
+                      border: showLockPanel ? `1.5px solid ${palette.color}` : `1px solid ${palette.border}`,
+                      background: palette.bg,
+                      color: palette.color,
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.38rem',
+                    }}
+                    title="التحكم الشامل في قفل/فتح جميع رموز QR لهذا الفرض"
+                    dir="rtl"
+                  >
+                    <LockStatusIcon size={14} />
+                    <span>{palette.label}</span>
+                    {qrLockStats.blockedScans > 0 && (
+                      <span style={{
+                        fontSize: '0.68rem',
+                        padding: '0.08rem 0.4rem',
+                        borderRadius: '99px',
+                        background: '#dc2626',
+                        color: '#fff',
+                        fontWeight: 900,
+                      }}>
+                        🛡️ {qrLockStats.blockedScans}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
+
               <button
                 type="button"
-                onClick={() => setShowSettings(!showSettings)}
+                onClick={() => {
+                  setShowSettings(!showSettings);
+                  setShowLockPanel(false);
+                }}
                 style={{
                   padding: '0.42rem 0.8rem',
                   borderRadius: '9px',
@@ -1108,6 +1274,272 @@ export default function DevoirPrimeTemplate({
         )}
         {errorMsg && (
           <div style={{ fontSize: '0.82rem', color: '#dc2626', fontWeight: 750 }}>⚠️ {errorMsg}</div>
+        )}
+
+        {/* Pre-Print Security Guard Banner (when printing Student Copy while QR solutions are unlocked) */}
+        {showPrintGuard && editable && (
+          <div
+            dir="rtl"
+            style={{
+              padding: '0.9rem 1.05rem',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(245, 158, 11, 0.12))',
+              border: '1.5px solid rgba(220, 38, 38, 0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', flex: '1 1 300px' }}>
+              <ShieldAlert size={20} style={{ color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <div style={{ fontWeight: 850, fontSize: '0.85rem', color: '#b91c1c' }}>
+                  تنبيه أمني قبل طباعة نسخة التلاميذ
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-main)', marginTop: '0.18rem', lineHeight: 1.45 }}>
+                  رموز QR للتصحيح <strong>مفتوحة حالياً</strong>! إذا وزّعت الورقة الآن سيتمكن التلاميذ من مسح أي رمز سؤال والاطلاع على الحل فوراً.
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={lockSaving}
+                onClick={async () => {
+                  const ok = await handleApplyMasterLock({ mode: 'locked', unlockAt: '', pinCode: '' });
+                  if (ok) await handleTriggerPrint(false, true);
+                }}
+                style={{
+                  padding: '0.46rem 0.92rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #dc2626, #b91c1c)',
+                  color: '#fff',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: lockSaving ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.38rem',
+                  boxShadow: '0 4px 12px rgba(220, 38, 38, 0.3)',
+                }}
+              >
+                {lockSaving ? <Loader2 size={14} className="spin" /> : <Lock size={14} />}
+                <span>قفل الفرض كاملاً ثم الطباعة الآن</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTriggerPrint(false, true)}
+                style={{
+                  padding: '0.44rem 0.78rem',
+                  borderRadius: '9px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-main)',
+                  fontWeight: 750,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                }}
+              >
+                طباعة بدون قفل
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPrintGuard(false)}
+                style={{
+                  padding: '0.44rem 0.7rem',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'var(--text-muted)',
+                  fontWeight: 700,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                }}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Collapsible Master QR Lock Control Panel */}
+        {showLockPanel && editable && Boolean(lesson?.id) && (
+          <div
+            dir="rtl"
+            style={{
+              marginTop: '0.2rem',
+              padding: '1rem 1.1rem',
+              borderRadius: '12px',
+              background: 'var(--surface-2, var(--bg-glass))',
+              border: '1px solid var(--border)',
+              color: 'var(--text-main)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <ShieldCheck size={18} style={{ color: 'var(--violet)' }} />
+                <span style={{ fontWeight: 850, fontSize: '0.88rem' }}>
+                  القفل الشامل لرموز QR للامتحان (Master Lock)
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                <span>عدد رموز QR المسجلة: {qrLockStats.totalQrCount}</span>
+                <span>•</span>
+                <span>👁️ {qrLockStats.totalScans} مسح مقبول</span>
+                {qrLockStats.blockedScans > 0 && (
+                  <span style={{
+                    padding: '0.15rem 0.55rem',
+                    borderRadius: '99px',
+                    background: 'rgba(220, 38, 38, 0.14)',
+                    color: '#dc2626',
+                    fontWeight: 850,
+                  }}>
+                    🛡️ {qrLockStats.blockedScans} محاولات مسح محجوبة أثناء القفل
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              يتحكم هذا القفل فورياً في <strong>الامتحان كاملاً وجميع رموز QR لكل سؤال</strong> (حتى الأسئلة التي لم تُمسح من قبل) ويمنع أيضاً تسرب الحلول من الرابط العام.
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.5rem' }}>
+              {[
+                { id: 'locked', label: 'قفل كامل (أثناء التمرير)', desc: 'حجب فوري لجميع الحلول', color: '#dc2626', bg: 'rgba(239, 68, 68, 0.12)', Icon: Lock },
+                { id: 'scheduled', label: 'فتح مجدول تلقائياً', desc: 'يُفتح بعد انتهاء وقت الفرض', color: '#d97706', bg: 'rgba(245, 158, 11, 0.12)', Icon: Clock },
+                { id: 'pin', label: 'محمي برمز PIN', desc: 'يفتح فقط بالرمز السري', color: '#4f46e5', bg: 'rgba(99, 102, 241, 0.12)', Icon: KeyRound },
+                { id: 'active', label: 'فتح التصحيح للكل', desc: 'متاح لجميع التلاميذ', color: '#059669', bg: 'rgba(16, 185, 129, 0.12)', Icon: Unlock },
+              ].map((opt) => {
+                const selected = lockDraft.mode === opt.id;
+                const OptIcon = opt.Icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={lockSaving}
+                    onClick={() => {
+                      const next = { ...lockDraft, mode: opt.id };
+                      setLockDraft(next);
+                      if (opt.id === 'locked' || opt.id === 'active') {
+                        handleApplyMasterLock(next);
+                      }
+                    }}
+                    style={{
+                      textAlign: 'right',
+                      padding: '0.62rem 0.78rem',
+                      borderRadius: '10px',
+                      border: selected ? `2px solid ${opt.color}` : '1px solid var(--border)',
+                      background: selected ? opt.bg : 'var(--bg-card)',
+                      cursor: lockSaving ? 'wait' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.2rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: opt.color, fontWeight: 850, fontSize: '0.8rem' }}>
+                      <OptIcon size={14} />
+                      <span>{opt.label}</span>
+                    </div>
+                    <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)', fontWeight: 600 }}>{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {lockDraft.mode === 'scheduled' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingTop: '0.35rem' }}>
+                <label style={{ fontSize: '0.76rem', fontWeight: 800 }}>تاريخ وساعة الفتح التلقائي:</label>
+                <input
+                  type="datetime-local"
+                  className="input-control"
+                  value={lockDraft.unlockAt ? new Date(new Date(lockDraft.unlockAt).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+                  onChange={(e) => setLockDraft(prev => ({ ...prev, unlockAt: e.target.value ? new Date(e.target.value).toISOString() : '' }))}
+                  style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.78rem', color: '#0f172a', background: '#fff' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLockDraft(prev => ({ ...prev, unlockAt: new Date(Date.now() + 2 * 3600 * 1000).toISOString() }))}
+                  style={{ padding: '0.34rem 0.62rem', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontSize: '0.72rem', fontWeight: 750, cursor: 'pointer' }}
+                >
+                  + ساعتين
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tomorrow = new Date();
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    tomorrow.setHours(18, 0, 0, 0);
+                    setLockDraft(prev => ({ ...prev, unlockAt: tomorrow.toISOString() }));
+                  }}
+                  style={{ padding: '0.34rem 0.62rem', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontSize: '0.72rem', fontWeight: 750, cursor: 'pointer' }}
+                >
+                  غداً 18:00
+                </button>
+                <button
+                  type="button"
+                  disabled={lockSaving}
+                  onClick={() => handleApplyMasterLock(lockDraft)}
+                  style={{
+                    padding: '0.42rem 0.9rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#d97706',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '0.76rem',
+                    cursor: lockSaving ? 'wait' : 'pointer',
+                  }}
+                >
+                  {lockSaving ? 'جاري التفعيل...' : 'تأكيد الجدولة'}
+                </button>
+              </div>
+            )}
+
+            {lockDraft.mode === 'pin' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', paddingTop: '0.35rem' }}>
+                <label style={{ fontSize: '0.76rem', fontWeight: 800 }}>الرمز السري (PIN):</label>
+                <input
+                  type="text"
+                  className="input-control"
+                  value={lockDraft.pinCode || ''}
+                  onChange={(e) => setLockDraft(prev => ({ ...prev, pinCode: e.target.value }))}
+                  placeholder="مثال: 2027"
+                  style={{ width: '130px', padding: '0.38rem 0.65rem', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '1.5px', color: '#0f172a', background: '#fff' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLockDraft(prev => ({ ...prev, pinCode: String(Math.floor(1000 + Math.random() * 9000)) }))}
+                  style={{ padding: '0.34rem 0.62rem', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-main)', fontSize: '0.72rem', fontWeight: 750, cursor: 'pointer' }}
+                >
+                  توليد عشوائي
+                </button>
+                <button
+                  type="button"
+                  disabled={lockSaving}
+                  onClick={() => handleApplyMasterLock(lockDraft)}
+                  style={{
+                    padding: '0.42rem 0.9rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#4f46e5',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '0.76rem',
+                    cursor: lockSaving ? 'wait' : 'pointer',
+                  }}
+                >
+                  {lockSaving ? 'جاري التفعيل...' : 'تطبيق رمز PIN على الكل'}
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Collapsible Header Metadata Editor */}

@@ -113,6 +113,27 @@ export const deleteAdminQrLink = async (idOrCode) => {
   return true;
 };
 
+/**
+ * Récupère l'état du verrou maître (Document Master Lock) d'un DEVOIR PRIME / document
+ * ainsi que le nombre de QR associés et les tentatives de scan bloquées pendant l'épreuve.
+ */
+export const getLessonQrLockStatus = async (lessonId) => {
+  if (!lessonId) return null;
+  return qrAdminFetch(`/api/admin/qr-links/lesson-lock/${encodeURIComponent(lessonId)}`);
+};
+
+/**
+ * Applique atomiquement un verrou maître (locked / scheduled / pin / active)
+ * à un document entier (devoir_prime_meta.qrLock + lien racine + tous les QR de questions).
+ */
+export const lockLessonQrLinks = async ({ lessonId, mode, unlockAt = '', pinCode = '', title = '', docType = 'devoir_prime', level = '' }) => {
+  queryCache.invalidate(QR_LINKS_CACHE_KEY);
+  return qrAdminFetch('/api/admin/qr-links/lock-lesson', {
+    method: 'POST',
+    body: JSON.stringify({ lessonId, mode, unlockAt, pinCode, title, docType, level })
+  });
+};
+
 export const migrateLegacyQrUrls = async () => {
   queryCache.invalidate(QR_LINKS_CACHE_KEY);
   queryCache.invalidate(QR_SETTINGS_CACHE_KEY);

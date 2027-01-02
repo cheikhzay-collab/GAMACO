@@ -35,6 +35,7 @@ export const getDefaultQrSettings = () => ({
   baseDomain: 'https://lconq.com',
   useSmartLinks: true,
   progressiveReveal: true,
+  lockDevoirPrimeByDefault: true,
   style: {
     preset: 'men_cobalt',
     darkColor: '#005086',

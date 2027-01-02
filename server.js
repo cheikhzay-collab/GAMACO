@@ -2562,53 +2562,12 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
-  if (pathname.startsWith('/api/public/lessons/') && req.method === 'GET') {
-    try {
-      const rawId = pathname.replace('/api/public/lessons/', '').trim();
-      const singleId = rawId ? decodeURIComponent(rawId).trim() : '';
-      if (!singleId) return sendJSON(res, 400, { error: 'ID requis' });
-
-      const callerSession = getRequestSession(req);
-      let isApproved = false;
-      if (isMySqlActive) {
-        const [rows] = await dbPool.query('SELECT is_approved FROM tbl_home_showcase WHERE lesson_id = ? LIMIT 1', [singleId]);
-        isApproved = rows.length > 0 && Boolean(rows[0].is_approved);
-      } else {
-        const showcaseList = readDataFile('home_showcase.json', []);
-        isApproved = showcaseList.some(s => s.lessonId === singleId && s.isApproved);
-      }
-
-      if (!isApproved && callerSession?.role !== 'admin') {
-        return sendJSON(res, 403, { error: 'Ce document n’est pas encore publié sur la page d’accueil publique.' });
-      }
-
-      const lesson = await loadHydratedLessonById(singleId);
-      if (!lesson) return sendJSON(res, 404, { error: 'Document introuvable' });
-
-      const settings = await loadHomeSettings();
-      if (!settings.showSolutionsPublic && callerSession?.role !== 'admin') {
-        const stripSecSol = (arr) => Array.isArray(arr) ? arr.map(s => s ? { ...s, solution: '' } : s) : arr;
-        if (lesson.sections) lesson.sections = stripSecSol(lesson.sections);
-        if (lesson.content?.sections) lesson.content.sections = stripSecSol(lesson.content.sections);
-        if (Array.isArray(lesson.content?.devoir_prime_exercises)) {
-          lesson.content.devoir_prime_exercises = lesson.content.devoir_prime_exercises.map(ex => ({
-            ...ex,
-            questions: (ex.questions || []).map(q => ({ ...q, steps: [], leftSteps: [], rightSteps: [], finalBox: '' }))
-          }));
-        }
-      }
-
-      return sendJSON(res, 200, { ...lesson, publicSettings: settings });
-    } catch (err) {
-      return sendJSON(res, 500, { error: err.message });
-    }
-  }
-
   // ── 1C. SMART QR STUDIO HELPERS & PUBLIC RESOLVER (/api/public/qr/*) ──
   const getDefaultQrSettings = () => ({
     baseDomain: 'https://lconq.com',
     useSmartLinks: true,
     progressiveReveal: true,
+    lockDevoirPrimeByDefault: true,
     style: {
       preset: 'men_cobalt',
       darkColor: '#005086',
@@ -2719,6 +2678,7 @@ export const handleApiRequest = async (req, res, next) => {
       isActive: Boolean(r.is_active),
       scanCount: Number(r.scan_count || 0),
       confusedCount: Number(r.confused_count || 0),
+      blockedScanCount: Number(extra?.blockedScanCount || 0),
       lastScannedAt: r.last_scanned_at ? new Date(r.last_scanned_at).toISOString() : (extra?.lastScannedAt || null),
       createdAt: r.created_at ? new Date(r.created_at).toISOString() : (extra?.createdAt || null),
       updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : (extra?.updatedAt || null)
@@ -2780,6 +2740,9 @@ export const handleApiRequest = async (req, res, next) => {
       isActive: input.isActive !== undefined ? Boolean(input.isActive) : (existing ? Boolean(existing.isActive) : true),
       scanCount: existing ? Number(existing.scanCount || 0) : Number(input.scanCount || 0),
       confusedCount: existing ? Number(existing.confusedCount || 0) : Number(input.confusedCount || 0),
+      blockedScanCount: input.blockedScanCount !== undefined
+        ? Number(input.blockedScanCount || 0)
+        : (existing ? Number(existing.blockedScanCount || 0) : 0),
       lastScannedAt: existing?.lastScannedAt || null,
       hint: String(input.hint ?? existing?.hint ?? ''),
       step1: String(input.step1 ?? existing?.step1 ?? ''),
@@ -2816,21 +2779,105 @@ export const handleApiRequest = async (req, res, next) => {
     return record;
   };
 
+  const findQrLinksByLessonId = async (lessonId) => {
+    const target = String(lessonId || '').trim();
+    if (!target) return [];
+    if (isMySqlActive) {
+      try {
+        const [rows] = await dbPool.query('SELECT * FROM tbl_qr_links WHERE lesson_id = ?', [target]);
+        return rows.map(mapQrDbRow);
+      } catch (_) { }
+    }
+    return readDataFile('qr_links.json', []).filter(l => String(l.lessonId || '').trim() === target);
+  };
+
+  const isLockRestrictionActive = (lockObj) => {
+    if (!lockObj || !lockObj.mode || lockObj.mode === 'active') return false;
+    if (lockObj.mode === 'locked' || lockObj.mode === 'pin') return true;
+    if (lockObj.mode === 'scheduled' && lockObj.unlockAt && !Number.isNaN(Date.parse(lockObj.unlockAt))) {
+      return Date.now() < Date.parse(lockObj.unlockAt);
+    }
+    return false;
+  };
+
+  const LOCK_SEVERITY = { active: 0, pin: 1, scheduled: 2, locked: 3 };
+
+  const pickStricterLock = (a, b) => {
+    const aActive = isLockRestrictionActive(a);
+    const bActive = isLockRestrictionActive(b);
+    if (!aActive && !bActive) return { mode: 'active', unlockAt: '', pinCode: '' };
+    if (aActive && !bActive) return a;
+    if (!aActive && bActive) return b;
+    return (LOCK_SEVERITY[a.mode] || 0) >= (LOCK_SEVERITY[b.mode] || 0) ? a : b;
+  };
+
+  /**
+   * Authoritative Document-Level Master QR Lock Resolver.
+   * Prevents any per-question QR (registered or unregistered) or legacy `/q/solve?l=...` link
+   * from leaking solutions while an exam (DEVOIR PRIME or any locked lesson) is sealed.
+   */
+  const resolveDocumentMasterQrLock = async (lessonId, hydratedLesson = null, qrSettings = null, codeHint = '') => {
+    const cleanId = String(lessonId || hydratedLesson?.id || '').trim();
+    const rawDocType = String(hydratedLesson?.docType || hydratedLesson?.doc_type || '').toLowerCase().trim();
+    const isDevoirPrimeDoc =
+      rawDocType === 'devoir_prime' ||
+      (Array.isArray(hydratedLesson?.content?.devoir_prime_exercises) && hydratedLesson.content.devoir_prime_exercises.length > 0) ||
+      String(codeHint || '').toLowerCase().startsWith('dp-');
+
+    const metaLock = hydratedLesson?.content?.devoir_prime_meta?.qrLock || null;
+    const lessonLinks = cleanId ? await findQrLinksByLessonId(cleanId) : [];
+    const rootLink = lessonLinks.find(l => !String(l.questionRef || '').trim()) || null;
+
+    const metaExplicit = metaLock && typeof metaLock === 'object' && metaLock.mode
+      ? { mode: String(metaLock.mode), unlockAt: String(metaLock.unlockAt || ''), pinCode: String(metaLock.pinCode || '') }
+      : null;
+
+    const rootExplicit = rootLink && rootLink.mode
+      ? { mode: String(rootLink.mode), unlockAt: String(rootLink.unlockAt || ''), pinCode: String(rootLink.pinCode || '') }
+      : null;
+
+    // Fail-safe default: any DEVOIR PRIME without an explicit unlock starts LOCKED by default!
+    const lockByDefault = qrSettings ? qrSettings.lockDevoirPrimeByDefault !== false : true;
+    if (isDevoirPrimeDoc && lockByDefault && !metaExplicit && !rootExplicit) {
+      return { mode: 'locked', unlockAt: '', pinCode: '', source: 'default_devoir_prime_lock', isDevoirPrimeDoc: true };
+    }
+
+    if (metaExplicit && rootExplicit) {
+      const strict = pickStricterLock(metaExplicit, rootExplicit);
+      return { ...strict, source: 'master_strict', isDevoirPrimeDoc };
+    }
+    if (metaExplicit) return { ...metaExplicit, source: 'document_meta', isDevoirPrimeDoc };
+    if (rootExplicit) return { ...rootExplicit, source: 'root_qr_link', isDevoirPrimeDoc };
+    return { mode: 'active', unlockAt: '', pinCode: '', source: 'none', isDevoirPrimeDoc };
+  };
+
   const incrementQrField = async (record, field = 'scan') => {
     const nowIso = new Date().toISOString();
     const list = readDataFile('qr_links.json', []);
     const idx = list.findIndex(x => x.id === record.id);
+    let updatedDataObj = { ...record };
     if (idx >= 0) {
-      if (field === 'confused') list[idx].confusedCount = Number(list[idx].confusedCount || 0) + 1;
-      else {
+      if (field === 'confused') {
+        list[idx].confusedCount = Number(list[idx].confusedCount || 0) + 1;
+      } else if (field === 'blocked') {
+        list[idx].blockedScanCount = Number(list[idx].blockedScanCount || 0) + 1;
+        list[idx].lastBlockedAt = nowIso;
+      } else {
         list[idx].scanCount = Number(list[idx].scanCount || 0) + 1;
         list[idx].lastScannedAt = nowIso;
       }
+      updatedDataObj = list[idx];
       writeDataFile('qr_links.json', list);
+    } else if (field === 'blocked') {
+      updatedDataObj.blockedScanCount = Number(updatedDataObj.blockedScanCount || 0) + 1;
+      updatedDataObj.lastBlockedAt = nowIso;
     }
+
     if (isMySqlActive) {
       if (field === 'confused') {
         await dbPool.query('UPDATE tbl_qr_links SET confused_count = confused_count + 1 WHERE id = ?', [record.id]).catch(() => { });
+      } else if (field === 'blocked') {
+        await dbPool.query('UPDATE tbl_qr_links SET data = ?, last_scanned_at = NOW() WHERE id = ?', [JSON.stringify(updatedDataObj), record.id]).catch(() => { });
       } else {
         await dbPool.query('UPDATE tbl_qr_links SET scan_count = scan_count + 1, last_scanned_at = NOW() WHERE id = ?', [record.id]).catch(() => { });
       }
@@ -2916,6 +2963,52 @@ export const handleApiRequest = async (req, res, next) => {
     };
   };
 
+  if (pathname.startsWith('/api/public/lessons/') && req.method === 'GET') {
+    try {
+      const rawId = pathname.replace('/api/public/lessons/', '').trim();
+      const singleId = rawId ? decodeURIComponent(rawId).trim() : '';
+      if (!singleId) return sendJSON(res, 400, { error: 'ID requis' });
+
+      const callerSession = getRequestSession(req);
+      let isApproved = false;
+      if (isMySqlActive) {
+        const [rows] = await dbPool.query('SELECT is_approved FROM tbl_home_showcase WHERE lesson_id = ? LIMIT 1', [singleId]);
+        isApproved = rows.length > 0 && Boolean(rows[0].is_approved);
+      } else {
+        const showcaseList = readDataFile('home_showcase.json', []);
+        isApproved = showcaseList.some(s => s.lessonId === singleId && s.isApproved);
+      }
+
+      if (!isApproved && callerSession?.role !== 'admin') {
+        return sendJSON(res, 403, { error: 'Ce document n’est pas encore publié sur la page d’accueil publique.' });
+      }
+
+      const lesson = await loadHydratedLessonById(singleId);
+      if (!lesson) return sendJSON(res, 404, { error: 'Document introuvable' });
+
+      const settings = await loadHomeSettings();
+      const qrSettingsForPublic = await loadQrSettings();
+      const docMasterLock = await resolveDocumentMasterQrLock(singleId, lesson, qrSettingsForPublic);
+      const isDocCurrentlyLocked = isLockRestrictionActive(docMasterLock);
+
+      if ((!settings.showSolutionsPublic || isDocCurrentlyLocked) && callerSession?.role !== 'admin') {
+        const stripSecSol = (arr) => Array.isArray(arr) ? arr.map(s => s ? { ...s, solution: '' } : s) : arr;
+        if (lesson.sections) lesson.sections = stripSecSol(lesson.sections);
+        if (lesson.content?.sections) lesson.content.sections = stripSecSol(lesson.content.sections);
+        if (Array.isArray(lesson.content?.devoir_prime_exercises)) {
+          lesson.content.devoir_prime_exercises = lesson.content.devoir_prime_exercises.map(ex => ({
+            ...ex,
+            questions: (ex.questions || []).map(q => ({ ...q, steps: [], leftSteps: [], rightSteps: [], finalBox: '' }))
+          }));
+        }
+      }
+
+      return sendJSON(res, 200, { ...lesson, publicSettings: settings, qrLock: { mode: docMasterLock.mode, unlockAt: docMasterLock.unlockAt || '' } });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   if (pathname.startsWith('/api/public/qr/') && (req.method === 'GET' || req.method === 'POST')) {
     const rest = pathname.slice('/api/public/qr/'.length);
     const [rawCode, subAction] = rest.split('/');
@@ -2958,7 +3051,10 @@ export const handleApiRequest = async (req, res, next) => {
         hydratedLesson = await loadHydratedLessonById(targetLessonIdInitial);
       }
 
-      // Auto-register scanned document QR links on first scan so scans, confused feedback & locks work seamlessly
+      // Compute Authoritative Document-Level Master Lock BEFORE registering or serving any solution!
+      const masterLock = await resolveDocumentMasterQrLock(targetLessonIdInitial, hydratedLesson, settings, code);
+
+      // Auto-register scanned document QR links on first scan — INHERITING masterLock (never active if sealed!)
       if (!record && hydratedLesson) {
         const lessonDocType = normalizeQrDocTypeServer(
           hydratedLesson.docType || hydratedLesson.doc_type || hydratedLesson.type || 'exercises'
@@ -2975,21 +3071,25 @@ export const handleApiRequest = async (req, res, next) => {
               lessonId: hydratedLesson.id || fallbackLessonId,
               questionRef: qRef,
               destinationType: configuredRule === 'disabled' ? 'solution' : configuredRule,
-              mode: 'active',
+              mode: masterLock.mode || 'active',
+              unlockAt: masterLock.unlockAt || '',
+              pinCode: masterLock.pinCode || '',
               isActive: configuredRule !== 'disabled'
             });
           } catch (_) { /* ignore auto-register race */ }
         }
       }
 
-      if (record && !noCount) {
-        await incrementQrField(record, 'scan');
-      }
-
       const fallbackCanonicalDocType = normalizeQrDocTypeServer(
         hydratedLesson?.docType || hydratedLesson?.doc_type || hydratedLesson?.type || 'exercises'
       );
       const fallbackRule = settings.routingRules?.[fallbackCanonicalDocType] || 'solution';
+
+      // Combine Document Master Lock + Individual QR Link Lock (strictest rule wins!)
+      const recordLock = record
+        ? { mode: record.mode || 'active', unlockAt: record.unlockAt || '', pinCode: record.pinCode || '' }
+        : { mode: 'active', unlockAt: '', pinCode: '' };
+      const effectiveLock = pickStricterLock(masterLock, recordLock);
 
       const safeLink = record ? {
         id: record.id,
@@ -3001,8 +3101,8 @@ export const handleApiRequest = async (req, res, next) => {
         questionRef: record.questionRef,
         destinationType: record.destinationType,
         targetUrl: record.targetUrl,
-        mode: record.mode,
-        unlockAt: record.unlockAt,
+        mode: effectiveLock.mode,
+        unlockAt: effectiveLock.unlockAt || record.unlockAt,
         expiresAt: record.expiresAt,
         isActive: record.isActive,
         notes: record.notes || ''
@@ -3014,7 +3114,8 @@ export const handleApiRequest = async (req, res, next) => {
         lessonId: fallbackLessonId,
         questionRef: fallbackEx ? `ex${fallbackEx}${fallbackQ ? `_q${fallbackQ}` : ''}` : '',
         destinationType: fallbackRule === 'disabled' ? 'solution' : fallbackRule,
-        mode: 'active',
+        mode: effectiveLock.mode,
+        unlockAt: effectiveLock.unlockAt || '',
         isActive: fallbackRule !== 'disabled'
       };
 
@@ -3024,24 +3125,31 @@ export const handleApiRequest = async (req, res, next) => {
         return sendJSON(res, 200, { status: 'disabled', link: safeLink, branding });
       }
 
-      if (record && !bypassLock) {
-        if (!record.isActive) {
+      if (!bypassLock) {
+        if (record && !record.isActive) {
           return sendJSON(res, 200, { status: 'disabled', link: safeLink, branding });
         }
-        if (record.expiresAt && !Number.isNaN(Date.parse(record.expiresAt)) && Date.now() > Date.parse(record.expiresAt)) {
+        if (record?.expiresAt && !Number.isNaN(Date.parse(record.expiresAt)) && Date.now() > Date.parse(record.expiresAt)) {
           return sendJSON(res, 200, { status: 'expired', link: safeLink, branding });
         }
-        if (record.mode === 'locked') {
+        if (effectiveLock.mode === 'locked') {
+          if (record && !noCount) await incrementQrField(record, 'blocked');
           return sendJSON(res, 200, { status: 'locked', link: safeLink, branding, serverNow: new Date().toISOString() });
         }
-        if (record.mode === 'scheduled' && record.unlockAt && !Number.isNaN(Date.parse(record.unlockAt))) {
-          if (Date.now() < Date.parse(record.unlockAt)) {
-            return sendJSON(res, 200, { status: 'scheduled', unlockAt: record.unlockAt, serverNow: new Date().toISOString(), link: safeLink, branding });
+        if (effectiveLock.mode === 'scheduled' && effectiveLock.unlockAt && !Number.isNaN(Date.parse(effectiveLock.unlockAt))) {
+          if (Date.now() < Date.parse(effectiveLock.unlockAt)) {
+            if (record && !noCount) await incrementQrField(record, 'blocked');
+            return sendJSON(res, 200, { status: 'scheduled', unlockAt: effectiveLock.unlockAt, serverNow: new Date().toISOString(), link: safeLink, branding });
           }
         }
-        if (record.mode === 'pin' && record.pinCode && String(pinAttempt).trim() !== String(record.pinCode).trim()) {
+        if (effectiveLock.mode === 'pin' && effectiveLock.pinCode && String(pinAttempt).trim() !== String(effectiveLock.pinCode).trim()) {
+          if (record && !noCount && pinAttempt) await incrementQrField(record, 'blocked');
           return sendJSON(res, 200, { status: 'pin_required', pinInvalid: Boolean(pinAttempt), link: safeLink, branding });
         }
+      }
+
+      if (record && !noCount) {
+        await incrementQrField(record, 'scan');
       }
 
       const waPhone = waCfg?.phoneNumber || branding.profPhone || '';
@@ -3917,6 +4025,129 @@ export const handleApiRequest = async (req, res, next) => {
     }
   }
 
+  // ── Admin Master Document QR Lock Endpoints (Atomic Lock/Unlock/Schedule/PIN for ALL QRs of a lesson) ──
+  if (pathname === '/api/admin/qr-links/lock-lesson' && req.method === 'POST') {
+    try {
+      const body = await getBody(req);
+      const lessonId = String(body?.lessonId || '').trim();
+      if (!lessonId) return sendJSON(res, 400, { error: 'lessonId requis' });
+
+      const allowedModes = new Set(['active', 'locked', 'scheduled', 'pin']);
+      const mode = allowedModes.has(body?.mode) ? body.mode : 'locked';
+      const unlockAt = mode === 'scheduled' ? String(body?.unlockAt || '').trim() : '';
+      const pinCode = mode === 'pin' ? String(body?.pinCode || '').trim() : '';
+      const nowIso = new Date().toISOString();
+
+      const hydrated = await loadHydratedLessonById(lessonId);
+      const docType = normalizeQrDocTypeServer(
+        body?.docType || hydrated?.docType || hydrated?.doc_type || 'devoir_prime'
+      );
+      const docTitle = String(body?.title || hydrated?.title || 'Devoir').slice(0, 255);
+      const docLevel = String(body?.level || hydrated?.level || '').slice(0, 100);
+      const qrLockObj = { mode, unlockAt, pinCode, updatedAt: nowIso };
+
+      // 1. Persist authoritative master lock inside the lesson's devoir_prime_meta (MySQL + JSON)
+      if (hydrated) {
+        const nextContent = {
+          ...(hydrated.content && typeof hydrated.content === 'object' ? hydrated.content : {}),
+          devoir_prime_meta: {
+            ...(hydrated.content?.devoir_prime_meta && typeof hydrated.content.devoir_prime_meta === 'object'
+              ? hydrated.content.devoir_prime_meta
+              : {}),
+            qrLock: qrLockObj,
+          },
+        };
+        const updatedLessonObj = { ...hydrated, content: nextContent, updatedAt: nowIso };
+        if (isMySqlActive) {
+          await dbPool.query('UPDATE tbl_lessons SET data = ?, updated_at = NOW() WHERE id = ?', [
+            JSON.stringify(updatedLessonObj),
+            lessonId,
+          ]).catch(() => { });
+          await dbPool.query(
+            'UPDATE tbl_devoir_primes SET meta = ?, updated_at = NOW() WHERE lesson_id = ? OR id = ?',
+            [JSON.stringify(nextContent.devoir_prime_meta), lessonId, `dp-${lessonId}`]
+          ).catch(() => { });
+        }
+        const lessonsJson = readDataFile('lessons.json', []);
+        const lIdx = lessonsJson.findIndex(l => l.id === lessonId);
+        if (lIdx >= 0) {
+          lessonsJson[lIdx] = updatedLessonObj;
+          writeDataFile('lessons.json', lessonsJson);
+        }
+      }
+
+      // 2. Ensure the root QR link exists and reflects the exact master lock
+      const existingLessonLinks = await findQrLinksByLessonId(lessonId);
+      const existingRoot = existingLessonLinks.find(l => !String(l.questionRef || '').trim());
+      const rootShortCode = existingRoot?.shortCode || buildShortQrCodeServer({ docType, lessonId });
+      await upsertQrLinkRecord({
+        ...(existingRoot || {}),
+        shortCode: rootShortCode,
+        title: existingRoot?.title || docTitle,
+        docType: existingRoot?.docType || docType,
+        level: existingRoot?.level || docLevel,
+        lessonId,
+        questionRef: '',
+        destinationType: existingRoot?.destinationType || 'solution',
+        mode,
+        unlockAt,
+        pinCode,
+        isActive: true,
+      });
+
+      // 3. Synchronize ALL existing per-question QR links for this lessonId atomically
+      const updatedLinks = [];
+      for (const lnk of existingLessonLinks) {
+        if (!String(lnk.questionRef || '').trim()) continue;
+        const saved = await upsertQrLinkRecord({
+          ...lnk,
+          id: lnk.id,
+          mode,
+          unlockAt,
+          pinCode,
+        });
+        updatedLinks.push(saved);
+      }
+
+      const freshLinks = await findQrLinksByLessonId(lessonId);
+      const blockedScans = freshLinks.reduce((s, l) => s + Number(l.blockedScanCount || 0), 0);
+      return sendJSON(res, 200, {
+        success: true,
+        lessonId,
+        lock: qrLockObj,
+        updatedCount: freshLinks.length,
+        blockedScans,
+        links: freshLinks,
+      });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname.startsWith('/api/admin/qr-links/lesson-lock/') && req.method === 'GET') {
+    try {
+      const lessonId = decodeURIComponent(pathname.slice('/api/admin/qr-links/lesson-lock/'.length)).trim();
+      if (!lessonId) return sendJSON(res, 400, { error: 'lessonId requis' });
+      const [hydrated, settings, lessonLinks] = await Promise.all([
+        loadHydratedLessonById(lessonId),
+        loadQrSettings(),
+        findQrLinksByLessonId(lessonId),
+      ]);
+      const lock = await resolveDocumentMasterQrLock(lessonId, hydrated, settings);
+      const blockedScans = lessonLinks.reduce((s, l) => s + Number(l.blockedScanCount || 0), 0);
+      const totalScans = lessonLinks.reduce((s, l) => s + Number(l.scanCount || 0), 0);
+      return sendJSON(res, 200, {
+        lessonId,
+        lock,
+        totalQrCount: lessonLinks.length,
+        blockedScans,
+        totalScans,
+      });
+    } catch (err) {
+      return sendJSON(res, 500, { error: err.message });
+    }
+  }
+
   // ── Admin Smart QR Studio Endpoints ──
   if (pathname === '/api/admin/qr-links') {
     if (req.method === 'GET') {
@@ -3924,6 +4155,7 @@ export const handleApiRequest = async (req, res, next) => {
         const [links, settings] = await Promise.all([loadAllQrLinks(), loadQrSettings()]);
         const totalScans = links.reduce((sum, l) => sum + Number(l.scanCount || 0), 0);
         const totalConfused = links.reduce((sum, l) => sum + Number(l.confusedCount || 0), 0);
+        const totalBlocked = links.reduce((sum, l) => sum + Number(l.blockedScanCount || 0), 0);
         const lockedCount = links.filter(l => l.mode === 'locked' || l.mode === 'scheduled' || l.mode === 'pin').length;
         return sendJSON(res, 200, {
           links,
@@ -3932,6 +4164,7 @@ export const handleApiRequest = async (req, res, next) => {
             totalLinks: links.length,
             totalScans,
             totalConfused,
+            totalBlocked,
             lockedCount
           }
         });
@@ -4097,6 +4330,9 @@ export const handleApiRequest = async (req, res, next) => {
           continue;
         }
         const rule = settings.routingRules?.[canonicalDocType] || 'solution';
+        const defaultMode = (canonicalDocType === 'devoir_prime' && settings.lockDevoirPrimeByDefault !== false)
+          ? 'locked'
+          : 'active';
         await upsertQrLinkRecord({
           shortCode,
           title: lesson.title || 'Document',
@@ -4105,7 +4341,7 @@ export const handleApiRequest = async (req, res, next) => {
           lessonId: lesson.id,
           questionRef: '',
           destinationType: rule === 'disabled' ? 'solution' : rule,
-          mode: 'active',
+          mode: defaultMode,
           isActive: rule !== 'disabled'
         });
         existingByLessonRoot.add(String(lesson.id));
