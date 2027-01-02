@@ -586,12 +586,30 @@ export const deleteClass = async (classId) => {
 
 /**
  * Record/assign a student's grade for a specific control/exam in a class.
+ * Stores the exact numeric /20 grade in `grades` (for Massar Excel, Remarks & Averages)
+ * and the detailed raw breakdown (`pts/max (note20/20)`) in `competitionGrades`.
  */
-export const recordStudentExamGrade = async (classId, studentMassar, examName, score, totalQuestions) => {
+export const recordStudentExamGrade = async (
+  classId,
+  studentMassar,
+  examName,
+  score,
+  totalMaxPoints,
+  options = {}
+) => {
   if (!classId || !studentMassar) return null;
 
-  const rawCurrent = getLocalStorageClasses() || [];
-  const cls = rawCurrent.find(c => c.id === classId);
+  let rawCurrent = getLocalStorageClasses() || [];
+  let cls = rawCurrent.find(c => c.id === classId);
+  if (!cls) {
+    try {
+      const fetched = await getAllClasses();
+      rawCurrent = Array.isArray(fetched) ? fetched : [];
+      cls = rawCurrent.find(c => c.id === classId);
+    } catch {
+      cls = null;
+    }
+  }
   if (!cls) return null;
 
   const competitions = Array.isArray(cls.competitions) ? [...cls.competitions] : [];
@@ -608,12 +626,18 @@ export const recordStudentExamGrade = async (classId, studentMassar, examName, s
   const grades = { ...(cls.grades || {}) };
 
   const numericScore = parseFloat(score);
-  const total = parseFloat(totalQuestions) || 20;
-  const score20 = (total > 0 && !isNaN(numericScore)) ? ((numericScore / total) * 20).toFixed(2) : numericScore;
+  const total = parseFloat(totalMaxPoints) || 20;
+  const computedNote20 =
+    options?.note20 !== undefined && options?.note20 !== null && Number.isFinite(Number(options.note20))
+      ? Math.max(0, Math.min(20, Math.round(Number(options.note20) * 100) / 100))
+      : (total > 0 && Number.isFinite(numericScore)
+        ? Math.max(0, Math.min(20, Math.round(((numericScore / total) * 20) * 100) / 100))
+        : 0);
 
+  const score20Str = computedNote20.toFixed(2);
   let displayScore = `${numericScore}/${total}`;
-  if (total !== 20 && !isNaN(numericScore)) {
-    displayScore = `${numericScore}/${total} (${score20}/20)`;
+  if (Math.abs(total - 20) > 0.001 && Number.isFinite(numericScore)) {
+    displayScore = `${numericScore}/${total} (${score20Str}/20)`;
   }
 
   const studentKeys = new Set([
@@ -637,12 +661,13 @@ export const recordStudentExamGrade = async (classId, studentMassar, examName, s
     if (!competitionGrades[key]) competitionGrades[key] = {};
     competitionGrades[key][examName] = displayScore;
 
+    // Store clean numeric /20 grade so Massar Excel, Remarks & Class Averages always read true /20!
     if (!grades[key]) grades[key] = {};
-    grades[key][examName] = displayScore;
+    grades[key][examName] = computedNote20;
   });
 
   await updateClass(classId, { competitions, competitionGrades, controls, grades });
-  return { examName, score: numericScore, totalQuestions: total, score20, displayScore };
+  return { examName, score: numericScore, totalQuestions: total, score20: computedNote20, displayScore };
 };
 
 /**

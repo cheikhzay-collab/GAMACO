@@ -16,10 +16,12 @@ import {
 import { detectExamOptionCount } from '../utils/generateAnswerSheet';
 import {
   resolveExamScoring,
+  getQuestionScoring,
   scoreQcmAnswers,
   formatScoringRule,
   hasPerQuestionScoringOverrides,
 } from '../utils/qcmScoring';
+import { getExamById } from '../services/examService';
 import QcmScoringModal from '../components/QcmScoringModal';
 import DiagnosticReport from '../components/DiagnosticReport';
 import { renderWithMath } from '../utils/mathRenderer';
@@ -357,7 +359,7 @@ function VerifySheetOverlay({ dewarpedDataUrl, scanned, canonicalW, canonicalH, 
 }
 
 /* ── Verification Row List ───────────────────────────────────────── */
-function VerifyGrid({ scanned, questions, onChange, isMobile, filterMode = 'all', choices = CHOICES }) {
+function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, isMobile, filterMode = 'all', choices = CHOICES }) {
   const rowsToRender = scanned
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) => {
@@ -380,7 +382,9 @@ function VerifyGrid({ scanned, questions, onChange, isMobile, filterMode = 'all'
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', maxHeight: isMobile ? 'none' : 520, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : '4px' }}>
       {rowsToRender.map(({ row, idx }) => {
-        const qTextRaw = questions[idx]?.question || `Question ${row.q}`;
+        const qObj = questions[idx];
+        const qTextRaw = qObj?.question || `Question ${row.q}`;
+        const qRule = getQuestionScoring(activeExam, qObj, schoolBranding);
         const isFlagged = row.confidence < 0.55 || row.isMultiple;
         return (
           <div
@@ -406,10 +410,25 @@ function VerifyGrid({ scanned, questions, onChange, isMobile, filterMode = 'all'
               }`,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
-                Question {row.q}
-              </span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', width: '100%' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                  Question {row.q}
+                </span>
+                <span
+                  title="Barème appliqué à cette question"
+                  style={{
+                    fontSize: '0.67rem',
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: 99,
+                    background: qRule.hasCustomPoints || qRule.hasCustomWrong ? 'var(--violet-soft)' : 'rgba(148,163,184,0.14)',
+                    color: qRule.hasCustomPoints || qRule.hasCustomWrong ? 'var(--violet)' : 'var(--text-muted)',
+                  }}
+                >
+                  +{qRule.correct}{qRule.wrong !== 0 ? ` / ${qRule.wrong}` : ''} pt{qRule.correct > 1 ? 's' : ''}
+                </span>
+              </div>
               <ConfidenceDot
                 confidence={row.confidence}
                 isMultiple={row.isMultiple}
@@ -502,10 +521,25 @@ function ResultRow({ row }) {
         transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontWeight: 900, fontSize: '0.98rem', color: 'var(--text-main)' }}>Question {row.q}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+          <span style={{ fontWeight: 900, fontSize: '0.98rem', color: 'var(--text-main)' }}>Question {row.q}</span>
+          {typeof row.maxPoints === 'number' && (
+            <span style={{
+              fontSize: '0.7rem',
+              fontWeight: 850,
+              padding: '2px 7px',
+              borderRadius: 99,
+              background: row.earned > 0 ? 'rgba(16,185,129,0.14)' : row.earned < 0 ? 'rgba(239,68,68,0.14)' : 'rgba(148,163,184,0.14)',
+              color: row.earned > 0 ? 'var(--emerald)' : row.earned < 0 ? 'var(--danger)' : 'var(--text-muted)',
+              fontVariantNumeric: 'tabular-nums',
+            }}>
+              {row.earned > 0 ? `+${row.earned}` : row.earned} / {row.maxPoints} pt{row.maxPoints > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: c.color, fontSize: '0.82rem', fontWeight: 800 }}>
-          {c.icon} {c.label}
+          {c.icon} {row.isMultiple ? 'Double coche' : c.label}
         </span>
       </div>
       
@@ -915,7 +949,9 @@ export default function OMRScannerPage() {
           targetClassId = matched?.id || null;
         }
         if (targetClassId) {
-          await recordStudentExamGrade(targetClassId, item.massarCode, item.examName, item.pts, item.maxScore);
+          await recordStudentExamGrade(targetClassId, item.massarCode, item.examName, item.pts, item.maxScore, {
+            note20: item.note20,
+          });
           if (item.className) setAssignedClassName(item.className);
         }
       } catch {
@@ -926,7 +962,7 @@ export default function OMRScannerPage() {
     setSyncingPending(false);
   }, [persistPendingGrades]);
 
-  const enqueueStudentGradeRecord = useCallback(async ({ classId, className, massarCode, examName, pts, maxScore }) => {
+  const enqueueStudentGradeRecord = useCallback(async ({ classId, className, massarCode, examName, pts, maxScore, note20 }) => {
     if (!massarCode) return;
     const entry = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -936,6 +972,7 @@ export default function OMRScannerPage() {
       examName,
       pts,
       maxScore,
+      note20,
       createdAt: Date.now(),
     };
     const current = (() => {
@@ -994,27 +1031,32 @@ export default function OMRScannerPage() {
     const ex = exams.find((e) => e.id === manualExamId);
     if (ex && Array.isArray(ex.questions) && ex.questions.length > 0) {
       setOfflineExamReadyCount(ex.questions.length);
-      try { localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify(ex.questions)); } catch {}
+      try {
+        localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify({ scoring: ex.scoring, questions: ex.questions }));
+      } catch {}
       return;
     }
     try {
-      const cached = JSON.parse(localStorage.getItem(`${EXAM_QS_PREFIX}${manualExamId}`) || '[]');
-      if (Array.isArray(cached) && cached.length > 0) {
-        setOfflineExamReadyCount(cached.length);
-        return;
+      const cached = JSON.parse(localStorage.getItem(`${EXAM_QS_PREFIX}${manualExamId}`) || 'null');
+      const cachedList = Array.isArray(cached) ? cached : (Array.isArray(cached?.questions) ? cached.questions : []);
+      if (cachedList.length > 0) {
+        setOfflineExamReadyCount(cachedList.length);
       }
     } catch {}
     if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
-      loadExamQuestions(manualExamId)
-        .then((qs) => {
+      getExamById(manualExamId)
+        .then((full) => {
+          const qs = full?.questions || [];
           if (Array.isArray(qs) && qs.length > 0) {
             setOfflineExamReadyCount(qs.length);
-            try { localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify(qs)); } catch {}
+            try {
+              localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify({ scoring: full.scoring, questions: qs }));
+            } catch {}
           }
         })
         .catch(() => {});
     }
-  }, [manualExamId, exams, loadExamQuestions]);
+  }, [manualExamId, exams]);
 
   const resolveStudentOffline = useCallback((massar, fallbackName = '') => {
     if (!massar && !fallbackName) return { student: null, classObj: null };
@@ -1052,24 +1094,56 @@ export default function OMRScannerPage() {
     };
   }, []);
 
-  const loadQuestionsOfflineFirst = useCallback(async (examObj) => {
+  const loadFullExamOfflineFirst = useCallback(async (examObj) => {
+    const cacheKey = `${EXAM_QS_PREFIX}${examObj.id}`;
+    // Try fetching fresh full exam (scoring + per-question points + questions) when online
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      try {
+        const full = await getExamById(examObj.id);
+        if (full && Array.isArray(full.questions) && full.questions.length > 0) {
+          const merged = {
+            ...examObj,
+            ...full,
+            scoring: full.scoring || examObj.scoring,
+            questions: full.questions,
+          };
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify({ scoring: merged.scoring, questions: merged.questions }));
+          } catch {}
+          return merged;
+        }
+      } catch {
+        // fall back seamlessly to local cache
+      }
+    }
+
+    // Check in-memory exam object
     if (Array.isArray(examObj?.questions) && examObj.questions.length > 0) {
-      try { localStorage.setItem(`${EXAM_QS_PREFIX}${examObj.id}`, JSON.stringify(examObj.questions)); } catch {}
-      return examObj.questions;
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ scoring: examObj.scoring, questions: examObj.questions }));
+      } catch {}
+      return examObj;
     }
-    let cachedQs = [];
+
+    // Check offline localStorage cache (supports both legacy array and { scoring, questions } object)
     try {
-      const raw = JSON.parse(localStorage.getItem(`${EXAM_QS_PREFIX}${examObj.id}`) || '[]');
-      if (Array.isArray(raw)) cachedQs = raw;
+      const raw = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+      if (Array.isArray(raw) && raw.length > 0) {
+        return { ...examObj, questions: raw };
+      }
+      if (raw && Array.isArray(raw.questions) && raw.questions.length > 0) {
+        return { ...examObj, scoring: raw.scoring || examObj.scoring, questions: raw.questions };
+      }
     } catch {}
-    if (cachedQs.length > 0) {
-      return cachedQs;
-    }
+
+    // Final fallback via AuthContext loader
     try {
       const fetched = await loadExamQuestions(examObj.id);
       if (Array.isArray(fetched) && fetched.length > 0) {
-        try { localStorage.setItem(`${EXAM_QS_PREFIX}${examObj.id}`, JSON.stringify(fetched)); } catch {}
-        return fetched;
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify({ scoring: examObj.scoring, questions: fetched }));
+        } catch {}
+        return { ...examObj, questions: fetched };
       }
     } catch {
       // network failed
@@ -1212,9 +1286,9 @@ export default function OMRScannerPage() {
         }
       }
 
-      // 2. Load exam questions Offline-First (0ms from cache, network fallback only if uncached)
-      const loadedQuestions = await loadQuestionsOfflineFirst(foundExam);
-      const updatedExam = { ...foundExam, questions: loadedQuestions };
+      // 2. Load full exam (latest scoring + per-question points + questions) Offline-First
+      const updatedExam = await loadFullExamOfflineFirst(foundExam);
+      const loadedQuestions = updatedExam.questions || [];
 
       // 3. Run OMR Engine v4 (Blue/Black Ink Channel + Clean Paper Ring + Bimodal Otsu + Post-Dewarp QR)
       const inferredOptCount = qrPayload?.optionCount || detectExamOptionCount(updatedExam);
@@ -1271,6 +1345,7 @@ export default function OMRScannerPage() {
             examName: updatedExam.name,
             pts,
             maxScore,
+            note20,
           });
         }
 
@@ -1354,7 +1429,7 @@ export default function OMRScannerPage() {
         setPhase('upload');
       }
     }
-  }, [exams, manualExamId, scanMethod, phase, schoolBranding, saveMockExamResult, sessionRecords.length, playExpressChime, resolveStudentOffline, loadQuestionsOfflineFirst, enqueueStudentGradeRecord, isOfflineNet]);
+  }, [exams, manualExamId, scanMethod, phase, schoolBranding, saveMockExamResult, sessionRecords.length, playExpressChime, resolveStudentOffline, loadFullExamOfflineFirst, enqueueStudentGradeRecord, isOfflineNet]);
 
   const handleInspectLastExpress = useCallback(() => {
     const snap = lastExpressSnapshotRef.current;
@@ -1488,6 +1563,7 @@ export default function OMRScannerPage() {
         examName: activeExam.name,
         pts,
         maxScore,
+        note20,
       });
     }
 
@@ -1536,10 +1612,11 @@ export default function OMRScannerPage() {
   const ambiguousCount = scanned.filter(r => r.confidence < 0.55 || r.isMultiple).length;
   const multipleCount  = scanned.filter(r => r.isMultiple).length;
   const emptyScanCount = scanned.filter(r => r.answer === null).length;
-  const liveVerifyNote20 = (() => {
+  const liveVerifyScored = (() => {
     if (!activeExam || !questions.length || !scanned.length) return null;
-    return scoreQcmAnswers(activeExam, scanned, schoolBranding).note20;
+    return scoreQcmAnswers(activeExam, scanned, schoolBranding);
   })();
+  const liveVerifyNote20 = liveVerifyScored ? liveVerifyScored.note20 : null;
   const wrongCount     = corrected.filter(r => r.result === 'wrong').length;
   const correctCount   = corrected.filter(r => r.result === 'correct').length;
 
@@ -2233,17 +2310,17 @@ export default function OMRScannerPage() {
                     <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--violet)', letterSpacing: '0.08em' }}>
                       Examen · {Q} questions
                     </span>
-                    {liveVerifyNote20 !== null && (
+                    {liveVerifyScored !== null && (
                       <span style={{
                         fontSize: '0.74rem',
                         fontWeight: 900,
                         padding: '0.18rem 0.6rem',
                         borderRadius: 99,
-                        background: liveVerifyNote20 >= 10 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.12)',
-                        color: liveVerifyNote20 >= 10 ? 'var(--emerald)' : 'var(--danger)',
+                        background: liveVerifyScored.note20 >= 10 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.12)',
+                        color: liveVerifyScored.note20 >= 10 ? 'var(--emerald)' : 'var(--danger)',
                         fontVariantNumeric: 'tabular-nums',
                       }}>
-                        Aperçu : {liveVerifyNote20.toFixed(2)} / 20
+                        Aperçu : {Math.abs(liveVerifyScored.max - 20) > 0.001 ? `${liveVerifyScored.pts}/${liveVerifyScored.max} → ` : ''}{liveVerifyScored.note20.toFixed(2)} / 20
                       </span>
                     )}
                   </div>
@@ -2320,6 +2397,8 @@ export default function OMRScannerPage() {
                   <VerifyGrid
                     scanned={scanned}
                     questions={questions}
+                    activeExam={activeExam}
+                    schoolBranding={schoolBranding}
                     onChange={handleVerifyChange}
                     isMobile={isMobile}
                     filterMode={verifyFilter}
@@ -2977,17 +3056,73 @@ export default function OMRScannerPage() {
         />
       )}
 
-      {/* ── Live QCM Scoring Editor Modal ── */}
+      {/* ── Live QCM Scoring & Per-Question Barème Editor Modal ── */}
       {showScoringModal && activeExam && (
         <QcmScoringModal
           exam={activeExam}
           schoolBranding={schoolBranding}
           onClose={() => setShowScoringModal(false)}
-          onSave={async (nextScoring) => {
-            setActiveExam((prev) => (prev ? { ...prev, scoring: nextScoring } : prev));
+          onSave={async (nextScoring, nextQuestions = null) => {
+            const updatedExamObj = {
+              ...activeExam,
+              scoring: nextScoring,
+              ...(Array.isArray(nextQuestions) ? { questions: nextQuestions } : {}),
+            };
+            setActiveExam(updatedExamObj);
+
+            // Update offline cache immediately
+            try {
+              localStorage.setItem(
+                `${EXAM_QS_PREFIX}${updatedExamObj.id}`,
+                JSON.stringify({ scoring: updatedExamObj.scoring, questions: updatedExamObj.questions || [] })
+              );
+            } catch {}
+
+            // Immediately recalculate Results if currently on Results screen!
+            if (phase === 'results' && scanned.length > 0) {
+              const rescore = scoreQcmAnswers(updatedExamObj, scanned, schoolBranding);
+              const nextRows = rescore.rows.map((r, idx) => ({
+                ...r,
+                coords: scanned[idx]?.coords,
+                canonicalCoords: scanned[idx]?.canonicalCoords,
+              }));
+              setCorrected(nextRows);
+              setScore({
+                pts: rescore.pts,
+                neg: rescore.neg,
+                max: rescore.max,
+                pct: rescore.pct,
+                note20: rescore.note20,
+                hasOverrides: rescore.hasOverrides,
+              });
+              // Refresh latest batch session entry for this copy
+              setSessionRecords((prev) => {
+                if (prev.length === 0) return prev;
+                const [first, ...rest] = prev;
+                if (first.examName !== updatedExamObj.name) return prev;
+                return [
+                  {
+                    ...first,
+                    pts: rescore.pts,
+                    max: rescore.max,
+                    note20: rescore.note20,
+                    correctCount: rescore.correctCount,
+                    wrongCount: rescore.wrongCount,
+                    emptyCount: rescore.emptyCount,
+                    rows: nextRows,
+                  },
+                  ...rest,
+                ];
+              });
+            }
+
             if (updateExamDetails && activeExam?.id) {
               try {
-                await updateExamDetails(activeExam.id, { scoring: nextScoring });
+                const patch = {
+                  scoring: nextScoring,
+                  ...(Array.isArray(nextQuestions) ? { questions: nextQuestions } : {}),
+                };
+                await updateExamDetails(activeExam.id, patch);
               } catch (err) {
                 console.warn('Could not persist exam scoring from OMR scanner:', err);
               }

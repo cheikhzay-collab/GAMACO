@@ -2655,8 +2655,12 @@ export default function AdminExams() {
           exam={scoringExam}
           schoolBranding={schoolBranding}
           onClose={() => setScoringExam(null)}
-          onSave={async (nextScoring) => {
-            await updateExamDetails(scoringExam.id, { scoring: nextScoring });
+          onSave={async (nextScoring, nextQuestions = null) => {
+            const patch = {
+              scoring: nextScoring,
+              ...(Array.isArray(nextQuestions) ? { questions: nextQuestions } : {}),
+            };
+            await updateExamDetails(scoringExam.id, patch);
             showToast(`Barème mis à jour (${formatScoringRule(nextScoring, { includeEmpty: true })}) ✓`, 'success');
           }}
         />
