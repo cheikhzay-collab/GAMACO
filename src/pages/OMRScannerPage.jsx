@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, Camera, CheckCircle2, XCircle, AlertCircle,
   BrainCircuit, Zap, RotateCcw, Loader2, Check, TrendingUp, Printer, Home,
-  Sparkles, Crosshair, Filter, AlertTriangle, ZoomIn, ZoomOut, ListChecks, FileImage, Scale
+  Sparkles, Crosshair, Filter, AlertTriangle, ZoomIn, ZoomOut, ListChecks, FileImage, Scale,
+  WifiOff, RefreshCw, CloudUpload
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -558,13 +559,15 @@ function ResultRow({ row }) {
   );
 }
 
-/* ── Interactive AR OMR Copy Overlay Component ──────────────────────── */
-function ARCopyOverlay({ imagePreview, corrected }) {
+/* ── Interactive AR OMR Copy Overlay Component (prefers flat dewarped A4 for mm-exact circles) ── */
+function ARCopyOverlay({ imagePreview, dewarpedDataUrl, canonicalW, canonicalH, corrected }) {
   const containerRef = useRef(null);
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
   const [hoveredQuestion, setHoveredQuestion] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+  const useDewarped = Boolean(dewarpedDataUrl && corrected.some((r) => r.canonicalCoords));
+  const displaySrc = useDewarped ? dewarpedDataUrl : imagePreview;
 
   // Redraw overlays on image load, resize, or data changes
   const redraw = useCallback(() => {
@@ -579,58 +582,53 @@ function ARCopyOverlay({ imagePreview, corrected }) {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const scaleX = canvas.width / img.naturalWidth;
-    const scaleY = canvas.height / img.naturalHeight;
+    const scaleX = canvas.width / (useDewarped ? (canonicalW || 1260) : img.naturalWidth);
+    const scaleY = canvas.height / (useDewarped ? (canonicalH || 1782) : img.naturalHeight);
 
     // Draw bubbles
     corrected.forEach(row => {
-      if (!row.coords) return;
+      const rowCoords = useDewarped ? (row.canonicalCoords || row.coords) : row.coords;
+      if (!rowCoords) return;
 
       const correctOpt = row.correct;
       const detectedOpt = row.detected;
       const result = row.result; // 'correct', 'wrong', 'empty'
 
-      // Radius of the overlay circle (approx. 2.6mm on A4)
-      const r = (2.8 / 210) * canvas.width;
+      // Radius of the overlay circle (~3.1mm on A4)
+      const r = (3.15 / 210) * canvas.width;
 
       // Draw correct bubble (always highlight in green)
-      if (row.coords[correctOpt]) {
-        const cx = row.coords[correctOpt].x * scaleX;
-        const cy = row.coords[correctOpt].y * scaleY;
+      if (rowCoords[correctOpt]) {
+        const cx = rowCoords[correctOpt].x * scaleX;
+        const cy = rowCoords[correctOpt].y * scaleY;
 
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-        // Soft green fill
         ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
         ctx.fill();
-        // Solid green border with a glow
         ctx.strokeStyle = '#10b981';
         ctx.lineWidth = Math.max(1.5, canvas.width / 400);
         ctx.shadowColor = 'rgba(16, 185, 129, 0.6)';
         ctx.shadowBlur = 4;
         ctx.stroke();
-        // Reset shadow
         ctx.shadowBlur = 0;
       }
 
       // Draw wrong bubble (highlight in red)
-      if (result === 'wrong' && detectedOpt && row.coords[detectedOpt]) {
-        const cx = row.coords[detectedOpt].x * scaleX;
-        const cy = row.coords[detectedOpt].y * scaleY;
+      if (result === 'wrong' && detectedOpt && rowCoords[detectedOpt]) {
+        const cx = rowCoords[detectedOpt].x * scaleX;
+        const cy = rowCoords[detectedOpt].y * scaleY;
 
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-        // Soft red fill
         ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
         ctx.fill();
-        // Solid red border
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = Math.max(1.5, canvas.width / 400);
         ctx.shadowColor = 'rgba(239, 68, 68, 0.6)';
         ctx.shadowBlur = 4;
         ctx.stroke();
-        
-        // Draw cross/X inside the red bubble
+
         ctx.shadowBlur = 0;
         ctx.beginPath();
         const size = r * 0.5;
@@ -643,32 +641,28 @@ function ARCopyOverlay({ imagePreview, corrected }) {
         ctx.stroke();
       }
 
-      // Draw empty reminder (dashed warning/blue circle around expected correct answer)
-      if (result === 'empty' && row.coords[correctOpt]) {
-        const cx = row.coords[correctOpt].x * scaleX;
-        const cy = row.coords[correctOpt].y * scaleY;
+      // Draw empty reminder (dashed warning/orange circle around expected correct answer)
+      if (result === 'empty' && rowCoords[correctOpt]) {
+        const cx = rowCoords[correctOpt].x * scaleX;
+        const cy = rowCoords[correctOpt].y * scaleY;
 
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-        // Soft orange/yellow fill
         ctx.fillStyle = 'rgba(245, 158, 11, 0.15)';
         ctx.fill();
-        // Dashed orange border
         ctx.strokeStyle = '#f59e0b';
         ctx.lineWidth = Math.max(1.5, canvas.width / 450);
         ctx.setLineDash([3, 2]);
         ctx.stroke();
-        ctx.setLineDash([]); // Reset dash
+        ctx.setLineDash([]);
       }
     });
-  }, [corrected]);
+  }, [corrected, useDewarped, canonicalW, canonicalH]);
 
-  // Handle image load
   const handleImageLoad = () => {
     redraw();
   };
 
-  // Set up resize observer to keep canvas responsive
   useEffect(() => {
     const img = imgRef.current;
     if (!img) return;
@@ -683,7 +677,6 @@ function ARCopyOverlay({ imagePreview, corrected }) {
     };
   }, [redraw]);
 
-  // Track hover to show floating Glassmorphic tooltips
   const handleMouseMove = (e) => {
     const canvas = canvasRef.current;
     const img = imgRef.current;
@@ -693,21 +686,21 @@ function ARCopyOverlay({ imagePreview, corrected }) {
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
 
-    const scaleX = canvas.width / img.naturalWidth;
-    const scaleY = canvas.height / img.naturalHeight;
-    const r = (4.0 / 210) * canvas.width; // slightly larger hit area
+    const scaleX = canvas.width / (useDewarped ? (canonicalW || 1260) : img.naturalWidth);
+    const scaleY = canvas.height / (useDewarped ? (canonicalH || 1782) : img.naturalHeight);
+    const r = (4.2 / 210) * canvas.width;
 
     let foundQuestion = null;
 
     for (const row of corrected) {
-      if (!row.coords) continue;
-      
-      // Check if mouse is near any of the options for this question
-      for (const [opt, coord] of Object.entries(row.coords)) {
+      const rowCoords = useDewarped ? (row.canonicalCoords || row.coords) : row.coords;
+      if (!rowCoords) continue;
+
+      for (const [, coord] of Object.entries(rowCoords)) {
         const cx = coord.x * scaleX;
         const cy = coord.y * scaleY;
         const distSq = (mx - cx) * (mx - cx) + (my - cy) * (my - cy);
-        
+
         if (distSq <= r * r) {
           foundQuestion = row;
           break;
@@ -718,11 +711,7 @@ function ARCopyOverlay({ imagePreview, corrected }) {
 
     if (foundQuestion) {
       setHoveredQuestion(foundQuestion);
-      // Position tooltip near the bubble
-      setTooltipPos({
-        x: mx + 15,
-        y: my - 30
-      });
+      setTooltipPos({ x: mx + 15, y: my - 30 });
     } else {
       setHoveredQuestion(null);
     }
@@ -733,7 +722,7 @@ function ARCopyOverlay({ imagePreview, corrected }) {
   };
 
   return (
-    <div 
+    <div
       ref={containerRef}
       style={{
         position: 'relative',
@@ -749,12 +738,11 @@ function ARCopyOverlay({ imagePreview, corrected }) {
         cursor: hoveredQuestion ? 'help' : 'default'
       }}
     >
-      {/* Wrapper to constrain canvas overlays precisely to the visible, centered image boundary */}
       <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%', maxHeight: '650px' }}>
         <img
           ref={imgRef}
-          src={imagePreview}
-          alt="Original Scan"
+          src={displaySrc}
+          alt="Feuille corrigée"
           onLoad={handleImageLoad}
           style={{
             maxWidth: '100%',
@@ -880,6 +868,215 @@ export default function OMRScannerPage() {
   const [aiNotice, setAiNotice]         = useState('');
   const [sessionRecords, setSessionRecords] = useState([]);
 
+  // ── Offline-First OMR Pre-Cache & Persistent Grade Sync Queue ──
+  const CLASSES_CACHE_KEY = 'lconq_omr_classes_cache_v1';
+  const USERS_CACHE_KEY = 'lconq_omr_users_cache_v1';
+  const PENDING_GRADES_KEY = 'lconq_omr_pending_grades_v1';
+  const EXAM_QS_PREFIX = 'lconq_omr_exam_qs_';
+
+  const classesCacheRef = useRef((() => {
+    try { const r = JSON.parse(localStorage.getItem(CLASSES_CACHE_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch { return []; }
+  })());
+  const usersCacheRef = useRef((() => {
+    try { const r = JSON.parse(localStorage.getItem(USERS_CACHE_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch { return []; }
+  })());
+  const [pendingGrades, setPendingGrades] = useState(() => {
+    try { const r = JSON.parse(localStorage.getItem(PENDING_GRADES_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch { return []; }
+  });
+  const [syncingPending, setSyncingPending] = useState(false);
+  const [isOfflineNet, setIsOfflineNet] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [offlineExamReadyCount, setOfflineExamReadyCount] = useState(0);
+
+  const persistPendingGrades = useCallback((nextList) => {
+    setPendingGrades(nextList);
+    try { localStorage.setItem(PENDING_GRADES_KEY, JSON.stringify(nextList)); } catch {}
+  }, []);
+
+  const flushPendingGrades = useCallback(async (overrideList = null) => {
+    const queue = Array.isArray(overrideList) ? overrideList : (() => {
+      try { return JSON.parse(localStorage.getItem(PENDING_GRADES_KEY) || '[]'); } catch { return []; }
+    })();
+    if (!queue.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    setSyncingPending(true);
+    const remaining = [];
+    for (const item of queue) {
+      try {
+        let targetClassId = item.classId;
+        if (!targetClassId) {
+          const clsList = classesCacheRef.current.length > 0 ? classesCacheRef.current : await getAllClasses().catch(() => []);
+          const upper = String(item.massarCode || '').toUpperCase();
+          const matched = clsList.find((c) =>
+            (c.students || []).some((s) =>
+              (s.massarCode && s.massarCode.toUpperCase() === upper) || (s.id && s.id.toUpperCase() === upper)
+            )
+          ) || clsList[0];
+          targetClassId = matched?.id || null;
+        }
+        if (targetClassId) {
+          await recordStudentExamGrade(targetClassId, item.massarCode, item.examName, item.pts, item.maxScore);
+          if (item.className) setAssignedClassName(item.className);
+        }
+      } catch {
+        remaining.push(item);
+      }
+    }
+    persistPendingGrades(remaining);
+    setSyncingPending(false);
+  }, [persistPendingGrades]);
+
+  const enqueueStudentGradeRecord = useCallback(async ({ classId, className, massarCode, examName, pts, maxScore }) => {
+    if (!massarCode) return;
+    const entry = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      classId: classId || null,
+      className: className || '',
+      massarCode,
+      examName,
+      pts,
+      maxScore,
+      createdAt: Date.now(),
+    };
+    const current = (() => {
+      try { return JSON.parse(localStorage.getItem(PENDING_GRADES_KEY) || '[]'); } catch { return []; }
+    })();
+    const next = [...current, entry];
+    persistPendingGrades(next);
+    await flushPendingGrades(next);
+  }, [persistPendingGrades, flushPendingGrades]);
+
+  // Pre-warm classes & users once in background (zero network wait per scanned paper!)
+  useEffect(() => {
+    let active = true;
+    const warmRosterCache = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      try {
+        const [clsList, usrList] = await Promise.all([
+          getAllClasses().catch(() => null),
+          getAllUsers().catch(() => null),
+        ]);
+        if (!active) return;
+        if (Array.isArray(clsList) && clsList.length > 0) {
+          classesCacheRef.current = clsList;
+          try { localStorage.setItem(CLASSES_CACHE_KEY, JSON.stringify(clsList)); } catch {}
+        }
+        if (Array.isArray(usrList) && usrList.length > 0) {
+          usersCacheRef.current = usrList;
+          try { localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(usrList)); } catch {}
+        }
+      } catch {}
+    };
+    warmRosterCache();
+    flushPendingGrades();
+
+    const onOnline = () => {
+      setIsOfflineNet(false);
+      warmRosterCache();
+      flushPendingGrades();
+    };
+    const onOffline = () => setIsOfflineNet(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      active = false;
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [flushPendingGrades]);
+
+  // Pre-cache selected manual exam questions so teacher can scan 100% offline in classroom
+  useEffect(() => {
+    if (!manualExamId) {
+      setOfflineExamReadyCount(0);
+      return;
+    }
+    const ex = exams.find((e) => e.id === manualExamId);
+    if (ex && Array.isArray(ex.questions) && ex.questions.length > 0) {
+      setOfflineExamReadyCount(ex.questions.length);
+      try { localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify(ex.questions)); } catch {}
+      return;
+    }
+    try {
+      const cached = JSON.parse(localStorage.getItem(`${EXAM_QS_PREFIX}${manualExamId}`) || '[]');
+      if (Array.isArray(cached) && cached.length > 0) {
+        setOfflineExamReadyCount(cached.length);
+        return;
+      }
+    } catch {}
+    if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      loadExamQuestions(manualExamId)
+        .then((qs) => {
+          if (Array.isArray(qs) && qs.length > 0) {
+            setOfflineExamReadyCount(qs.length);
+            try { localStorage.setItem(`${EXAM_QS_PREFIX}${manualExamId}`, JSON.stringify(qs)); } catch {}
+          }
+        })
+        .catch(() => {});
+    }
+  }, [manualExamId, exams, loadExamQuestions]);
+
+  const resolveStudentOffline = useCallback((massar, fallbackName = '') => {
+    if (!massar && !fallbackName) return { student: null, classObj: null };
+    let foundName = fallbackName || '';
+    let foundClassName = '';
+    let resolvedClassObj = null;
+    if (massar) {
+      const upper = massar.toUpperCase();
+      for (const cls of classesCacheRef.current || []) {
+        const st = (cls.students || []).find(
+          (s) =>
+            (s.massarCode && s.massarCode.toUpperCase() === upper) ||
+            (s.id && s.id.toUpperCase() === upper)
+        );
+        if (st) {
+          foundName = st.name;
+          foundClassName = cls.name;
+          resolvedClassObj = cls;
+          break;
+        }
+      }
+      if (!foundName) {
+        const u = (usersCacheRef.current || []).find(
+          (usr) =>
+            (usr.massarCode && usr.massarCode.toUpperCase() === upper) ||
+            (usr.cne && usr.cne.toUpperCase() === upper) ||
+            (usr.id && usr.id.toUpperCase() === upper)
+        );
+        if (u?.name) foundName = u.name;
+      }
+    }
+    return {
+      student: { massarCode: massar || '', name: foundName, className: foundClassName },
+      classObj: resolvedClassObj,
+    };
+  }, []);
+
+  const loadQuestionsOfflineFirst = useCallback(async (examObj) => {
+    if (Array.isArray(examObj?.questions) && examObj.questions.length > 0) {
+      try { localStorage.setItem(`${EXAM_QS_PREFIX}${examObj.id}`, JSON.stringify(examObj.questions)); } catch {}
+      return examObj.questions;
+    }
+    let cachedQs = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(`${EXAM_QS_PREFIX}${examObj.id}`) || '[]');
+      if (Array.isArray(raw)) cachedQs = raw;
+    } catch {}
+    if (cachedQs.length > 0) {
+      return cachedQs;
+    }
+    try {
+      const fetched = await loadExamQuestions(examObj.id);
+      if (Array.isArray(fetched) && fetched.length > 0) {
+        try { localStorage.setItem(`${EXAM_QS_PREFIX}${examObj.id}`, JSON.stringify(fetched)); } catch {}
+        return fetched;
+      }
+    } catch {
+      // network failed
+    }
+    throw new Error("Impossible de charger les questions de l'examen hors-ligne. Sélectionnez l'examen une fois avec connexion pour le mettre en cache.");
+  }, [loadExamQuestions]);
+
   const lastExpressSnapshotRef = useRef(null);
   const recentExpressKeysRef = useRef(new Map());
   const expressTimerRef = useRef(null);
@@ -990,52 +1187,11 @@ export default function OMRScannerPage() {
         throw new Error(`Examen introuvable dans la bibliothèque (ID : ${qrPayload.examId.slice(0, 8)})`);
       }
 
-      // Resolve student identity if present in QR
-      let resolvedStudent = null;
-      let resolvedClassObj = null;
-      if (qrPayload?.massarCode || qrPayload?.studentName) {
-        let foundName = qrPayload.studentName || '';
-        let foundClassName = '';
-        const massar = qrPayload.massarCode || '';
-
-        if (massar) {
-          try {
-            const classes = await getAllClasses();
-            for (const cls of classes) {
-              const st = (cls.students || []).find(
-                (s) =>
-                  (s.massarCode && s.massarCode.toUpperCase() === massar.toUpperCase()) ||
-                  (s.id && s.id.toUpperCase() === massar.toUpperCase())
-              );
-              if (st) {
-                foundName = st.name;
-                foundClassName = cls.name;
-                resolvedClassObj = cls;
-                break;
-              }
-            }
-
-            if (!foundName) {
-              const users = await getAllUsers();
-              const u = (users || []).find(
-                (usr) =>
-                  (usr.massarCode && usr.massarCode.toUpperCase() === massar.toUpperCase()) ||
-                  (usr.cne && usr.cne.toUpperCase() === massar.toUpperCase()) ||
-                  (usr.id && usr.id.toUpperCase() === massar.toUpperCase())
-              );
-              if (u && u.name) foundName = u.name;
-            }
-          } catch (e) {
-            console.error('Error resolving student name:', e);
-          }
-        }
-
-        resolvedStudent = {
-          massarCode: massar,
-          name: foundName || '',
-          className: foundClassName,
-        };
-      }
+      // Resolve student identity INSTANTLY (0ms) from local pre-cached roster (zero network stall per sheet!)
+      const { student: resolvedStudent, classObj: resolvedClassObj } = resolveStudentOffline(
+        qrPayload?.massarCode || '',
+        qrPayload?.studentName || ''
+      );
 
       // Duplicate guard in Express mode (prevents double-scanning the same sheet while lifting it)
       if (isExpressCamera && resolvedStudent?.massarCode) {
@@ -1056,16 +1212,28 @@ export default function OMRScannerPage() {
         }
       }
 
-      // 2. Load exam questions dynamically
-      const loadedQuestions = await loadExamQuestions(foundExam.id);
+      // 2. Load exam questions Offline-First (0ms from cache, network fallback only if uncached)
+      const loadedQuestions = await loadQuestionsOfflineFirst(foundExam);
       const updatedExam = { ...foundExam, questions: loadedQuestions };
 
-      // 3. Run OMR Engine v3 (auto v2/v3 layout + 4/5 options + 4-corner homography dewarp)
+      // 3. Run OMR Engine v4 (Blue/Black Ink Channel + Clean Paper Ring + Bimodal Otsu + Post-Dewarp QR)
       const inferredOptCount = qrPayload?.optionCount || detectExamOptionCount(updatedExam);
       const results = await scanAnswerSheet(file, loadedQuestions?.length || 0, {
         layoutVersion: qrPayload?.layoutVersion,
         optionCount: inferredOptCount,
       });
+
+      // If QR was unreadable before dewarp, check post-dewarp recovered QR for student Massar ID!
+      let finalStudent = resolvedStudent;
+      let finalClassObj = resolvedClassObj;
+      if (!finalStudent?.massarCode && results.meta?.qrPayload?.massarCode) {
+        const recovered = resolveStudentOffline(
+          results.meta.qrPayload.massarCode,
+          results.meta.qrPayload.studentName || ''
+        );
+        finalStudent = recovered.student;
+        finalClassObj = recovered.classObj;
+      }
 
       const localAmbiguous = results.filter((r) => r.confidence < 0.55 || r.isMultiple).length;
       const avgConf = results.meta?.avgConfidence ?? 0;
@@ -1077,6 +1245,7 @@ export default function OMRScannerPage() {
         const rows = scored.rows.map((r, idx) => ({
           ...r,
           coords: results[idx]?.coords,
+          canonicalCoords: results[idx]?.canonicalCoords,
         }));
         const recordId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -1093,31 +1262,25 @@ export default function OMRScannerPage() {
           mode: 'omr',
         });
 
-        if (resolvedStudent?.massarCode) {
-          recentExpressKeysRef.current.set(`${updatedExam.id}:${resolvedStudent.massarCode.toUpperCase()}`, Date.now());
-          (async () => {
-            try {
-              let targetClass = resolvedClassObj;
-              if (!targetClass) {
-                const allClasses = await getAllClasses();
-                if (allClasses.length > 0) targetClass = allClasses[0];
-              }
-              if (targetClass) {
-                await recordStudentExamGrade(targetClass.id, resolvedStudent.massarCode, updatedExam.name, pts, maxScore);
-              }
-            } catch (err) {
-              console.error('Express grade auto-assignment error:', err);
-            }
-          })();
+        if (finalStudent?.massarCode) {
+          recentExpressKeysRef.current.set(`${updatedExam.id}:${finalStudent.massarCode.toUpperCase()}`, Date.now());
+          enqueueStudentGradeRecord({
+            classId: finalClassObj?.id || null,
+            className: finalClassObj?.name || finalStudent.className || '',
+            massarCode: finalStudent.massarCode,
+            examName: updatedExam.name,
+            pts,
+            maxScore,
+          });
         }
 
-        const displayName = resolvedStudent?.name || resolvedStudent?.massarCode || `Copie #${sessionRecords.length + 1}`;
+        const displayName = finalStudent?.name || finalStudent?.massarCode || `Copie #${sessionRecords.length + 1}`;
         setSessionRecords((prev) => [
           {
             id: recordId,
             studentName: displayName,
-            massarCode: resolvedStudent?.massarCode || '',
-            className: resolvedStudent?.className || updatedExam.school || '',
+            massarCode: finalStudent?.massarCode || '',
+            className: finalStudent?.className || updatedExam.school || '',
             examName: updatedExam.name,
             pts,
             max: maxScore,
@@ -1137,7 +1300,7 @@ export default function OMRScannerPage() {
           activeExam: updatedExam,
           scanned: results,
           scanMeta: results.meta || null,
-          scannedStudent: resolvedStudent,
+          scannedStudent: finalStudent,
           recordId,
         };
 
@@ -1148,7 +1311,7 @@ export default function OMRScannerPage() {
           title: displayName,
           note20,
           recordId,
-          subtitle: `${Math.round(avgConf * 100)}% sûr · Enregistré ✓ · Copie suivante prête`,
+          subtitle: `${Math.round(avgConf * 100)}% sûr · ${isOfflineNet ? 'Enregistré localement ✓' : 'Enregistré ✓'} · Copie suivante prête`,
         });
 
         expressTimerRef.current = setTimeout(() => {
@@ -1159,7 +1322,7 @@ export default function OMRScannerPage() {
 
       // Standard verification flow (or Express fallback when confidence < 90% or double marks detected)
       setImagePreview(url);
-      setScannedStudent(resolvedStudent);
+      setScannedStudent(finalStudent);
       setActiveExam(updatedExam);
       setScanStep(3);
       setScanned(results);
@@ -1191,7 +1354,7 @@ export default function OMRScannerPage() {
         setPhase('upload');
       }
     }
-  }, [exams, loadExamQuestions, manualExamId, scanMethod, phase, schoolBranding, saveMockExamResult, sessionRecords.length, playExpressChime]);
+  }, [exams, manualExamId, scanMethod, phase, schoolBranding, saveMockExamResult, sessionRecords.length, playExpressChime, resolveStudentOffline, loadQuestionsOfflineFirst, enqueueStudentGradeRecord, isOfflineNet]);
 
   const handleInspectLastExpress = useCallback(() => {
     const snap = lastExpressSnapshotRef.current;
@@ -1289,6 +1452,7 @@ export default function OMRScannerPage() {
     const rows = scored.rows.map((r, idx) => ({
       ...r,
       coords: scanned[idx]?.coords,
+      canonicalCoords: scanned[idx]?.canonicalCoords,
     }));
 
     setCorrected(rows);
@@ -1314,40 +1478,17 @@ export default function OMRScannerPage() {
       mode: 'omr'
     });
 
-    // Auto-record grade to class if scannedStudent was identified via QR
+    // Auto-record grade via Offline-Safe Persistent Sync Queue (never drops grades on weak internet!)
     if (scannedStudent && scannedStudent.massarCode) {
-      (async () => {
-        try {
-          const targetMassar = scannedStudent.massarCode.toUpperCase();
-          const allClasses = await getAllClasses();
-          let targetClass = null;
-
-          for (const cls of allClasses) {
-            const hasStudent = (cls.students || []).some(s => 
-              (s.massarCode && s.massarCode.toUpperCase() === targetMassar) || 
-              (s.id && s.id.toUpperCase() === targetMassar)
-            ) || (cls.grades && (cls.grades[targetMassar] !== undefined || cls.grades[scannedStudent.massarCode] !== undefined))
-              || (cls.competitionGrades && (cls.competitionGrades[targetMassar] !== undefined || cls.competitionGrades[scannedStudent.massarCode] !== undefined));
-
-            if (hasStudent) {
-              targetClass = cls;
-              break;
-            }
-          }
-
-          // Fallback to first class if no specific student match found in arrays
-          if (!targetClass && allClasses.length > 0) {
-            targetClass = allClasses[0];
-          }
-
-          if (targetClass) {
-            await recordStudentExamGrade(targetClass.id, scannedStudent.massarCode, activeExam.name, pts, maxScore);
-            setAssignedClassName(targetClass.name);
-          }
-        } catch (err) {
-          console.error('Grade auto-assignment error:', err);
-        }
-      })();
+      const { classObj: matchedClass } = resolveStudentOffline(scannedStudent.massarCode, scannedStudent.name);
+      enqueueStudentGradeRecord({
+        classId: matchedClass?.id || null,
+        className: matchedClass?.name || scannedStudent.className || '',
+        massarCode: scannedStudent.massarCode,
+        examName: activeExam.name,
+        pts,
+        maxScore,
+      });
     }
 
     // Append to live Batch Class Session (for Item Analysis & Excel/PDF export)
@@ -1432,10 +1573,47 @@ export default function OMRScannerPage() {
             </div>
             {(!isMobile || phase === 'upload') && (
               <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.8rem' : '0.88rem', margin: 0, lineHeight: 1.5 }}>
-                Moteur OMR v3 (Redressement A4 + Analyse Niveaux de Gris + Vérification Gemini Vision IA).
+                Moteur OMR v4 (100% hors-ligne · Détection stylo bleu/noir · File d&apos;attente sécurisée).
               </p>
             )}
           </div>
+          {(isOfflineNet || pendingGrades.length > 0) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {isOfflineNet && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.32rem 0.72rem', borderRadius: 99, background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.42)', color: '#d97706', fontSize: '0.74rem', fontWeight: 800 }}>
+                  <WifiOff size={13} />
+                  <span>Mode Hors-Ligne actif (Lecture optique OK)</span>
+                </span>
+              )}
+              {pendingGrades.length > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingPending || isOfflineNet}
+                  onClick={() => flushPendingGrades()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.34rem 0.78rem',
+                    borderRadius: 99,
+                    background: 'rgba(99,102,241,0.14)',
+                    border: '1px solid rgba(99,102,241,0.45)',
+                    color: 'var(--violet)',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: syncingPending || isOfflineNet ? 'default' : 'pointer',
+                  }}
+                >
+                  {syncingPending ? <RefreshCw size={13} className="animate-spin" /> : <CloudUpload size={13} />}
+                  <span>
+                    {syncingPending
+                      ? 'Synchronisation...'
+                      : `${pendingGrades.length} note(s) en attente · Synchroniser`}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
         
         {/* Phase indicators */}
@@ -1764,6 +1942,12 @@ export default function OMRScannerPage() {
                               </option>
                             ))}
                           </select>
+                          {manualExamId && offlineExamReadyCount > 0 && (
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 750, color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                              <CheckCircle2 size={13} />
+                              <span>Prêt 100% hors-ligne ({offlineExamReadyCount} questions + classes en cache local)</span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </>
@@ -2680,7 +2864,13 @@ export default function OMRScannerPage() {
 
                 {resultsTab === 'overlay' && (
                   <div style={{ padding: '0.25rem 0' }}>
-                    <ARCopyOverlay imagePreview={imagePreview} corrected={corrected} />
+                    <ARCopyOverlay
+                      imagePreview={imagePreview}
+                      dewarpedDataUrl={scanMeta?.dewarpedDataUrl}
+                      canonicalW={scanMeta?.canonicalWidth}
+                      canonicalH={scanMeta?.canonicalHeight}
+                      corrected={corrected}
+                    />
                   </div>
                 )}
 

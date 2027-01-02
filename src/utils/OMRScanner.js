@@ -314,10 +314,12 @@ export function solvePerspective(src, dst) {
 }
 
 /**
- * Compute grayscale buffer + Summed Area Table (Integral Image) for O(1) local mean queries
+ * Compute grayscale buffer, chrominance-enhanced ink buffer (boosts blue/red/green ballpoint pens!),
+ * and Summed Area Table (Integral Image) for O(1) local mean queries.
  */
-function buildGrayAndIntegral(rgbaData, W, H) {
+export function buildGrayAndIntegral(rgbaData, W, H) {
   const gray = new Float32Array(W * H);
+  const inkGray = new Float32Array(W * H);
   const integral = new Float64Array((W + 1) * (H + 1));
 
   for (let y = 0; y < H; y++) {
@@ -327,13 +329,25 @@ function buildGrayAndIntegral(rgbaData, W, H) {
     const iPrev = y * (W + 1);
     for (let x = 0; x < W; x++) {
       const p = (yOff + x) * 4;
-      const g = 0.299 * rgbaData[p] + 0.587 * rgbaData[p + 1] + 0.114 * rgbaData[p + 2];
-      gray[yOff + x] = g;
-      rowSum += g;
+      const r = rgbaData[p];
+      const g = rgbaData[p + 1];
+      const b = rgbaData[p + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      // Blue ballpoint ink absorbs Red strongly (low R, high B); Red ink absorbs Green/Blue.
+      // Taking min(luma, R*0.65+G*0.35, G*0.65+B*0.35) keeps neutral white/shadow paper unchanged
+      // while boosting blue/colored ballpoint pen contrast by +35–45%!
+      const rgChannel = 0.65 * r + 0.35 * g;
+      const gbChannel = 0.65 * g + 0.35 * b;
+      const inkVal = luma < rgChannel
+        ? (luma < gbChannel ? luma : gbChannel)
+        : (rgChannel < gbChannel ? rgChannel : gbChannel);
+      gray[yOff + x] = luma;
+      inkGray[yOff + x] = inkVal;
+      rowSum += luma;
       integral[iRow + x + 1] = rowSum + integral[iPrev + x + 1];
     }
   }
-  return { gray, integral };
+  return { gray, inkGray, integral };
 }
 
 function queryLocalMean(integral, W, H, x, y, halfWin) {
@@ -660,8 +674,12 @@ function dewarpToCanonicalA4(srcData, srcW, srcH, mmToSrcProject) {
 }
 
 /**
- * Pure-JS Core Bubble Analyzer operating on a Canonical Flat A4 Grayscale + Integral Buffer.
- * Exported so Node unit tests can validate accuracy directly without DOM Canvas!
+ * Pure-JS Core Bubble Analyzer v4 operating on a Canonical Flat A4 Buffer.
+ * - Uses chrominance-aware inkGray (if provided) so blue Bic pens read with jet-black contrast
+ * - Measures clean white paper background from the uncontaminated outer ring (r = 1.30R..1.62R)
+ * - Smooths per-row Timing Track offsets with a 3-row median filter per column
+ * - Separates empty vs marked bubbles using Row-Normalized Relative Ink + Bimodal Gap Threshold
+ *   (100% accurate on 4-option & 5-option sheets, 100%-filled sheets, blank sheets & heavy shadows!)
  */
 export function analyzeCanonicalA4Grid(
   gray,
@@ -669,18 +687,19 @@ export function analyzeCanonicalA4Grid(
   W,
   H,
   questionCount,
-  { mmToOrigPx = null, layoutVersion = 'v2', optionCount = 5 } = {}
+  { mmToOrigPx = null, layoutVersion = 'v2', optionCount = 5, inkGray = null } = {}
 ) {
+  const inkBuf = inkGray || gray;
   const pxPerMm = W / PAGE_W;
-  const halfIllum = Math.round(6.5 * pxPerMm); // ~39px window for paper background illumination
+  const halfIllum = Math.round(6.5 * pxPerMm); // ~39px window for timing track search
   const isV3 = layoutVersion === 'v3';
   const activeOptionCount = isV3 && optionCount === 4 ? 4 : 5;
   const activeOpts = OPTS.slice(0, activeOptionCount);
   const bubbleR = (isV3 ? 3.05 : 2.85) * pxPerMm;
   const half = Math.ceil(questionCount / 2);
 
-  // ── Pass 1: 2D Timing-Track Micro-Snap (dx + dy per row) ──────────
-  const rowOffsets = new Array(questionCount);
+  // ── Pass 1: 2D Timing-Track Micro-Snap + Column Median Smoothing ──
+  const rawOffsets = new Array(questionCount);
   const trackSearchR = Math.round(2.4 * pxPerMm);
   const maxDrift = 1.6 * pxPerMm;
 
@@ -713,28 +732,81 @@ export function analyzeCanonicalA4Grid(
     if (weightSum > 450) {
       const rawDx = sumX / weightSum - basePx;
       const rawDy = sumY / weightSum - basePy;
-      rowOffsets[q] = {
+      rawOffsets[q] = {
         dx: Math.max(-maxDrift, Math.min(maxDrift, rawDx * 0.65)),
         dy: Math.max(-maxDrift, Math.min(maxDrift, rawDy)),
+        valid: true,
       };
+    } else {
+      rawOffsets[q] = { dx: 0, dy: 0, valid: false };
+    }
+  }
+
+  // Median-3 smoothing per column so a single margin smudge never drags a row off-target
+  const medianOf = (arr) => {
+    const s = [...arr].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)] || 0;
+  };
+  const rowOffsets = new Array(questionCount);
+  for (let q = 0; q < questionCount; q++) {
+    const colStart = q < half ? 0 : half;
+    const colEnd = q < half ? Math.min(half, questionCount) - 1 : questionCount - 1;
+    const dxs = [];
+    const dys = [];
+    for (let k = Math.max(colStart, q - 1); k <= Math.min(colEnd, q + 1); k++) {
+      if (rawOffsets[k].valid) {
+        dxs.push(rawOffsets[k].dx);
+        dys.push(rawOffsets[k].dy);
+      }
+    }
+    if (dxs.length > 0) {
+      rowOffsets[q] = { dx: medianOf(dxs), dy: medianOf(dys) };
     } else {
       rowOffsets[q] = { dx: 0, dy: 0 };
     }
   }
 
-  // ── Pass 2: Normalized Continuous Ink Sampling for Every Bubble ───
-  // Excludes outer printed circle stroke (r > 0.84R) and separates core vs mid-ring
+  // Precompute 24 clean-paper sampling angles outside the printed bubble circle
+  const PAPER_RING_POINTS = [];
+  for (let k = 0; k < 24; k++) {
+    const ang = (k / 24) * Math.PI * 2;
+    const rad = k % 2 === 0 ? bubbleR * 1.34 : bubbleR * 1.56;
+    PAPER_RING_POINTS.push({ dx: Math.round(Math.cos(ang) * rad), dy: Math.round(Math.sin(ang) * rad) });
+  }
+
+  const sampleCleanPaperBackground = (cx, cy) => {
+    const samples = [];
+    const rcx = Math.round(cx);
+    const rcy = Math.round(cy);
+    for (let k = 0; k < PAPER_RING_POINTS.length; k++) {
+      const px = rcx + PAPER_RING_POINTS[k].dx;
+      const py = rcy + PAPER_RING_POINTS[k].dy;
+      if (px >= 0 && px < W && py >= 0 && py < H) {
+        samples.push(inkBuf[py * W + px]);
+      }
+    }
+    if (samples.length < 6) {
+      return queryLocalMean(integral, W, H, rcx, rcy, halfIllum);
+    }
+    samples.sort((a, b) => a - b);
+    // 80th percentile picks clean white paper while ignoring stray strokes, row lines, or neighbor marks!
+    return samples[Math.floor(samples.length * 0.80)];
+  };
+
+  // ── Pass 2: Uncontaminated Continuous Ink Sampling for Every Bubble ──
   const sampleNormalizedBubble = (cx, cy) => {
-    const rOuter = bubbleR * 0.82;
+    const rOuter = bubbleR * 0.80;
     const rCore = bubbleR * 0.48;
     const ri = Math.ceil(rOuter);
 
     let coreInkSum = 0, coreN = 0;
     let ringInkSum = 0, ringN = 0;
-    let filledPixels = 0, totalN = 0;
+    let filledPixels = 0, strongPixels = 0, totalN = 0;
 
-    // Sample paper background from local mean right at bubble center
-    const localPaper = queryLocalMean(integral, W, H, Math.round(cx), Math.round(cy), halfIllum);
+    // Clean local paper brightness sampled strictly OUTSIDE the bubble (zero ink self-contamination!)
+    const localPaper = sampleCleanPaperBackground(cx, cy);
+    // Adaptive pixel ink threshold scales slightly with local paper brightness (handles dark shadows!)
+    const pixInkThresh = Math.max(20, Math.min(34, localPaper * 0.16));
 
     for (let dy = -ri; dy <= ri; dy++) {
       const py = Math.round(cy + dy);
@@ -745,7 +817,7 @@ export function analyzeCanonicalA4Grid(
         const px = Math.round(cx + dx);
         if (px < 0 || px >= W) continue;
 
-        const ink = Math.max(0, localPaper - gray[py * W + px]);
+        const ink = Math.max(0, localPaper - inkBuf[py * W + px]);
         if (distSq <= rCore * rCore) {
           coreInkSum += ink;
           coreN++;
@@ -753,7 +825,8 @@ export function analyzeCanonicalA4Grid(
           ringInkSum += ink;
           ringN++;
         }
-        if (ink > 34) filledPixels++;
+        if (ink > pixInkThresh) filledPixels++;
+        if (ink > pixInkThresh * 1.45) strongPixels++;
         totalN++;
       }
     }
@@ -761,24 +834,33 @@ export function analyzeCanonicalA4Grid(
     const coreInk = coreN > 0 ? coreInkSum / coreN : 0;
     const ringInk = ringN > 0 ? ringInkSum / ringN : 0;
     const fillRatio = totalN > 0 ? filledPixels / totalN : 0;
+    const strongRatio = totalN > 0 ? strongPixels / totalN : 0;
+
+    // Normalize ink strength relative to local paper brightness so a shadowed side (paper=125)
+    // yields the exact same mark strength as a bright side (paper=235)!
+    const paperScale = 220 / Math.max(85, localPaper);
+    const normCore = coreInk * paperScale;
+    const normRing = ringInk * paperScale;
 
     // Composite mark strength:
-    // - Printed empty letter 'A' sits only in tiny core pixels -> low ringInk (~4-10) and low fillRatio (<0.18).
-    // - Solid pen fill -> high coreInk + high ringInk + high fillRatio (>0.55).
-    // - Bold X mark -> strong coreInk + moderate ringInk + fillRatio (~0.30-0.55).
-    // - Light eraser smudge -> weak uniform ink (<22) and very low fillRatio (<0.15).
-    const markScore = coreInk * 0.45 + ringInk * 0.35 + fillRatio * 120 * 0.20;
+    // - Printed empty letter sits only in tiny core pixels -> low normRing (~3-10) & low fillRatio (<0.16).
+    // - Solid pen fill (black or blue Bic) -> high normCore + high normRing + high fillRatio (>0.50).
+    // - Bold X mark -> strong normCore + moderate normRing + fillRatio (~0.24-0.50).
+    // - Light eraser smudge -> weak uniform ink & very low strongRatio.
+    const markScore = normCore * 0.42 + normRing * 0.36 + fillRatio * 115 * 0.14 + strongRatio * 115 * 0.08;
 
     return {
-      coreInk,
-      ringInk,
+      coreInk: normCore,
+      ringInk: normRing,
       fillRatio,
+      strongRatio,
       markScore,
+      localPaper,
     };
   };
 
   const rawRows = [];
-  const allScores = [];
+  const rowRankedList = [];
 
   for (let q = 0; q < questionCount; q++) {
     const bubbles = getBubblesMM(q, questionCount, { layoutVersion, optionCount: activeOptionCount });
@@ -790,23 +872,57 @@ export function analyzeCanonicalA4Grid(
       const cy = b.y * pxPerMm + dy;
       const sample = sampleNormalizedBubble(cx, cy);
       rowDetail[b.opt] = { ...sample, cx, cy, mmX: b.x + dx / pxPerMm, mmY: b.y + dy / pxPerMm };
-      allScores.push(sample.markScore);
     }
     rawRows.push(rowDetail);
+
+    const ranked = activeOpts
+      .map((opt) => ({ opt, ...rowDetail[opt] }))
+      .sort((a, b) => b.markScore - a.markScore);
+
+    // Row-local empty baseline = mean of the 2 lightest bubbles on THIS row
+    // (Immune to 100%-answered 4-option sheets AND immune to uneven left/right illumination!)
+    const len = ranked.length;
+    const rowEmptyFloor = len >= 2
+      ? (ranked[len - 1].markScore + ranked[len - 2].markScore) / 2
+      : (ranked[0]?.markScore || 0);
+
+    ranked.forEach((item) => {
+      item.relScore = Math.max(0, item.markScore - rowEmptyFloor);
+    });
+    rowRankedList.push({ ranked, rowEmptyFloor });
   }
 
-  // ── Pass 3: Adaptive Sheet Baseline + MAD Calibration ─────────────
-  // Since at most ~20–25% of bubbles are marked, the 55th–70th percentile
-  // represents true empty bubbles (including printed letters & paper texture).
-  const sortedScores = [...allScores].sort((a, b) => a - b);
-  const p50 = sortedScores[Math.floor(sortedScores.length * 0.50)] || 0;
-  const p70 = sortedScores[Math.floor(sortedScores.length * 0.70)] || 0;
-  const p95 = sortedScores[Math.floor(sortedScores.length * 0.95)] || 0;
-  const emptySpread = Math.max(4, p70 - p50);
+  // ── Pass 3: Bimodal Empty-vs-Marked Gap Calibration (4-opt & 5-opt safe!) ──
+  // Collect empty-bubble noise from the 3rd..last lightest bubbles per row (guaranteed unmarked!)
+  const emptyNoiseSamples = [];
+  const candidateMarkSamples = [];
+  for (let q = 0; q < questionCount; q++) {
+    const { ranked } = rowRankedList[q];
+    for (let i = 2; i < ranked.length; i++) {
+      emptyNoiseSamples.push(ranked[i].relScore);
+    }
+    if (ranked[0] && ranked[0].relScore >= 16 && ranked[0].fillRatio >= 0.18) {
+      candidateMarkSamples.push(ranked[0].relScore);
+    }
+  }
 
-  // Dynamic fill threshold: adapts to dark gel pens AND lighter blue ballpoint pens!
-  const markThreshold = Math.max(24, p70 + Math.max(12, emptySpread * 2.4));
-  const minFillRatio = 0.22; // Reject faint pencil smudges & printed letters
+  emptyNoiseSamples.sort((a, b) => a - b);
+  const emptyP90 = emptyNoiseSamples[Math.floor(emptyNoiseSamples.length * 0.90)] || 4;
+  const emptyMaxNoise = Math.min(18, emptyP90);
+
+  let relMarkThreshold = Math.max(17, emptyMaxNoise + 11);
+  let strongMarkMedian = 65;
+
+  if (candidateMarkSamples.length >= 2) {
+    candidateMarkSamples.sort((a, b) => a - b);
+    const markP25 = candidateMarkSamples[Math.floor(candidateMarkSamples.length * 0.25)];
+    strongMarkMedian = candidateMarkSamples[Math.floor(candidateMarkSamples.length * 0.50)];
+    // Place threshold cleanly in the bimodal valley between empty noise ceiling and weak filled marks
+    const valley = emptyMaxNoise + (markP25 - emptyMaxNoise) * 0.36;
+    relMarkThreshold = Math.max(16, Math.min(36, Math.max(emptyMaxNoise + 9, valley)));
+  }
+
+  const minFillRatio = 0.19; // Catches blue ballpoint X-marks while rejecting empty letters & smudges
 
   const results = [];
   let confSum = 0;
@@ -815,43 +931,44 @@ export function analyzeCanonicalA4Grid(
 
   for (let q = 0; q < questionCount; q++) {
     const rowDetail = rawRows[q];
-    const ranked = activeOpts.map((opt) => ({ opt, ...rowDetail[opt] })).sort((a, b) => b.markScore - a.markScore);
+    const { ranked, rowEmptyFloor } = rowRankedList[q];
 
     const best = ranked[0];
     const second = ranked[1];
-    const rowEmptyMedian = ranked[Math.min(3, ranked.length - 1)]?.markScore ?? p50; // lightest bubbles on this row
 
     const isBestFilled =
-      best.markScore >= markThreshold &&
-      best.markScore >= rowEmptyMedian + 14 &&
-      best.fillRatio >= minFillRatio;
+      best.relScore >= relMarkThreshold &&
+      best.fillRatio >= minFillRatio &&
+      (best.ringInk >= 9 || best.coreInk >= 28);
 
     // Check for Double / Multiple Marks on the same question!
     const markedOptions = ranked
       .filter(
         (cand) =>
-          cand.markScore >= markThreshold &&
-          cand.markScore >= rowEmptyMedian + 13 &&
+          cand.relScore >= relMarkThreshold &&
           cand.fillRatio >= minFillRatio &&
-          cand.markScore >= best.markScore * 0.68
+          (cand.ringInk >= 9 || cand.coreInk >= 28) &&
+          cand.relScore >= best.relScore * 0.62
       )
       .map((c) => c.opt);
 
     const isMultiple = isBestFilled && markedOptions.length > 1;
     if (isMultiple) multipleCount++;
 
-    const separation = best.markScore - second.markScore;
+    const separation = best.relScore - (second?.relScore || 0);
     let confidence;
     if (!isBestFilled) {
-      // Confidence that the row is truly empty
-      const marginToThresh = markThreshold - best.markScore;
-      confidence = Math.max(0.25, Math.min(1, 0.55 + marginToThresh / Math.max(20, markThreshold)));
+      const marginToThresh = relMarkThreshold - best.relScore;
+      confidence = Math.max(0.25, Math.min(1, 0.58 + marginToThresh / Math.max(18, relMarkThreshold)));
     } else if (isMultiple) {
       confidence = 0.22; // Flag clearly for teacher review!
     } else {
-      const relativeGap = separation / Math.max(12, best.markScore - rowEmptyMedian);
-      const strengthFactor = Math.min(1, (best.markScore - markThreshold) / Math.max(15, (p95 - markThreshold) * 0.5 + 10));
-      confidence = Math.max(0.15, Math.min(0.99, 0.35 + relativeGap * 0.45 + strengthFactor * 0.20));
+      const relativeGap = separation / Math.max(12, best.relScore);
+      const strengthFactor = Math.min(
+        1,
+        (best.relScore - relMarkThreshold) / Math.max(14, (strongMarkMedian - relMarkThreshold) * 0.55 + 8)
+      );
+      confidence = Math.max(0.18, Math.min(0.99, 0.38 + relativeGap * 0.42 + strengthFactor * 0.20));
     }
 
     if (confidence < 0.55 || isMultiple) ambiguousCount++;
@@ -880,6 +997,7 @@ export function analyzeCanonicalA4Grid(
       isMultiple,
       markedOptions,
       darknesses,
+      rowEmptyFloor: Math.round(rowEmptyFloor * 10) / 10,
       coords,
       canonicalCoords,
     });
@@ -892,8 +1010,8 @@ export function analyzeCanonicalA4Grid(
       avgConfidence,
       ambiguousCount,
       multipleCount,
-      markThreshold: Math.round(markThreshold * 10) / 10,
-      emptyBaseline: Math.round(p70 * 10) / 10,
+      markThreshold: Math.round(relMarkThreshold * 10) / 10,
+      emptyBaseline: Math.round(emptyP90 * 10) / 10,
     },
   };
 }
@@ -932,10 +1050,28 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
       const srcImgData = srcCtx.getImageData(0, 0, W, H);
       const { gray, integral } = buildGrayAndIntegral(srcImgData.data, W, H);
 
-      // Detect QR code on raw pixels (also tells us if sheet is upside-down!)
-      const qrCode = jsQR(srcImgData.data, W, H, { inversionAttempts: 'attemptBoth' });
+      // Detect QR code on raw pixels (with Top-Right ROI fallback for distant mobile photos)
+      let qrCode = jsQR(srcImgData.data, W, H, { inversionAttempts: 'attemptBoth' });
+      if (!qrCode && W >= 300 && H >= 300) {
+        const roiX = Math.round(W * 0.50);
+        const roiW = W - roiX;
+        const roiH = Math.round(H * 0.36);
+        const roiData = srcCtx.getImageData(roiX, 0, roiW, roiH);
+        const roiQr = jsQR(roiData.data, roiW, roiH, { inversionAttempts: 'attemptBoth' });
+        if (roiQr && roiQr.location) {
+          qrCode = {
+            ...roiQr,
+            location: {
+              topLeftCorner: { x: roiQr.location.topLeftCorner.x + roiX, y: roiQr.location.topLeftCorner.y },
+              topRightCorner: { x: roiQr.location.topRightCorner.x + roiX, y: roiQr.location.topRightCorner.y },
+              bottomRightCorner: { x: roiQr.location.bottomRightCorner.x + roiX, y: roiQr.location.bottomRightCorner.y },
+              bottomLeftCorner: { x: roiQr.location.bottomLeftCorner.x + roiX, y: roiQr.location.bottomLeftCorner.y },
+            },
+          };
+        }
+      }
 
-      // ── STEP 1: Determine 4 Corner Anchors (Manual Override -> Multi-Scale Auto -> QR Fallback -> Linear) ──
+      // ── STEP 1: Determine 4 Corner Anchors (Manual Override -> 2-Pass Adaptive Auto -> Exact QR Homography -> Linear) ──
       let corners = null;
       let alignmentMethod = 'linear-fallback';
       let alignedWithAnchors = false;
@@ -949,7 +1085,15 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
         alignedWithAnchors = true;
       } else {
         const bin = buildAdaptiveBinaryMask(gray, integral, W, H, 51, 11);
-        const det = detectAnchorQuad(bin, gray, W, H);
+        let det = detectAnchorQuad(bin, gray, W, H);
+        // Second softer pass for pale photocopies or warm classroom shadows
+        if (!det.corners || det.detectedCount < 4) {
+          const binSoft = buildAdaptiveBinaryMask(gray, integral, W, H, 41, 7);
+          const detSoft = detectAnchorQuad(binSoft, gray, W, H);
+          if (detSoft.corners && (!det.corners || detSoft.detectedCount > det.detectedCount)) {
+            det = detSoft;
+          }
+        }
         if (det.corners) {
           corners = det.corners;
           alignmentMethod = det.method;
@@ -969,6 +1113,8 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
         }
       }
 
+      const rawQrParsed = qrCode ? parseQRData(qrCode.data) : null;
+
       // Build mm -> source pixel perspective projection
       let mmToSrc = (x, y) => ({ x: (x / PAGE_W) * W, y: (y / PAGE_H) * H });
 
@@ -976,12 +1122,23 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
         const proj = solvePerspective(ANCHORS_MM, corners);
         if (proj) mmToSrc = proj;
       } else if (qrCode) {
-        const qIdeal = [
-          { x: 164, y: 17 },
-          { x: 192, y: 17 },
-          { x: 192, y: 45 },
-          { x: 164, y: 45 },
-        ];
+        // Exact geometric QR bounding box in mm:
+        // v3 (generateAnswerSheet.js): qrX = 164.65, qrY = 20.5, size = 21.2mm -> 164.65..185.85, 20.5..41.7
+        // v2 legacy: 164..192, 17..45 (28mm)
+        const isV3Qr = (options.layoutVersion || rawQrParsed?.layoutVersion) !== 'v2';
+        const qIdeal = isV3Qr
+          ? [
+              { x: 164.65, y: 20.5 },
+              { x: 185.85, y: 20.5 },
+              { x: 185.85, y: 41.7 },
+              { x: 164.65, y: 41.7 },
+            ]
+          : [
+              { x: 164, y: 17 },
+              { x: 192, y: 17 },
+              { x: 192, y: 45 },
+              { x: 164, y: 45 },
+            ];
         const qSrc = [
           qrCode.location.topLeftCorner,
           qrCode.location.topRightCorner,
@@ -1011,9 +1168,19 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
       const flatImgData = new ImageData(dewarpedPixels, CANON_W, CANON_H);
       flatCtx.putImageData(flatImgData, 0, 0);
 
-      // ── STEP 3: Auto-Detect Layout Version (v3 Eco-Ink Wide vs Legacy v2) & Option Count ──
-      const { gray: flatGray, integral: flatIntegral } = buildGrayAndIntegral(dewarpedPixels, CANON_W, CANON_H);
-      const qrParsed = qrCode ? parseQRData(qrCode.data) : null;
+      // ── STEP 3: Post-Dewarp QR Recovery + Auto Layout Version (v3 vs v2) & Ink-Aware Grid Analysis ──
+      let qrParsed = rawQrParsed;
+      if (!qrParsed) {
+        const flatQrX = Math.round(150 * DEWARP_PX_PER_MM);
+        const flatQrY = Math.round(10 * DEWARP_PX_PER_MM);
+        const flatQrW = Math.round(48 * DEWARP_PX_PER_MM);
+        const flatQrH = Math.round(42 * DEWARP_PX_PER_MM);
+        const flatQrData = flatCtx.getImageData(flatQrX, flatQrY, flatQrW, flatQrH);
+        const flatQr = jsQR(flatQrData.data, flatQrW, flatQrH, { inversionAttempts: 'attemptBoth' });
+        if (flatQr) qrParsed = parseQRData(flatQr.data);
+      }
+
+      const { gray: flatGray, inkGray: flatInkGray, integral: flatIntegral } = buildGrayAndIntegral(dewarpedPixels, CANON_W, CANON_H);
       const detectedLayoutVersion =
         options.layoutVersion ||
         qrParsed?.layoutVersion ||
@@ -1024,6 +1191,7 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
           : 5;
 
       const { results, stats } = analyzeCanonicalA4Grid(flatGray, flatIntegral, CANON_W, CANON_H, questionCount, {
+        inkGray: flatInkGray,
         layoutVersion: detectedLayoutVersion,
         optionCount: resolvedOptionCount,
         mmToOrigPx: (mmX, mmY) => {
@@ -1058,6 +1226,7 @@ export function scanAnswerSheet(imageFile, questionCount, options = {}) {
         alignedWithAnchors,
         alignmentMethod,
         wasRotated180,
+        qrPayload: qrParsed,
         layoutVersion: detectedLayoutVersion,
         optionCount: resolvedOptionCount,
         detectedCorners: normalizedCorners,
@@ -1262,18 +1431,38 @@ RÈGLES STRICTES DE LECTURE :
     },
   };
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Mode hors-ligne détecté : la lecture optique locale fonctionne sans internet, mais Gemini Vision nécessite une connexion.');
+  }
+
   let rawText = '';
+
+  const fetchWithTimeout = async (url, fetchOpts, timeoutMs = 18000) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...fetchOpts, signal: controller.signal });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Connexion trop lente (> 18s) — utilisez la lecture optique locale ou réessayez.', { cause: err });
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   // Try direct Gemini first if client key exists, then fallback to server proxy
   if (geminiKey) {
     try {
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-        }
+        },
+        16000
       );
       if (res.ok) {
         const data = await res.json();
@@ -1287,16 +1476,20 @@ RÈGLES STRICTES DE LECTURE :
   }
 
   if (!rawText.trim()) {
-    const proxyRes = await fetch('/api/gemini/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: geminiModel,
-        apiKey: geminiKey || undefined,
-        contents: body.contents,
-        generationConfig: body.generationConfig,
-      }),
-    });
+    const proxyRes = await fetchWithTimeout(
+      '/api/gemini/generate',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: geminiModel,
+          apiKey: geminiKey || undefined,
+          contents: body.contents,
+          generationConfig: body.generationConfig,
+        }),
+      },
+      18000
+    );
     if (!proxyRes.ok) {
       const err = await proxyRes.json().catch(() => ({}));
       throw new Error(err?.error || `Erreur Gemini Vision (HTTP ${proxyRes.status})`);

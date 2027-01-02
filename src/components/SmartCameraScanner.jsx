@@ -35,8 +35,8 @@ import {
 } from '../utils/OMRScanner';
 
 const STABILITY_THRESHOLD = 7; // ~0.55s of locked sharp steady frames before auto-capture
-const BLUR_THRESHOLD = 36; // Calibrated for aspect-preserved ~440px analysis frames
-const MAX_STEADY_MOTION = 0.018; // Max normalized corner drift to consider hand steady
+const BLUR_THRESHOLD = 42; // Calibrated for aspect-preserved ~440px analysis frames (rejects soft autofocus frames)
+const MAX_STEADY_MOTION = 0.015; // Max normalized corner drift to consider hand steady
 
 /**
  * Map video-normalized coordinates (0..1, 0..1) into visible container coordinates (0..100%)
