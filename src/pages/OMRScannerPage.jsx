@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Upload, Camera, CheckCircle2, XCircle, AlertCircle,
@@ -380,7 +381,7 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', maxHeight: isMobile ? 'none' : 520, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : '4px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', maxHeight: isMobile ? 'none' : 520, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : '4px', width: '100%', minWidth: 0 }}>
       {rowsToRender.map(({ row, idx }) => {
         const qObj = questions[idx];
         const qTextRaw = qObj?.question || `Question ${row.q}`;
@@ -389,12 +390,17 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
         return (
           <div
             key={row.q}
-            className="verify-grid-row"
+            className="omr-verify-card"
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.5rem',
-              padding: isMobile ? '0.62rem 0.78rem' : '0.7rem 0.92rem',
+              gap: '0.48rem',
+              width: '100%',
+              maxWidth: '100%',
+              minWidth: 0,
+              boxSizing: 'border-box',
+              overflow: 'hidden',
+              padding: isMobile ? '0.68rem 0.72rem' : '0.7rem 0.92rem',
               background: row.isMultiple
                 ? 'rgba(220, 38, 38, 0.05)'
                 : isFlagged
@@ -410,9 +416,9 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
               }`,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', width: '100%' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-main)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', width: '100%', minWidth: 0 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', minWidth: 0 }}>
+                <span style={{ fontWeight: 800, fontSize: isMobile ? '0.86rem' : '0.88rem', color: 'var(--text-main)' }}>
                   Question {row.q}
                 </span>
                 <span
@@ -436,9 +442,23 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
               />
             </div>
 
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block', width: '100%' }}>
+            <div
+              dir="auto"
+              style={{
+                fontSize: isMobile ? '0.8rem' : '0.78rem',
+                color: 'var(--text-muted)',
+                lineHeight: 1.5,
+                width: '100%',
+                minWidth: 0,
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+                whiteSpace: isMobile ? 'normal' : 'nowrap',
+                overflow: 'hidden',
+                textOverflow: isMobile ? 'clip' : 'ellipsis',
+              }}
+            >
               {renderMathSnippet(qTextRaw)}
-            </span>
+            </div>
 
             {row.isMultiple && Array.isArray(row.markedOptions) && row.markedOptions.length > 1 && (
               <div style={{ fontSize: '0.71rem', color: 'var(--danger)', fontWeight: 600 }}>
@@ -451,10 +471,12 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
                 isMobile
                   ? {
                       display: 'grid',
-                      gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr)) auto`,
-                      gap: '0.35rem',
+                      gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr)) minmax(52px, auto)`,
+                      gap: '0.32rem',
                       alignItems: 'center',
                       width: '100%',
+                      minWidth: 0,
+                      boxSizing: 'border-box',
                     }
                   : { display: 'flex', gap: '0.32rem', flexWrap: 'wrap', alignItems: 'center' }
               }
@@ -466,16 +488,19 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
                   onClick={() => onChange(idx, opt)}
                   style={{
                     width: isMobile ? '100%' : 32,
+                    minWidth: 0,
                     height: isMobile ? 40 : 32,
-                    borderRadius: isMobile ? '11px' : '50%',
+                    padding: 0,
+                    borderRadius: isMobile ? '10px' : '50%',
                     fontWeight: 800,
-                    fontSize: isMobile ? '0.92rem' : '0.82rem',
+                    fontSize: isMobile ? '0.9rem' : '0.82rem',
                     cursor: 'pointer',
                     background: row.answer === opt ? 'var(--violet)' : 'var(--bg-card)',
                     color: row.answer === opt ? '#fff' : 'var(--text-muted)',
                     border: row.answer === opt ? '2px solid var(--violet)' : '1px solid var(--border)',
                     boxShadow: row.answer === opt ? '0 3px 10px var(--violet-glow)' : 'none',
                     transition: 'all 0.15s ease',
+                    boxSizing: 'border-box',
                   }}
                 >
                   {opt}
@@ -485,16 +510,17 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
                 type="button"
                 onClick={() => onChange(idx, null)}
                 style={{
-                  padding: isMobile ? '0 0.72rem' : '0 0.68rem',
+                  padding: isMobile ? '0 0.52rem' : '0 0.68rem',
                   height: isMobile ? 40 : 32,
-                  borderRadius: isMobile ? '11px' : '8px',
+                  borderRadius: isMobile ? '10px' : '8px',
                   fontWeight: 700,
-                  fontSize: '0.74rem',
+                  fontSize: '0.73rem',
                   cursor: 'pointer',
                   background: row.answer === null ? 'var(--danger-soft)' : 'var(--bg-card)',
                   color: row.answer === null ? 'var(--danger)' : 'var(--text-muted)',
                   border: `1.5px solid ${row.answer === null ? 'var(--danger)' : 'var(--border)'}`,
                   whiteSpace: 'nowrap',
+                  boxSizing: 'border-box',
                 }}
               >
                 Vide
@@ -560,9 +586,23 @@ function ResultRow({ row, isMobile = false }) {
         </span>
       </div>
       
-      <span style={{ fontSize: isMobile ? '0.8rem' : '0.88rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block' }}>
+      <div
+        dir="auto"
+        style={{
+          fontSize: isMobile ? '0.8rem' : '0.88rem',
+          color: 'var(--text-muted)',
+          lineHeight: 1.5,
+          width: '100%',
+          minWidth: 0,
+          overflowWrap: 'anywhere',
+          wordBreak: 'break-word',
+          whiteSpace: isMobile ? 'normal' : 'nowrap',
+          overflow: 'hidden',
+          textOverflow: isMobile ? 'clip' : 'ellipsis',
+        }}
+      >
         {renderMathSnippet(row.question)}
-      </span>
+      </div>
       
       <div className="result-row-details" style={{ display: 'flex', gap: isMobile ? '0.4rem' : '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: isMobile ? '0.76rem' : '0.82rem', marginTop: '0.1rem' }}>
         <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>{isMobile ? 'Coché :' : 'Réponse cochée :'}</span>
@@ -2523,14 +2563,16 @@ export default function OMRScannerPage() {
                 </div>
               </div>
 
-              {/* Dual-Pane Interactive Studio (Desktop) | Tabbed (Mobile with full clearance above sticky dock) */}
+              {/* Dual-Pane Interactive Studio (Desktop) | Tabbed (Mobile with full clearance above sticky dock + bottom nav) */}
               <div
                 style={{
                   display: 'grid',
                   gridTemplateColumns: !isMobile && scanMeta?.dewarpedDataUrl ? '1fr 1.05fr' : '1fr',
                   gap: '0.9rem',
                   alignItems: 'start',
-                  paddingBottom: isMobile ? '8.5rem' : 0,
+                  width: '100%',
+                  minWidth: 0,
+                  paddingBottom: isMobile ? '9.5rem' : 0,
                 }}
               >
                 {(!isMobile || verifyMobileTab === 'sheet') && scanMeta?.dewarpedDataUrl && (
@@ -2559,118 +2601,121 @@ export default function OMRScannerPage() {
                 )}
               </div>
 
-              {/* Desktop Action Row | Mobile Sticky One-Hand Bottom-Sheet Dock */}
+              {/* Desktop Action Row | Mobile True-Fixed Portal Dock (sits flush above BottomNav) */}
               {isMobile ? (
-                <div
-                  style={{
-                    position: 'fixed',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    zIndex: 80,
-                    background: isDark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    borderTop: '1px solid var(--border)',
-                    boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.14)',
-                    padding: '0.6rem 0.85rem calc(env(safe-area-inset-bottom, 0px) + 0.7rem)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.5rem',
-                  }}
-                >
-                  {scanMeta?.dewarpedDataUrl && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, padding: 3, borderRadius: 11, background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                createPortal(
+                  <div
+                    style={{
+                      position: 'fixed',
+                      left: 0,
+                      right: 0,
+                      bottom: 'calc(60px + env(safe-area-inset-bottom, 0px))',
+                      zIndex: 340,
+                      background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                      backdropFilter: 'blur(16px)',
+                      WebkitBackdropFilter: 'blur(16px)',
+                      borderTop: '1px solid var(--border)',
+                      boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.1)',
+                      padding: '0.52rem 0.78rem 0.58rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    {scanMeta?.dewarpedDataUrl && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, padding: 3, borderRadius: 11, background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          onClick={() => setVerifyMobileTab('list')}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            padding: '0.4rem 0.55rem',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: verifyMobileTab === 'list' ? 'var(--violet)' : 'transparent',
+                            color: verifyMobileTab === 'list' ? '#fff' : 'var(--text-muted)',
+                            fontSize: '0.75rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <ListChecks size={14} /> Liste ({verifyFilter === 'flagged' ? ambiguousCount : verifyFilter === 'empty' ? emptyScanCount : scanned.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVerifyMobileTab('sheet')}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            padding: '0.4rem 0.55rem',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: verifyMobileTab === 'sheet' ? 'var(--violet)' : 'transparent',
+                            color: verifyMobileTab === 'sheet' ? '#fff' : 'var(--text-muted)',
+                            fontSize: '0.75rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <FileImage size={14} /> Feuille A4 (Zoom)
+                        </button>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '0.5rem', width: '100%' }}>
                       <button
                         type="button"
-                        onClick={() => setVerifyMobileTab('list')}
+                        className="btn-outline"
+                        onClick={reset}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: 5,
-                          padding: '0.42rem 0.6rem',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: verifyMobileTab === 'list' ? 'var(--violet)' : 'transparent',
-                          color: verifyMobileTab === 'list' ? '#fff' : 'var(--text-muted)',
-                          fontSize: '0.76rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
+                          gap: '0.38rem',
+                          borderRadius: '11px',
+                          padding: '0.65rem 0.78rem',
+                          fontWeight: 750,
+                          fontSize: '0.8rem',
+                          flex: 1,
                         }}
                       >
-                        <ListChecks size={14} /> Liste ({verifyFilter === 'flagged' ? ambiguousCount : verifyFilter === 'empty' ? emptyScanCount : scanned.length})
+                        <RotateCcw size={15} /> Rescanner
                       </button>
                       <button
                         type="button"
-                        onClick={() => setVerifyMobileTab('sheet')}
+                        className="btn"
+                        onClick={handleConfirmVerify}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: 5,
-                          padding: '0.42rem 0.6rem',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: verifyMobileTab === 'sheet' ? 'var(--violet)' : 'transparent',
-                          color: verifyMobileTab === 'sheet' ? '#fff' : 'var(--text-muted)',
-                          fontSize: '0.76rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
+                          gap: '0.42rem',
+                          padding: '0.65rem 1rem',
+                          borderRadius: '11px',
+                          background: 'var(--emerald)',
+                          color: '#fff',
+                          fontWeight: 850,
+                          fontSize: '0.83rem',
+                          boxShadow: '0 6px 18px rgba(16, 185, 129, 0.28)',
+                          flex: 2,
                         }}
                       >
-                        <FileImage size={14} /> Feuille A4 (Zoom)
+                        <Check size={16} strokeWidth={2.5} />
+                        <span>
+                          {autoScanNext || expressMode
+                            ? `Valider & Suivant ⚡${liveVerifyNote20 !== null ? ` (${liveVerifyNote20.toFixed(1)})` : ''}`
+                            : `Valider${liveVerifyNote20 !== null ? ` (${liveVerifyNote20.toFixed(1)}/20)` : ''}`}
+                        </span>
                       </button>
                     </div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: '0.55rem', width: '100%' }}>
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      onClick={reset}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.4rem',
-                        borderRadius: '12px',
-                        padding: '0.72rem 0.85rem',
-                        fontWeight: 750,
-                        fontSize: '0.82rem',
-                        flex: 1,
-                      }}
-                    >
-                      <RotateCcw size={15} /> Rescanner
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={handleConfirmVerify}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.45rem',
-                        padding: '0.72rem 1.1rem',
-                        borderRadius: '12px',
-                        background: 'var(--emerald)',
-                        color: '#fff',
-                        fontWeight: 850,
-                        fontSize: '0.84rem',
-                        boxShadow: '0 6px 18px rgba(16, 185, 129, 0.28)',
-                        flex: 2,
-                      }}
-                    >
-                      <Check size={16} strokeWidth={2.5} />
-                      <span>
-                        {autoScanNext || expressMode
-                          ? `Valider & Suivant ⚡${liveVerifyNote20 !== null ? ` (${liveVerifyNote20.toFixed(1)})` : ''}`
-                          : `Valider${liveVerifyNote20 !== null ? ` (${liveVerifyNote20.toFixed(1)}/20)` : ''}`}
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                  </div>,
+                  document.body
+                )
               ) : (
                 <div
                   className="actions-row"
@@ -2695,7 +2740,7 @@ export default function OMRScannerPage() {
 
           {/* ── RESULTS PHASE ── */}
           {phase === 'results' && score && activeExam && (
-            <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? '1rem' : '1.75rem', paddingBottom: isMobile ? '6rem' : 0 }}>
+            <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? '1rem' : '1.75rem', paddingBottom: isMobile ? '7.5rem' : 0 }}>
               
               {/* Student identification banner */}
               {scannedStudent && (
@@ -3156,88 +3201,91 @@ export default function OMRScannerPage() {
                 )}
               </div>
 
-              {/* Action Buttons Row: Sticky One-Hand Dock on Mobile | Classic Footer Row on Desktop */}
+              {/* Action Buttons Row: True-Fixed Portal Dock on Mobile (flush above BottomNav) | Classic Footer Row on Desktop */}
               {isMobile ? (
-                <div
-                  style={{
-                    position: 'fixed',
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    zIndex: 80,
-                    background: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.96)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    borderTop: '1px solid var(--border)',
-                    boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.14)',
-                    padding: '0.62rem 0.85rem calc(env(safe-area-inset-bottom, 0px) + 0.72rem)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={() => navigate('/dashboard')}
-                    aria-label="Retour à l'accueil"
+                createPortal(
+                  <div
                     style={{
-                      width: 44,
-                      height: 44,
-                      padding: 0,
-                      borderRadius: '12px',
-                      display: 'inline-flex',
+                      position: 'fixed',
+                      left: 0,
+                      right: 0,
+                      bottom: 'calc(60px + env(safe-area-inset-bottom, 0px))',
+                      zIndex: 340,
+                      background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                      backdropFilter: 'blur(16px)',
+                      WebkitBackdropFilter: 'blur(16px)',
+                      borderTop: '1px solid var(--border)',
+                      boxShadow: '0 -8px 24px rgba(0, 0, 0, 0.1)',
+                      padding: '0.55rem 0.78rem 0.6rem',
+                      display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
+                      gap: '0.5rem',
                     }}
                   >
-                    <Home size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={handlePrintReport}
-                    style={{
-                      flex: 1,
-                      height: 44,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '0.4rem',
-                      padding: '0 0.75rem',
-                      borderRadius: '12px',
-                      fontSize: '0.82rem',
-                      fontWeight: 800,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <Printer size={15} /> PDF
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={reset}
-                    style={{
-                      flex: 1.7,
-                      height: 44,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '0.45rem',
-                      padding: '0 0.9rem',
-                      borderRadius: '12px',
-                      background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
-                      color: '#fff',
-                      fontSize: '0.84rem',
-                      fontWeight: 850,
-                      whiteSpace: 'nowrap',
-                      boxShadow: '0 6px 18px var(--violet-glow)',
-                    }}
-                  >
-                    <Camera size={16} /> Scanner suivante
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      onClick={() => navigate('/dashboard')}
+                      aria-label="Retour à l'accueil"
+                      style={{
+                        width: 44,
+                        height: 44,
+                        padding: 0,
+                        borderRadius: '12px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Home size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      onClick={handlePrintReport}
+                      style={{
+                        flex: 1,
+                        height: 44,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.4rem',
+                        padding: '0 0.75rem',
+                        borderRadius: '12px',
+                        fontSize: '0.82rem',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Printer size={15} /> PDF
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={reset}
+                      style={{
+                        flex: 1.7,
+                        height: 44,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        padding: '0 0.9rem',
+                        borderRadius: '12px',
+                        background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                        color: '#fff',
+                        fontSize: '0.84rem',
+                        fontWeight: 850,
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 6px 18px var(--violet-glow)',
+                      }}
+                    >
+                      <Camera size={16} /> Scanner suivante
+                    </button>
+                  </div>,
+                  document.body
+                )
               ) : (
                 <div className="results-actions-row-modern" style={{
                   display: 'flex',
