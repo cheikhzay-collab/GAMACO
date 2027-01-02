@@ -354,6 +354,29 @@ export function analyzeStudentGradeProfile(student, gradesMap = {}, controls = [
 }
 
 /**
+ * Retourne la liste complète des formulations pédagogiques recommandées pour un profil donné
+ * (utile pour le sélecteur rapide d'une ligne dans l'éditeur).
+ */
+export function getRemarkCandidatesForProfile(
+  profile,
+  { language = 'ar', tone = 'encouraging', useTrajectory = true } = {}
+) {
+  if (!profile || !profile.tierId) return [];
+  const langBank = language === 'fr' ? FR_BANKS : AR_BANKS;
+  const toneBank = langBank[tone] || langBank.encouraging;
+  const tierPool = Array.isArray(toneBank[profile.tierId]) ? toneBank[profile.tierId] : [];
+  const extra = [];
+
+  if (useTrajectory && profile.trend === 'up' && profile.avg !== null && profile.avg >= 7 && profile.avg < 18 && Array.isArray(toneBank.trendUp)) {
+    extra.push(...toneBank.trendUp);
+  } else if (useTrajectory && profile.trend === 'down' && profile.avg !== null && profile.avg < 15 && Array.isArray(toneBank.trendDown)) {
+    extra.push(...toneBank.trendDown);
+  }
+
+  return Array.from(new Set([...extra, ...tierPool]));
+}
+
+/**
  * Génère UNE remarque pédagogique courte et variée selon le profil de l'élève.
  */
 export function generateStudentRemark(
