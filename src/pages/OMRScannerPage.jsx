@@ -446,22 +446,36 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: isMobile ? '0.4rem' : '0.32rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div
+              style={
+                isMobile
+                  ? {
+                      display: 'grid',
+                      gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr)) auto`,
+                      gap: '0.35rem',
+                      alignItems: 'center',
+                      width: '100%',
+                    }
+                  : { display: 'flex', gap: '0.32rem', flexWrap: 'wrap', alignItems: 'center' }
+              }
+            >
               {choices.map((opt) => (
                 <button
                   key={opt}
                   type="button"
                   onClick={() => onChange(idx, opt)}
                   style={{
-                    width: isMobile ? 38 : 32,
-                    height: isMobile ? 38 : 32,
-                    borderRadius: '50%',
-                    fontWeight: 700,
-                    fontSize: isMobile ? '0.9rem' : '0.82rem',
+                    width: isMobile ? '100%' : 32,
+                    height: isMobile ? 40 : 32,
+                    borderRadius: isMobile ? '11px' : '50%',
+                    fontWeight: 800,
+                    fontSize: isMobile ? '0.92rem' : '0.82rem',
                     cursor: 'pointer',
                     background: row.answer === opt ? 'var(--violet)' : 'var(--bg-card)',
                     color: row.answer === opt ? '#fff' : 'var(--text-muted)',
                     border: row.answer === opt ? '2px solid var(--violet)' : '1px solid var(--border)',
+                    boxShadow: row.answer === opt ? '0 3px 10px var(--violet-glow)' : 'none',
+                    transition: 'all 0.15s ease',
                   }}
                 >
                   {opt}
@@ -471,15 +485,16 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
                 type="button"
                 onClick={() => onChange(idx, null)}
                 style={{
-                  padding: isMobile ? '0 0.85rem' : '0 0.68rem',
-                  height: isMobile ? 38 : 32,
-                  borderRadius: '8px',
-                  fontWeight: 600,
+                  padding: isMobile ? '0 0.72rem' : '0 0.68rem',
+                  height: isMobile ? 40 : 32,
+                  borderRadius: isMobile ? '11px' : '8px',
+                  fontWeight: 700,
                   fontSize: '0.74rem',
                   cursor: 'pointer',
                   background: row.answer === null ? 'var(--danger-soft)' : 'var(--bg-card)',
                   color: row.answer === null ? 'var(--danger)' : 'var(--text-muted)',
-                  border: `1px solid ${row.answer === null ? 'var(--danger)' : 'var(--border)'}`,
+                  border: `1.5px solid ${row.answer === null ? 'var(--danger)' : 'var(--border)'}`,
+                  whiteSpace: 'nowrap',
                 }}
               >
                 Vide
@@ -493,11 +508,11 @@ function VerifyGrid({ scanned, questions, activeExam, schoolBranding, onChange, 
 }
 
 /* ── Correction Result Row ───────────────────────────────────────── */
-function ResultRow({ row }) {
+function ResultRow({ row, isMobile = false }) {
   const cfg = {
-    correct: { bg: 'var(--emerald-soft)', border: 'var(--emerald)', icon: <CheckCircle2 size={16}/>, label: 'Correct', color: 'var(--emerald)' },
-    wrong: { bg: 'var(--danger-soft)', border: 'var(--danger)', icon: <XCircle size={16}/>, label: 'Incorrect', color: 'var(--danger)' },
-    empty: { bg: 'rgba(255,255,255,0.01)', border: 'var(--border)', icon: <AlertCircle size={16}/>, label: 'Laissé Vide', color: 'var(--text-muted)' },
+    correct: { bg: 'var(--emerald-soft)', border: 'var(--emerald)', icon: <CheckCircle2 size={15}/>, label: 'Correct', color: 'var(--emerald)' },
+    wrong: { bg: 'var(--danger-soft)', border: 'var(--danger)', icon: <XCircle size={15}/>, label: 'Incorrect', color: 'var(--danger)' },
+    empty: { bg: 'rgba(255,255,255,0.01)', border: 'var(--border)', icon: <AlertCircle size={15}/>, label: isMobile ? 'Vide' : 'Laissé Vide', color: 'var(--text-muted)' },
   };
   const status = row.detected === null ? 'empty' : row.result;
   const c = cfg[status];
@@ -509,10 +524,10 @@ function ResultRow({ row }) {
       style={{
         display: 'flex', 
         flexDirection: 'column', 
-        gap: '0.65rem',
-        padding: '1.1rem 1.35rem',
+        gap: isMobile ? '0.45rem' : '0.65rem',
+        padding: isMobile ? '0.78rem 0.9rem' : '1.1rem 1.35rem',
         background: c.bg, 
-        borderRadius: '1.25rem',
+        borderRadius: isMobile ? '0.95rem' : '1.25rem',
         borderLeft: `4px solid ${c.border}`,
         borderTop: '1px solid var(--border)',
         borderRight: '1px solid var(--border)',
@@ -521,12 +536,14 @@ function ResultRow({ row }) {
         transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-          <span style={{ fontWeight: 900, fontSize: '0.98rem', color: 'var(--text-main)' }}>Question {row.q}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <span style={{ fontWeight: 900, fontSize: isMobile ? '0.9rem' : '0.98rem', color: 'var(--text-main)' }}>
+            {isMobile ? `Q${row.q}` : `Question ${row.q}`}
+          </span>
           {typeof row.maxPoints === 'number' && (
             <span style={{
-              fontSize: '0.7rem',
+              fontSize: '0.68rem',
               fontWeight: 850,
               padding: '2px 7px',
               borderRadius: 99,
@@ -538,19 +555,19 @@ function ResultRow({ row }) {
             </span>
           )}
         </div>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: c.color, fontSize: '0.82rem', fontWeight: 800 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: c.color, fontSize: isMobile ? '0.76rem' : '0.82rem', fontWeight: 800 }}>
           {c.icon} {row.isMultiple ? 'Double coche' : c.label}
         </span>
       </div>
       
-      <span style={{ fontSize: '0.88rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block', margin: '0.1rem 0' }}>
+      <span style={{ fontSize: isMobile ? '0.8rem' : '0.88rem', color: 'var(--text-muted)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'block' }}>
         {renderMathSnippet(row.question)}
       </span>
       
-      <div className="result-row-details" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.82rem', marginTop: '0.2rem' }}>
-        <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>Réponse cochée :</span>
+      <div className="result-row-details" style={{ display: 'flex', gap: isMobile ? '0.4rem' : '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: isMobile ? '0.76rem' : '0.82rem', marginTop: '0.1rem' }}>
+        <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>{isMobile ? 'Coché :' : 'Réponse cochée :'}</span>
         <span style={{ 
-          padding: '0.25rem 0.65rem', 
+          padding: isMobile ? '0.16rem 0.52rem' : '0.25rem 0.65rem', 
           borderRadius: '0.5rem', 
           background: status === 'correct' ? 'rgba(16, 185, 129, 0.12)' : status === 'wrong' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(255, 255, 255, 0.05)', 
           fontWeight: 900, 
@@ -562,9 +579,9 @@ function ResultRow({ row }) {
         {status !== 'correct' && (
           <>
             <span style={{ color: 'var(--text-subtle)', opacity: 0.5 }}>→</span>
-            <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>Réponse attendue :</span>
+            <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>{isMobile ? 'Juste :' : 'Réponse attendue :'}</span>
             <span style={{ 
-              padding: '0.25rem 0.65rem', 
+              padding: isMobile ? '0.16rem 0.52rem' : '0.25rem 0.65rem', 
               borderRadius: '0.5rem', 
               background: 'rgba(16, 185, 129, 0.12)', 
               fontWeight: 900, 
@@ -575,16 +592,21 @@ function ResultRow({ row }) {
             </span>
           </>
         )}
-        <span style={{ flexGrow: 1 }} />
+        {!isMobile && <span style={{ flexGrow: 1 }} />}
         {/* Topic Badge */}
         <span style={{
-          fontSize: '0.72rem',
-          padding: '0.2rem 0.6rem',
+          fontSize: '0.68rem',
+          padding: '0.16rem 0.52rem',
           background: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)',
           border: '1px solid var(--border)',
           borderRadius: '6px',
           color: 'var(--text-muted)',
-          fontWeight: 700
+          fontWeight: 700,
+          marginLeft: isMobile ? 'auto' : 0,
+          maxWidth: isMobile ? '140px' : 'none',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
         }}>
           {row.topic}
         </span>
@@ -594,7 +616,7 @@ function ResultRow({ row }) {
 }
 
 /* ── Interactive AR OMR Copy Overlay Component (prefers flat dewarped A4 for mm-exact circles) ── */
-function ARCopyOverlay({ imagePreview, dewarpedDataUrl, canonicalW, canonicalH, corrected }) {
+function ARCopyOverlay({ imagePreview, dewarpedDataUrl, canonicalW, canonicalH, corrected, isMobile = false }) {
   const containerRef = useRef(null);
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
@@ -711,18 +733,19 @@ function ARCopyOverlay({ imagePreview, dewarpedDataUrl, canonicalW, canonicalH, 
     };
   }, [redraw]);
 
-  const handleMouseMove = (e) => {
+  const inspectPoint = (clientX, clientY) => {
     const canvas = canvasRef.current;
     const img = imgRef.current;
     if (!canvas || !img || !img.complete) return;
 
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    if (!rect.width || !rect.height) return;
+    const mx = ((clientX - rect.left) / rect.width) * canvas.width;
+    const my = ((clientY - rect.top) / rect.height) * canvas.height;
 
     const scaleX = canvas.width / (useDewarped ? (canonicalW || 1260) : img.naturalWidth);
     const scaleY = canvas.height / (useDewarped ? (canonicalH || 1782) : img.naturalHeight);
-    const r = (4.2 / 210) * canvas.width;
+    const r = Math.max(12, (4.8 / 210) * canvas.width);
 
     let foundQuestion = null;
 
@@ -745,103 +768,162 @@ function ARCopyOverlay({ imagePreview, dewarpedDataUrl, canonicalW, canonicalH, 
 
     if (foundQuestion) {
       setHoveredQuestion(foundQuestion);
-      setTooltipPos({ x: mx + 15, y: my - 30 });
+      const clampedX = Math.max(8, Math.min(canvas.width - 190, mx + 12));
+      const clampedY = Math.max(8, Math.min(canvas.height - 96, my - 30));
+      setTooltipPos({ x: clampedX, y: clampedY });
     } else {
       setHoveredQuestion(null);
     }
   };
 
+  const handleMouseMove = (e) => {
+    if (isMobile) return;
+    inspectPoint(e.clientX, e.clientY);
+  };
+
+  const handleCanvasTap = (e) => {
+    inspectPoint(e.clientX, e.clientY);
+  };
+
   const handleMouseLeave = () => {
-    setHoveredQuestion(null);
+    if (!isMobile) setHoveredQuestion(null);
   };
 
   return (
-    <div
-      ref={containerRef}
-      style={{
-        position: 'relative',
-        width: '100%',
-        maxHeight: '650px',
-        overflow: 'hidden',
-        borderRadius: '1.5rem',
-        border: '1px solid var(--border)',
-        background: 'var(--bg-glass)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: hoveredQuestion ? 'help' : 'default'
-      }}
-    >
-      <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%', maxHeight: '650px' }}>
-        <img
-          ref={imgRef}
-          src={displaySrc}
-          alt="Feuille corrigée"
-          onLoad={handleImageLoad}
-          style={{
-            maxWidth: '100%',
-            height: 'auto',
-            maxHeight: '650px',
-            display: 'block'
-          }}
-        />
-        
-        <canvas
-          ref={canvasRef}
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            height: '100%',
-            pointerEvents: 'auto'
-          }}
-        />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem', width: '100%' }}>
+      {isMobile && (
+        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, textAlign: 'center' }}>
+          Touchez un cercle coloré pour inspecter la question
+        </div>
+      )}
 
-        {/* Floating glassmorphic tooltip (relative to wrapper coordinates) */}
-        {hoveredQuestion && (
-          <div style={{
-            position: 'absolute',
-            left: tooltipPos.x,
-            top: tooltipPos.y,
-            background: 'rgba(15, 23, 42, 0.92)',
-            backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(255,255,255,0.15)',
-            padding: '0.65rem 1rem',
-            borderRadius: '0.75rem',
-            color: '#fff',
-            fontSize: '0.78rem',
-            pointerEvents: 'none',
-            zIndex: 50,
-            boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+      <div
+        ref={containerRef}
+        style={{
+          position: 'relative',
+          width: '100%',
+          maxHeight: isMobile ? '60vh' : '650px',
+          overflow: 'hidden',
+          borderRadius: isMobile ? '1rem' : '1.5rem',
+          border: '1px solid var(--border)',
+          background: 'var(--bg-glass)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: hoveredQuestion ? 'help' : 'pointer',
+        }}
+      >
+        <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%', maxHeight: isMobile ? '60vh' : '650px' }}>
+          <img
+            ref={imgRef}
+            src={displaySrc}
+            alt="Feuille corrigée"
+            onLoad={handleImageLoad}
+            style={{
+              maxWidth: '100%',
+              height: 'auto',
+              maxHeight: isMobile ? '60vh' : '650px',
+              display: 'block',
+            }}
+          />
+
+          <canvas
+            ref={canvasRef}
+            onMouseMove={handleMouseMove}
+            onClick={handleCanvasTap}
+            onMouseLeave={handleMouseLeave}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'auto',
+            }}
+          />
+
+          {/* Desktop floating tooltip */}
+          {hoveredQuestion && !isMobile && (
+            <div style={{
+              position: 'absolute',
+              left: tooltipPos.x,
+              top: tooltipPos.y,
+              background: 'rgba(15, 23, 42, 0.92)',
+              backdropFilter: 'blur(12px)',
+              border: '1px solid rgba(255,255,255,0.15)',
+              padding: '0.65rem 1rem',
+              borderRadius: '0.75rem',
+              color: '#fff',
+              fontSize: '0.78rem',
+              pointerEvents: 'none',
+              zIndex: 50,
+              boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.2rem',
+              whiteSpace: 'nowrap',
+              transition: 'left 0.05s ease, top 0.05s ease'
+            }}>
+              <div style={{ fontWeight: 800, color: '#a5b4fc', fontSize: '0.82rem' }}>
+                Question {hoveredQuestion.q}
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem', fontWeight: 600 }}>
+                <span>Statut :</span>
+                <span style={{
+                  color: hoveredQuestion.result === 'correct' ? '#10b981' : hoveredQuestion.result === 'wrong' ? '#ef4444' : '#f59e0b',
+                  fontWeight: 800
+                }}>
+                  {hoveredQuestion.result === 'correct' ? 'Correct' : hoveredQuestion.result === 'wrong' ? 'Incorrect' : 'Laissé Vide'}
+                </span>
+              </div>
+              <div style={{ fontWeight: 500, color: '#94a3b8' }}>
+                Sujet : {hoveredQuestion.topic}
+              </div>
+              <div style={{ fontWeight: 700, color: '#f8fafc' }}>
+                Attendu : {hoveredQuestion.correct} {hoveredQuestion.detected ? `| Coché : ${hoveredQuestion.detected}` : ''}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile pinned inspection strip (never overflows viewport!) */}
+      {isMobile && hoveredQuestion && (
+        <div
+          style={{
+            padding: '0.65rem 0.85rem',
+            borderRadius: '0.9rem',
+            background: 'var(--bg-glass)',
+            border: `1.5px solid ${hoveredQuestion.result === 'correct' ? 'var(--emerald)' : hoveredQuestion.result === 'wrong' ? 'var(--danger)' : 'var(--warning)'}`,
             display: 'flex',
-            flexDirection: 'column',
-            gap: '0.2rem',
-            whiteSpace: 'nowrap',
-            transition: 'left 0.05s ease, top 0.05s ease'
-          }}>
-            <div style={{ fontWeight: 800, color: '#a5b4fc', fontSize: '0.82rem' }}>
-              Question {hoveredQuestion.q}
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem', fontWeight: 600 }}>
-              <span>Statut :</span>
-              <span style={{ 
-                color: hoveredQuestion.result === 'correct' ? '#10b981' : hoveredQuestion.result === 'wrong' ? '#ef4444' : '#f59e0b',
-                fontWeight: 800
-              }}>
-                {hoveredQuestion.result === 'correct' ? 'Correct' : hoveredQuestion.result === 'wrong' ? 'Incorrect' : 'Laissé Vide'}
-              </span>
-            </div>
-            <div style={{ fontWeight: 500, color: '#94a3b8' }}>
-              Sujet : {hoveredQuestion.topic}
-            </div>
-            <div style={{ fontWeight: 700, color: '#f8fafc' }}>
-              Attendu : {hoveredQuestion.correct} {hoveredQuestion.detected ? `| Coché : ${hoveredQuestion.detected}` : ''}
-            </div>
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+            fontSize: '0.78rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <strong style={{ color: 'var(--text-main)' }}>Q{hoveredQuestion.q}</strong>
+            <span style={{
+              fontWeight: 800,
+              color: hoveredQuestion.result === 'correct' ? 'var(--emerald)' : hoveredQuestion.result === 'wrong' ? 'var(--danger)' : 'var(--warning)',
+            }}>
+              {hoveredQuestion.result === 'correct' ? 'Correct ✓' : hoveredQuestion.result === 'wrong' ? 'Incorrect ✗' : 'Vide'}
+            </span>
           </div>
-        )}
+          <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+            Attendu : <span style={{ color: 'var(--emerald)' }}>{hoveredQuestion.correct}</span>
+            {hoveredQuestion.detected ? <> · Coché : <span>{hoveredQuestion.detected}</span></> : ''}
+          </div>
+        </div>
+      )}
+
+      {/* Compact color legend */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} /> Correct</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: '#ef4444' }} /> Incorrect</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b' }} /> Vide</span>
       </div>
     </div>
   );
@@ -1625,15 +1707,15 @@ export default function OMRScannerPage() {
   const currentStepIndex = ['upload', 'scanning', 'verify', 'results'].indexOf(phase);
 
   return (
-    <div className="animate-fade-in" style={{ padding: isMobile ? '0.5rem 0 5rem 0' : '0.5rem 0 3rem 0', width: '100%', overflowX: 'hidden' }}>
+    <div className="animate-fade-in" style={{ padding: isMobile ? '0.35rem 0 2.5rem 0' : '0.5rem 0 3rem 0', width: '100%', overflowX: 'hidden' }}>
       {/* Page Title & Phase Indicators */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '0.75rem' : '1.25rem', marginBottom: isMobile ? '1.25rem' : '2rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '0.6rem' : '1.25rem', marginBottom: isMobile ? '0.85rem' : '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: isMobile ? '0.15rem' : '0.4rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '0.55rem' : '0.75rem', marginBottom: isMobile ? '0.1rem' : '0.4rem' }}>
               <div style={{ 
-                width: isMobile ? 34 : 42, 
-                height: isMobile ? 34 : 42, 
+                width: isMobile ? 32 : 42, 
+                height: isMobile ? 32 : 42, 
                 borderRadius: isMobile ? '10px' : '12px', 
                 background: 'linear-gradient(135deg, var(--violet), var(--emerald))', 
                 display: 'flex', 
@@ -1644,22 +1726,22 @@ export default function OMRScannerPage() {
               }}>
                 <Camera size={isMobile ? 16 : 20} color="#fff" />
               </div>
-              <h1 style={{ fontSize: isMobile ? '1.35rem' : '1.6rem', fontWeight: 900, letterSpacing: '-0.03em', margin: 0, color: 'var(--text-main)' }}>
+              <h1 style={{ fontSize: isMobile ? '1.18rem' : '1.6rem', fontWeight: 900, letterSpacing: '-0.03em', margin: 0, color: 'var(--text-main)' }}>
                 Scanner Intelligent
               </h1>
             </div>
             {(!isMobile || phase === 'upload') && (
-              <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.8rem' : '0.88rem', margin: 0, lineHeight: 1.5 }}>
-                Moteur OMR v4 (100% hors-ligne · Détection stylo bleu/noir · File d&apos;attente sécurisée).
+              <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.76rem' : '0.88rem', margin: 0, lineHeight: 1.45 }}>
+                {isMobile ? 'Moteur OMR v4 · Hors-ligne & stylo bleu/noir' : 'Moteur OMR v4 (100% hors-ligne · Détection stylo bleu/noir · File d\'attente sécurisée).'}
               </p>
             )}
           </div>
           {(isOfflineNet || pendingGrades.length > 0) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
               {isOfflineNet && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.32rem 0.72rem', borderRadius: 99, background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.42)', color: '#d97706', fontSize: '0.74rem', fontWeight: 800 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.32rem', padding: '0.3rem 0.65rem', borderRadius: 99, background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.42)', color: '#d97706', fontSize: '0.72rem', fontWeight: 800 }}>
                   <WifiOff size={13} />
-                  <span>Mode Hors-Ligne actif (Lecture optique OK)</span>
+                  <span>{isMobile ? 'Hors-ligne (Scan OK)' : 'Mode Hors-Ligne actif (Lecture optique OK)'}</span>
                 </span>
               )}
               {pendingGrades.length > 0 && (
@@ -1670,13 +1752,13 @@ export default function OMRScannerPage() {
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.35rem',
-                    padding: '0.34rem 0.78rem',
+                    gap: '0.32rem',
+                    padding: '0.32rem 0.72rem',
                     borderRadius: 99,
                     background: 'rgba(99,102,241,0.14)',
                     border: '1px solid rgba(99,102,241,0.45)',
                     color: 'var(--violet)',
-                    fontSize: '0.74rem',
+                    fontSize: '0.72rem',
                     fontWeight: 800,
                     cursor: syncingPending || isOfflineNet ? 'default' : 'pointer',
                   }}
@@ -1684,8 +1766,8 @@ export default function OMRScannerPage() {
                   {syncingPending ? <RefreshCw size={13} className="animate-spin" /> : <CloudUpload size={13} />}
                   <span>
                     {syncingPending
-                      ? 'Synchronisation...'
-                      : `${pendingGrades.length} note(s) en attente · Synchroniser`}
+                      ? 'Sync…'
+                      : `${pendingGrades.length} note(s) · Sync`}
                   </span>
                 </button>
               )}
@@ -1697,50 +1779,73 @@ export default function OMRScannerPage() {
         {isMobile ? (
           <div style={{
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            flexDirection: 'column',
+            gap: '0.5rem',
             width: '100%',
             background: 'var(--bg-card)',
             border: '1px solid var(--border)',
             boxShadow: 'var(--shadow-card)',
-            padding: '0.78rem 1rem',
-            borderRadius: '1.25rem',
+            padding: '0.68rem 0.85rem',
+            borderRadius: '1rem',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: 32,
-                height: 32,
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
-                color: '#fff',
-                fontSize: '0.85rem',
-                fontWeight: 800,
-                boxShadow: '0 4px 10px var(--violet-glow)'
-              }}>
-                {currentStepIndex + 1}
-              </div>
-              <div>
-                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Étape {currentStepIndex + 1} sur 4
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <span style={{
+                  fontSize: '0.66rem',
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: 99,
+                  background: 'var(--violet-soft)',
+                  color: 'var(--violet)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}>
+                  Étape {currentStepIndex + 1}/4
                 </span>
-                <span style={{ fontSize: '0.9rem', color: 'var(--text-main)', fontWeight: 800 }}>
+                <span style={{ fontSize: '0.86rem', color: 'var(--text-main)', fontWeight: 850 }}>
                   {phaseLabel[phase]}
                 </span>
               </div>
+              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                {Math.round(((currentStepIndex + 1) / 4) * 100)}%
+              </span>
             </div>
-            
-            {/* Mini progress bar on the right */}
-            <div style={{ width: '80px', height: '6px', background: 'var(--bg-glass)', borderRadius: '3px', overflow: 'hidden', border: '1px solid var(--border)' }}>
-              <div style={{
-                width: `${((currentStepIndex + 1) / 4) * 100}%`,
-                height: '100%',
-                background: 'linear-gradient(90deg, var(--violet), var(--emerald))',
-                borderRadius: '3px',
-                transition: 'width 0.3s ease'
-              }} />
+
+            {/* 4-Step Compact Visual Checkpoints */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem', alignItems: 'center' }}>
+              {['upload', 'scanning', 'verify', 'results'].map((p, i) => {
+                const isActive = i === currentStepIndex;
+                const isDone = i < currentStepIndex;
+                return (
+                  <div key={p} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <div
+                      style={{
+                        height: 5,
+                        borderRadius: 99,
+                        background: isDone
+                          ? 'var(--emerald)'
+                          : isActive
+                            ? 'linear-gradient(90deg, var(--violet), var(--emerald))'
+                            : 'var(--border)',
+                        transition: 'all 0.25s ease',
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: '0.62rem',
+                        fontWeight: isActive ? 800 : 600,
+                        color: isActive ? 'var(--text-main)' : isDone ? 'var(--emerald)' : 'var(--text-subtle)',
+                        textAlign: 'center',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {isDone ? '✓ ' : ''}{p === 'upload' ? 'Scan' : p === 'scanning' ? 'Analyse' : p === 'verify' ? 'Vérif.' : 'Résultat'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -1812,8 +1917,8 @@ export default function OMRScannerPage() {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.25rem', width: '100%' }}>
-        <div className="glass-panel" style={{ padding: isMobile ? '1rem' : '1.5rem', borderRadius: '1.5rem', border: '1px solid var(--border)', width: '100%', boxSizing: 'border-box' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: isMobile ? '0.9rem' : '1.25rem', width: '100%' }}>
+        <div className="glass-panel" style={{ padding: isMobile ? '0.78rem' : '1.5rem', borderRadius: isMobile ? '1.15rem' : '1.5rem', border: '1px solid var(--border)', width: '100%', boxSizing: 'border-box' }}>
           
           {/* ── UPLOAD PHASE ── */}
           {phase === 'upload' && (
@@ -1886,29 +1991,33 @@ export default function OMRScannerPage() {
                   {isDirectCaptureEnabled && (
                     <>
                       <div style={{ 
-                        display: 'flex', 
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '0.25rem',
                         background: 'var(--bg-glass)', 
                         border: '1px solid var(--border)', 
-                        padding: '0.3rem', 
-                        borderRadius: '1.25rem', 
+                        padding: '0.28rem', 
+                        borderRadius: '1.1rem', 
                         width: '100%',
-                        marginBottom: '1rem'
+                        marginBottom: isMobile ? '0.75rem' : '1rem'
                       }}>
                         <button 
+                          type="button"
                           onClick={() => setScanMethod('camera')}
                           style={{
-                            flex: 1,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: '0.5rem',
-                            padding: '0.75rem 1rem',
-                            borderRadius: '1rem',
+                            gap: '0.45rem',
+                            minHeight: isMobile ? 42 : 44,
+                            padding: isMobile ? '0.55rem 0.65rem' : '0.75rem 1rem',
+                            borderRadius: '0.88rem',
                             border: 'none',
                             fontWeight: 800,
-                            fontSize: '0.85rem',
+                            fontSize: isMobile ? '0.82rem' : '0.85rem',
                             fontFamily: 'inherit',
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
                             transition: 'all 0.25s',
                             background: scanMethod === 'camera' ? 'var(--violet)' : 'transparent',
                             color: scanMethod === 'camera' ? '#fff' : 'var(--text-muted)',
@@ -1916,23 +2025,25 @@ export default function OMRScannerPage() {
                           }}
                         >
                           <Camera size={16} />
-                          Utiliser la caméra
+                          {isMobile ? 'Caméra live' : 'Utiliser la caméra'}
                         </button>
                         <button 
+                          type="button"
                           onClick={() => setScanMethod('file')}
                           style={{
-                            flex: 1,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: '0.5rem',
-                            padding: '0.75rem 1rem',
-                            borderRadius: '1rem',
+                            gap: '0.45rem',
+                            minHeight: isMobile ? 42 : 44,
+                            padding: isMobile ? '0.55rem 0.65rem' : '0.75rem 1rem',
+                            borderRadius: '0.88rem',
                             border: 'none',
                             fontWeight: 800,
-                            fontSize: '0.85rem',
+                            fontSize: isMobile ? '0.82rem' : '0.85rem',
                             fontFamily: 'inherit',
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
                             transition: 'all 0.25s',
                             background: scanMethod === 'file' ? 'var(--violet)' : 'transparent',
                             color: scanMethod === 'file' ? '#fff' : 'var(--text-muted)',
@@ -1940,23 +2051,21 @@ export default function OMRScannerPage() {
                           }}
                         >
                           <Upload size={16} />
-                          Importer un fichier
+                          {isMobile ? 'Importer photo' : 'Importer un fichier'}
                         </button>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0.55rem', marginTop: '0.75rem', marginBottom: '0.9rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
                         <label style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '0.55rem',
-                          padding: '0.68rem 0.9rem',
-                          borderRadius: '1rem',
+                          gap: '0.5rem',
+                          padding: isMobile ? '0.58rem 0.7rem' : '0.68rem 0.9rem',
+                          borderRadius: '0.95rem',
                           border: expressMode ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
                           background: expressMode ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-glass)',
                           color: expressMode ? 'var(--emerald)' : 'var(--text-main)',
                           cursor: 'pointer',
-                          fontWeight: 800,
-                          fontSize: '0.8rem',
                           transition: 'all 0.2s ease'
                         }}>
                           <input
@@ -1967,62 +2076,75 @@ export default function OMRScannerPage() {
                               setExpressMode(next);
                               if (next) setAutoScanNext(true);
                             }}
-                            style={{ cursor: 'pointer', accentColor: 'var(--emerald)', width: 16, height: 16, flexShrink: 0 }}
+                            style={{ cursor: 'pointer', accentColor: 'var(--emerald)', width: 17, height: 17, flexShrink: 0 }}
                           />
-                          <span>⚡ Mode Express Batch (Auto-save ≥ 90% sans quitter la caméra)</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: isMobile ? '0.75rem' : '0.8rem', lineHeight: 1.25 }}>
+                              ⚡ Mode Express
+                            </div>
+                            <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 600, marginTop: 1, lineHeight: 1.25 }}>
+                              {isMobile ? 'Auto-save ≥ 90%' : 'Auto-save ≥ 90% sans quitter la caméra'}
+                            </div>
+                          </div>
                         </label>
 
                         <label style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '0.55rem',
-                          padding: '0.68rem 0.9rem',
-                          borderRadius: '1rem',
+                          gap: '0.5rem',
+                          padding: isMobile ? '0.58rem 0.7rem' : '0.68rem 0.9rem',
+                          borderRadius: '0.95rem',
                           border: autoScanNext ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                           background: autoScanNext ? 'var(--violet-soft)' : 'var(--bg-glass)',
                           color: autoScanNext ? 'var(--violet)' : 'var(--text-muted)',
                           cursor: 'pointer',
-                          fontWeight: 700,
-                          fontSize: '0.8rem',
                           transition: 'all 0.2s ease'
                         }}>
                           <input
                             type="checkbox"
                             checked={autoScanNext}
                             onChange={(e) => setAutoScanNext(e.target.checked)}
-                            style={{ cursor: 'pointer', accentColor: 'var(--violet)', width: 16, height: 16, flexShrink: 0 }}
+                            style={{ cursor: 'pointer', accentColor: 'var(--violet)', width: 17, height: 17, flexShrink: 0 }}
                           />
-                          <span>Enchaînement Auto-Next après validation</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: isMobile ? '0.75rem' : '0.8rem', lineHeight: 1.25 }}>
+                              Auto-Next
+                            </div>
+                            <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 600, marginTop: 1, lineHeight: 1.25 }}>
+                              {isMobile ? 'Copie suivante auto' : 'Enchaînement après validation'}
+                            </div>
+                          </div>
                         </label>
                       </div>
                       {/* Optional Manual Exam Selector Fallback (for sheets with damaged/missing QR) */}
                       {Array.isArray(exams) && exams.length > 0 && (
-                        <div style={{ marginBottom: '0.9rem' }}>
+                        <div style={{ marginBottom: '0.8rem' }}>
                           <select
                             value={manualExamId}
                             onChange={(e) => setManualExamId(e.target.value)}
                             className="input-control"
                             style={{
                               width: '100%',
-                              padding: '0.56rem 0.85rem',
+                              minHeight: 42,
+                              padding: '0.54rem 0.8rem',
                               borderRadius: '11px',
-                              fontSize: '0.81rem',
+                              fontSize: isMobile ? '0.82rem' : '0.81rem',
                               fontWeight: 600,
                               background: 'var(--bg-glass)',
                               border: manualExamId ? '1.5px solid var(--violet)' : '1px solid var(--border)',
                             }}
                           >
-                            <option value="">Détection automatique par QR Code (Recommandé)</option>
+                            <option value="">Détection auto par QR Code (Recommandé)</option>
                             {exams.map((ex) => (
                               <option key={ex.id} value={ex.id}>
-                                Forcer l&apos;examen : {ex.name} ({ex.school})
+                                Forcer : {ex.name} ({ex.school})
                               </option>
                             ))}
                           </select>
                           {manualExamId && offlineExamReadyCount > 0 && (
                             <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', fontWeight: 750, color: 'var(--emerald)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                               <CheckCircle2 size={13} />
-                              <span>Prêt 100% hors-ligne ({offlineExamReadyCount} questions + classes en cache local)</span>
+                              <span>Prêt hors-ligne ({offlineExamReadyCount} questions en cache)</span>
                             </div>
                           )}
                         </div>
@@ -2057,8 +2179,8 @@ export default function OMRScannerPage() {
                       onClick={() => fileRef.current?.click()}
                       style={{ 
                         border: '2px dashed var(--border)', 
-                        borderRadius: '1.5rem', 
-                        padding: '3rem 1.5rem', 
+                        borderRadius: isMobile ? '1.15rem' : '1.5rem', 
+                        padding: isMobile ? '1.65rem 1rem' : '3rem 1.5rem', 
                         textAlign: 'center', 
                         cursor: 'pointer', 
                         transition: 'all 0.25s', 
@@ -2077,47 +2199,50 @@ export default function OMRScannerPage() {
                     >
                       <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={e => handleFile(e.target.files[0])} />
                       <div style={{ 
-                        width: 60, 
-                        height: 60, 
+                        width: isMobile ? 52 : 60, 
+                        height: isMobile ? 52 : 60, 
                         borderRadius: '50%', 
                         background: 'var(--violet-soft)', 
                         display: 'flex', 
                         alignItems: 'center', 
                         justifyContent: 'center', 
-                        margin: '0 auto 1.25rem',
+                        margin: isMobile ? '0 auto 0.85rem' : '0 auto 1.25rem',
                         border: '1.5px solid rgba(113, 109, 242, 0.15)'
                       }}>
-                        <Upload size={24} color="var(--violet)" />
+                        <Upload size={isMobile ? 22 : 24} color="var(--violet)" />
                       </div>
-                      <h3 style={{ fontWeight: 800, marginBottom: '0.35rem', fontSize: '1.1rem', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
-                        Sélectionner une photo
+                      <h3 style={{ fontWeight: 800, marginBottom: '0.3rem', fontSize: isMobile ? '1rem' : '1.1rem', color: 'var(--text-main)', letterSpacing: '-0.01em' }}>
+                        {isMobile ? 'Choisir une photo de copie' : 'Sélectionner une photo'}
                       </h3>
-                      <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', lineHeight: 1.6, maxWidth: 380, margin: '0 auto' }}>
-                        Faites glisser votre feuille de réponses ici ou cliquez pour parcourir vos dossiers.<br/>
-                        <span style={{ color: 'var(--violet)', fontWeight: 700, fontSize: '0.78rem', marginTop: '0.5rem', display: 'inline-block' }}>
+                      <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.78rem' : '0.82rem', lineHeight: 1.5, maxWidth: 380, margin: '0 auto' }}>
+                        {isMobile
+                          ? 'Importez une photo depuis votre galerie ou votre dossier fichiers.'
+                          : 'Faites glisser votre feuille de réponses ici ou cliquez pour parcourir vos dossiers.'}
+                        <br/>
+                        <span style={{ color: 'var(--violet)', fontWeight: 700, fontSize: '0.75rem', marginTop: '0.4rem', display: 'inline-block' }}>
                           ⚡ Identification automatique par QR Code
                         </span>
                       </p>
                     </div>
                   )}
 
-                  {/* Pro Tips (2x2 Bento Cards) */}
-                  <div style={{ marginTop: '2rem' }}>
-                    <h4 style={{ fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                  {/* Pro Tips (Compact 2x2 Bento Cards on both Mobile & Desktop) */}
+                  <div style={{ marginTop: isMobile ? '1.15rem' : '2rem' }}>
+                    <h4 style={{ fontWeight: 800, fontSize: isMobile ? '0.74rem' : '0.82rem', marginBottom: isMobile ? '0.55rem' : '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
                       💡 Conseils pour un scan optimal :
                     </h4>
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: isMobile ? '0.45rem' : '0.75rem' }}>
                       {[
-                        ['💡','Éclairage homogène','Évitez les ombres portées et les reflets directs sur la feuille.'],
-                        ['📐','Cadrage parallèle','Tenez votre caméra bien parallèle et au-dessus de la feuille.'],
-                        ['🖊️','Remplissage complet','Remplissez entièrement les cercles de réponses au stylo noir ou bleu.'],
-                        ['📷','Repères visibles','Les 4 repères carrés aux coins de la feuille doivent être parfaitement visibles.'],
+                        ['💡','Éclairage homogène', isMobile ? 'Évitez ombres & reflets.' : 'Évitez les ombres portées et les reflets directs sur la feuille.'],
+                        ['📐','Téléphone à plat', isMobile ? 'Restez bien parallèle.' : 'Tenez votre caméra bien parallèle et au-dessus de la feuille.'],
+                        ['🖊️','Cases remplies', isMobile ? 'Stylo bleu ou noir net.' : 'Remplissez entièrement les cercles de réponses au stylo noir ou bleu.'],
+                        ['📷','4 coins visibles', isMobile ? 'Cadrez les 4 carrés.' : 'Les 4 repères carrés aux coins de la feuille doivent être parfaitement visibles.'],
                       ].map(([ic,t,d]) => (
-                        <div key={t} style={{ display: 'flex', gap: '0.75rem', padding: '0.85rem 1rem', background: 'var(--bg-glass)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
-                          <span style={{ fontSize: '1.2rem', flexShrink: 0, marginTop: '0.05rem' }}>{ic}</span>
-                          <div>
-                            <p style={{ fontWeight: 800, fontSize: '0.83rem', marginBottom: '0.15rem', color: 'var(--text-main)' }}>{t}</p>
-                            <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem', lineHeight: 1.45, margin: 0 }}>{d}</p>
+                        <div key={t} style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '0.25rem' : '0.75rem', padding: isMobile ? '0.65rem 0.72rem' : '0.85rem 1rem', background: 'var(--bg-glass)', borderRadius: isMobile ? '0.85rem' : '1rem', border: '1px solid var(--border)' }}>
+                          <span style={{ fontSize: isMobile ? '1.05rem' : '1.2rem', flexShrink: 0, lineHeight: 1 }}>{ic}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <p style={{ fontWeight: 800, fontSize: isMobile ? '0.75rem' : '0.83rem', marginBottom: '0.12rem', marginTop: 0, color: 'var(--text-main)' }}>{t}</p>
+                            <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.68rem' : '0.76rem', lineHeight: 1.38, margin: 0 }}>{d}</p>
                           </div>
                         </div>
                       ))}
@@ -2130,10 +2255,10 @@ export default function OMRScannerPage() {
 
           {/* ── SCANNING PHASE ── */}
           {phase === 'scanning' && (
-            <div style={{ textAlign: 'center', padding: '2.5rem 0', maxWidth: 440, margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', padding: isMobile ? '0.85rem 0 0.5rem' : '2.5rem 0', maxWidth: 440, margin: '0 auto' }}>
               {imagePreview && (
-                <div style={{ position: 'relative', display: 'inline-block', marginBottom: '2rem', borderRadius: '1.5rem', overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }}>
-                  <img src={imagePreview} alt="scan" style={{ maxHeight: 250, maxWidth: '100%', objectFit: 'contain', display: 'block' }} />
+                <div style={{ position: 'relative', display: 'inline-block', marginBottom: isMobile ? '1rem' : '2rem', borderRadius: isMobile ? '1rem' : '1.5rem', overflow: 'hidden', border: '1px solid var(--border)', boxShadow: '0 8px 28px rgba(0,0,0,0.22)' }}>
+                  <img src={imagePreview} alt="scan" style={{ maxHeight: isMobile ? 165 : 250, maxWidth: '100%', objectFit: 'contain', display: 'block' }} />
                   {/* Glowing futuristic scanning beam */}
                   <div style={{
                     position: 'absolute', left: 0, right: 0, height: '3px',
@@ -2144,32 +2269,32 @@ export default function OMRScannerPage() {
                 </div>
               )}
               
-              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', position: 'relative', width: 80, height: 80, marginBottom: '1.5rem' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', position: 'relative', width: isMobile ? 58 : 80, height: isMobile ? 58 : 80, marginBottom: isMobile ? '0.75rem' : '1.5rem' }}>
                 <svg viewBox="0 0 72 72" style={{ position: 'absolute', inset: 0, animation: 'spin 1.2s linear infinite' }}>
                   <circle cx="36" cy="36" r="30" fill="none" stroke="var(--violet)" strokeWidth="3.5" strokeDasharray="60 100" strokeLinecap="round"/>
                 </svg>
-                <BrainCircuit size={32} color="var(--violet)" />
+                <BrainCircuit size={isMobile ? 24 : 32} color="var(--violet)" />
               </div>
-              <h3 style={{ fontWeight: 900, fontSize: '1.3rem', letterSpacing: '-0.02em', marginBottom: '0.5rem' }}>Analyse OMR intelligente…</h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: '2.25rem', lineHeight: 1.5 }}>L'IA calibre la feuille et extrait les réponses détectées.</p>
+              <h3 style={{ fontWeight: 900, fontSize: isMobile ? '1.08rem' : '1.3rem', letterSpacing: '-0.02em', marginBottom: '0.35rem', marginTop: 0 }}>Analyse OMR intelligente…</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: isMobile ? '0.78rem' : '0.88rem', marginBottom: isMobile ? '1.1rem' : '2.25rem', lineHeight: 1.45 }}>Calibrage de la feuille et extraction des réponses.</p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '0.45rem' : '0.6rem', textAlign: 'left' }}>
                 {[
                   'Traitement numérique & contraste',
                   "Lecture du QR Code & identification QCM",
                   'Extraction des réponses cochées',
                 ].map((step, i) => (
                   <div key={step} style={{
-                    display: 'flex', alignItems: 'center', gap: '0.85rem',
-                    padding: '0.75rem 1.1rem', borderRadius: '1rem',
+                    display: 'flex', alignItems: 'center', gap: '0.7rem',
+                    padding: isMobile ? '0.62rem 0.85rem' : '0.75rem 1.1rem', borderRadius: '0.9rem',
                     background: scanStep > i ? 'var(--emerald-soft)' : 'var(--bg-glass)',
                     border: `1px solid ${scanStep > i ? 'rgba(16, 185, 129, 0.2)' : 'var(--border)'}`,
                     transition: 'all 0.3s ease',
                   }}>
                     {scanStep > i
-                      ? <CheckCircle2 size={16} color="var(--emerald)" style={{ flexShrink: 0 }} />
-                      : <Loader2 size={16} color="var(--violet)" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />}
-                    <span style={{ fontSize: '0.85rem', color: scanStep > i ? 'var(--emerald)' : 'var(--text-muted)', fontWeight: scanStep > i ? 700 : 500 }}>{step}</span>
+                      ? <CheckCircle2 size={15} color="var(--emerald)" style={{ flexShrink: 0 }} />
+                      : <Loader2 size={15} color="var(--violet)" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />}
+                    <span style={{ fontSize: isMobile ? '0.8rem' : '0.85rem', color: scanStep > i ? 'var(--emerald)' : 'var(--text-muted)', fontWeight: scanStep > i ? 700 : 500 }}>{step}</span>
                   </div>
                 ))}
               </div>
@@ -2182,32 +2307,31 @@ export default function OMRScannerPage() {
               {/* Status Banner + Engine Telemetry + Action Tools */}
               <div
                 style={{
-                  padding: isMobile ? '0.9rem 1rem' : '1rem 1.25rem',
-                  borderRadius: '15px',
-                  marginBottom: '1rem',
+                  padding: isMobile ? '0.78rem 0.85rem' : '1rem 1.25rem',
+                  borderRadius: isMobile ? '13px' : '15px',
+                  marginBottom: '0.85rem',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.75rem',
+                  gap: '0.65rem',
                   background: ambiguousCount > 0 ? 'var(--warning-soft)' : 'var(--emerald-soft)',
                   border: `1px solid ${ambiguousCount > 0 ? 'rgba(245, 158, 11, 0.28)' : 'rgba(16, 185, 129, 0.28)'}`,
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem' }}>
-                  <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-start', flexWrap: 'wrap', gap: '0.65rem' }}>
+                  <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
                     {ambiguousCount > 0 ? (
-                      <AlertCircle size={20} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <AlertCircle size={19} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
                     ) : (
-                      <CheckCircle2 size={20} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <CheckCircle2 size={19} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />
                     )}
-                    <div>
-                      <h4 style={{ fontWeight: 700, fontSize: '0.95rem', margin: 0, color: 'var(--text-main)' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <h4 style={{ fontWeight: 800, fontSize: isMobile ? '0.88rem' : '0.95rem', margin: 0, color: 'var(--text-main)' }}>
                         {ambiguousCount > 0
-                          ? `${ambiguousCount} question${ambiguousCount > 1 ? 's' : ''} à vérifier${multipleCount > 0 ? ` (dont ${multipleCount} double coche)` : ''}`
-                          : `Lecture optique haute précision (${Math.round((scanMeta?.avgConfidence || 0.95) * 100)}%)`}
+                          ? `${ambiguousCount} question${ambiguousCount > 1 ? 's' : ''} à vérifier${multipleCount > 0 ? ` (${multipleCount} double coche)` : ''}`
+                          : `Lecture haute précision (${Math.round((scanMeta?.avgConfidence || 0.95) * 100)}%)`}
                       </h4>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.3rem', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.25rem', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                         <span>
-                          Calibrage :{' '}
                           {scanMeta?.alignmentMethod === '4-anchors'
                             ? '4 repères verrouillés ✓'
                             : scanMeta?.alignmentMethod === '3-anchors-reconstructed'
@@ -2216,18 +2340,24 @@ export default function OMRScannerPage() {
                                 ? 'Calibrage manuel ✓'
                                 : scanMeta?.alignmentMethod === 'qr-homography'
                                   ? 'Homographie QR'
-                                  : 'Standard'}
+                                  : 'Calibrage standard'}
                         </span>
-                        {scanMeta?.wasRotated180 && <span>· Pivoté 180° auto ✓</span>}
+                        {scanMeta?.wasRotated180 && <span>· Pivoté 180° ✓</span>}
                         {scanMeta?.layoutVersion && (
-                          <span>· Grille {scanMeta.layoutVersion.toUpperCase()} ({scanMeta.optionCount || 5} choix)</span>
+                          <span>· {scanMeta.layoutVersion.toUpperCase()} ({scanMeta.optionCount || 5} choix)</span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Pro Tools: Hybrid Gemini Vision + Manual 4-Corner Adjuster */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  {/* Pro Tools: Equal 3-Column Touch Grid on Mobile | Inline Row on Desktop */}
+                  <div
+                    style={
+                      isMobile
+                        ? { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.4rem', width: '100%' }
+                        : { display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }
+                    }
+                  >
                     <button
                       type="button"
                       onClick={handleAiVerifyGrid}
@@ -2235,19 +2365,22 @@ export default function OMRScannerPage() {
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.42rem 0.78rem',
+                        justifyContent: 'center',
+                        gap: '0.3rem',
+                        minHeight: isMobile ? 38 : 34,
+                        padding: isMobile ? '0.4rem 0.45rem' : '0.42rem 0.78rem',
                         borderRadius: '9px',
                         border: 'none',
                         background: 'linear-gradient(135deg, #4f46e5 0%, #0f766e 100%)',
                         color: '#fff',
-                        fontSize: '0.76rem',
-                        fontWeight: 600,
+                        fontSize: isMobile ? '0.72rem' : '0.76rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
                         cursor: aiVerifying ? 'wait' : 'pointer',
                       }}
                     >
                       {aiVerifying ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
-                      <span>{aiVerifying ? 'Audit IA...' : 'Vérifier via Gemini Vision'}</span>
+                      <span>{aiVerifying ? 'IA…' : isMobile ? 'IA Vision' : 'Vérifier via Gemini Vision'}</span>
                     </button>
 
                     <button
@@ -2257,19 +2390,22 @@ export default function OMRScannerPage() {
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.42rem 0.75rem',
+                        justifyContent: 'center',
+                        gap: '0.3rem',
+                        minHeight: isMobile ? 38 : 34,
+                        padding: isMobile ? '0.4rem 0.45rem' : '0.42rem 0.75rem',
                         borderRadius: '9px',
                         border: '1px solid var(--border)',
                         background: 'var(--bg-card)',
                         color: 'var(--text-main)',
-                        fontSize: '0.76rem',
-                        fontWeight: 600,
+                        fontSize: isMobile ? '0.72rem' : '0.76rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
                         cursor: 'pointer',
                       }}
                     >
                       <Crosshair size={13} />
-                      <span>Ajuster 4 coins</span>
+                      <span>{isMobile ? '4 Coins' : 'Ajuster 4 coins'}</span>
                     </button>
 
                     <button
@@ -2279,35 +2415,42 @@ export default function OMRScannerPage() {
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.42rem 0.75rem',
+                        justifyContent: 'center',
+                        gap: '0.3rem',
+                        minHeight: isMobile ? 38 : 34,
+                        padding: isMobile ? '0.4rem 0.45rem' : '0.42rem 0.75rem',
                         borderRadius: '9px',
                         border: '1px solid rgba(99, 102, 241, 0.35)',
                         background: 'rgba(99, 102, 241, 0.1)',
                         color: 'var(--violet)',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
+                        fontSize: isMobile ? '0.72rem' : '0.76rem',
+                        fontWeight: 750,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
                         cursor: 'pointer',
                       }}
                     >
-                      <Scale size={13} />
-                      <span>{formatScoringRule(rules, { compact: true })}</span>
+                      <Scale size={13} style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {isMobile ? 'Barème' : formatScoringRule(rules, { compact: true })}
+                      </span>
                     </button>
                   </div>
                 </div>
 
                 {aiNotice && (
-                  <div style={{ fontSize: '0.77rem', fontWeight: 600, color: aiNotice.startsWith('Erreur') ? 'var(--danger)' : '#0f766e', paddingTop: '0.2rem' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 650, color: aiNotice.startsWith('Erreur') ? 'var(--danger)' : '#0f766e', paddingTop: '0.15rem' }}>
                     {aiNotice}
                   </div>
                 )}
               </div>
 
               {/* Exam + Student Compact Strip + 3-Way Filter Pills */}
-              <div className="exam-banner" style={{ marginBottom: '1rem', padding: isMobile ? '0.85rem 0.95rem' : '0.9rem 1.15rem' }}>
+              <div className="exam-banner" style={{ marginBottom: '0.85rem', padding: isMobile ? '0.78rem 0.85rem' : '0.9rem 1.15rem', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center' }}>
                 <div className="exam-banner-left" style={{ width: isMobile ? '100%' : 'auto' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--violet)', letterSpacing: '0.08em' }}>
+                    <span style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--violet)', letterSpacing: '0.06em' }}>
                       Examen · {Q} questions
                     </span>
                     {liveVerifyScored !== null && (
@@ -2320,24 +2463,30 @@ export default function OMRScannerPage() {
                         color: liveVerifyScored.note20 >= 10 ? 'var(--emerald)' : 'var(--danger)',
                         fontVariantNumeric: 'tabular-nums',
                       }}>
-                        Aperçu : {Math.abs(liveVerifyScored.max - 20) > 0.001 ? `${liveVerifyScored.pts}/${liveVerifyScored.max} → ` : ''}{liveVerifyScored.note20.toFixed(2)} / 20
+                        {liveVerifyScored.note20.toFixed(2)} / 20
                       </span>
                     )}
                   </div>
-                  <h3 style={{ fontWeight: 700, fontSize: isMobile ? '0.98rem' : '1.05rem', margin: '3px 0 0', color: 'var(--text-main)' }}>
+                  <h3 style={{ fontWeight: 800, fontSize: isMobile ? '0.94rem' : '1.05rem', margin: '3px 0 0', color: 'var(--text-main)' }}>
                     {activeExam.name}
                   </h3>
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.78rem', margin: '2px 0 0' }}>
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.76rem', margin: '2px 0 0' }}>
                     {activeExam.school}{activeExam.year ? ` · ${activeExam.year}` : ''}
-                    {scannedStudent ? ` · Élève : ${scannedStudent.name || scannedStudent.massarCode}${scannedStudent.className ? ` (${scannedStudent.className})` : ''}` : ''}
+                    {scannedStudent ? ` · ${scannedStudent.name || scannedStudent.massarCode}${scannedStudent.className ? ` (${scannedStudent.className})` : ''}` : ''}
                   </p>
                 </div>
 
-                {/* Instant Filter Pills: Tout / Douteuses / Vides */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
+                {/* Instant Filter Pills: Crisp 3-Column Equal Bar on Mobile */}
+                <div
+                  style={
+                    isMobile
+                      ? { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.32rem', width: '100%' }
+                      : { display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }
+                  }
+                >
                   {[
                     { id: 'all', label: `Tout (${scanned.length})`, tone: 'violet' },
-                    { id: 'flagged', label: `Douteuses (${ambiguousCount})`, tone: ambiguousCount > 0 ? 'warning' : 'neutral' },
+                    { id: 'flagged', label: `${isMobile ? 'Doute' : 'Douteuses'} (${ambiguousCount})`, tone: ambiguousCount > 0 ? 'warning' : 'neutral' },
                     { id: 'empty', label: `Vides (${emptyScanCount})`, tone: 'neutral' },
                   ].map((f) => {
                     const active = verifyFilter === f.id;
@@ -2352,18 +2501,21 @@ export default function OMRScannerPage() {
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.28rem',
-                          padding: isMobile ? '0.4rem 0.68rem' : '0.38rem 0.72rem',
+                          justifyContent: 'center',
+                          gap: '0.25rem',
+                          minHeight: isMobile ? 36 : 32,
+                          padding: isMobile ? '0.35rem 0.35rem' : '0.38rem 0.72rem',
                           borderRadius: '99px',
                           border: active ? `1.5px solid ${activeBorder}` : '1px solid var(--border)',
                           background: active ? activeBg : 'var(--bg-card)',
                           color: active ? activeCol : 'var(--text-muted)',
-                          fontSize: '0.73rem',
+                          fontSize: isMobile ? '0.71rem' : '0.73rem',
                           fontWeight: 750,
+                          whiteSpace: 'nowrap',
                           cursor: 'pointer',
                         }}
                       >
-                        {f.id === 'flagged' && <Filter size={12} />}
+                        {f.id === 'flagged' && <Filter size={11} />}
                         <span>{f.label}</span>
                       </button>
                     );
@@ -2371,14 +2523,14 @@ export default function OMRScannerPage() {
                 </div>
               </div>
 
-              {/* Dual-Pane Interactive Studio (Desktop) | Tabbed (Mobile) */}
+              {/* Dual-Pane Interactive Studio (Desktop) | Tabbed (Mobile with full clearance above sticky dock) */}
               <div
                 style={{
                   display: 'grid',
                   gridTemplateColumns: !isMobile && scanMeta?.dewarpedDataUrl ? '1fr 1.05fr' : '1fr',
-                  gap: '1rem',
+                  gap: '0.9rem',
                   alignItems: 'start',
-                  paddingBottom: isMobile ? '5.5rem' : 0,
+                  paddingBottom: isMobile ? '8.5rem' : 0,
                 }}
               >
                 {(!isMobile || verifyMobileTab === 'sheet') && scanMeta?.dewarpedDataUrl && (
@@ -2543,48 +2695,55 @@ export default function OMRScannerPage() {
 
           {/* ── RESULTS PHASE ── */}
           {phase === 'results' && score && activeExam && (
-            <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+            <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? '1rem' : '1.75rem', paddingBottom: isMobile ? '6rem' : 0 }}>
               
               {/* Student identification banner */}
               {scannedStudent && (
                 <div style={{
                   background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(16, 185, 129, 0.12))',
                   border: '1px solid rgba(124, 58, 237, 0.3)',
-                  borderRadius: '1.25rem',
-                  padding: '1.1rem 1.5rem',
+                  borderRadius: isMobile ? '1rem' : '1.25rem',
+                  padding: isMobile ? '0.85rem 0.95rem' : '1.1rem 1.5rem',
                   display: 'flex',
-                  alignItems: 'center',
+                  flexDirection: isMobile ? 'column' : 'row',
+                  alignItems: isMobile ? 'stretch' : 'center',
                   justifyContent: 'space-between',
-                  gap: '1rem',
+                  gap: isMobile ? '0.65rem' : '1rem',
                   boxShadow: '0 8px 24px rgba(124, 58, 237, 0.08)'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
                     <div style={{
-                      width: 44, height: 44, borderRadius: '50%',
+                      width: isMobile ? 38 : 44,
+                      height: isMobile ? 38 : 44,
+                      borderRadius: '50%',
+                      flexShrink: 0,
                       background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
                       color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontWeight: 900, fontSize: '1.2rem', boxShadow: '0 4px 12px var(--violet-glow)'
+                      fontWeight: 900, fontSize: isMobile ? '1rem' : '1.2rem', boxShadow: '0 4px 12px var(--violet-glow)'
                     }}>
                       {(scannedStudent.name || 'E')[0]}
                     </div>
-                    <div>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--violet)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Élève identifié automatiquement par QR Code
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--violet)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        {isMobile ? 'Élève identifié (QR)' : 'Élève identifié automatiquement par QR Code'}
                       </div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                      <div style={{ fontSize: isMobile ? '0.96rem' : '1.1rem', fontWeight: 800, color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {(scannedStudent.name && !scannedStudent.name.startsWith('Élève (')) ? scannedStudent.name : 'Élève'} {scannedStudent.massarCode ? `(${scannedStudent.massarCode})` : ''}
                       </div>
                       {assignedClassName && (
-                        <div style={{ fontSize: '0.82rem', color: 'var(--emerald)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.2rem' }}>
-                          <CheckCircle2 size={14} /> Note attribuée et enregistrée automatiquement dans le carnet de classe : <strong>{assignedClassName}</strong>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--emerald)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.18rem', flexWrap: 'wrap' }}>
+                          <CheckCircle2 size={13} style={{ flexShrink: 0 }} />
+                          <span>Enregistré dans <strong>{assignedClassName}</strong></span>
                         </div>
                       )}
                     </div>
                   </div>
                   <span style={{
-                    padding: '0.4rem 0.85rem', borderRadius: '20px',
+                    alignSelf: isMobile ? 'flex-start' : 'center',
+                    padding: '0.32rem 0.75rem', borderRadius: '20px',
                     background: 'rgba(16, 185, 129, 0.15)', color: 'var(--emerald)',
-                    fontWeight: 800, fontSize: '0.82rem', border: '1px solid rgba(16, 185, 129, 0.3)'
+                    fontWeight: 800, fontSize: isMobile ? '0.74rem' : '0.82rem', border: '1px solid rgba(16, 185, 129, 0.3)',
+                    whiteSpace: 'nowrap',
                   }}>
                     Attribution Automatique ✓
                   </span>
@@ -2594,22 +2753,23 @@ export default function OMRScannerPage() {
               {/* Bento Grid Scorecard */}
               <div className="scorecard-bento-grid">
                 
-                {/* Main Bento Cell: Score Circle Gauge */}
+                {/* Main Bento Cell: Score Circle Gauge (Compact horizontal layout on mobile!) */}
                 <div className="bento-score-main" style={{
                   background: isDark 
                     ? 'radial-gradient(circle at top right, rgba(113, 109, 242, 0.1), rgba(24, 24, 27, 0.7))'
                     : 'radial-gradient(circle at top right, rgba(113, 109, 242, 0.04), #ffffff)',
                   border: '1px solid var(--border)',
-                  borderRadius: '2rem',
-                  padding: '2rem',
+                  borderRadius: isMobile ? '1.35rem' : '2rem',
+                  padding: isMobile ? '1.05rem 1.1rem' : '2rem',
                   display: 'flex',
-                  flexDirection: 'column',
+                  flexDirection: isMobile ? 'row' : 'column',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: isMobile ? 'flex-start' : 'center',
+                  gap: isMobile ? '1rem' : 0,
                   position: 'relative',
                   overflow: 'hidden',
                   boxShadow: 'var(--shadow-card)',
-                  textAlign: 'center'
+                  textAlign: isMobile ? 'left' : 'center'
                 }}>
                   {/* Glowing aura */}
                   <div style={{
@@ -2624,32 +2784,32 @@ export default function OMRScannerPage() {
                     pointerEvents: 'none'
                   }} />
 
-                  <p style={{ 
-                    color: 'var(--text-muted)', 
-                    fontSize: '0.75rem', 
-                    fontWeight: 800, 
-                    textTransform: 'uppercase', 
-                    letterSpacing: '0.15em', 
-                    marginBottom: '1rem',
-                    position: 'relative',
-                    zIndex: 2
-                  }}>
-                    Note obtenue
-                  </p>
+                  {!isMobile && (
+                    <p style={{ 
+                      color: 'var(--text-muted)', 
+                      fontSize: '0.75rem', 
+                      fontWeight: 800, 
+                      textTransform: 'uppercase', 
+                      letterSpacing: '0.15em', 
+                      marginBottom: '1rem',
+                      position: 'relative',
+                      zIndex: 2
+                    }}>
+                      Note obtenue
+                    </p>
+                  )}
 
                   {/* Circular Gauge */}
-                  <div style={{ position: 'relative', width: 140, height: 140, display: 'flex', alignItems: 'center', justifycontent: 'center', marginBottom: '1.25rem', zIndex: 2 }}>
-                    <svg width="140" height="140" viewBox="0 0 100 100" style={{ transform: 'rotate(-90deg)' }}>
-                      {/* Background circle */}
+                  <div style={{ position: 'relative', width: isMobile ? 104 : 140, height: isMobile ? 104 : 140, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: isMobile ? 0 : '1.25rem', zIndex: 2 }}>
+                    <svg width={isMobile ? 104 : 140} height={isMobile ? 104 : 140} viewBox="0 0 100 100" style={{ transform: 'rotate(-90deg)' }}>
                       <circle 
                         cx="50" 
                         cy="50" 
                         r="42" 
                         fill="none" 
-                        stroke={isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)'} 
+                        stroke={isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)'} 
                         strokeWidth="7" 
                       />
-                      {/* Progress circle */}
                       <circle 
                         cx="50" 
                         cy="50" 
@@ -2667,32 +2827,58 @@ export default function OMRScannerPage() {
                       />
                     </svg>
                     
-                    {/* Score value in the center */}
                     <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                       <span style={{ 
-                        fontSize: '2rem', 
+                        fontSize: isMobile ? '1.48rem' : '2rem', 
                         fontWeight: 900, 
                         color: score.pct >= 70 ? 'var(--emerald)' : score.pct >= 50 ? 'var(--warning)' : 'var(--danger)',
-                        lineHeight: 1
+                        lineHeight: 1,
+                        fontVariantNumeric: 'tabular-nums',
                       }}>
                         {(score.note20 !== undefined ? score.note20 : ((score.pts / (score.max || Q || 1)) * 20)).toFixed(2)}
                       </span>
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', fontWeight: 600, marginTop: '2px' }}>
-                        sur 20
+                      <span style={{ fontSize: isMobile ? '0.68rem' : '0.78rem', color: 'var(--text-subtle)', fontWeight: 700, marginTop: '2px' }}>
+                        / 20
                       </span>
                     </div>
                   </div>
 
                   {/* Score details */}
-                  <div style={{ zIndex: 2 }}>
-                    <p style={{ color: 'var(--text-main)', fontSize: '0.95rem', fontWeight: 800, margin: 0 }}>
+                  <div style={{ zIndex: 2, minWidth: 0, flex: isMobile ? 1 : 'none' }}>
+                    {isMobile && (
+                      <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>
+                        Note obtenue
+                      </div>
+                    )}
+                    <p style={{ color: 'var(--text-main)', fontSize: isMobile ? '0.92rem' : '0.95rem', fontWeight: 800, margin: 0 }}>
                       Score : {score.pts.toFixed(2)} / {Number(score.max ?? Q).toFixed(2).replace(/\.00$/, '')} pts
                     </p>
-                    <p style={{ color: 'var(--text-subtle)', fontSize: '0.78rem', marginTop: '0.25rem', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
+                    <p style={{ color: 'var(--text-subtle)', fontSize: '0.76rem', margin: '0.25rem 0 0', display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                       <span>Pénalités : -{score.neg.toFixed(2)} pts</span>
-                      <span style={{ opacity: 0.3 }}>•</span>
+                      <span style={{ opacity: 0.35 }}>•</span>
                       <span>Faux : {wrongCount}</span>
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowScoringModal(true)}
+                      style={{
+                        marginTop: '0.5rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.28rem 0.65rem',
+                        borderRadius: 99,
+                        border: '1px solid rgba(99, 102, 241, 0.35)',
+                        background: 'rgba(99, 102, 241, 0.1)',
+                        color: 'var(--violet)',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Scale size={12} />
+                      <span>Ajuster le barème</span>
+                    </button>
                   </div>
                 </div>
 
@@ -2892,42 +3078,45 @@ export default function OMRScannerPage() {
               <div style={{ 
                 background: 'var(--bg-card)', 
                 border: '1px solid var(--border)', 
-                borderRadius: '2rem', 
-                padding: isMobile ? '1rem' : '1.5rem',
+                borderRadius: isMobile ? '1.2rem' : '2rem', 
+                padding: isMobile ? '0.8rem' : '1.5rem',
                 boxShadow: 'var(--shadow-card)' 
               }}>
-                <div className="results-tabs-wrapper" style={{ marginBottom: '1.5rem' }}>
+                <div className="results-tabs-wrapper" style={{ marginBottom: isMobile ? '0.9rem' : '1.5rem' }}>
                   <div className="results-tabs-container" style={{ 
-                    display: 'flex', 
-                    gap: '0.4rem', 
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: '0.3rem', 
                     background: 'var(--bg-glass)', 
-                    padding: '0.3rem', 
-                    borderRadius: '1.25rem',
+                    padding: '0.28rem', 
+                    borderRadius: isMobile ? '0.95rem' : '1.25rem',
                     border: '1px solid var(--border)',
                     width: '100%'
                   }}>
                     {[
-                      { id: 'list', label: isMobile ? 'Correction' : 'Feuille de Correction', icon: <CheckCircle2 size={15}/> },
-                      { id: 'overlay', label: isMobile ? 'Copie AR' : 'Copie Numérisée (AR)', icon: <Camera size={15}/> },
-                      { id: 'diagnostic', label: isMobile ? 'Analyse' : 'Analyse Thématique', icon: <TrendingUp size={15}/> }
+                      { id: 'list', label: isMobile ? 'Correction' : 'Feuille de Correction', icon: <CheckCircle2 size={14}/> },
+                      { id: 'overlay', label: isMobile ? 'Copie AR' : 'Copie Numérisée (AR)', icon: <Camera size={14}/> },
+                      { id: 'diagnostic', label: isMobile ? 'Analyse' : 'Analyse Thématique', icon: <TrendingUp size={14}/> }
                     ].map(t => (
                       <button 
                         key={t.id} 
+                        type="button"
                         onClick={() => setResultsTab(t.id)}
                         className="results-tab-button"
                         style={{ 
-                          flex: 1,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: isMobile ? '0.3rem' : '0.5rem',
-                          padding: isMobile ? '0.6rem 0.4rem' : '0.75rem 1rem',
-                          borderRadius: '1rem',
+                          gap: isMobile ? '0.28rem' : '0.5rem',
+                          minHeight: isMobile ? 38 : 42,
+                          padding: isMobile ? '0.45rem 0.35rem' : '0.75rem 1rem',
+                          borderRadius: isMobile ? '0.75rem' : '1rem',
                           border: 'none',
                           cursor: 'pointer',
                           fontWeight: 800,
-                          fontSize: isMobile ? '0.75rem' : '0.85rem',
+                          fontSize: isMobile ? '0.74rem' : '0.85rem',
                           fontFamily: 'inherit',
+                          whiteSpace: 'nowrap',
                           transition: 'all 0.25s',
                           background: resultsTab === t.id ? 'var(--violet)' : 'transparent',
                           color: resultsTab === t.id ? '#fff' : 'var(--text-muted)',
@@ -2942,73 +3131,153 @@ export default function OMRScannerPage() {
                 </div>
 
                 {resultsTab === 'overlay' && (
-                  <div style={{ padding: '0.25rem 0' }}>
+                  <div style={{ padding: '0.15rem 0' }}>
                     <ARCopyOverlay
                       imagePreview={imagePreview}
                       dewarpedDataUrl={scanMeta?.dewarpedDataUrl}
                       canonicalW={scanMeta?.canonicalWidth}
                       canonicalH={scanMeta?.canonicalHeight}
                       corrected={corrected}
+                      isMobile={isMobile}
                     />
                   </div>
                 )}
 
                 {resultsTab === 'list' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', maxHeight: 440, overflowY: 'auto', paddingRight: '6px' }}>
-                    {corrected.map(row => <ResultRow key={row.q} row={row} />)}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '0.5rem' : '0.65rem', maxHeight: isMobile ? 'none' : 440, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : '6px' }}>
+                    {corrected.map(row => <ResultRow key={row.q} row={row} isMobile={isMobile} />)}
                   </div>
                 )}
 
                 {resultsTab === 'diagnostic' && (
-                  <div style={{ maxHeight: 440, overflowY: 'auto' }}>
+                  <div style={{ maxHeight: isMobile ? 'none' : 440, overflowY: isMobile ? 'visible' : 'auto' }}>
                     <DiagnosticReport corrected={corrected} exam={activeExam} onClose={() => {}} />
                   </div>
                 )}
               </div>
 
-              {/* Action Buttons Row */}
-              <div className="results-actions-row-modern" style={{
-                display: 'flex',
-                gap: '0.75rem',
-                marginTop: '1.5rem',
-                justifyContent: isMobile ? 'stretch' : 'flex-end',
-                width: '100%'
-              }}>
-                <button 
-                  className="btn-outline" 
-                  onClick={reset} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    gap: '0.5rem', 
-                    padding: '0.85rem 1.5rem', 
-                    borderRadius: '1.1rem', 
-                    flex: isMobile ? 1 : 'none', 
-                    fontSize: '0.88rem',
-                    fontWeight: 700
+              {/* Action Buttons Row: Sticky One-Hand Dock on Mobile | Classic Footer Row on Desktop */}
+              {isMobile ? (
+                <div
+                  style={{
+                    position: 'fixed',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 80,
+                    background: isDark ? 'rgba(15, 23, 42, 0.95)' : 'rgba(255, 255, 255, 0.96)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    borderTop: '1px solid var(--border)',
+                    boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.14)',
+                    padding: '0.62rem 0.85rem calc(env(safe-area-inset-bottom, 0px) + 0.72rem)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
                   }}
                 >
-                  <RotateCcw size={16} /> {isMobile ? 'Recommencer' : 'Scanner une autre copie'}
-                </button>
-                <button 
-                  className="btn" 
-                  onClick={handlePrintReport} 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center',
-                    gap: '0.5rem', 
-                    padding: '0.85rem 2rem', 
-                    borderRadius: '1.1rem',
-                    fontWeight: 800,
-                    flex: isMobile ? 2 : 'none',
-                    fontSize: '0.88rem'
-                  }}
-                >
-                  <Printer size={16} /> {isMobile ? 'Rapport PDF' : 'Télécharger le Rapport PDF'}
-                </button>
-                {!isMobile && (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={() => navigate('/dashboard')}
+                    aria-label="Retour à l'accueil"
+                    style={{
+                      width: 44,
+                      height: 44,
+                      padding: 0,
+                      borderRadius: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Home size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    onClick={handlePrintReport}
+                    style={{
+                      flex: 1,
+                      height: 44,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.4rem',
+                      padding: '0 0.75rem',
+                      borderRadius: '12px',
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <Printer size={15} /> PDF
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={reset}
+                    style={{
+                      flex: 1.7,
+                      height: 44,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      padding: '0 0.9rem',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, var(--violet), var(--emerald))',
+                      color: '#fff',
+                      fontSize: '0.84rem',
+                      fontWeight: 850,
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 6px 18px var(--violet-glow)',
+                    }}
+                  >
+                    <Camera size={16} /> Scanner suivante
+                  </button>
+                </div>
+              ) : (
+                <div className="results-actions-row-modern" style={{
+                  display: 'flex',
+                  gap: '0.75rem',
+                  marginTop: '1.5rem',
+                  justifyContent: 'flex-end',
+                  width: '100%'
+                }}>
+                  <button 
+                    className="btn-outline" 
+                    onClick={reset} 
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center', 
+                      gap: '0.5rem', 
+                      padding: '0.85rem 1.5rem', 
+                      borderRadius: '1.1rem', 
+                      fontSize: '0.88rem',
+                      fontWeight: 700
+                    }}
+                  >
+                    <RotateCcw size={16} /> Scanner une autre copie
+                  </button>
+                  <button 
+                    className="btn" 
+                    onClick={handlePrintReport} 
+                    style={{ 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      gap: '0.5rem', 
+                      padding: '0.85rem 2rem', 
+                      borderRadius: '1.1rem',
+                      fontWeight: 800,
+                      fontSize: '0.88rem'
+                    }}
+                  >
+                    <Printer size={16} /> Télécharger le Rapport PDF
+                  </button>
                   <button 
                     className="btn-outline" 
                     onClick={() => navigate('/dashboard')} 
@@ -3026,8 +3295,8 @@ export default function OMRScannerPage() {
                   >
                     <Home size={18} />
                   </button>
-                )}
-              </div>
+                </div>
+              )}
 
             </div>
           )}

@@ -241,53 +241,61 @@ export default function OMRBatchSessionPanel({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }} onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.32rem',
-              padding: '0.38rem 0.72rem',
-              borderRadius: '8px',
-              border: '1px solid rgba(15, 118, 110, 0.3)',
-              background: 'rgba(15, 118, 110, 0.08)',
-              color: '#0f766e',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <Download size={13} />
-            <span>CSV / Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={handlePrintClassPDF}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.32rem',
-              padding: '0.38rem 0.72rem',
-              borderRadius: '8px',
-              border: '1px solid var(--border)',
-              background: 'var(--bg-card)',
-              color: 'var(--text-main)',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <Printer size={13} />
-            <span>PDF Classe</span>
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'space-between' : 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flex: isMobile ? 1 : 'none' }}>
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              style={{
+                flex: isMobile ? 1 : 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.32rem',
+                minHeight: isMobile ? 36 : 30,
+                padding: '0.38rem 0.72rem',
+                borderRadius: '8px',
+                border: '1px solid rgba(15, 118, 110, 0.3)',
+                background: 'rgba(15, 118, 110, 0.08)',
+                color: '#0f766e',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Download size={13} />
+              <span>{isMobile ? 'Excel' : 'CSV / Excel'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintClassPDF}
+              style={{
+                flex: isMobile ? 1 : 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.32rem',
+                minHeight: isMobile ? 36 : 30,
+                padding: '0.38rem 0.72rem',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--bg-card)',
+                color: 'var(--text-main)',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Printer size={13} />
+              <span>PDF Classe</span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
             style={{
-              width: 30,
-              height: 30,
+              width: isMobile ? 36 : 30,
+              height: isMobile ? 36 : 30,
               borderRadius: '8px',
               border: '1px solid var(--border)',
               background: 'var(--bg-card)',
@@ -296,6 +304,7 @@ export default function OMRBatchSessionPanel({
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
+              flexShrink: 0,
             }}
           >
             {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -392,6 +401,76 @@ export default function OMRBatchSessionPanel({
           </div>
 
           {activeTab === 'students' ? (
+            isMobile ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {sessionRecords.map((rec, idx) => (
+                  <div
+                    key={rec.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.6rem',
+                      padding: '0.65rem 0.75rem',
+                      borderRadius: '11px',
+                      background: 'var(--bg-glass)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-subtle)' }}>#{idx + 1}</span>
+                        <span style={{ fontWeight: 750, fontSize: '0.84rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {rec.studentName || 'Élève anonyme'}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginTop: 2, fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                        {rec.massarCode && <span>{rec.massarCode}</span>}
+                        {rec.className && <span>· {rec.className}</span>}
+                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          · <strong style={{ color: '#059669' }}>{rec.correctCount}✓</strong> / <strong style={{ color: '#be123c' }}>{rec.wrongCount}✗</strong> / {rec.emptyCount}—
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                      <span
+                        style={{
+                          padding: '0.24rem 0.55rem',
+                          borderRadius: 99,
+                          fontWeight: 850,
+                          fontSize: '0.78rem',
+                          fontVariantNumeric: 'tabular-nums',
+                          background: rec.note20 >= 10 ? 'rgba(5, 150, 105, 0.14)' : 'rgba(190, 18, 60, 0.14)',
+                          color: rec.note20 >= 10 ? '#059669' : '#be123c',
+                        }}
+                      >
+                        {rec.note20.toFixed(2)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRecord?.(rec.id)}
+                        title="Retirer de la session"
+                        style={{
+                          border: 'none',
+                          background: 'rgba(239,68,68,0.1)',
+                          color: 'var(--danger)',
+                          borderRadius: '8px',
+                          width: 32,
+                          height: 32,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', minWidth: '520px' }}>
                 <thead>
@@ -449,6 +528,7 @@ export default function OMRBatchSessionPanel({
                 </tbody>
               </table>
             </div>
+            )
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
               {summary.items.map((it) => {

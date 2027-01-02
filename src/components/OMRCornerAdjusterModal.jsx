@@ -6,6 +6,7 @@ import { X, Crosshair, RotateCcw, CheckCircle2, Loader2 } from 'lucide-react';
 import useIsMobile from '../hooks/useIsMobile';
 
 const CORNER_LABELS = ['HG (Haut-Gauche)', 'HD (Haut-Droite)', 'BD (Bas-Droite)', 'BG (Bas-Gauche)'];
+const CORNER_SHORT = ['HG', 'HD', 'BD', 'BG'];
 const DEFAULT_CORNERS = [
   { x: 0.06, y: 0.04 },
   { x: 0.94, y: 0.04 },
@@ -81,7 +82,7 @@ export default function OMRCornerAdjusterModal({
         style={{
           width: '100%',
           maxWidth: '680px',
-          maxHeight: isMobile ? '94vh' : '92vh',
+          maxHeight: isMobile ? '94dvh' : '92vh',
           background: 'var(--bg-card)',
           border: '1px solid var(--border)',
           borderRadius: isMobile ? '20px 20px 0 0' : '18px',
@@ -215,11 +216,11 @@ export default function OMRCornerAdjusterModal({
                     left: `${pt.x * 100}%`,
                     top: `${pt.y * 100}%`,
                     transform: 'translate(-50%, -50%)',
-                    width: isMobile ? 42 : 34,
-                    height: isMobile ? 42 : 34,
+                    width: isMobile ? 46 : 34,
+                    height: isMobile ? 46 : 34,
                     borderRadius: '50%',
                     border: `2.5px solid ${active ? '#4f46e5' : '#10b981'}`,
-                    background: active ? 'rgba(79, 70, 229, 0.25)' : 'rgba(16, 185, 129, 0.2)',
+                    background: active ? 'rgba(79, 70, 229, 0.28)' : 'rgba(16, 185, 129, 0.2)',
                     boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
                     cursor: 'grab',
                     display: 'flex',
@@ -230,13 +231,30 @@ export default function OMRCornerAdjusterModal({
                 >
                   <div
                     style={{
-                      width: 6,
-                      height: 6,
+                      width: 7,
+                      height: 7,
                       borderRadius: '50%',
                       background: active ? '#4f46e5' : '#10b981',
                       border: '1.5px solid #fff',
                     }}
                   />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: -16,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      fontSize: '0.6rem',
+                      fontWeight: 800,
+                      padding: '1px 5px',
+                      borderRadius: 99,
+                      background: active ? '#4f46e5' : 'rgba(15, 23, 42, 0.85)',
+                      color: '#fff',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {CORNER_SHORT[idx]}
+                  </span>
                 </div>
               );
             })}
@@ -264,19 +282,22 @@ export default function OMRCornerAdjusterModal({
             style={{
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '0.35rem',
-              padding: '0.54rem 0.85rem',
-              borderRadius: '9px',
+              minHeight: isMobile ? 42 : 36,
+              padding: isMobile ? '0.5rem 0.85rem' : '0.54rem 0.85rem',
+              borderRadius: '10px',
               border: '1px solid var(--border)',
               background: 'var(--bg-glass)',
               color: 'var(--text-main)',
               fontSize: '0.79rem',
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             <RotateCcw size={13} />
-            <span>Réinitialiser</span>
+            <span>{isMobile ? 'Réinit.' : 'Réinitialiser'}</span>
           </button>
 
           <button
@@ -284,21 +305,25 @@ export default function OMRCornerAdjusterModal({
             disabled={applying}
             onClick={() => onApply(corners)}
             style={{
+              flex: isMobile ? 1 : 'none',
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '0.4rem',
-              padding: '0.58rem 1.2rem',
+              minHeight: isMobile ? 42 : 36,
+              padding: isMobile ? '0.55rem 0.9rem' : '0.58rem 1.2rem',
               borderRadius: '10px',
               border: 'none',
               background: 'linear-gradient(135deg, #059669 0%, #0f766e 100%)',
               color: '#fff',
               fontSize: '0.82rem',
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: applying ? 'wait' : 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             {applying ? <Loader2 size={14} className="spin" /> : <CheckCircle2 size={14} />}
-            <span>{applying ? 'Recalcul OMR...' : 'Appliquer & Recalculer la grille'}</span>
+            <span>{applying ? 'Recalcul…' : isMobile ? 'Appliquer & Recalculer' : 'Appliquer & Recalculer la grille'}</span>
           </button>
         </div>
       </div>
