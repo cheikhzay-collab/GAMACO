@@ -671,8 +671,8 @@ export default function OfficialSyllabusChapters({
               >
                 <CalendarDays size={12} />
                 {node.semester === 'S2'
-                  ? (isAr ? 'الدورة الثانية — Semestre 2' : 'Semestre 2 — الدورة الثانية')
-                  : (isAr ? 'الدورة الأولى — Semestre 1' : 'Semestre 1 — الدورة الأولى')}
+                  ? (isAr ? 'الدورة الثانية' : 'Semestre 2')
+                  : (isAr ? 'الدورة الأولى' : 'Semestre 1')}
               </span>
               <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
             </div>
@@ -778,7 +778,7 @@ export default function OfficialSyllabusChapters({
                       }}
                     >
                       <Award size={13} />
-                      <span>D{node.num}</span>
+                      <span>{isAr ? `ف${node.num}` : `D${node.num}`}</span>
                     </span>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: isMobile ? '0.82rem' : '0.86rem', fontWeight: 850, color: 'var(--text-main)', lineHeight: 1.3 }}>
@@ -853,7 +853,7 @@ export default function OfficialSyllabusChapters({
                         }}
                       >
                         <Award size={14} />
-                        <span>D{node.num}</span>
+                        <span>{isAr ? `ف${node.num}` : `D${node.num}`}</span>
                       </span>
 
                       <div style={{ minWidth: 0 }}>
@@ -1082,7 +1082,7 @@ export default function OfficialSyllabusChapters({
                         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '0.65rem' }}>
                           {renderSlot(
                             'Devoir Surveillé (DS)',
-                            'فرض محروس (DS)',
+                            'فرض محروس',
                             DS_COLOR,
                             DS_BG,
                             ShieldCheck,
@@ -1092,7 +1092,7 @@ export default function OfficialSyllabusChapters({
                           )}
                           {renderSlot(
                             'Devoir à la maison (DM)',
-                            'فرض منزلي (DM)',
+                            'فرض منزلي',
                             DM_COLOR,
                             DM_BG,
                             Home,
@@ -1240,9 +1240,6 @@ export default function OfficialSyllabusChapters({
                       <h4 style={{ margin: 0, fontSize: isMobile ? '0.93rem' : '1rem', fontWeight: 900, color: 'var(--text-main)', lineHeight: 1.32 }}>
                         {renderWithMath(isAr ? chap.titleAr : chap.titleFr)}
                       </h4>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-subtle)', marginTop: '1px', fontWeight: 600 }}>
-                        {isAr ? chap.titleFr : chap.titleAr}
-                      </div>
                     </div>
                   </div>
 
