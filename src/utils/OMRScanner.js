@@ -599,9 +599,11 @@ function detectAnchorQuad(bin, gray, W, H) {
   const brList = findAnchorCandidatesInRegion(bin, gray, W - rx, W, H - ry, H, W, H, { x: W, y: H });
   const blList = findAnchorCandidatesInRegion(bin, gray, 0, rx, H - ry, H, W, H, { x: 0, y: H });
 
+  const cornerLocks = [tlList.length > 0, trList.length > 0, brList.length > 0, blList.length > 0];
+
   const best4 = selectBestAnchorQuad(tlList, trList, brList, blList, W, H);
   if (best4) {
-    return { corners: best4, method: '4-anchors', detectedCount: 4 };
+    return { corners: best4, method: '4-anchors', detectedCount: 4, cornerLocks: [true, true, true, true] };
   }
 
   // Fallback: take top candidate in each quadrant; if 3 exist, reconstruct 4th mathematically
@@ -616,10 +618,10 @@ function detectAnchorQuad(bin, gray, W, H) {
     else if (!tr) tr = { x: tl.x + br.x - bl.x, y: tl.y + br.y - bl.y };
     else if (!br) br = { x: tr.x + bl.x - tl.x, y: tr.y + bl.y - tl.y };
     else if (!bl) bl = { x: tl.x + br.x - tr.x, y: tl.y + br.y - tr.y };
-    return { corners: [tl, tr, br, bl], method: '3-anchors-reconstructed', detectedCount: 3 };
+    return { corners: [tl, tr, br, bl], method: '3-anchors-reconstructed', detectedCount: 3, cornerLocks };
   }
 
-  return { corners: null, method: 'none', detectedCount: count };
+  return { corners: null, method: 'none', detectedCount: count, cornerLocks };
 }
 
 /**
@@ -1325,20 +1327,40 @@ export function detectLiveAnchorsFast(rgbaData, W, H) {
   if (!det.corners || det.detectedCount < 4) {
     const binAlt = buildAdaptiveBinaryMask(gray, integral, W, H, Math.max(17, blockSize - 8), 8);
     const detAlt = detectAnchorQuad(binAlt, gray, W, H);
-    if (detAlt.corners && (!det.corners || detAlt.detectedCount > det.detectedCount)) {
+    if (
+      (detAlt.corners && (!det.corners || detAlt.detectedCount > det.detectedCount)) ||
+      (!det.corners && !detAlt.corners && detAlt.detectedCount > det.detectedCount)
+    ) {
       det = detAlt;
     }
   }
+
+  const cornerLocks = Array.isArray(det.cornerLocks) ? det.cornerLocks : [false, false, false, false];
 
   if (!det.corners) {
     return {
       method: 'none',
       detectedCount: det.detectedCount || 0,
+      cornerLocks,
       corners: null,
       areaRatio: 0,
+      skewRatio: 0,
       tooCloseToEdge: false,
     };
   }
+
+  // Compute perspective skew ratio in native video pixel space (aspect-ratio accurate)
+  const [tl, tr, br, bl] = det.corners;
+  const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+  const botW = Math.hypot(br.x - bl.x, br.y - bl.y);
+  const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+  const rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
+  const avgW = (topW + botW) * 0.5;
+  const avgH = (leftH + rightH) * 0.5;
+  const skewRatio =
+    avgW > 1 && avgH > 1
+      ? Math.max(Math.abs(topW - botW) / avgW, Math.abs(leftH - rightH) / avgH)
+      : 0;
 
   const normCorners = det.corners.map((p) => ({ x: p.x / W, y: p.y / H }));
   const areaRatio = computeQuadAreaRatio(normCorners);
@@ -1347,8 +1369,10 @@ export function detectLiveAnchorsFast(rgbaData, W, H) {
   return {
     method: det.method,
     detectedCount: det.detectedCount,
+    cornerLocks,
     corners: normCorners,
     areaRatio,
+    skewRatio,
     tooCloseToEdge,
   };
 }
