@@ -1099,10 +1099,10 @@ export default function LevelsPage() {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: isMobile ? 'nowrap' : 'wrap', overflowX: isMobile ? 'auto' : 'visible', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none' }}>
                   {[
-                    { id: 'all', label: 'Tout', count: assignedBranchMeta.docs.length },
-                    { id: 'course', label: 'Cours', count: assignedBranchMeta.course },
-                    { id: 'exercises', label: 'Séries', count: assignedBranchMeta.exercises },
-                    { id: 'devoir', label: 'Devoirs', count: assignedBranchMeta.devoir },
+                    { id: 'all', label: 'Tout', count: assignedBranchMeta.docs.length, color: 'var(--violet)', bg: 'var(--violet-soft)' },
+                    { id: 'course', label: 'Cours', count: assignedBranchMeta.course, color: 'var(--violet)', bg: 'var(--violet-soft)' },
+                    { id: 'exercises', label: 'Séries', count: assignedBranchMeta.exercises, color: 'var(--warning)', bg: 'var(--warning-soft)' },
+                    { id: 'devoir', label: 'Devoirs', count: assignedBranchMeta.devoir, color: '#e11d48', bg: 'rgba(225, 29, 72, 0.12)' },
                   ].map(cat => (
                     <button
                       key={cat.id}
@@ -1111,9 +1111,9 @@ export default function LevelsPage() {
                       style={{
                         padding: '0.3rem 0.68rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer',
                         whiteSpace: 'nowrap', flexShrink: 0,
-                        border: syllabusCatFilter === cat.id ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                        background: syllabusCatFilter === cat.id ? 'var(--violet-soft)' : 'var(--surface-2)',
-                        color: syllabusCatFilter === cat.id ? 'var(--violet)' : 'var(--text-muted)',
+                        border: syllabusCatFilter === cat.id ? `1.5px solid ${cat.color}` : '1px solid var(--border)',
+                        background: syllabusCatFilter === cat.id ? cat.bg : 'var(--surface-2)',
+                        color: syllabusCatFilter === cat.id ? cat.color : 'var(--text-muted)',
                       }}
                     >
                       {cat.label} ({cat.count})

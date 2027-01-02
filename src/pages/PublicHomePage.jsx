@@ -61,13 +61,24 @@ export default function PublicHomePage() {
 
   const initialBranch = useMemo(() => {
     const param = searchParams.get('branch');
-    return ALL_QUALIFIANT_BRANCHES.some(b => b.id === param) ? param : '2bac_pc_svt';
+    if (ALL_QUALIFIANT_BRANCHES.some(b => b.id === param)) return param;
+    try {
+      const saved = localStorage.getItem('gamaco_public_last_branch');
+      if (saved && ALL_QUALIFIANT_BRANCHES.some(b => b.id === saved)) return saved;
+    } catch { }
+    return '2bac_pc_svt';
   }, [searchParams]);
 
   const [selectedCycle, setSelectedCycle] = useState('all'); // 'all' | '2bac' | '1bac' | 'tc'
   const [selectedBranch, setSelectedBranch] = useState(initialBranch);
   const [featuredOpen, setFeaturedOpen] = useState(true);
-  const [branchesDockOpen, setBranchesDockOpen] = useState(true);
+  const [branchesDockOpen, setBranchesDockOpen] = useState(() => {
+    try {
+      const hasSaved = Boolean(localStorage.getItem('gamaco_public_last_branch'));
+      if (hasSaved && typeof window !== 'undefined' && window.innerWidth < 900) return false;
+    } catch { }
+    return true;
+  });
   const [selectedCategory, setSelectedCategory] = useState('all'); // 'all' | 'course' | 'exercises' | 'devoir'
   const [semesterFilter, setSemesterFilter] = useState('all'); // 'all' | 'S1' | 'S2'
   const [onlyWithContent, setOnlyWithContent] = useState(true);
@@ -164,32 +175,61 @@ export default function PublicHomePage() {
 
   const featuredItems = useMemo(() => items.filter(it => it.isFeatured).slice(0, 4), [items]);
 
-  // Chapter + Devoir Milestone counts (published vs total) for selected branch
+  // Chapter + Devoir Milestone counts (published vs total) + per-category doc counts for selected branch
   const branchChapterStats = useMemo(() => {
-    if (selectedBranch === 'all') return { total: 0, active: 0 };
+    if (selectedBranch === 'all') {
+      return { total: 0, active: 0, totalChapters: 0, activeChapters: 0, totalDevoirs: 0, activeDevoirs: 0, docsTotal: 0, docsCourse: 0, docsExercises: 0, docsDevoir: 0 };
+    }
     const allChapters = getSyllabusForLevel(selectedBranch, customChapters);
     const allMilestones = getDevoirMilestonesForLevel(selectedBranch);
     const filteredCh = semesterFilter === 'all' ? allChapters : allChapters.filter(c => c.semester === semesterFilter);
     const filteredM = semesterFilter === 'all' ? allMilestones : allMilestones.filter(m => m.semester === semesterFilter);
-    const validKeys = new Set([...filteredCh.map(c => c.key), ...filteredM.map(m => m.key)]);
-    const activeSet = new Set();
+    const chapKeys = new Set(filteredCh.map(c => c.key));
+    const milKeys = new Set(filteredM.map(m => m.key));
+    const activeChapSet = new Set();
+    const activeMilSet = new Set();
+    let docsCourse = 0;
+    let docsExercises = 0;
+    let docsDevoir = 0;
+
     for (const it of items) {
       if (!it.chapterKey) continue;
-      if (validKeys.has(it.chapterKey)) {
-        if (isDevoirCategory(it.category, it.docType) && !String(it.chapterKey).startsWith('devoir::')) {
+      const itIsDevoir = isDevoirCategory(it.category, it.docType);
+      if (milKeys.has(it.chapterKey)) {
+        activeMilSet.add(it.chapterKey);
+        docsDevoir++;
+      } else if (chapKeys.has(it.chapterKey)) {
+        if (itIsDevoir) {
           const fallbackM = findMilestoneForLegacyChapter(selectedBranch, it.chapterKey);
-          if (fallbackM && validKeys.has(fallbackM.key)) activeSet.add(fallbackM.key);
+          if (fallbackM && milKeys.has(fallbackM.key)) {
+            activeMilSet.add(fallbackM.key);
+            docsDevoir++;
+          }
         } else {
-          activeSet.add(it.chapterKey);
+          activeChapSet.add(it.chapterKey);
+          if (it.category === 'exercises') docsExercises++;
+          else docsCourse++;
         }
       }
     }
-    return { total: filteredCh.length + filteredM.length, active: activeSet.size };
+    return {
+      total: filteredCh.length + filteredM.length,
+      active: activeChapSet.size + activeMilSet.size,
+      totalChapters: filteredCh.length,
+      activeChapters: activeChapSet.size,
+      totalDevoirs: filteredM.length,
+      activeDevoirs: activeMilSet.size,
+      docsTotal: docsCourse + docsExercises + docsDevoir,
+      docsCourse,
+      docsExercises,
+      docsDevoir,
+    };
   }, [selectedBranch, customChapters, items, semesterFilter]);
 
   const handleOpenBranch = (branchId, cycleId) => {
     setSelectedCycle(cycleId);
     setSelectedBranch(branchId);
+    try { localStorage.setItem('gamaco_public_last_branch', branchId); } catch { }
     setSearchParams({ branch: branchId }, { replace: true });
     if (isMobile) setBranchesDockOpen(false);
     setTimeout(() => {
@@ -929,6 +969,7 @@ export default function PublicHomePage() {
                           borderRadius: '10px',
                           border: isSelected ? `1.5px solid ${branch.color}` : '1px solid var(--border)',
                           background: isSelected ? branch.bgSoft : 'var(--surface-2)',
+                          opacity: bCounts.total === 0 && !isSelected ? 0.68 : 1,
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -955,31 +996,25 @@ export default function PublicHomePage() {
                         {bCounts.total > 0 ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0, fontSize: '0.67rem', fontWeight: 800 }}>
                             {bCounts.course > 0 && (
-                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--violet)', border: '1px solid var(--border)' }}>
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--violet-soft)', color: 'var(--violet)', border: '1px solid rgba(99, 102, 241, 0.24)' }}>
                                 {bCounts.course}C
                               </span>
                             )}
                             {bCounts.exercises > 0 && (
-                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--warning)', border: '1px solid var(--border)' }}>
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--warning-soft)', color: 'var(--warning)', border: '1px solid rgba(245, 158, 11, 0.26)' }}>
                                 {bCounts.exercises}S
                               </span>
                             )}
                             {bCounts.devoir > 0 && (
-                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'var(--surface-1)', color: 'var(--emerald)', border: '1px solid var(--border)' }}>
+                              <span style={{ padding: '0.1rem 0.36rem', borderRadius: '5px', background: 'rgba(225, 29, 72, 0.11)', color: '#e11d48', border: '1px solid rgba(225, 29, 72, 0.26)' }}>
                                 {bCounts.devoir}D
                               </span>
                             )}
                           </span>
                         ) : (
-                          <ChevronRight
-                            size={13}
-                            style={{
-                              color: isSelected ? branch.color : 'var(--text-subtle)',
-                              opacity: isSelected ? 1 : 0.45,
-                              flexShrink: 0,
-                              transform: isAr ? 'rotate(180deg)' : 'none',
-                            }}
-                          />
+                          <span style={{ fontSize: '0.63rem', fontWeight: 700, color: 'var(--text-subtle)', fontStyle: 'italic', flexShrink: 0 }}>
+                            {isAr ? 'قريباً' : 'Bientôt'}
+                          </span>
                         )}
                       </button>
                     );
@@ -1015,7 +1050,15 @@ export default function PublicHomePage() {
                   </h3>
                   <span style={{ padding: '0.18rem 0.65rem', borderRadius: '99px', fontSize: '0.73rem', fontWeight: 800, background: 'var(--violet-soft)', color: 'var(--violet)' }}>
                     {selectedBranch !== 'all'
-                      ? `${onlyWithContent && branchChapterStats.active > 0 ? branchChapterStats.active : branchChapterStats.total} ${isAr ? 'دروس رسمية' : 'chapitres officiels'}`
+                      ? (() => {
+                        const showPub = onlyWithContent && branchChapterStats.active > 0;
+                        const chN = showPub ? branchChapterStats.activeChapters : branchChapterStats.totalChapters;
+                        const dvN = showPub ? branchChapterStats.activeDevoirs : branchChapterStats.totalDevoirs;
+                        if (isAr) {
+                          return `${chN} فصول${dvN > 0 ? ` · ${dvN} فرض` : ''}`;
+                        }
+                        return `${chN} chapitre${chN > 1 ? 's' : ''}${dvN > 0 ? ` · ${dvN} devoir${dvN > 1 ? 's' : ''}` : ''}`;
+                      })()
                       : filteredItems.length}
                   </span>
                 </div>
@@ -1040,72 +1083,105 @@ export default function PublicHomePage() {
                 </div>
               </div>
 
-              {/* Filter Bar: Semester + Resource Type + Only Available Toggle */}
+              {/* Filter Bar: Distinct Segmented Groups (Semester | Resource Type with live counts | Published Toggle) */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.65rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
-                  {selectedBranch !== 'all' && [
-                    { id: 'all', fr: 'Toute l’année', ar: 'السنة كاملة' },
-                    { id: 'S1', fr: '1er Semestre', ar: 'الدورة الأولى' },
-                    { id: 'S2', fr: '2ème Semestre', ar: 'الدورة الثانية' },
-                  ].map(sem => {
-                    const active = semesterFilter === sem.id;
-                    return (
-                      <button
-                        key={sem.id}
-                        type="button"
-                        onClick={() => setSemesterFilter(sem.id)}
-                        style={{
-                          padding: '0.38rem 0.82rem',
-                          borderRadius: '99px',
-                          border: active ? '1.5px solid var(--emerald)' : '1px solid var(--border)',
-                          background: active ? 'var(--emerald-soft)' : 'var(--surface-2)',
-                          color: active ? 'var(--emerald)' : 'var(--text-muted)',
-                          fontSize: '0.76rem',
-                          fontWeight: active ? 800 : 700,
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {isAr ? sem.ar : sem.fr}
-                      </button>
-                    );
-                  })}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%', scrollbarWidth: 'none', paddingBottom: '2px' }}>
+                  {selectedBranch !== 'all' && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '2px',
+                        padding: '3px',
+                        borderRadius: '99px',
+                        background: 'var(--surface-2)',
+                        border: '1px solid var(--border)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {[
+                        { id: 'all', fr: 'Toute l’année', ar: 'السنة كاملة' },
+                        { id: 'S1', fr: 'S1', ar: 'الدورة 1' },
+                        { id: 'S2', fr: 'S2', ar: 'الدورة 2' },
+                      ].map(sem => {
+                        const active = semesterFilter === sem.id;
+                        return (
+                          <button
+                            key={sem.id}
+                            type="button"
+                            onClick={() => setSemesterFilter(sem.id)}
+                            style={{
+                              padding: '0.32rem 0.72rem',
+                              borderRadius: '99px',
+                              border: 'none',
+                              background: active ? 'var(--emerald)' : 'transparent',
+                              color: active ? '#fff' : 'var(--text-muted)',
+                              fontSize: '0.74rem',
+                              fontWeight: active ? 800 : 700,
+                              whiteSpace: 'nowrap',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            {isAr ? sem.ar : sem.fr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
-                  {[
-                    { id: 'all', fr: 'Tout', ar: 'الكل', icon: Layers },
-                    { id: 'course', fr: 'Cours', ar: 'الدروس', icon: BookOpen },
-                    { id: 'exercises', fr: 'Séries', ar: 'التمارين', icon: ClipboardList },
-                    { id: 'devoir', fr: 'Devoirs', ar: 'الفروض', icon: Award },
-                  ].map(cat => {
-                    const active = selectedCategory === cat.id;
-                    const CatIcon = cat.icon;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
-                        style={{
-                          padding: '0.38rem 0.82rem',
-                          borderRadius: '99px',
-                          border: active ? '1.5px solid var(--violet)' : '1px solid var(--border)',
-                          background: active ? 'var(--violet-soft)' : 'var(--surface-2)',
-                          color: active ? 'var(--violet)' : 'var(--text-muted)',
-                          fontSize: '0.76rem',
-                          fontWeight: active ? 800 : 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <CatIcon size={13} />
-                        <span>{isAr ? cat.ar : cat.fr}</span>
-                      </button>
-                    );
-                  })}
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      padding: '3px',
+                      borderRadius: '99px',
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--border)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {[
+                      { id: 'all', fr: 'Tout', ar: 'الكل', icon: Layers, count: selectedBranch !== 'all' ? branchChapterStats.docsTotal : counts.total, color: 'var(--violet)', bg: 'var(--violet-soft)' },
+                      { id: 'course', fr: 'Cours', ar: 'الدروس', icon: BookOpen, count: selectedBranch !== 'all' ? branchChapterStats.docsCourse : counts.courses, color: 'var(--violet)', bg: 'var(--violet-soft)' },
+                      { id: 'exercises', fr: 'Séries', ar: 'التمارين', icon: ClipboardList, count: selectedBranch !== 'all' ? branchChapterStats.docsExercises : counts.exercises, color: 'var(--warning)', bg: 'var(--warning-soft)' },
+                      { id: 'devoir', fr: 'Devoirs', ar: 'الفروض', icon: Award, count: selectedBranch !== 'all' ? branchChapterStats.docsDevoir : counts.devoirs, color: '#e11d48', bg: 'rgba(225, 29, 72, 0.12)' },
+                    ].map(cat => {
+                      const active = selectedCategory === cat.id;
+                      const CatIcon = cat.icon;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat.id)}
+                          style={{
+                            padding: '0.32rem 0.72rem',
+                            borderRadius: '99px',
+                            border: active ? `1px solid ${cat.color}55` : '1px solid transparent',
+                            background: active ? cat.bg : 'transparent',
+                            color: active ? cat.color : 'var(--text-muted)',
+                            fontSize: '0.74rem',
+                            fontWeight: active ? 850 : 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.32rem',
+                            whiteSpace: 'nowrap',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <CatIcon size={13} />
+                          <span>{isAr ? cat.ar : cat.fr}</span>
+                          {cat.count > 0 && (
+                            <span style={{ fontSize: '0.67rem', opacity: active ? 1 : 0.75, fontVariantNumeric: 'tabular-nums' }}>
+                              ({cat.count})
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {selectedBranch !== 'all' && (
