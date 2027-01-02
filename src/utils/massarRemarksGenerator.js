@@ -433,54 +433,124 @@ export function generateClassRemarks(
 }
 
 /**
- * Option avancée : Personnalisation par IA (1 seul appel JSON groupé pour toute la classe).
+ * Option avancée : Personnalisation par IA (1 seul appel JSON groupé respectant strictement
+ * la langue, la tonalité choisie et l'option de trajectoire ↗/↘).
  */
 export async function generateAiPersonalizedRemarks(
   students = [],
   profilesMap = {},
-  { language = 'ar', tone = 'encouraging', className = '', subject = 'الرياضيات' } = {}
+  { language = 'ar', tone = 'encouraging', useTrajectory = true, className = '', subject = 'الرياضيات' } = {}
 ) {
   const gradedList = (students || [])
     .map((st) => {
       const key = st?.id || st?.massarCode || '';
       const p = profilesMap[key];
       if (!key || !p || !p.tierId) return null;
-      return {
+      const tierMeta = getTierMeta(p.tierId);
+      const base = {
         id: key,
         avg: p.avg,
-        scores: p.validScores,
+        tier: language === 'fr' ? tierMeta.labelFr : tierMeta.labelAr,
         abs: p.absCount,
-        trend: p.trend,
       };
+      if (useTrajectory) {
+        return {
+          ...base,
+          scores: p.validScores,
+          delta: p.delta,
+          trend: p.trend,
+        };
+      }
+      return base;
     })
     .filter(Boolean);
 
   if (gradedList.length === 0) return {};
 
-  const toneDesc =
-    tone === 'official'
-      ? 'رسمية إدارية شديدة الإيجاز (4 إلى 7 كلمات فقط)'
-      : tone === 'family'
-        ? 'توجيهية عملية تخاطب الأسرة والتلميذ بأدب (6 إلى 11 كلمة)'
-        : 'تربوية تحفيزية إيجابية بليغة وملهمة (5 إلى 10 كلمات)';
+  const isFr = language === 'fr';
 
-  const prompt = `أنت أستاذ تربوي متمرس تعدّ ملاحظات كشف النقط الرسمي لمنظومة مسار (${language === 'fr' ? 'بالفرنسية التربوية BIOF' : 'بالعربية الفصحى التربوية الراقية'}).
+  const toneSpec = isFr
+    ? tone === 'official'
+      ? {
+          label: 'Officiel & Concis (style bulletin Massar)',
+          rules: 'Style administratif sobre et très concis : 3 à 6 mots maximum (≤ 48 caractères). Aucun lyrisme. Exemples : "Très bien, travail sérieux.", "Niveau satisfaisant, poursuivez.", "Proche de la moyenne, effort requis."',
+          maxChars: 50,
+        }
+      : tone === 'family'
+        ? {
+            label: 'Conseil pratique aux Parents (Famille)',
+            rules: 'Style bienveillant et concret s’adressant à la famille avec une action précise à la maison : 6 à 12 mots (≤ 78 caractères). Exemples : "Bons acquis ; encouragez une révision régulière des exercices.", "Proche de la moyenne ; un suivi quotidien à la maison assurera la réussite."',
+            maxChars: 80,
+          }
+        : {
+            label: 'Pédagogique & Motivant',
+            rules: 'Style éducatif positif, valorisant et stimulant : 5 à 10 mots (≤ 68 caractères). Exemples : "Excellente maîtrise et méthode rigoureuse, bravo !", "Potentiel prometteur ; un peu plus de régularité vous mènera au sommet."',
+            maxChars: 70,
+          }
+    : tone === 'official'
+      ? {
+          label: 'رسمي موجز لمسار (أسلوب إداري مختصر جداً)',
+          rules: 'صياغة إدارية رسمية شديدة الإيجاز: 3 إلى 6 كلمات فقط (أقل من 48 حرفاً)، بدون إنشائية أو عاطفة زائدة. أمثلة: "ممتاز، عمل متقن ومنتظم."، "حسن جداً، جهد مشكور."، "قريب من المعدل، يُنصح بالمراجعة."، "دون المطلوب، يحتاج دعماً."',
+          maxChars: 50,
+        }
+      : tone === 'family'
+        ? {
+            label: 'توجيهي عملي للأسرة وولي الأمر',
+            rules: 'صياغة تخاطب الأسرة وولي الأمر بأدب وتحدّد خطوة عملية واضحة في البيت: 6 إلى 12 كلمة (أقل من 78 حرفاً). أمثلة: "نتائج ممتازة؛ نثمن مواكبة الأسرة ونشجع على مواصلة الدعم."، "قريب من المعدل؛ تنظيم مراجعة يومية بالبيت كفيل بتجاوز العتبة."',
+            maxChars: 80,
+          }
+        : {
+            label: 'تربوي تحفيزي وإيجابي',
+            rules: 'صياغة تربوية بليغة وملهمة تثمّن الجهد وتحفّز التلميذ: 5 إلى 10 كلمات (أقل من 68 حرفاً). أمثلة: "أداء متميز ومنهجية دقيقة؛ واصل هذا التألق."، "على أعتاب المعدل؛ مزيد من التدرّب كفيل بالنجاح."',
+            maxChars: 70,
+          };
+
+  const trajectoryRule = isFr
+    ? useTrajectory
+      ? 'TRAJECTOIRE ACTIVÉE : Tiens compte de `trend` (`up` = progression nette, `down` = baisse notable, `stable` = régularité) et `delta` lorsque l’évolution est significative, tout en restant fidèle à la moyenne `avg`.'
+      : 'TRAJECTOIRE DÉSACTIVÉE (STRICT) : Ne mentionne JAMAIS de progression, d’amélioration, de baisse, de recul, de stabilité ou de comparaison entre contrôles. Évalue UNIQUEMENT le niveau de la moyenne globale `avg` (et l’absence si `abs` > 0 et `avg` est null).'
+    : useTrajectory
+      ? 'مراعاة تطوّر النقط (مفعّلة): راعِ تطور التلميذ (`trend`: `up`=تحسّن، `down`=تراجع، `stable`=استقرار) ومقدار الفرق (`delta`) عند وجود تغيّر ملموس، مع التوافق الدقيق مع معدله العام `avg`.'
+      : 'مراعاة تطوّر النقط (معطّلة — قاعدة صارمة): ممنوع منعاً باتاً ذكر أي تحسّن أو تراجع أو انخفاض أو استقرار أو تطور أو مقارنة بين الفروض! قيّم مستوى المعدل العام `avg` وحده (أو حالة الغياب إن لم توجد نقط).';
+
+  const prompt = isFr
+    ? `Tu es un enseignant marocain expérimenté rédigeant les appréciations officielles du bulletin Massar en FRANÇAIS (filière BIOF) exclusivement.
+Matière : ${subject} · Classe : ${className}
+Tonalité obligatoire : ${toneSpec.label}
+Consigne de style : ${toneSpec.rules}
+${trajectoryRule}
+
+Règles strictes :
+1. Rédige UNIQUEMENT en français (aucun mot arabe) une appréciation courte (≤ ${toneSpec.maxChars} caractères) parfaitement fidèle à la tonalité demandée et au niveau \`avg\` / \`tier\` de chaque élève.
+2. Interdiction stricte de répéter la même phrase mot pour mot entre deux élèves — varie les formulations avec élégance.
+3. Un élève proche de la moyenne (8.5 à 9.99) doit recevoir un message constructif qui l’encourage à franchir le seuil.
+4. Si \`avg\` est null et \`abs\` > 0, indique clairement l’absence aux contrôles.
+5. Retourne UNIQUEMENT un JSON valide au format exact : {"remarks":{"studentId":"Appréciation..."}} sans aucun texte autour.
+
+Données des élèves :
+${JSON.stringify(gradedList)}`
+    : `أنت أستاذ تربوي مغربي متمرس تعدّ ملاحظات كشف النقط الرسمي لمنظومة مسار بالعربية الفصحى حصراً.
 المادة: ${subject} · القسم: ${className}
-النبرة المطلوبة: ${toneDesc}.
+النبرة الإلزامية: ${toneSpec.label}
+ضوابط النبرة: ${toneSpec.rules}
+${trajectoryRule}
 
 قواعد صارمة:
-1. لكل تلميذ في القائمة JSON أسفله، اكتب ملاحظة تربوية قصيرة (أقل من 65 حرفاً) دقيقة وهادفة تناسب معدله وتطوره (trend: up=تحسّن، down=تراجع، abs=غياب).
-2. ممنوع تكرار نفس الجملة الحرفية بين التلاميذ — نوّع الصياغات بذكاء ورصانة.
-3. التلميذ القريب من المعدل (8.5 إلى 9.99) يجب تشجيعه بوضوح بدل إحباطه.
-4. أعد JSON صالحاً فقط على الشكل: {"remarks":{"studentId":"الملاحظة..."}} بدون أي شرح خارجي.
+1. اكتب بالعربية الفصحى فقط (بدون أي كلمات فرنسية) ملاحظة قصيرة (أقل من ${toneSpec.maxChars} حرفاً) مطابقة تماماً للنبرة المحددة أعلاه ولمستوى المعدل \`avg\` والشريحة \`tier\`.
+2. ممنوع تكرار نفس الجملة الحرفية بين تلميذين — نوّع الصياغات بذكاء ورصانة.
+3. التلميذ القريب من المعدل (8.5 إلى 9.99) يُوجّه بعبارة بنّاءة تشجّعه على بلوغ العتبة.
+4. إذا كان \`avg\` يساوي null و\`abs\` > 0، اكتب ملاحظة مناسبة للغياب عن الفروض.
+5. أعد JSON صالحاً فقط على الشكل: {"remarks":{"studentId":"الملاحظة..."}} بدون أي شرح خارجي.
 
 لائحة المعطيات:
 ${JSON.stringify(gradedList)}`;
 
   const raw = await callSelfLearningAI({
-    systemPrompt: `أنت خبير تقويم تربوي مغربي تصوغ ملاحظات مسار بإيجاز وبلاغة (${language === 'fr' ? 'Français' : 'العربية'}).`,
+    systemPrompt: isFr
+      ? `Tu es un expert en évaluation pédagogique marocaine. Tu respectes à la lettre la langue (Français), la tonalité (${toneSpec.label}) et la consigne de trajectoire (${useTrajectory ? 'activée' : 'désactivée'}).`
+      : `أنت خبير تقويم تربوي مغربي. تلتزم حرفياً باللغة العربية الفصحى، وبالنبرة المطلوبة (${toneSpec.label})، وبإعداد مراعاة تطور النقط (${useTrajectory ? 'مفعّل' : 'معطّل — يُمنع ذكر أي تحسن أو تراجع أو استقرار'}).`,
     userPrompt: prompt,
-    temperature: 0.65,
+    temperature: tone === 'official' ? 0.45 : 0.65,
     maxOutputTokens: 4096,
     responseMimeType: 'application/json',
   });

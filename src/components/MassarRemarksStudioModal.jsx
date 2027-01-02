@@ -59,6 +59,17 @@ export default function MassarRemarksStudioModal({
     return map;
   }, [sortedStudents, grades, classObj?.grades, controls]);
 
+  const filteredStudents = useMemo(() => {
+    return sortedStudents.filter((st) => {
+      const p = profilesMap[st?.id || st?.massarCode || ''];
+      if (filterBand === 'all') return true;
+      if (filterBand === 'below') return p?.avg !== null && p.avg < 10;
+      if (filterBand === 'near') return p?.avg !== null && p.avg >= 8.5 && p.avg < 10;
+      if (filterBand === 'top') return p?.avg !== null && p.avg >= 14;
+      return true;
+    });
+  }, [sortedStudents, profilesMap, filterBand]);
+
   // Hydrate saved remarks or auto-generate smart non-repeating remarks when opened
   useEffect(() => {
     if (!isOpen) return;
@@ -116,18 +127,26 @@ export default function MassarRemarksStudioModal({
   };
 
   const handleAiPersonalizeAll = async () => {
+    const targetList = filterBand === 'all' ? sortedStudents : filteredStudents;
+    if (targetList.length === 0) {
+      showTempNotice('لا يوجد تلاميذ في هذه الفئة للتخصيص.');
+      return;
+    }
     setAiBusy(true);
     try {
-      const aiMap = await generateAiPersonalizedRemarks(sortedStudents, profilesMap, {
+      const aiMap = await generateAiPersonalizedRemarks(targetList, profilesMap, {
         language,
         tone,
+        useTrajectory,
         className: classObj?.name || '',
         subject: classObj?.subject || 'الرياضيات',
       });
       const count = Object.keys(aiMap || {}).length;
       if (count > 0) {
         setDraftRemarks((prev) => ({ ...prev, ...aiMap }));
-        showTempNotice(`✨ تم تخصيص ${count} ملاحظة تربوية فريدة بالذكاء الاصطناعي!`);
+        const toneLabel = REMARK_TONES.find((t) => t.id === tone)?.labelAr || '';
+        const trajLabel = useTrajectory ? 'مع تطوّر النقط' : 'بدون تطوّر النقط';
+        showTempNotice(`✨ تم تخصيص ${count} ملاحظة بالـ IA (${language === 'fr' ? 'BIOF' : 'العربية'} · ${toneLabel} · ${trajLabel})!`);
       } else {
         showTempNotice('لم تُعثر نقط كافية للتخصيص بالذكاء الاصطناعي.');
       }
@@ -171,17 +190,6 @@ export default function MassarRemarksStudioModal({
       setSaving(false);
     }
   };
-
-  const filteredStudents = useMemo(() => {
-    return sortedStudents.filter((st) => {
-      const p = profilesMap[st?.id || st?.massarCode || ''];
-      if (filterBand === 'all') return true;
-      if (filterBand === 'below') return p?.avg !== null && p.avg < 10;
-      if (filterBand === 'near') return p?.avg !== null && p.avg >= 8.5 && p.avg < 10;
-      if (filterBand === 'top') return p?.avg !== null && p.avg >= 14;
-      return true;
-    });
-  }, [sortedStudents, profilesMap, filterBand]);
 
   const stats = useMemo(() => {
     let graded = 0;
@@ -408,6 +416,7 @@ export default function MassarRemarksStudioModal({
                 type="button"
                 disabled={aiBusy}
                 onClick={handleAiPersonalizeAll}
+                title="يولّد ملاحظات مخصصة بالذكاء الاصطناعي وفق اللغة والنبرة وخيار تطور النقط والفئة المعروضة"
                 style={{
                   border: 'none',
                   background: 'linear-gradient(135deg, #6366f1, #0ea5e9)',
@@ -423,7 +432,13 @@ export default function MassarRemarksStudioModal({
                 }}
               >
                 {aiBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                <span>{aiBusy ? 'جاري التخصيص بالذكاء...' : 'تخصيص إبداعي بالـ IA'}</span>
+                <span>
+                  {aiBusy
+                    ? 'جاري التخصيص بالذكاء...'
+                    : filterBand !== 'all'
+                      ? `تخصيص إبداعي بالـ IA (${filteredStudents.length})`
+                      : 'تخصيص إبداعي بالـ IA'}
+                </span>
               </button>
 
               <button
